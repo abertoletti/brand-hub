@@ -21,3 +21,8 @@ dist
 .git
 .github
 reports
+.jenkins-tools
+
+**/.env
+**/.env.*
+**/.secrets

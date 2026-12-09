@@ -1,8 +1,6 @@
-This is the production Docker build context for the private Postiz instance.
-
-The upstream image is pinned by digest. The build preserves the Railway cookie
-domain fix, disables internal AI, and fails if the expected compiled code changes.
-It does not build or upload the repository, `.secrets`, or local artifacts.
+The repository-root `Dockerfile` builds Brand Hub from source using Node
+26.13.1 and the pnpm version in `package.json`. Its production stage applies
+the Railway customizations below and verifies the compiled cookie-domain fix.
 
 The AI variant:
 
@@ -60,13 +58,12 @@ branding writes await a real channel and explicit approval in the application.
 ## Run Brand Hub locally
 
 With Docker running, build the fork and start the stack from the repository
-root in PowerShell 7.4 or later. Keep the existing `deploy/railway/.env` when
+root. Keep the existing `deploy/railway/.env` when
 rebuilding a workspace so its encrypted OAuth credentials can still be read.
 For a new workspace, create that file with a unique `BRAND_HUB_LOCAL_JWT_SECRET`
 and set any OAuth client variables there.
 
 ```powershell
-./deploy/railway/build-local-source.ps1
 docker compose --env-file deploy/railway/.env -f deploy/railway/compose.local.yaml up -d --build
 ```
 
@@ -77,10 +74,10 @@ on loopback, with development credentials and an empty workspace on
 first launch. Social connections and publishing require provider
 credentials and callback URLs for the local instance.
 
-For changes in the fork's source, commit the changes locally and rerun both
-commands. The source script builds `brand-hub-postiz-source:local` from a Git
-snapshot via the upstream `Dockerfile.dev`; `-Revision` selects another commit.
-To rebuild only the Brand Hub layer, rerun `up -d --build`. To stop the stack
+Rebuild with `up -d --build` after source changes. The optional
+`build-local-source.ps1` helper builds the production image from a clean Git
+snapshot using PowerShell 7.4 or later. Use `-Revision` to select a commit, then
+start Compose with `up -d --no-build` to run that image. To stop the stack
 and keep its local data, run:
 
 ```sh
@@ -117,10 +114,9 @@ inventory and assign the channel to a brand to test the linking flow.
 
 ## Preview a build from the fork's source
 
-Build the chosen fork revision and start the separate preview on port 4008:
+Build the current source and start the separate preview on port 4008:
 
 ```powershell
-./deploy/railway/build-local-source.ps1 -Image brand-hub-postiz-source:trial
 docker compose --env-file deploy/railway/.env -f deploy/railway/compose.local.yaml -f deploy/railway/compose.source-trial.yaml up -d --build
 ```
 
@@ -141,12 +137,12 @@ and runs the frontend and API without the background publishing worker.
    services, then redeploy `Temporal` and check that it is ready.
 3. Set the `postiz` service limit to 1.625 GB of RAM (decimal) and 0.5 vCPU,
    the settings of the verified deployment on 2026-11-17. The 2026-11-18
-   redeploy ran with 1 GB and repeatedly ran out of memory. Upload a fresh
-   build from the repository root using the existing project's ID:
-
-   ```sh
-   railway up deploy/railway --path-as-root --project <project-id> --environment production --service postiz --message "Reactivate Brand Hub"
-   ```
+   redeploy ran with 1 GB and repeatedly ran out of memory.
+   For an authorized release, use the repository root as the build context.
+   If the Railway service has a Root Directory override of `/deploy/railway`,
+   reset it to `/`. Remove any custom Dockerfile path pointing into
+   `deploy/railway` so Railway can detect the root `Dockerfile`. For a manual CLI
+   release, upload the root of a clean snapshot of the approved Git commit.
 
 4. Check `/auth/login` and the authenticated `/hub/` page. In the running
    container, verify that `/sys/fs/cgroup/memory.max` is approximately

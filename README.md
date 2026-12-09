@@ -196,3 +196,12 @@ This repository's source code is available under the [AGPL-3.0 license](LICENSE)
 <p align="center">
   <img src="https://github.com/snyk-labs/secure-developer-sample-repo/raw/main/badge_full.svg" alt="Secure Developer Badge Full" width="150">
 </p>
+
+## Fork development runtime
+
+Use mise to install Node from `.node-version` and pnpm from `mise.toml`.
+Run `mise trust`, `mise install` and `mise exec -- pnpm install --frozen-lockfile`
+from the repository root. CI reads Node from the same file and pnpm from
+`package.json`. The root Dockerfile uses the same Node and pnpm pins for both development
+and production. The Railway production image compiles Brand Hub from the
+repository source.
