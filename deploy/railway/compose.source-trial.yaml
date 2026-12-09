@@ -3,10 +3,6 @@ name: brand-hub-source-trial
 services:
   app:
     image: brand-hub-source-app:trial
-    build:
-      args:
-        POSTIZ_BASE_IMAGE: ${BRAND_HUB_SOURCE_BASE_IMAGE:-brand-hub-postiz-source:trial}
-        POSTIZ_COOKIE_FIX_IN_SOURCE: '1'
     ports: !reset []
     environment:
       MAIN_URL: http://localhost:4008
@@ -22,7 +18,7 @@ services:
         pm2-runtime start /opt/postiz-railway/ecosystem.config.cjs --only backend,frontend
 
   gateway:
-    image: node:22.23.4-bookworm-slim
+    image: node:26.13.1-bookworm-slim
     ports:
       - '127.0.0.1:4008:5000'
     networks:

@@ -13,31 +13,20 @@ pipeline {
             }
         }
 
-        // Stage 2: Setup Node.js v20 and install pnpm
+        // Stage 2: Install the repository-pinned Node and pnpm into the workspace
         stage('Setup Environment and Tools') {
             steps {
-                sh '''
-                    echo "Ensuring required utilities and Node.js are installed..."
-                    sudo apt-get update
-                    sudo apt-get install -y curl unzip nodejs
-                    
-                    # 1. Install Node.js v20 
-                    curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-                    sudo apt-get install -y nodejs
-                    echo "Node.js version: \$(node -v)"
-                    
-                    # 2. Install pnpm globally (version 8)
-                    npm install -g pnpm@8
-                    echo "pnpm version: \$(pnpm -v)"
-                '''
+                sh 'Jenkins/install-build-tools.sh'
             }
         }
 
         // Stage 3: Install dependencies and build the application
         stage('Install and Build') {
             steps {
-                sh 'pnpm install'
-                sh 'pnpm run build'
+                withEnv(["PATH+BRAND_HUB_NODE=${env.WORKSPACE}/.jenkins-tools/node/bin"]) {
+                    sh 'pnpm install --frozen-lockfile'
+                    sh 'pnpm run build'
+                }
             }
         }
 

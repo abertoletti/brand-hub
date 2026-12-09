@@ -1,6 +1,6 @@
 param(
     [string]$Revision = 'HEAD',
-    [string]$Image = 'brand-hub-postiz-source:local'
+    [string]$Image = 'brand-hub-local-source-app:local'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,7 +19,7 @@ try {
     tar -xf $archive -C $context
     if ($LASTEXITCODE -ne 0) { throw 'Cannot extract the source archive.' }
 
-    docker build --tag $Image --file (Join-Path $context 'Dockerfile.dev') `
+    docker build --tag $Image --file (Join-Path $context 'Dockerfile') `
         --build-arg "NEXT_PUBLIC_VERSION=brand-hub-$($commit.Substring(0, 8))" $context
     if ($LASTEXITCODE -ne 0) { throw "Docker build failed for $commit." }
 }

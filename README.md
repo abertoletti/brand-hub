@@ -202,6 +202,6 @@ This repository's source code is available under the [AGPL-3.0 license](LICENSE)
 Use mise to install Node from `.node-version` and pnpm from `mise.toml`.
 Run `mise trust`, `mise install` and `mise exec -- pnpm install --frozen-lockfile`
 from the repository root. CI reads Node from the same file and pnpm from
-`package.json`. The development image mirrors the Node pin and uses the same
-pnpm declaration. The Railway wrapper inherits its runtime from the separately
-digest-pinned Postiz base image.
+`package.json`. The root Dockerfile uses the same Node and pnpm pins for both development
+and production. The Railway production image compiles Brand Hub from the
+repository source.

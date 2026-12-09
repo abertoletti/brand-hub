@@ -4,10 +4,7 @@ services:
   app:
     image: ${BRAND_HUB_LOCAL_APP_IMAGE:-brand-hub-local-source-app:local}
     build:
-      context: .
-      args:
-        POSTIZ_BASE_IMAGE: ${BRAND_HUB_SOURCE_BASE_IMAGE:-brand-hub-postiz-source:local}
-        POSTIZ_COOKIE_FIX_IN_SOURCE: '1'
+      context: ../..
     ports:
       - '127.0.0.1:4007:5000'
     command:
