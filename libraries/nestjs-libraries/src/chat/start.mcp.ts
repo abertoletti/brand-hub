@@ -1,6 +1,5 @@
 import { INestApplication } from '@nestjs/common';
 import { Request, Response } from 'express';
-import { MastraService } from '@gitroom/nestjs-libraries/chat/mastra.service';
 import { LoadToolsService } from '@gitroom/nestjs-libraries/chat/load.tools.service';
 import { MCPServer } from '@mastra/mcp';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
@@ -48,7 +47,6 @@ const oauthScopes = [
 ];
 
 export const startMcp = async (app: INestApplication) => {
-  const mastraService = app.get(MastraService, { strict: false });
   const organizationService = app.get(OrganizationService, { strict: false });
   const oauthService = app.get(OAuthService, { strict: false });
   const loadToolsService = app.get(LoadToolsService, { strict: false });
@@ -67,9 +65,7 @@ export const startMcp = async (app: INestApplication) => {
   const resolveSelfHosted = (token: string) =>
     oauthService.getSelfHostedByAccessToken(token);
 
-  const mastra = await mastraService.mastra();
-  const agent = mastra.getAgent('postiz');
-  const agentTools = await agent.listTools();
+  const agentTools = await loadToolsService.loadTools();
   const hub = process.env.BRAND_HUB_MODULE
     ? require(process.env.BRAND_HUB_MODULE)
     : undefined;
@@ -148,7 +144,6 @@ export const startMcp = async (app: INestApplication) => {
     name: 'Brand Hub MCP',
     version: '1.0.0',
     tools,
-    agents: { postiz: agent },
     appResources,
   };
 

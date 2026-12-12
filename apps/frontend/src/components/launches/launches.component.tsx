@@ -678,7 +678,7 @@ export const LaunchesComponent = () => {
               <h2 className="group-[.sidebar]:hidden flex-1 text-[20px] font-[500]">
                 {t('channels')}
               </h2>
-              <div
+              <button type="button" data-hub-channel-control aria-label="Chiudi canali"
                 onClick={() => setChannelsOpen(false)}
                 className="hidden mobile:flex text-btnText bg-btnSimple rounded-[6px] w-[28px] h-[28px] items-center justify-center cursor-pointer select-none"
               >
@@ -696,8 +696,8 @@ export const LaunchesComponent = () => {
                     strokeLinecap="round"
                   />
                 </svg>
-              </div>
-              <div
+              </button>
+              <button type="button" data-hub-channel-control aria-label="Espandi o riduci canali"
                 onClick={() =>
                   setCollapseMenu(collapseMenu === '1' ? '0' : '1')
                 }
@@ -718,7 +718,7 @@ export const LaunchesComponent = () => {
                     strokeLinejoin="round"
                   />
                 </svg>
-              </div>
+              </button>
             </div>
             <div className="flex flex-col gap-[8px] group-[.sidebar]:mx-auto group-[.sidebar]:w-[44px]">
               <AddProviderButton update={() => update(true)} />
@@ -780,7 +780,7 @@ export const LaunchesComponent = () => {
         </div>
         <div className="bg-newBgColorInner flex-1 min-w-0 flex-col flex p-[20px] mobile:p-[12px] gap-[12px] mobile:min-h-[600px]">
           <div className="hidden mobile:flex gap-[8px]">
-            <div
+            <button type="button" data-hub-channel-control aria-label="Mostra canali"
               onClick={() => setChannelsOpen(true)}
               className="cursor-pointer h-[44px] px-[12px] bg-btnSimple text-btnText rounded-[8px] flex items-center gap-[8px] select-none"
             >
@@ -800,7 +800,7 @@ export const LaunchesComponent = () => {
               <div className="text-[14px] font-[500]">
                 {sortedIntegrations.length || t('channels')}
               </div>
-            </div>
+            </button>
             {sortedIntegrations?.length > 0 ? (
               <>
                 <NewPost />

@@ -158,7 +158,7 @@ export const PicksSocialsComponent: FC<{
                   'data-tooltip-content': integration.name,
                 })}
               >
-                <div
+                <button type="button" data-hub-publish-target aria-label={integration.name + " · " + integration.identifier} aria-pressed={selectedIntegrations.some(p => p.integration.id === integration.id)}
                   onClick={toggleIntegration(integration)}
                   className={clsx(
                     'cursor-pointer border-[2px] relative rounded-full flex justify-center items-center bg-fifth filter transition-all duration-500',
@@ -192,7 +192,7 @@ export const PicksSocialsComponent: FC<{
                     integration={integration}
                     inactive={!!dimChannel(integration)}
                   />
-                </div>
+                </button>
               </div>
             ))}
           </div>

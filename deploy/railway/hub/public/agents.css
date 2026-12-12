@@ -1,0 +1,112 @@
+.agent-page {
+  max-width: 1060px;
+}
+.agent-page .agent-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(265px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.agent-page .card {
+  min-width: 0;
+  margin: 0;
+}
+.agent-page h2 {
+  margin-bottom: 12px;
+}
+.agent-page p {
+  margin: 8px 0 16px;
+}
+.agent-page .field {
+  margin: 14px 0;
+}
+.agent-page .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 16px;
+}
+.agent-page pre,
+.agent-code {
+  color: #eaf5e9;
+  background: #183c34;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 16px;
+  border-radius: 10px;
+  font: 13px/1.65 ui-monospace, monospace;
+  max-height: 300px;
+  overflow: auto;
+}
+.agent-page .agent-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 0;
+  border-top: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+.agent-page .agent-entry p {
+  margin: 4px 0;
+  font-size: 14px;
+}
+.agent-page small,
+.agent-check small {
+  color: var(--color-muted);
+}
+.agent-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.agent-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-primary);
+}
+.agent-checks {
+  max-height: 180px;
+  overflow: auto;
+  margin: 10px 0;
+  border-block: 1px solid var(--color-border);
+  padding: 10px 0;
+}
+.agent-page .btn.revoke {
+  color: var(--color-danger);
+}
+.agent-page .badge {
+  margin-bottom: 12px;
+}
+.agent-page .agent-tools {
+  display: grid;
+  gap: 8px;
+  max-height: 380px;
+  overflow: auto;
+  padding: 0;
+  list-style: none;
+}
+.agent-page .agent-tools li {
+  border-bottom: 1px solid var(--color-border);
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+.agent-page .agent-tools p {
+  font-size: 14px;
+  margin: 6px 0;
+}
+.agent-page .agent-status {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+@media (max-width: 980px) {
+  .agent-page .agent-grid {
+    grid-template-columns: 1fr;
+  }
+  .agent-page .agent-entry {
+    flex-wrap: wrap;
+  }
+}

@@ -637,9 +637,10 @@ export class IntegrationService {
       getIntegration.providerIdentifier
     );
 
+    if (getIntegration.deletedAt) return [];
     if (
-      dayjs(getIntegration?.tokenExpiration).isBefore(dayjs()) ||
-      forceRefresh
+      (dayjs(getIntegration?.tokenExpiration).isBefore(dayjs()) &&
+        !integrationProvider.noRefreshBeforeCall) || forceRefresh
     ) {
       const data = await this._refreshIntegrationService.refresh(
         getIntegration

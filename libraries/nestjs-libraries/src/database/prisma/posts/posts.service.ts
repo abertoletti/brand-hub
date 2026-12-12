@@ -124,9 +124,10 @@ export class PostsService {
 
     const getIntegration = post.integration!;
 
+    if (getIntegration.deletedAt) return [];
     if (
-      dayjs(getIntegration?.tokenExpiration).isBefore(dayjs()) ||
-      forceRefresh
+      (dayjs(getIntegration?.tokenExpiration).isBefore(dayjs()) &&
+        !integrationProvider.noRefreshBeforeCall) || forceRefresh
     ) {
       const data = await this._refreshIntegrationService.refresh(
         getIntegration
@@ -337,9 +338,10 @@ export class PostsService {
 
     const getIntegration = post.integration!;
 
+    if (getIntegration.deletedAt) return [];
     if (
-      dayjs(getIntegration?.tokenExpiration).isBefore(dayjs()) ||
-      forceRefresh
+      (dayjs(getIntegration?.tokenExpiration).isBefore(dayjs()) &&
+        !integrationProvider.noRefreshBeforeCall) || forceRefresh
     ) {
       const data = await this._refreshIntegrationService.refresh(
         getIntegration

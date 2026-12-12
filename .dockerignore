@@ -26,3 +26,6 @@ reports
 **/.env
 **/.env.*
 **/.secrets
+
+!skills/brand-hub/**/*.md
+!skills/brand-hub/SKILL.md

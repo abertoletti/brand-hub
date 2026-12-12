@@ -14,6 +14,7 @@ async function mountHub(app) {
   // Separate schema: upstream Prisma db push manages public only.
   await db.$executeRawUnsafe('CREATE SCHEMA IF NOT EXISTS brand_hub');
   await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS brand_hub.documents (org_id text NOT NULL,id text NOT NULL,kind text NOT NULL,version integer NOT NULL DEFAULT 1,data jsonb NOT NULL,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(org_id,id))`);
+  await require('./access.cjs').initialize(db);
   await fs.mkdir(uploadDir,{recursive:true});
   const {list,get,save,asset,artwork,channels:readChannels,createBrand,updateBrand,uploadAsset,saveContent}=createStore(db,sharp,uploadDir);
   const router=express.Router();
@@ -23,6 +24,7 @@ async function mountHub(app) {
   router.use(wrap(async(req,res,next)=>{try {await auth.use(req,res,next);}catch {if(req.method==='GET'&&!req.path.startsWith('/api'))res.redirect('/auth/login');else res.status(401).json({error:'Accedi a Brand Hub per continuare.'});}}));
   router.use((req,res,next)=>{if(!['GET','HEAD','OPTIONS'].includes(req.method)){const expected=new URL(process.env.FRONTEND_URL).origin;if(req.headers.origin!==expected)return res.status(403).json({error:'Origine della richiesta non valida.'});const membership=req.org?.users?.[0];if(!membership||membership.disabled)return res.status(403).json({error:'Accesso al workspace non consentito.'});}next();});
   router.use(express.json({limit:'1mb'}));
+  require('./access.cjs').settings({router,db,wrap});
   router.get('/',(req,res)=>{res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://yt3.ggpht.com https://yt3.googleusercontent.com; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'");res.sendFile(path.join(__dirname,'public/index.html'));});
   router.get('/api/state',wrap(async(req,res)=>{const org=req.org.id;const [brands,assets,contents,channels]=await Promise.all([list(org,'brand'),list(org,'asset'),list(org,'content'),readChannels(org)]);res.json({user:{name:req.user.name,email:req.user.email},brands,assets,contents,channels});}));
   router.post('/api/brands',wrap(async(req,res)=>res.json(await createBrand(req.org.id,req.body))));
@@ -70,9 +72,13 @@ async function mountHub(app) {
   app.use('/hub',router);
   console.log('Brand Hub mounted at /hub/');
 }
-function mcpTools(app,getAuth) {
+function mcpTools(app,getAuth,agentTools) {
   const {PrismaService}=require(base+'/libraries/nestjs-libraries/src/database/prisma/prisma.service.js');
   const db=app.get(PrismaService,{strict:false});
-  return require('./mcp.cjs').buildTools(createStore(db,sharp,uploadDir),getAuth,dep);
+  const store=createStore(db,sharp,uploadDir);
+  const runtime={app,db,base,dep,agentTools,getAuth,store,wrap};
+  const tools=require('./mcp.cjs').buildTools(store,getAuth,dep,runtime);
+  require('./transport.cjs').install(runtime,tools);
+  return tools;
 }
 module.exports={mountHub,mcpTools};

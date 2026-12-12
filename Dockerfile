@@ -23,6 +23,7 @@ COPY . /app
 COPY var/docker/nginx.conf /etc/nginx/nginx.conf
 
 RUN pnpm install --frozen-lockfile
+RUN node deploy/railway/icons.cjs
 RUN NODE_OPTIONS="--max-old-space-size=4096" pnpm run build
 
 CMD ["sh", "-c", "nginx && pnpm run pm2"]
@@ -33,19 +34,19 @@ ENV BRAND_HUB_MODULE=/opt/postiz-railway/hub/server.cjs
 RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/*
 
-COPY deploy/railway/cookie-domains.test.cjs deploy/railway/disable-internal-ai.cjs deploy/railway/internal-ai.test.cjs /opt/postiz-railway/
-COPY deploy/railway/patch-meta-analytics.cjs deploy/railway/meta-analytics.test.cjs /opt/postiz-railway/
+COPY deploy/railway/cookie-domains.test.cjs deploy/railway/internal-ai.test.cjs /opt/postiz-railway/
+COPY deploy/railway/meta-analytics.test.cjs /opt/postiz-railway/
 COPY deploy/railway/ecosystem.config.cjs deploy/railway/reduce-process-overhead.cjs /opt/postiz-railway/
 COPY deploy/railway/hub /opt/postiz-railway/hub
-COPY deploy/railway/install-hub.cjs /opt/postiz-railway/
-COPY deploy/railway/unify-postiz-ui.cjs deploy/railway/brand-hub-native-ui.cjs deploy/railway/brand-hub-native-ui.test.cjs /opt/postiz-railway/
-RUN node /opt/postiz-railway/cookie-domains.test.cjs \
- && node /opt/postiz-railway/patch-meta-analytics.cjs \
+COPY skills/brand-hub /app/skills/brand-hub
+COPY apps/cli/brandhub.mjs /opt/postiz-railway/hub/public/brandhub.mjs
+COPY deploy/railway/package-agents.py /opt/postiz-railway/
+RUN python3 /opt/postiz-railway/package-agents.py \
+ && node --check /opt/postiz-railway/hub/public/brandhub.mjs \
+ && node --check /opt/postiz-railway/hub/public/agents.js \
+ && node /opt/postiz-railway/cookie-domains.test.cjs \
  && node --test /opt/postiz-railway/meta-analytics.test.cjs \
- && node /opt/postiz-railway/disable-internal-ai.cjs \
  && node /opt/postiz-railway/internal-ai.test.cjs \
- && node --test /opt/postiz-railway/brand-hub-native-ui.test.cjs \
- && node /opt/postiz-railway/unify-postiz-ui.cjs \
  && node /opt/postiz-railway/reduce-process-overhead.cjs \
  && node --test /opt/postiz-railway/hub/domain.test.cjs \
  && node --test /opt/postiz-railway/hub/mcp.test.cjs \
@@ -57,7 +58,6 @@ RUN node /opt/postiz-railway/cookie-domains.test.cjs \
  && node /opt/postiz-railway/hub/artwork.test.cjs \
  && node --check /opt/postiz-railway/hub/server.cjs \
  && node --check /opt/postiz-railway/hub/public/app.js \
- && node /opt/postiz-railway/install-hub.cjs \
  && nginx -t
 
 CMD ["sh", "-c", "unset PORT; nginx && pnpm run pm2"]

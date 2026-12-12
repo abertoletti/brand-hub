@@ -3,7 +3,8 @@ const { roles } = require('./store.cjs');
 // Leave room for JSON-RPC metadata inside the 4 MiB HTTP transport limit.
 const maxBytes = 3_000_000;
 
-function buildTools(store, getAuth, dep) {
+const access = require('./access.cjs');
+function buildTools(store, getAuth, dep, runtime) {
   const { createTool } = dep('@mastra/core/tools');
   const { z } = dep('zod');
   const tools = {};
@@ -21,7 +22,7 @@ function buildTools(store, getAuth, dep) {
           readOnlyHint: read,
           destructiveHint: mode === 'update',
           idempotentHint: read,
-          openWorldHint: false,
+          openWorldHint: ['brandPublish', 'brandAnalytics'].includes(id),
         },
       },
       execute: async (input) => {
@@ -29,10 +30,18 @@ function buildTools(store, getAuth, dep) {
         if (!org) throw Error('Workspace non autenticato.');
         const args = inputSchema.parse(input);
         try {
-          const result = await run(org, args);
+          const auth = getAuth();
+          access.authorize(auth, id, args);
+          let result = await run(org, args);
+          if (auth.agent && auth.brandIds !== null) {
+            if (id === 'brandList')
+              result = result.filter((b) => access.allowed(auth, b.id));
+            if (id === 'brandChannelList')
+              result = result.filter((c) => access.allowed(auth, c.brandId));
+          }
           return outputSchema ? result : { output: result };
         } catch (error) {
-          if ([400, 404, 409].includes(error.status))
+          if ([400, 403, 404, 409].includes(error.status))
             throw Error(error.status + ' ' + error.message);
           throw Error(
             'Errore Brand Hub. Verifica lo stato prima di riprovare.'
@@ -302,6 +311,7 @@ function buildTools(store, getAuth, dep) {
       });
     }
   );
+  if (runtime) require('./operations.cjs').register(runtime, tool, z, tools);
   return tools;
 }
 module.exports = { buildTools };

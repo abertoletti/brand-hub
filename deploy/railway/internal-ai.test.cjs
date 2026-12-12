@@ -20,6 +20,7 @@ function evaluate(file, dependencies, env = {}) {
 
 async function main() {
   class Disabled extends Error {}
+  const tslib = { __decorate: (_, target) => target, __metadata: () => () => {} };
   const common = { Injectable: () => () => {}, ServiceUnavailableException: Disabled };
   const tools = [
     { name: 'integrationList', run: async () => ({ id: 'channels' }) },
@@ -65,7 +66,7 @@ async function main() {
     ['agent/agent.graph.service.js', 'AgentGraphService', 'start'],
     ['agent/agent.graph.insert.service.js', 'AgentGraphInsertService', 'newPost'],
   ]) {
-    const mod = evaluate(path.join(backend, 'libraries/nestjs-libraries/src', file), { '@nestjs/common': common });
+    const mod = evaluate(path.join(backend, 'libraries/nestjs-libraries/src', file), { '@nestjs/common': common, tslib });
     assert.throws(() => new mod[name]()[method](), Disabled);
   }
   const api = fs.readFileSync(path.join(backend, 'apps/backend/src/api/api.module.js'), 'utf8');

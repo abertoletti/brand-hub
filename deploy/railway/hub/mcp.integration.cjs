@@ -24,11 +24,24 @@ async function test() {
       internalId: randomUUID(),
     },
   });
+  const {
+    IntegrationSchedulePostTool,
+  } = require('/app/apps/backend/dist/libraries/nestjs-libraries/src/chat/tools/integration.schedule.post.js');
+  const schedule = new IntegrationSchedulePostTool(
+    {
+      validatePosts: async () => [{ valid: true, errors: true }],
+      createPost: async () => [{ postId: 'fixture', integration: channel.id }],
+    },
+    { getIntegrationById: async () => channel }
+  ).run();
   const services = {
+    IntegrationService: {
+      checkAnalytics: async () => [{ label: 'synthetic' }],
+    },
     PrismaService: db,
     AuthMiddleware: {
       use(req, res, next) {
-        req.org = { ...org, users: [{ disabled: false }] };
+        req.org = { ...org, users: [{ disabled: false, role: 'SUPERADMIN' }] };
         req.user = { name: 'Fixture' };
         next();
       },
@@ -37,7 +50,10 @@ async function test() {
       getOrgByApiKey: (key) =>
         key === 'one' ? org : key === 'two' ? other : null,
     },
-    LoadToolsService: { loadTools: async () => ({}) },
+    LoadToolsService: {
+      loadTools: async (widget) =>
+        widget ? {} : { integrationSchedulePostTool: schedule },
+    },
   };
   const nest = { get: (cls) => services[cls.name], use: app.use.bind(app) };
   await startMcp(nest);
@@ -78,7 +94,7 @@ async function test() {
     clientInfo: { name: 'fixture', version: '1' },
   });
   const { tools } = await rpc('tools/list', {});
-  assert.equal(tools.filter((t) => t.name.startsWith('brand')).length, 15);
+  assert.equal(tools.filter((t) => t.name.startsWith('brand')).length, 20);
   assert.equal(
     tools.find((t) => t.name === 'brandList').annotations.readOnlyHint,
     true
@@ -206,11 +222,117 @@ async function test() {
       origin: process.env.FRONTEND_URL,
       'content-type': 'application/json',
     },
-    body: JSON.stringify({ ...current, data: { ...current.data, tone: 'formal' } }),
+    body: JSON.stringify({
+      ...current,
+      data: { ...current.data, tone: 'formal' },
+    }),
   });
   assert.equal(updated.status, 200);
   assert.equal((await call('brandGet', { brandId })).data.tone, 'formal');
-  console.log('15 Brand Hub tools passed via HTTP MCP');
+  const createKey = async (options) => {
+    const response = await fetch(hub + '/agents', {
+      method: 'POST',
+      headers: {
+        origin: process.env.FRONTEND_URL,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ name: 'QA', brandIds: [brandId], ...options }),
+    });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const reader = await createKey({});
+  const writer = await createKey({ write: true });
+  const publisher = await createKey({ publish: true });
+  assert.equal((await call('brandStatus', {}, reader.key)).write, false);
+  assert.deepEqual(
+    (await call('brandList', {}, reader.key)).map((b) => b.id),
+    [brandId]
+  );
+  await assert.rejects(call('brandGet', { brandId: b.id }, reader.key));
+  await assert.rejects(
+    call('brandContentCreate', { brandId, title: 'Denied' }, reader.key)
+  );
+  await assert.rejects(
+    call('brandContentCreate', { brandId: b.id, title: 'Denied' }, writer.key)
+  );
+  await assert.rejects(call('brandChannelAssign', link, writer.key));
+  await call('brandContentCreate', { brandId, title: 'Allowed' }, writer.key);
+  await call('brandChannelAssign', link);
+  const post = {
+    integrationId: ch.id,
+    isPremium: false,
+    shortLink: false,
+    type: 'draft',
+    date: new Date().toISOString(),
+    postsAndComments: [{ content: '<p>QA</p>', attachments: [] }],
+    settings: [],
+  };
+  const publish = { brandId, confirm: true, post };
+  await assert.rejects(call('brandPublish', publish, writer.key));
+  await assert.rejects(
+    call('brandPublish', { ...publish, brandId: b.id }, publisher.key)
+  );
+  assert.equal(
+    (await call('brandPublish', publish, publisher.key))[0].postId,
+    'fixture'
+  );
+  assert.equal(
+    (
+      await call(
+        'brandAnalytics',
+        { brandId, channelId: ch.id, days: 7 },
+        reader.key
+      )
+    )[0].label,
+    'synthetic'
+  );
+  assert.equal(
+    (
+      await call(
+        'brandCalendar',
+        { brandId, from: '2026-01-01T00:00:00Z', to: '2027-01-01T00:00:00Z' },
+        reader.key
+      )
+    ).length,
+    0
+  );
+  assert.deepEqual(await call('brandMediaList', { brandId }, reader.key), []);
+  const uploadURL = hub.replace(
+    '/hub/api',
+    '/brand-api/v1/brands/' + brandId + '/assets'
+  );
+  const form = new FormData();
+  form.set('role', 'logo');
+  form.set('file', new Blob([Buffer.from(base64, 'base64')]), 'logo.png');
+  for (const [key, status] of [
+    [reader.key, 403],
+    [writer.key, 200],
+  ]) {
+    assert.equal(
+      (
+        await fetch(uploadURL, {
+          method: 'POST',
+          headers: { authorization: 'Bearer ' + key },
+          body: form,
+        })
+      ).status,
+      status
+    );
+  }
+  assert.equal(
+    (
+      await fetch(hub + '/agents/' + reader.id, {
+        method: 'DELETE',
+        headers: { origin: process.env.FRONTEND_URL },
+      })
+    ).status,
+    200
+  );
+  await assert.rejects(call('brandList', {}, reader.key));
+  console.log(
+    '20 Brand Hub tools, key isolation, uploads and revocation passed via HTTP'
+  );
   server.close();
   await db.$disconnect();
 }

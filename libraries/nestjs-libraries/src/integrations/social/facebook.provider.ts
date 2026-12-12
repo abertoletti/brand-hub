@@ -39,6 +39,7 @@ const AI_DISCLOSURE_TIMEOUT = 30_000;
 )
 export class FacebookProvider extends SocialAbstract implements SocialProvider {
   identifier = 'facebook';
+  noRefreshBeforeCall = true;
   name = 'Facebook Page';
   isBetweenSteps = true;
   pageRequiredToPost = true;
