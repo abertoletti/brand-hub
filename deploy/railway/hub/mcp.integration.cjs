@@ -10,6 +10,12 @@ async function test() {
   assert.equal(process.env.BRAND_HUB_TEST_DB, 'disposable');
   const db = new (dep('@prisma/client').PrismaClient)();
   const app = dep('express')();
+  // Mirror the production /api prefix so the downloadable client runs unchanged.
+  app.use((req, res, next) => {
+    if (req.url.startsWith('/api/'))
+      req.url = req.originalUrl = req.url.slice(4);
+    next();
+  });
   const org = await db.organization.create({ data: { name: 'MCP fixture' } });
   const other = await db.organization.create({
     data: { name: 'Other fixture' },
@@ -35,6 +41,10 @@ async function test() {
     { getIntegrationById: async () => channel }
   ).run();
   const services = {
+    MediaService: {
+      saveFile: (organizationId, name, path, originalName) =>
+        db.media.create({ data: { organizationId, name, path, originalName } }),
+    },
     IntegrationService: {
       checkAnalytics: async () => [{ label: 'synthetic' }],
     },
@@ -298,6 +308,42 @@ async function test() {
     0
   );
   assert.deepEqual(await call('brandMediaList', { brandId }, reader.key), []);
+  const { promisify } = require('node:util');
+  const exec = promisify(require('node:child_process').execFile);
+  const cli = async (...args) => {
+    const { stdout } = await exec(
+      process.execPath,
+      [__dirname + '/public/brandhub.mjs', ...args],
+      {
+        env: {
+          ...process.env,
+          BRANDHUB_API_KEY: writer.key,
+          BRANDHUB_URL: new URL(hub).origin,
+        },
+      }
+    );
+    return JSON.parse(stdout);
+  };
+  assert.equal((await cli('status')).write, true);
+  assert.equal((await cli('brands', 'list')).length, 1);
+  assert.equal((await cli('brands', 'get', brandId)).id, brandId);
+  assert.equal((await cli('calendar', '--brand', brandId)).length, 0);
+  const pngFile = '/tmp/' + randomUUID() + '.png';
+  await require('node:fs/promises').writeFile(
+    pngFile,
+    Buffer.from(base64, 'base64')
+  );
+  assert.equal(
+    (await cli('assets', 'upload', pngFile, '--brand', brandId))[0].data
+      .brandId,
+    brandId
+  );
+  const [media] = await cli('media', 'upload', pngFile, '--brand', brandId);
+  assert.equal(
+    (await cli('media', 'list', '--brand', brandId))[0].id,
+    media.id
+  );
+  await require('node:fs/promises').unlink(pngFile);
   const uploadURL = hub.replace(
     '/hub/api',
     '/brand-api/v1/brands/' + brandId + '/assets'

@@ -281,25 +281,10 @@ const ExtensionNotFound: FC = () => {
   return (
     <div className="flex flex-col gap-[16px] pt-[8px]">
       <p className="text-[14px] text-textColor/80">
-        {t(
-          'extension_not_available',
-          'The Postiz browser extension is not installed or disabled. You need to install and enable it before connecting this channel.'
-        )}
+        Questo canale richiede un’estensione del browser configurata per questa
+        istanza.
       </p>
       <div className="flex gap-[10px]">
-        <Button
-          type="button"
-          className="flex-1"
-          onClick={() => {
-            window.open(
-              'https://chromewebstore.google.com/detail/postiz/cidhffagahknaeodkplfbcpfeielnkjl?hl=en',
-              '_blank'
-            );
-            modals.closeCurrent();
-          }}
-        >
-          {t('install_extension', 'Install Extension')}
-        </Button>
         <Button
           type="button"
           className="flex-1 !bg-transparent border border-tableBorder text-textColor"
@@ -350,13 +335,7 @@ export const useExtensionConnect = () => {
           );
         });
       } catch {
-        toaster.show(
-          t(
-            'extension_not_installed',
-            'Postiz browser extension is not installed or not reachable.'
-          ),
-          'warning'
-        );
+        toaster.show('Estensione del browser non raggiungibile.', 'warning');
         return;
       }
       try {
@@ -452,8 +431,8 @@ const ChromeExtensionWarning: FC<{
           We will store your cookies securely to facilitate the connection.
         </li>
         <li>
-          Brand Hub does not take responsibility for any issues arising or account
-          termination due to the use of this method.
+          Brand Hub does not take responsibility for any issues arising or
+          account termination due to the use of this method.
         </li>
       </ul>
       <div className="flex gap-[10px] mt-[8px]">
@@ -561,7 +540,9 @@ export const AddProviderComponent: FC<{
               >
                 <Web3Providers
                   onComplete={(code, newState) => {
-                    window.location.href = `/integrations/social/${identifier}?code=${encodeURIComponent(code)}&state=${newState}${
+                    window.location.href = `/integrations/social/${identifier}?code=${encodeURIComponent(
+                      code
+                    )}&state=${newState}${
                       onboarding ? '&onboarding=true' : ''
                     }`;
                   }}

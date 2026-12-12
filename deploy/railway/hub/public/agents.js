@@ -53,7 +53,7 @@ function agentConnection(view) {
   <button class="btn secondary" id="agent-test">Testa connessione</button><p class="agent-status" role="status" id="agent-result"></p><ul class="agent-tools" id="agent-tools"></ul></section></div>`;
   function update() {
     const oauth = $('#agent-auth').value === 'oauth',
-      url = host + (oauth ? '-oauth-dynamic' : '');
+      url = oauth ? location.origin + '/mcp-oauth-dynamic' : host;
     const client = $('#agent-client').value;
     const guide = oauth
       ? 'OAuth concede accesso al workspace. Completa il login nel client.'

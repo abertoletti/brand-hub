@@ -4,7 +4,6 @@ import { FC, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { Logo } from '@gitroom/frontend/components/new-layout/logo';
-import { OAuthSelfHosted } from '@gitroom/frontend/components/oauth/self.hosted.component';
 
 export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
   const searchParams = useSearchParams();
@@ -13,7 +12,6 @@ export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [selfHosted, setSelfHosted] = useState(false);
 
   const clientId = searchParams.get('client_id');
   const responseType = searchParams.get('response_type');
@@ -120,9 +118,7 @@ export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
           <div className="flex justify-center mb-[24px]">
             <Logo />
           </div>
-          <div className="text-[16px] text-gray-400">
-            Please wait...
-          </div>
+          <div className="text-[16px] text-gray-400">Please wait...</div>
           <div className="mt-[32px] flex justify-center">
             <div className="w-[48px] h-[48px] border-[3px] border-[#612BD3] border-t-transparent rounded-full animate-spin" />
           </div>
@@ -158,9 +154,7 @@ export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
           <div className="text-[28px] font-semibold mb-[12px]">
             Authorization Error
           </div>
-          <div className="text-[16px] text-gray-400 max-w-[400px]">
-            {error}
-          </div>
+          <div className="text-[16px] text-gray-400 max-w-[400px]">{error}</div>
         </div>
       </div>
     );
@@ -205,71 +199,49 @@ export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
             )}
           </div>
 
-          {selfHosted ? (
-            <OAuthSelfHosted
-              appName={appInfo.app.name}
-              askEmail={!!appInfo.selfHostedEmail}
-              params={{
-                client_id: clientId,
-                state,
-                redirect_uri: redirectUri,
-                code_challenge: codeChallenge,
-                code_challenge_method: codeChallengeMethod,
-                resource,
-              }}
-              onBack={() => setSelfHosted(false)}
-            />
-          ) : (
-            <>
-              <div className="border-t border-[#2A2929] pt-[16px]">
-                <div className="text-[14px] text-gray-400 mb-[12px]">
-                  This application is requesting access to your Brand Hub
-                  account. It will be able to:
-                </div>
-                <ul className="text-[14px] list-disc list-inside space-y-[4px]">
-                  <li>Access your integrations and channels</li>
-                  <li>Create and schedule posts on your behalf</li>
-                  <li>Read your post analytics</li>
-                </ul>
+          <>
+            <div className="border-t border-[#2A2929] pt-[16px]">
+              <div className="text-[14px] text-gray-400 mb-[12px]">
+                This application is requesting access to your Brand Hub account.
+                It will be able to:
               </div>
+              <ul className="text-[14px] list-disc list-inside space-y-[4px]">
+                <li>
+                  Read and edit all brands, private assets and drafts in the
+                  workspace
+                </li>
+                <li>Access your integrations and channels</li>
+                <li>Create and schedule posts on your behalf</li>
+                <li>Read your post analytics</li>
+              </ul>
+            </div>
 
-              {logged ? (
-                <div className="flex gap-[12px]">
-                  <button
-                    onClick={() => handleAction('approve')}
-                    disabled={submitting}
-                    className="flex-1 bg-[#612BD3] hover:bg-[#7B3FF2] disabled:opacity-50 text-white rounded-[8px] py-[10px] px-[16px] text-[14px] font-semibold transition-colors"
-                  >
-                    Authorize
-                  </button>
-                  <button
-                    onClick={() => handleAction('deny')}
-                    disabled={submitting}
-                    className="flex-1 bg-[#2A2929] hover:bg-[#3A3939] disabled:opacity-50 text-white rounded-[8px] py-[10px] px-[16px] text-[14px] font-semibold transition-colors"
-                  >
-                    Deny
-                  </button>
-                </div>
-              ) : (
+            {logged ? (
+              <div className="flex gap-[12px]">
                 <button
-                  onClick={signIn}
-                  className="bg-[#612BD3] hover:bg-[#7B3FF2] text-white rounded-[8px] py-[10px] px-[16px] text-[14px] font-semibold transition-colors"
-                >
-                  Sign in to Brand Hub
-                </button>
-              )}
-
-              {!!appInfo.selfHosted && (
-                <button
-                  onClick={() => setSelfHosted(true)}
+                  onClick={() => handleAction('approve')}
                   disabled={submitting}
-                  className="text-[14px] text-gray-400 hover:text-white disabled:opacity-50 transition-colors"
+                  className="flex-1 bg-[#612BD3] hover:bg-[#7B3FF2] disabled:opacity-50 text-white rounded-[8px] py-[10px] px-[16px] text-[14px] font-semibold transition-colors"
                 >
-                  Use self-hosted
+                  Authorize
                 </button>
-              )}
-            </>
-          )}
+                <button
+                  onClick={() => handleAction('deny')}
+                  disabled={submitting}
+                  className="flex-1 bg-[#2A2929] hover:bg-[#3A3939] disabled:opacity-50 text-white rounded-[8px] py-[10px] px-[16px] text-[14px] font-semibold transition-colors"
+                >
+                  Deny
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={signIn}
+                className="bg-[#612BD3] hover:bg-[#7B3FF2] text-white rounded-[8px] py-[10px] px-[16px] text-[14px] font-semibold transition-colors"
+              >
+                Sign in to Brand Hub
+              </button>
+            )}
+          </>
         </div>
       </div>
     </div>
