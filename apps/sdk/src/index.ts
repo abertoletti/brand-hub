@@ -12,11 +12,18 @@ function toQueryString(obj: Record<string, any>): string {
   return params.toString();
 }
 
-export default class Postiz {
+export default class BrandHubPublicApi {
   constructor(
     private _apiKey: string,
-    private _path = 'https://api.postiz.com'
-  ) {}
+    private _path: string
+  ) {
+    const endpoint = new URL(_path);
+    if (endpoint.protocol !== 'https:' &&
+      !(endpoint.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname))) {
+      throw new Error('Use an HTTPS API endpoint or local loopback');
+    }
+    this._path = _path.replace(/\/+$/, '');
+  }
 
   async post(posts: CreatePostDto) {
     return (
