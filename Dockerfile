@@ -49,6 +49,7 @@ RUN node /opt/postiz-railway/cookie-domains.test.cjs \
  && node /opt/postiz-railway/unify-postiz-ui.cjs \
  && node /opt/postiz-railway/reduce-process-overhead.cjs \
  && node --test /opt/postiz-railway/hub/domain.test.cjs \
+ && node --test /opt/postiz-railway/hub/mcp.test.cjs \
  && node --test /opt/postiz-railway/hub/discovery.test.cjs \
  && node --test /opt/postiz-railway/hub/credentials.test.cjs \
  && node --check /opt/postiz-railway/hub/credentials.cjs \

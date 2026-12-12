@@ -1,11 +1,11 @@
-const path=require('node:path'),fs=require('node:fs/promises'),crypto=require('node:crypto');
+const path=require('node:path'),fs=require('node:fs/promises');
 const {createRequire}=require('node:module');
 const dep=createRequire('/app/package.json');
 const express=dep('express'), sharp=dep('sharp'), multer=dep('multer');
-const {cleanBrand,youtubeDescription,bannerSvg,snapshot,mergeBranding,fail,text,platforms}=require('./domain.cjs');
+const {youtubeDescription,snapshot,mergeBranding,fail}=require('./domain.cjs');
 const base='/app/apps/backend/dist';
 const uploadDir='/uploads/.brand-hub';
-const uuid=()=>crypto.randomUUID();
+const {createStore,maxBytes}=require('./store.cjs');
 const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
 async function mountHub(app) {
   const {AuthMiddleware}=require(base+'/apps/backend/src/services/auth/auth.middleware.js');
@@ -15,20 +15,7 @@ async function mountHub(app) {
   await db.$executeRawUnsafe('CREATE SCHEMA IF NOT EXISTS brand_hub');
   await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS brand_hub.documents (org_id text NOT NULL,id text NOT NULL,kind text NOT NULL,version integer NOT NULL DEFAULT 1,data jsonb NOT NULL,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(org_id,id))`);
   await fs.mkdir(uploadDir,{recursive:true});
-  async function list(org,kind) { return db.$queryRawUnsafe('SELECT id,version,data FROM brand_hub.documents WHERE org_id=$1 AND kind=$2 ORDER BY updated_at DESC',org,kind); }
-  async function get(org,id,kind) { const rows=await db.$queryRawUnsafe('SELECT id,version,data FROM brand_hub.documents WHERE org_id=$1 AND id=$2 AND kind=$3',org,id,kind); if(!rows.length) fail('Elemento non trovato.',404); return rows[0]; }
-  async function save(org,id,kind,data,version) {
-    if(!id) {id=uuid(); await db.$executeRawUnsafe('INSERT INTO brand_hub.documents(org_id,id,kind,data) VALUES($1,$2,$3,$4::jsonb)',org,id,kind,JSON.stringify(data));}
-    else {if(!Number.isInteger(version))fail('Versione mancante. Ricarica la pagina.',409);const count=await db.$executeRawUnsafe('UPDATE brand_hub.documents SET data=$1::jsonb,version=version+1,updated_at=now() WHERE org_id=$2 AND id=$3 AND kind=$4 AND version=$5',JSON.stringify(data),org,id,kind,version);if(!count)fail('Questo elemento è stato modificato. Ricarica prima di salvare.',409);}
-    return get(org,id,kind);
-  }
-  async function asset(org,id) { const row=await get(org,id,'asset');return {...row,file:path.join(uploadDir,row.id+'.png')}; }
-  async function artwork(org,brand,kind) {
-    if(kind==='avatar') {if(!brand.logoId)fail('Carica e scegli un logo prima di esportare l’avatar.');const logo=await asset(org,brand.logoId);return sharp(logo.file).resize(800,800,{fit:'contain',background:'#ffffff'}).png().toBuffer();}
-    let image=sharp(Buffer.from(bannerSvg(brand)));
-    if(brand.logoId){const logo=await asset(org,brand.logoId);const buffer=await sharp(logo.file).resize(280,280,{fit:'contain',background:'#ffffff00'}).png().toBuffer();image=image.composite([{input:buffer,left:650,top:580}]);}
-    return image.png().toBuffer();
-  }
+  const {list,get,save,asset,artwork,channels:readChannels,createBrand,updateBrand,uploadAsset,saveContent}=createStore(db,sharp,uploadDir);
   const router=express.Router();
   router.use((req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');res.setHeader('Cache-Control','no-store');next();});
   router.use('/static',express.static(path.join(__dirname,'public'),{index:false}));
@@ -37,34 +24,18 @@ async function mountHub(app) {
   router.use((req,res,next)=>{if(!['GET','HEAD','OPTIONS'].includes(req.method)){const expected=new URL(process.env.FRONTEND_URL).origin;if(req.headers.origin!==expected)return res.status(403).json({error:'Origine della richiesta non valida.'});const membership=req.org?.users?.[0];if(!membership||membership.disabled)return res.status(403).json({error:'Accesso al workspace non consentito.'});}next();});
   router.use(express.json({limit:'1mb'}));
   router.get('/',(req,res)=>{res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://yt3.ggpht.com https://yt3.googleusercontent.com; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'");res.sendFile(path.join(__dirname,'public/index.html'));});
-  router.get('/api/state',wrap(async(req,res)=>{const org=req.org.id;const [brands,assets,contents,channels]=await Promise.all([list(org,'brand'),list(org,'asset'),list(org,'content'),db.integration.findMany({where:{organizationId:org,deletedAt:null,inBetweenSteps:false},select:{id:true,name:true,customName:true,providerIdentifier:true,internalId:true,disabled:true,refreshNeeded:true}})]);res.json({user:{name:req.user.name,email:req.user.email},brands,assets,contents,channels});}));
-  router.post('/api/brands',wrap(async(req,res)=>res.json(await save(req.org.id,null,'brand',cleanBrand(req.body)))));
-  router.put('/api/brands/:id',wrap(async(req,res)=>{
-    const existing=await get(req.org.id,req.params.id,'brand'),data=cleanBrand(req.body.data);
-    if(data.logoId){const logo=await get(req.org.id,data.logoId,'asset');if(logo.data.brandId!==existing.id)fail('Il logo deve appartenere a questo brand.');}
-    const channels=await db.integration.findMany({where:{id:{in:data.channelIds},organizationId:req.org.id,deletedAt:null,inBetweenSteps:false},select:{id:true}});
-    if(channels.length!==data.channelIds.length)fail('Un canale selezionato non è disponibile.');
-    const others=await list(req.org.id,'brand');if(others.some(b=>b.id!==existing.id&&b.data.channelIds.some(id=>data.channelIds.includes(id))))fail('Questo canale è già assegnato a un altro brand.');
-    res.json(await save(req.org.id,existing.id,'brand',data,req.body.version));
-  }));
-  const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:10*1024*1024,files:1}});
+  router.get('/api/state',wrap(async(req,res)=>{const org=req.org.id;const [brands,assets,contents,channels]=await Promise.all([list(org,'brand'),list(org,'asset'),list(org,'content'),readChannels(org)]);res.json({user:{name:req.user.name,email:req.user.email},brands,assets,contents,channels});}));
+  router.post('/api/brands',wrap(async(req,res)=>res.json(await createBrand(req.org.id,req.body))));
+  router.put('/api/brands/:id',wrap(async(req,res)=>res.json(await updateBrand(req.org.id,req.params.id,req.body.version,req.body.data))));
+  const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:maxBytes,files:1}});
   router.post('/api/brands/:id/assets',upload.single('file'),wrap(async(req,res)=>{
-    await get(req.org.id,req.params.id,'brand');if(!req.file)fail('Scegli un’immagine PNG, JPEG o WebP.');
+    if(!req.file)fail('Scegli un’immagine PNG, JPEG o WebP.');
     if(!['image/png','image/jpeg','image/webp'].includes(req.file.mimetype))fail('Sono supportate immagini PNG, JPEG e WebP.');
-    const image=sharp(req.file.buffer,{limitInputPixels:25000000}),info=await image.metadata();if(!['png','jpeg','webp'].includes(info.format))fail('Formato immagine non valido.');
-    const png=await image.rotate().resize({width:4096,height:4096,fit:'inside',withoutEnlargement:true}).png().toBuffer();
-    const row=await save(req.org.id,null,'asset',{brandId:req.params.id,name:text(req.file.originalname,150),role:['logo','photo','cover'].includes(req.body.role)?req.body.role:'photo',width:info.width,height:info.height});
-    await fs.writeFile(path.join(uploadDir,row.id+'.png'),png,{flag:'wx'});res.json(row);
+    res.json(await uploadAsset(req.org.id,req.params.id,req.file.originalname,req.body.role,req.file.buffer));
   }));
   router.get('/api/assets/:id',wrap(async(req,res)=>{const a=await asset(req.org.id,req.params.id);res.type('png').sendFile(a.file,{dotfiles:'allow'});}));
   router.get('/api/brands/:id/artwork/:kind',wrap(async(req,res)=>{if(!['avatar','banner'].includes(req.params.kind))fail('Formato non disponibile.',404);const {data}=await get(req.org.id,req.params.id,'brand');if(req.query.download)res.attachment(req.params.kind+'.png');res.type('png').send(await artwork(req.org.id,data,req.params.kind));}));
-  router.post('/api/contents',wrap(async(req,res)=>{
-    await get(req.org.id,req.body.brandId,'brand');const title=text(req.body.title,150);if(!title)fail('Inserisci un titolo.');
-    const variants={};for(const platform of platforms)if(req.body.variants?.[platform])variants[platform]={title:text(req.body.variants[platform].title,150),text:text(req.body.variants[platform].text,5000)};
-    const data={brandId:req.body.brandId,title,body:text(req.body.body,5000),variants};
-    if(req.body.id){const old=await get(req.org.id,req.body.id,'content');if(old.data.brandId!==data.brandId)fail('Brand non valido.');}
-    res.json(await save(req.org.id,req.body.id,'content',data,req.body.version));
-  }));
+  router.post('/api/contents',wrap(async(req,res)=>res.json(await saveContent(req.org.id,req.body))));
   async function youtube(req) {
     const brand=await get(req.org.id,req.params.id,'brand');const channelId=req.body.channelId||req.query.channelId;
     if(!brand.data.channelIds.includes(channelId))fail('Associa prima il canale YouTube al brand.');
@@ -99,4 +70,9 @@ async function mountHub(app) {
   app.use('/hub',router);
   console.log('Brand Hub mounted at /hub/');
 }
-module.exports={mountHub};
+function mcpTools(app,getAuth) {
+  const {PrismaService}=require(base+'/libraries/nestjs-libraries/src/database/prisma/prisma.service.js');
+  const db=app.get(PrismaService,{strict:false});
+  return require('./mcp.cjs').buildTools(createStore(db,sharp,uploadDir),getAuth,dep);
+}
+module.exports={mountHub,mcpTools};

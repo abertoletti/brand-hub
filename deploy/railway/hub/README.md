@@ -90,3 +90,38 @@ Reference APIs:
 - https://support.google.com/youtube/answer/10456525
 
 This extension is distributed under the repository's AGPL-3.0 license.
+
+## Managing brands through MCP
+
+The production Dockerfile installs 15 tools on the existing authenticated MCP
+server. Use the organization's bearer key at `/api/mcp` through Nginx. The
+organization comes from the authenticated request. Anyone with that key can
+manage all its brands. The remote self-hosted relay is unchanged.
+
+| Area | Tools | Usage |
+| --- | --- | --- |
+| Identity | `brandList`, `brandGet`, `brandCreate`, `brandUpdate` | Find a brand before creating it. Patch only the desired identity fields. |
+| Materials | `brandAssetList`, `brandAssetPreview`, `brandAssetUpload`, `brandAssetUpdate` | Upload raw standard Base64 PNG, JPEG or WebP up to 3,000,000 bytes before encoding. Rename or change the role to `logo`, `photo` or `cover`. |
+| Templates | `brandArtworkCreate` | Save an `avatar` or `banner` in the library using the current brand version. |
+| Channels | `brandChannelList`, `brandChannelAssign` | Move an existing integration or remove its local assignment. OAuth grants stay intact. |
+| Drafts | `brandContentList`, `brandContentGet`, `brandContentCreate`, `brandContentUpdate` | Edit copy and independent variants for YouTube, Instagram, Facebook, TikTok, LinkedIn and X. |
+
+For example, call `brandCreate` with `{"name":"Example"}`. Pass the returned
+`id` as `brandId` to `brandAssetUpload` with `name`, `role` and `base64`.
+Select the resulting image as the official logo with `brandUpdate` using
+`{"brandId":"<brand UUID>","version":1,"changes":{"logoId":"<asset UUID>"}}`.
+The asset role alone does not change the official logo.
+
+Use the current document version for each update. On conflict, read again
+and reconcile changes. For `brandChannelAssign`, supply `channelId` and the
+exact `previousBrandId` from the channel listing (null when unassigned).
+Set `brandId` to the destination UUID or null to unlink. Refresh affected
+brands after a move. These tools do not publish posts or change social profiles.
+
+The Docker build runs `mcp.test.cjs`. For HTTP integration testing, use a
+disposable production container with a fresh PostgreSQL database and isolated
+uploads. Set the normal Compose environment, run the Compose Prisma db push
+step, then run `BRAND_HUB_TEST_DB=disposable node /opt/postiz-railway/hub/mcp.integration.cjs`.
+The test uses synthetic authentication and channel fixtures, the compiled MCP
+transport, real Prisma queries and private image storage. Discard the test
+container and database afterwards.
