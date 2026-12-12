@@ -15,7 +15,7 @@ export class UploadWidgetStatusTool implements AgentToolInterface {
     return createTool({
       id: 'uploadWidgetStatusTool',
       description: `List the media the user uploaded with the upload widget, using the sessionId returned by uploadWidgetTool.
-Only for files uploaded through the upload widget (uploadWidgetTool, shown in apps that display MCP Apps). For a media id returned by uploadFromUrlTool, the public API or the Postiz CLI, use mediaStatusTool instead.
+Only for files uploaded through the upload widget (uploadWidgetTool, shown in apps that display MCP Apps). For a media id returned by uploadFromUrlTool, the public API or the Brand Hub CLI, use mediaStatusTool instead.
 It lists only the files uploaded in that widget session, not the whole media library.
 An empty list means the user did not upload anything yet. A media with the status "processing" is still being prepared: wait about 10 seconds and call again.
 A media with the status "ready" can be used as a post attachment with its { id, path }. "ready" with a warning means the adjustment failed and the original file was kept and will be used for publishing.`,

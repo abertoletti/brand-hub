@@ -59,6 +59,9 @@ async function start() {
     },
   });
 
+  if (process.env.BRAND_HUB_MODULE) {
+    await require(process.env.BRAND_HUB_MODULE).mountHub(app);
+  }
   await startMcp(app);
 
   app.useGlobalPipes(

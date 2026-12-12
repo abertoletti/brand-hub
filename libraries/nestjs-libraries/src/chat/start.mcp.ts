@@ -8,7 +8,7 @@ import {
   OAuthService,
   selfHostedRelayEnabled,
 } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service';
-import { runWithContext } from './async.storage';
+import { getAuth, runWithContext } from './async.storage';
 import { createOAuthMiddleware } from './oauth-middleware';
 import { UPLOAD_WIDGET_URI, uploadWidgetHtml } from '@gitroom/nestjs-libraries/chat/ui/upload.widget';
 import { CLIPPING_WIDGET_URI, clippingWidgetHtml } from '@gitroom/nestjs-libraries/chat/ui/clipping.widget';
@@ -70,8 +70,13 @@ export const startMcp = async (app: INestApplication) => {
   const mastra = await mastraService.mastra();
   const agent = mastra.getAgent('postiz');
   const agentTools = await agent.listTools();
+  const hub = process.env.BRAND_HUB_MODULE
+    ? require(process.env.BRAND_HUB_MODULE)
+    : undefined;
+  const hubTools = hub?.mcpTools(app, getAuth, agentTools) || {};
   const tools = {
     ...agentTools,
+    ...hubTools,
     // tools that only make sense inside an MCP host (ui:// widgets)
     ...(await loadToolsService.loadTools(true)),
   };
@@ -140,7 +145,7 @@ export const startMcp = async (app: INestApplication) => {
   };
 
   const serverConfig = {
-    name: 'Postiz MCP',
+    name: 'Brand Hub MCP',
     version: '1.0.0',
     tools,
     agents: { postiz: agent },
@@ -153,7 +158,7 @@ export const startMcp = async (app: INestApplication) => {
   // exposed as an annotation-less catch-all ask_postiz tool, which the
   // ChatGPT and Claude directory reviews reject
   const oauthServer = new MCPServer({
-    name: 'Postiz MCP',
+    name: 'Brand Hub MCP',
     version: '1.0.0',
     protocolVersion: '2026-07-28',
     tools,
@@ -164,7 +169,7 @@ export const startMcp = async (app: INestApplication) => {
   const { [CLIPPING_WIDGET_URI]: hiddenWidget, ...claudeAppResources } = appResources as Record<string, (typeof appResources)[typeof UPLOAD_WIDGET_URI]>;
 
   const claudeOauthServer = new MCPServer({
-    name: 'Postiz MCP',
+    name: 'Brand Hub MCP',
     version: '1.0.0',
     protocolVersion: '2026-07-28',
     tools: claudeTools,
@@ -178,13 +183,13 @@ export const startMcp = async (app: INestApplication) => {
   if (selfHostedRelayEnabled()) {
     const selfHostedTools = mcpRelayService.tools(agentTools);
     selfHostedServer = new MCPServer({
-      name: 'Postiz MCP',
+      name: 'Brand Hub MCP',
       version: '1.0.0',
       protocolVersion: '2026-07-28',
       tools: selfHostedTools,
     });
     claudeSelfHostedServer = new MCPServer({
-      name: 'Postiz MCP',
+      name: 'Brand Hub MCP',
       version: '1.0.0',
       protocolVersion: '2026-07-28',
       tools: withoutClaudeHidden(selfHostedTools),

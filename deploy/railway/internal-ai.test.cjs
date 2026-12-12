@@ -56,7 +56,7 @@ async function main() {
     './mcp.relay.service': { McpRelayService },
   }, { NEXT_PUBLIC_BACKEND_URL: 'https://example.com/api' });
   await assert.rejects(startMcp({ get: token => token === LoadToolsService ? loader : {} }), error => error === stop);
-  assert.equal(config.name, 'Postiz MCP');
+  assert.equal(config.name, 'Brand Hub MCP');
   assert.equal(config.agents, undefined);
   assert.deepEqual(Object.keys(config.tools), ['integrationList', 'integrationSchedulePostTool', 'postsListTool', 'uploadWidgetTool']);
 

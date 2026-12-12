@@ -28,19 +28,18 @@ RUN NODE_OPTIONS="--max-old-space-size=4096" pnpm run build
 CMD ["sh", "-c", "nginx && pnpm run pm2"]
 
 FROM source AS production
+ENV BRAND_HUB_MODULE=/opt/postiz-railway/hub/server.cjs
 
 RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/*
 
 COPY deploy/railway/cookie-domains.test.cjs deploy/railway/disable-internal-ai.cjs deploy/railway/internal-ai.test.cjs /opt/postiz-railway/
-COPY deploy/railway/brand-hub-backend-copy.cjs /opt/postiz-railway/
 COPY deploy/railway/patch-meta-analytics.cjs deploy/railway/meta-analytics.test.cjs /opt/postiz-railway/
 COPY deploy/railway/ecosystem.config.cjs deploy/railway/reduce-process-overhead.cjs /opt/postiz-railway/
 COPY deploy/railway/hub /opt/postiz-railway/hub
 COPY deploy/railway/install-hub.cjs /opt/postiz-railway/
 COPY deploy/railway/unify-postiz-ui.cjs deploy/railway/brand-hub-native-ui.cjs deploy/railway/brand-hub-native-ui.test.cjs /opt/postiz-railway/
 RUN node /opt/postiz-railway/cookie-domains.test.cjs \
- && node /opt/postiz-railway/brand-hub-backend-copy.cjs \
  && node /opt/postiz-railway/patch-meta-analytics.cjs \
  && node --test /opt/postiz-railway/meta-analytics.test.cjs \
  && node /opt/postiz-railway/disable-internal-ai.cjs \

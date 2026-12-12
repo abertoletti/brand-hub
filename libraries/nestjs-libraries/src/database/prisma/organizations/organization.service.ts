@@ -143,7 +143,7 @@ export class OrganizationService {
       body.email
     );
     if (!users.length) {
-      throw new HttpException('No Postiz account found for this email', 400);
+      throw new HttpException('No Brand Hub account found for this email', 400);
     }
 
     if (users.length > 1) {

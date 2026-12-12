@@ -50,7 +50,7 @@ export const hubspotInstallUrl = () => {
 
 // Postiz Cloud only, a self-hosted install has nothing to relay to
 export const selfHostedRelayEnabled = () =>
-  process.env.MCP_SELF_HOSTED_RELAY === 'true';
+  false;
 
 // Verified-domain match: exact host or a subdomain of it (spoof-safe, the
 // leading dot means evilclaude.ai and claude.ai.evil.com are both rejected)
