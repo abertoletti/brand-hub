@@ -1,0 +1,34 @@
+name: brand-hub
+
+# Always-on Brand Hub on the Mac mini. Layered over compose.local.yaml:
+# runs a prebuilt image, serves the Tailscale hostname and restarts on boot.
+services:
+  app:
+    image: ${BRAND_HUB_APP_IMAGE:?set BRAND_HUB_APP_IMAGE}
+    build: !reset null
+    restart: unless-stopped
+    environment:
+      MAIN_URL: ${BRAND_HUB_PUBLIC_URL:?set BRAND_HUB_PUBLIC_URL}
+      FRONTEND_URL: ${BRAND_HUB_PUBLIC_URL}
+      NEXT_PUBLIC_BACKEND_URL: ${BRAND_HUB_PUBLIC_URL}/api
+      JWT_SECRET: ${BRAND_HUB_LOCAL_JWT_SECRET:?set BRAND_HUB_LOCAL_JWT_SECRET}
+      DISABLE_REGISTRATION: ${BRAND_HUB_DISABLE_REGISTRATION:-true}
+      X_API_KEY: ${BRAND_HUB_LOCAL_X_API_KEY:-}
+      X_API_SECRET: ${BRAND_HUB_LOCAL_X_API_SECRET:-}
+      # Keep local storage until the R2 bucket, CORS and public read URL are ready.
+      STORAGE_PROVIDER: ${BRAND_HUB_LOCAL_STORAGE_PROVIDER:-local}
+      CLOUDFLARE_ACCOUNT_ID: ${BRAND_HUB_LOCAL_CLOUDFLARE_ACCOUNT_ID:-}
+      CLOUDFLARE_ACCESS_KEY: ${BRAND_HUB_LOCAL_CLOUDFLARE_ACCESS_KEY:-}
+      CLOUDFLARE_SECRET_ACCESS_KEY: ${BRAND_HUB_LOCAL_CLOUDFLARE_SECRET_ACCESS_KEY:-}
+      CLOUDFLARE_REGION: auto
+      CLOUDFLARE_BUCKETNAME: ${BRAND_HUB_LOCAL_CLOUDFLARE_BUCKETNAME:-}
+      CLOUDFLARE_BUCKET_URL: ${BRAND_HUB_LOCAL_CLOUDFLARE_BUCKET_URL:-}
+
+  postgres:
+    restart: unless-stopped
+
+  redis:
+    restart: unless-stopped
+
+  temporal:
+    restart: unless-stopped
