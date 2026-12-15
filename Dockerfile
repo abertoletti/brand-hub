@@ -19,7 +19,9 @@ WORKDIR /app
 
 COPY package.json ./
 RUN npm --no-update-notifier --no-fund --global install "$(node -p "require('./package.json').packageManager")" pm2
-COPY . /app
+# The Hub is mounted separately in production. Only the logo is needed at build time.
+COPY --exclude=deploy/railway/hub . /app
+COPY deploy/railway/hub/public/logo.svg /app/deploy/railway/hub/public/logo.svg
 COPY var/docker/nginx.conf /etc/nginx/nginx.conf
 
 RUN pnpm install --frozen-lockfile

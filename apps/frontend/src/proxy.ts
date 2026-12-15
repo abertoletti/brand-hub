@@ -165,6 +165,20 @@ export async function proxy(request: NextRequest) {
       }
       return redirect;
     }
+    // Keep callbacks, previews and deep links in the full editor.
+    if (process.env.BRAND_HUB_MODULE) {
+      const pages: Record<string, string> = {
+        '/': 'calendar',
+        '/launches': 'calendar',
+        '/analytics': 'analytics',
+        '/media': 'media',
+        '/settings': 'settings',
+      };
+      const target = pages[nextUrl.pathname];
+      if (target && (nextUrl.pathname === '/' || !nextUrl.search)) {
+        return NextResponse.redirect(new URL('/hub/#' + target, nextUrl.href));
+      }
+    }
     if (nextUrl.pathname === '/') {
       return NextResponse.redirect(
         new URL(

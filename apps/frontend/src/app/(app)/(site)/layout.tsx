@@ -5,5 +5,9 @@ export default async function Layout({
 }: {
   children: React.ReactNode;
 }) {
-  return <LayoutComponent>{children}</LayoutComponent>;
+  return (
+    <LayoutComponent brandWorkspace={!!process.env.BRAND_HUB_MODULE}>
+      {children}
+    </LayoutComponent>
+  );
 }

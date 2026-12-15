@@ -1,6 +1,7 @@
 'use client';
 
 import React, { ReactNode, useCallback, useEffect, useState } from 'react';
+import { BrandNavigation } from './brand-navigation';
 import { Logo } from '@gitroom/frontend/components/new-layout/logo';
 import { jakartaSans } from '@gitroom/frontend/fonts/plus-jakarta-sans/plus.jakarta.sans.font';
 const ModeComponent = dynamic(
@@ -45,7 +46,13 @@ import { TrialTracker } from '@gitroom/frontend/components/layout/gtm.component'
 import { setSentryUser } from '@gitroom/react/sentry/initialize.sentry.client';
 import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 
-export const LayoutComponent = ({ children }: { children: ReactNode }) => {
+export const LayoutComponent = ({
+  children,
+  brandWorkspace,
+}: {
+  children: ReactNode;
+  brandWorkspace?: boolean;
+}) => {
   const fetch = useFetch();
 
   const { backendUrl, billingEnabled, isGeneral } = useVariables();
@@ -118,28 +125,39 @@ export const LayoutComponent = ({ children }: { children: ReactNode }) => {
                         onClick={() => setMenuOpen(false)}
                       />
                     )}
-                    <div
-                      className={clsx(
-                        'flex flex-col bg-newBgColorInner w-[80px] rounded-[12px] mobile:fixed mobile:top-0 mobile:bottom-0 mobile:start-0 mobile:z-[491] mobile:rounded-none mobile:overflow-y-auto mobile:overflow-x-hidden',
-                        !menuOpen && 'mobile:hidden'
-                      )}
-                      onClick={() => setMenuOpen(false)}
-                    >
+                    {brandWorkspace ? (
                       <div
-                        id="left-menu"
                         className={clsx(
-                          'fixed h-full w-[64px] start-[20px] flex flex-1 top-0 mobile:static mobile:h-auto mobile:min-h-full mobile:mx-auto',
-                          user?.admin && 'pt-[52px] max-h-[1000px]:w-[500px]'
+                          'shrink-0 flex mobile:fixed mobile:inset-y-0 mobile:start-0 mobile:z-[491]',
+                          !menuOpen && 'mobile:hidden'
                         )}
                       >
-                        <div className="flex flex-col h-full gap-[32px] mobile:gap-[16px] flex-1 pt-[12px] pb-[20px] mobile:pb-[12px]">
-                          <div className="flex justify-center">
-                            <Logo />
+                        <BrandNavigation onClose={() => setMenuOpen(false)} />
+                      </div>
+                    ) : (
+                      <div
+                        className={clsx(
+                          'flex flex-col bg-newBgColorInner w-[80px] rounded-[12px] mobile:fixed mobile:top-0 mobile:bottom-0 mobile:start-0 mobile:z-[491] mobile:rounded-none mobile:overflow-y-auto mobile:overflow-x-hidden',
+                          !menuOpen && 'mobile:hidden'
+                        )}
+                        onClick={() => setMenuOpen(false)}
+                      >
+                        <div
+                          id="left-menu"
+                          className={clsx(
+                            'fixed h-full w-[64px] start-[20px] flex flex-1 top-0 mobile:static mobile:h-auto mobile:min-h-full mobile:mx-auto',
+                            user?.admin && 'pt-[52px] max-h-[1000px]:w-[500px]'
+                          )}
+                        >
+                          <div className="flex flex-col h-full gap-[32px] mobile:gap-[16px] flex-1 pt-[12px] pb-[20px] mobile:pb-[12px]">
+                            <div className="flex justify-center">
+                              <Logo />
+                            </div>
+                            <TopMenu />
                           </div>
-                          <TopMenu />
                         </div>
                       </div>
-                    </div>
+                    )}
                     <div className="flex-1 min-w-0 bg-newBgLineColor rounded-[12px] overflow-hidden flex flex-col gap-[1px] blurMe">
                       {/* relative: the notifications popup spans this bar on phones */}
                       <div className="relative flex bg-newBgColorInner h-[80px] mobile:h-[64px] px-[20px] mobile:px-[12px] gap-[12px] items-center">

@@ -483,7 +483,7 @@ export const LaunchesComponent = () => {
   const [collapseMenu, setCollapseMenu] = useCookie('collapseMenu', '0');
   const [channelsOpen, setChannelsOpen] = useState(false);
   const [mode] = useCookie('mode', 'dark');
-  const { isLoading, data: integrations, mutate } = useIntegrationList();
+  const { isLoading, data: integrations, mutate, error } = useIntegrationList();
 
   const totalNonDisabledChannels = useMemo(() => {
     return (
@@ -637,6 +637,12 @@ export const LaunchesComponent = () => {
       window.close();
     }
   }, []);
+  if (error || (search.get('brand') && !isLoading && !integrations.length)) {
+    return <div className="p-[24px]">
+      {error ? 'Impossibile caricare i canali.' : 'Questo brand non ha canali disponibili.'}
+      {' '}<a href="/hub/#brands" className="underline">Gestisci brand</a>
+    </div>;
+  }
   if (isLoading || reload) {
     return (
       <div className="bg-newBgColorInner p-[20px] flex flex-1 flex-col gap-[15px] transition-all items-center justify-center">

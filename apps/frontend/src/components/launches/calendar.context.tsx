@@ -197,15 +197,21 @@ export const CalendarWeekProvider: FC<{
   const initStartDate = searchParams.get('startDate');
   const initEndDate = searchParams.get('endDate');
   const initCustomer = searchParams.get('customer');
+  const brand = searchParams.get('brand');
 
   const initialRange =
     initStartDate && initEndDate
       ? { startDate: initStartDate, endDate: initEndDate }
       : getDateRange(display);
 
-  const [selectedChannels, setSelectedChannelsRaw] = useState<
+  const [channelSelection, setSelectedChannelsRaw] = useState<
     string[] | null
   >(null);
+  const selectedChannels = useMemo(() => {
+    if (!brand) return channelSelection;
+    const ids = integrations.map((channel) => channel.id);
+    return channelSelection ? ids.filter((id) => channelSelection.includes(id)) : ids;
+  }, [brand, channelSelection, integrations]);
   const setSelectedChannels = useCallback((next: string[] | null) => {
     setSelectedChannelsRaw(next);
     setListPage(0);
@@ -334,6 +340,7 @@ export const CalendarWeekProvider: FC<{
       }
 
       const path = [
+        brand ? 'brand=' + encodeURIComponent(brand) : '',
         `startDate=${newFilters.startDate}`,
         `endDate=${newFilters.endDate}`,
         `display=${newFilters.display}`,
@@ -341,7 +348,7 @@ export const CalendarWeekProvider: FC<{
       ].filter((f) => f);
       window.history.replaceState(null, '', `/launches?${path.join('&')}`);
     },
-    []
+    [brand]
   );
 
   const filterByChannels = useCallback(
@@ -418,10 +425,10 @@ export const CalendarWeekProvider: FC<{
         setFilters: setFiltersWrapper,
         changeDate,
         comments,
-        sets: sets || [],
+        sets: brand ? [] : sets || [],
         signature: sign,
         // List view specific
-        listPosts,
+        listPosts: brand ? filterByChannels(listPosts) : listPosts,
         listPage,
         listTotalPages,
         setListPage,

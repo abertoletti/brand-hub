@@ -12,6 +12,7 @@ import React, {
   useState,
 } from 'react';
 import { Button } from '@gitroom/react/form/button';
+import { useSearchParams } from 'next/navigation';
 import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
@@ -218,6 +219,7 @@ export const MediaBox: FC<{
   type?: 'image' | 'image-static' | 'video';
   closeModal: () => void;
 }> = ({ type, standalone, setMedia }) => {
+  const brand = useSearchParams().get('brand');
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState('');
   const [debouncedSearch] = useDebounce(search, 300);
@@ -232,10 +234,17 @@ export const MediaBox: FC<{
     if (debouncedSearch.trim()) {
       params.set('search', debouncedSearch.trim());
     }
+    if (brand) {
+      params.set('brands', brand);
+      params.set('ready', '1');
+      const response = await window.fetch('/hub/api/library?' + params);
+      if (!response.ok) throw new Error('Media non disponibili.');
+      return response.json();
+    }
     return (await fetch(`/media?${params.toString()}`)).json();
-  }, [page, debouncedSearch]);
+  }, [brand, page, debouncedSearch]);
   const { data, mutate, isLoading } = useSWR(
-    `get-media-${page}-${debouncedSearch}`,
+    `get-media-${brand || ''}-${page}-${debouncedSearch}`,
     loadMedia
   );
   const [selected, setSelected] = useState([]);
@@ -254,6 +263,21 @@ export const MediaBox: FC<{
         ? 'video/mp4'
         : 'image/*,video/mp4',
     onUploadSuccess: async (arr) => {
+      if (brand) {
+        try {
+          for (const media of arr) {
+            const result = await window.fetch('/hub/api/library/assign', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ brandId: brand, mediaId: media.id }),
+            });
+            if (!result.ok) throw new Error();
+          }
+        } catch {
+          toaster.show('Verifica i file da assegnare in Media prima di continuare.', 'warning');
+          return;
+        }
+      }
       await mutate();
       if (standalone) {
         return;
