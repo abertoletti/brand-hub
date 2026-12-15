@@ -1,0 +1,212 @@
+const { fail, text } = require('./domain.cjs');
+
+// A missing selection means the entire workspace, including unassigned channels.
+// Never widen an explicit filter when a brand disappears or the URL is malformed.
+async function selection(store, org, query) {
+  if (query === undefined) return null;
+  if (typeof query !== 'string' || !query) fail('Selezione brand non valida.');
+  const ids = new Set(query.split(','));
+  const brands = (await store.list(org, 'brand')).filter((b) => ids.has(b.id));
+  if (brands.length !== ids.size) fail('Ricarica la selezione dei brand.', 409);
+  return brands;
+}
+function pageNumber(page = '1') {
+  const n = Number(page);
+  if (!Number.isSafeInteger(n) || n < 1 || n > 100000)
+    fail('Pagina non valida.');
+  return n;
+}
+async function postList(db, store, org, q) {
+  const brands = await selection(store, org, q.brands);
+  const where = { organizationId: org, deletedAt: null, parentPostId: null };
+  if (brands)
+    where.integrationId = { in: brands.flatMap((b) => b.data.channelIds) };
+  if (q.view === 'recurring') where.intervalInDays = { gt: 0 };
+  else if (q.view === 'published') where.state = 'PUBLISHED';
+  else if (q.view === 'drafts') where.state = 'DRAFT';
+  else {
+    const from = new Date(q.from),
+      to = new Date(q.to);
+    if (!(to > from) || to - from > 32 * 86400000) fail('Periodo non valido.');
+    where.publishDate = { gte: from, lt: to };
+  }
+  const take = 100;
+  const results = await db.post.findMany({
+    where,
+    select: {
+      id: true,
+      integrationId: true,
+      publishDate: true,
+      state: true,
+      title: true,
+      content: true,
+      batchId: true,
+      intervalInDays: true,
+      releaseURL: true,
+    },
+    orderBy: [
+      {
+        publishDate:
+          q.view === 'published' || q.view === 'drafts' ? 'desc' : 'asc',
+      },
+      { id: 'asc' },
+    ],
+    take: take + 1,
+    skip: (pageNumber(q.page) - 1) * take,
+  });
+  return { results: results.slice(0, take), more: results.length > take };
+}
+
+async function library(db, store, org, q) {
+  const brands = await selection(store, org, q.brands);
+  const links = await store.list(org, 'media');
+  const owners = new Map(links.map((l) => [l.data.mediaId, l.data.brandId]));
+  const where = { organizationId: org, deletedAt: null };
+  if (q.ready === '1') where.status = { not: 'processing' };
+  if (brands) {
+    const ids = new Set(brands.map((b) => b.id));
+    where.id = {
+      in: [...owners].filter(([, owner]) => ids.has(owner)).map(([id]) => id),
+    };
+  } else if (q.unassigned === '1') where.id = { notIn: [...owners.keys()] };
+  if (q.search)
+    where.originalName = { contains: text(q.search, 120), mode: 'insensitive' };
+  const take = 18,
+    skip = (pageNumber(q.page) - 1) * take;
+  const [count, rows] = await Promise.all([
+    db.media.count({ where }),
+    db.media.findMany({
+      where,
+      skip,
+      take,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: {
+        id: true,
+        name: true,
+        originalName: true,
+        type: true,
+        path: true,
+        thumbnail: true,
+        createdAt: true,
+        alt: true,
+        thumbnailTimestamp: true,
+        status: true,
+      },
+    }),
+  ]);
+  return {
+    pages: Math.ceil(count / take),
+    results: rows.map((m) => ({ ...m, brandId: owners.get(m.id) || null })),
+  };
+}
+async function assignMedia(db, store, org, { brandId, mediaId }) {
+  if (typeof brandId !== 'string' || typeof mediaId !== 'string')
+    fail('Seleziona brand e file.');
+  await store.get(org, brandId, 'brand');
+  return db.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe(
+      'SELECT pg_advisory_xact_lock(hashtext($1))',
+      org
+    );
+    const file = await tx.media.findFirst({
+      where: { id: mediaId, organizationId: org, deletedAt: null },
+      select: { id: true },
+    });
+    if (!file) fail('File non disponibile.', 404);
+    const [existing] = await tx.$queryRawUnsafe(
+      "SELECT data FROM brand_hub.documents WHERE org_id=$1 AND kind='media' AND data->>'mediaId'=$2",
+      org,
+      mediaId
+    );
+    if (existing && existing.data.brandId !== brandId)
+      fail('File già assegnato. Ricarica la libreria.', 409);
+    if (!existing)
+      await store.save(org, null, 'media', { brandId, mediaId }, null, tx);
+    return { brandId, mediaId };
+  });
+}
+
+function routes({ router, db, store, app, base, wrap }) {
+  router.get(
+    '/api/posts',
+    wrap(async (req, res) =>
+      res.json(await postList(db, store, req.org.id, req.query))
+    )
+  );
+  router.get(
+    '/api/library',
+    wrap(async (req, res) =>
+      res.json(await library(db, store, req.org.id, req.query))
+    )
+  );
+  router.post(
+    '/api/library/assign',
+    wrap(async (req, res) =>
+      res.json(await assignMedia(db, store, req.org.id, req.body))
+    )
+  );
+  router.post(
+    '/api/channels/assign',
+    wrap(async (req, res) => {
+      const { channelId, brandId } = req.body;
+      if (
+        typeof channelId !== 'string' ||
+        typeof brandId !== 'string' ||
+        !brandId
+      )
+        fail('Scegli un canale e un brand.');
+      res.json(
+        await store.assign(req.org.id, {
+          channelId,
+          previousBrandId: null,
+          brandId,
+        })
+      );
+    })
+  );
+  router.post(
+    '/api/series',
+    wrap(async (req, res) => {
+      const org = req.org.id;
+      const { id, version, brandId, paused } = req.body;
+      const name = text(req.body.name, 120),
+        cadence = text(req.body.cadence, 120);
+      if (!name || !brandId) fail('Scegli un brand e il titolo della rubrica.');
+      await store.get(org, brandId, 'brand');
+      if (id && (await store.get(org, id, 'series')).data.brandId !== brandId)
+        fail('Brand non valido.');
+      res.json(
+        await store.save(
+          org,
+          id,
+          'series',
+          { brandId, name, cadence, paused: paused === true },
+          version
+        )
+      );
+    })
+  );
+  router.get(
+    '/api/analytics/:channel',
+    wrap(async (req, res) => {
+      const days = Number(req.query.days);
+      if (![7, 30, 60].includes(days)) fail('Periodo non valido.');
+      const channel = (await store.channels(req.org.id)).find(
+        (c) => c.id === req.params.channel
+      );
+      if (!channel || channel.disabled || channel.refreshNeeded)
+        fail('Canale non disponibile.', 404);
+      const { IntegrationService } = require(base +
+        '/libraries/nestjs-libraries/src/database/prisma/integrations/integration.service.js');
+      try {
+        const rows = await app
+          .get(IntegrationService, { strict: false })
+          .checkAnalytics(req.org, channel.id, String(days));
+        res.json(rows);
+      } catch {
+        fail('Metriche non disponibili per questo canale.', 502);
+      }
+    })
+  );
+}
+module.exports = { routes, selection, postList, library, assignMedia };

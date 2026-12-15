@@ -1,34 +1,683 @@
 /* Brand Hub: no brand-specific defaults. All workspace data comes from the API. */
-const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const names={youtube:'YouTube',instagram:'Instagram',facebook:'Facebook',tiktok:'TikTok',linkedin:'LinkedIn',x:'X'};
-let state,brand,tab='overview',dirty=false,toastTimer,youtubeReview;
-$('#dialog').addEventListener('close',()=>{if(!$('#dialog').open)$('#dialog').replaceChildren();});
-async function api(route,options={}){const response=await fetch('/hub/api'+route,{...options,headers:options.body instanceof FormData?{}:{'Content-Type':'application/json',...options.headers}});const data=await response.json();if(!response.ok)throw Error(data.error||'Operazione non riuscita.');return data;}
-function toast(message,error=false){const el=$('#toast');el.textContent=message;el.className=error?'error':'';el.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.style.display='none',5000);}
-function bind(id,fn){const el=document.getElementById(id);if(el)el.addEventListener('click',async event=>{if(el.dataset.busy)return;el.dataset.busy='1';el.disabled=true;try{await fn(event);}catch(error){toast(error.message,true);}finally{delete el.dataset.busy;el.disabled=false;}});}
-function field(key,label,value='',type='text',hint=''){return `<div class="field"><label for="${key}">${label}</label>${type==='textarea'?`<textarea id="${key}" name="${key}" rows="4">${esc(value)}</textarea>`:`<input id="${key}" name="${key}" type="${type}" value="${esc(value)}" ${key==='name'?'required maxlength="100"':''}>`}${hint?`<small>${hint}</small>`:''}</div>`;}
-function brandAvatar(b){return b.data.logoId?`<img class="avatar" src="/hub/api/assets/${esc(b.data.logoId)}" alt="Logo ${esc(b.data.name)}">`:`<div class="avatar" style="background:${esc(b.data.color)}">${esc(b.data.name.slice(0,2).toUpperCase())}</div>`;}
-function brandAssets(){return state.assets.filter(a=>a.data.brandId===brand.id);}
-function brandChannels(){return state.channels.filter(c=>brand.data.channelIds.includes(c.id));}
-function art(kind){return `/hub/api/brands/${brand.id}/artwork/${kind}?v=${brand.version}`;}
-function heading(title,subtitle,action=''){return `<div class="heading"><div><h1>${esc(title)}</h1><p>${subtitle}</p></div>${action}</div>`;}
-function dialog(title,body){$('#dialog').innerHTML=`<div class="dialog-head"><h2>${title}</h2><button class="close" id="close-dialog" aria-label="Chiudi">×</button></div>${body}`;$('#dialog').showModal();bind('close-dialog',()=>$('#dialog').close());}
-async function load(){state=await api('/state');$('#user').textContent=state.user.email;render();}
-function navigate(hash){if(dirty&&!confirm('Hai modifiche non salvate. Vuoi lasciarle e cambiare pagina?'))return;dirty=false;location.hash=hash;}
-function render(){const parts=location.hash.slice(1).split('/');const inConnections=parts[0]==='connections';for(const [id,active]of [['home-nav',!inConnections&&parts[0]!=='agents'],['agents-nav',parts[0]==='agents'],['connections-nav',inConnections]]){const el=document.getElementById(id);el.classList.toggle('active',active);if(active)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');}brand=state.brands.find(b=>b.id===parts[0]);tab=parts[1]||'overview';$('#brand-nav').innerHTML=state.brands.length?`<div class="brand-sidebar">BRAND</div>${state.brands.map(b=>`<a class="brand-mini ${brand?.id===b.id?'selected':''}" href="#${b.id}/overview"><span class="dot" style="background:${esc(b.data.color)}"></span>${esc(b.data.name)}</a>`).join('')}`:'';$('#breadcrumb').textContent=brand?`I tuoi brand / ${brand.data.name} / ${({overview:'Panoramica',identity:'Identità',assets:'Materiali',channels:'Canali',youtube:'Configura YouTube',contents:'Contenuti'})[tab]||'Panoramica'}`:'Workspace / I tuoi brand';if(parts[0]==='agents')return renderAgents(parts[1]);if(parts[0]==='connections')return connections();if(!brand)return home();const tabs={overview:'Panoramica',identity:'Identità',assets:'Materiali',channels:'Canali',contents:'Contenuti'};$('#app').innerHTML=heading(brand.data.name,esc(brand.data.tagline||'Un’identità condivisa. Una presenza coerente su ogni canale.'),`<a class="btn secondary" href="/launches">Calendario ↗</a>`)+`<nav class="tabs">${Object.entries(tabs).map(([key,title])=>`<button class="tab ${tab===key||(tab==='youtube'&&key==='channels')?'active':''}" data-tab="${key}">${title}</button>`).join('')}</nav><div id="view"></div>`;document.querySelectorAll('[data-tab]').forEach(el=>el.onclick=()=>navigate(brand.id+'/'+el.dataset.tab));({overview,identity,assets,channels,youtube,contents}[tab]||overview)();}
-function home(){const total=state.channels.length;$('#app').innerHTML=heading('I tuoi brand','Identità, materiali e canali dei brand che gestisci.','<button class="btn" id="create-brand">'+uiIcon('plus')+'Nuovo brand</button>')+`<div class="workspace-toolbar"><p>${state.brands.length} ${state.brands.length===1?'brand':'brand'} · ${total} ${total===1?'canale collegato':'canali collegati'}</p><a class="text-link" href="#connections">Gestisci collegamenti</a></div>${state.brands.length?`<div class="grid">${state.brands.map(b=>`<a class="card brand-card" href="#${b.id}/overview"><div class="brand-top">${brandAvatar(b)}<span class="badge">${b.data.channelIds.length} canali</span></div><h2>${esc(b.data.name)}</h2><p>${esc(b.data.tagline||b.data.description.slice(0,130)||'Completa identità e materiali del brand.')}</p><div class="card-foot"><span>Apri brand</span><span aria-hidden="true">→</span></div></a>`).join('')}</div>`:`<div class="empty"><h2>Come vuoi iniziare?</h2><p>Recupera i canali da Google o Meta, oppure crea un brand e completa la sua identità.</p><div class="actions"><a class="btn" href="#connections">Collega un accesso</a><button class="btn secondary" id="empty-create">Crea un brand</button></div></div>`}`;bind('create-brand',createBrand);bind('empty-create',createBrand);}
-function createBrand(){dialog('Nuovo brand',`<p>Parti dalle informazioni essenziali. Puoi completare tutto in seguito.</p><form id="create-form">${field('name','Nome del brand')}${field('tagline','Una frase che lo racconta')}${field('website','Sito web','','url','Se disponibile, includi https://.')}<button class="btn" type="submit">Crea brand →</button></form>`);$('#create-form').onsubmit=async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{const b=await api('/brands',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});$('#dialog').close();await load();navigate(b.id+'/identity');toast('Brand creato. Ora rendilo tuo.');}catch(err){toast(err.message,true);}finally{button.disabled=false;}};}
-function channelStatus(c){return c.refreshNeeded?'Da ricollegare':c.disabled?'Disattivato':'Collegato';}
-function overview(){const cs=brandChannels(),as=brandAssets();$('#view').innerHTML=`<div class="two-col"><section class="card"><h2>I canali di ${esc(brand.data.name)}.</h2><p class="small">${cs.length?'Questi account sono associati al brand e disponibili nel calendario.':'Collega i social che gestisci e associa quelli di questo brand.'}</p>${cs.map(c=>`<div class="channel-row"><span class="platform-icon">${uiIcon('channel')}</span><div class="channel-text"><strong>${esc(c.customName||c.name)}</strong><p>${esc(names[c.providerIdentifier]||c.providerIdentifier)}</p></div><span class="badge ${c.refreshNeeded||c.disabled?'muted':''}">${channelStatus(c)}</span></div>`).join('')}<div class="actions" style="margin-top:20px"><a class="btn" href="#${brand.id}/channels">Gestisci canali →</a><a class="btn secondary" href="/launches">Apri calendario ↗</a></div></section><section class="card"><div class="brand-top">${brandAvatar(brand)}<a class="text-link small" href="#${brand.id}/identity">Modifica identità →</a></div><p class="small">${esc(brand.data.description||'Descrivi il brand per riutilizzare la sua identità nei canali e nei contenuti.')}</p><div class="pair"><a class="brand-stat" href="#${brand.id}/channels"><div class="metric">${cs.length}</div><span class="small">${cs.length===1?'Canale associato':'Canali associati'} →</span></a><a class="brand-stat" href="#${brand.id}/assets"><div class="metric">${as.length}</div><span class="small">${as.length===1?'Materiale salvato':'Materiali salvati'} →</span></a></div></section></div><section class="card" style="margin-top:24px"><h2>Da dove vuoi continuare?</h2><div class="actions"><a class="btn secondary" href="#${brand.id}/contents">Prepara un contenuto →</a><a class="btn secondary" href="#${brand.id}/assets">Apri i materiali →</a><a class="btn secondary" href="#connections">Aggiungi account o canali →</a></div></section>`;}
+const $ = (s) => document.querySelector(s),
+  esc = (s) =>
+    String(s ?? '').replace(
+      /[&<>"']/g,
+      (c) =>
+        ({
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#39;',
+        }[c])
+    );
+const names = {
+  'tiktok-business': 'TikTok Business',
+  'instagram-standalone': 'Instagram',
+  'linkedin-page': 'LinkedIn',
+  youtube: 'YouTube',
+  instagram: 'Instagram',
+  facebook: 'Facebook',
+  tiktok: 'TikTok',
+  linkedin: 'LinkedIn',
+  x: 'X',
+};
+let state,
+  brand,
+  tab = 'overview',
+  dirty = false,
+  toastTimer,
+  youtubeReview;
+$('#dialog').addEventListener('close', () => {
+  if (!$('#dialog').open) $('#dialog').replaceChildren();
+});
+async function api(route, options = {}) {
+  const response = await fetch('/hub/api' + route, {
+    ...options,
+    headers:
+      options.body instanceof FormData
+        ? {}
+        : { 'Content-Type': 'application/json', ...options.headers },
+  });
+  const data = await response.json();
+  if (!response.ok) throw Error(data.error || 'Operazione non riuscita.');
+  return data;
+}
+function toast(message, error = false) {
+  const el = $('#toast');
+  if ($('#dialog').open && error) {
+    const d = $('#dialog');
+    let msg = d.querySelector('[role=alert]');
+    if (!msg) {
+      msg = document.createElement('p');
+      msg.setAttribute('role', 'alert');
+      msg.className = 'warning';
+      d.append(msg);
+    }
+    msg.textContent = message;
+    msg.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  el.textContent = message;
+  el.className = error ? 'error' : '';
+  el.style.display = 'block';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (el.style.display = 'none'), 5000);
+}
+function bind(id, fn) {
+  const el = document.getElementById(id);
+  if (el)
+    el.addEventListener('click', async (event) => {
+      if (el.dataset.busy) return;
+      el.dataset.busy = '1';
+      el.disabled = true;
+      try {
+        await fn(event);
+      } catch (error) {
+        toast(error.message, true);
+      } finally {
+        delete el.dataset.busy;
+        el.disabled = false;
+      }
+    });
+}
+function field(key, label, value = '', type = 'text', hint = '') {
+  return `<div class="field"><label for="${key}">${label}</label>${
+    type === 'textarea'
+      ? `<textarea id="${key}" name="${key}" rows="4">${esc(value)}</textarea>`
+      : `<input id="${key}" name="${key}" type="${type}" value="${esc(
+          value
+        )}" ${key === 'name' ? 'required maxlength="100"' : ''}>`
+  }${hint ? `<small>${hint}</small>` : ''}</div>`;
+}
+function brandAvatar(b) {
+  return b.data.logoId
+    ? `<img class="avatar" src="/hub/api/assets/${esc(
+        b.data.logoId
+      )}" alt="Logo ${esc(b.data.name)}">`
+    : `<div class="avatar" style="background:${esc(b.data.color)}">${esc(
+        b.data.name.slice(0, 2).toUpperCase()
+      )}</div>`;
+}
+function brandAssets() {
+  return state.assets.filter((a) => a.data.brandId === brand.id);
+}
+function brandChannels() {
+  return state.channels.filter((c) => brand.data.channelIds.includes(c.id));
+}
+function art(kind) {
+  return `/hub/api/brands/${brand.id}/artwork/${kind}?v=${brand.version}`;
+}
+function heading(title, subtitle, action = '') {
+  return `<div class="heading"><div><h1>${esc(
+    title
+  )}</h1><p>${subtitle}</p></div>${action}</div>`;
+}
+function dialog(title, body) {
+  $(
+    '#dialog'
+  ).innerHTML = `<div class="dialog-head"><h2>${title}</h2><button class="close" id="close-dialog" aria-label="Chiudi">×</button></div>${body}`;
+  $('#dialog').showModal();
+  bind('close-dialog', () => $('#dialog').close());
+}
+async function load() {
+  state = await api('/state');
+  $('#user').textContent = state.user.email;
+  restoreSelection();
+  render();
+}
+function navigate(hash) {
+  if (
+    dirty &&
+    !confirm('Hai modifiche non salvate. Vuoi lasciarle e cambiare pagina?')
+  )
+    return;
+  dirty = false;
+  if (location.hash === '#' + hash) render();
+  else location.hash = hash;
+}
+function createBrand() {
+  dialog(
+    'Nuovo brand',
+    `<p>Parti dalle informazioni essenziali. Puoi completare tutto in seguito.</p><form id="create-form">${field(
+      'name',
+      'Nome del brand'
+    )}${field('tagline', 'Una frase che lo racconta')}${field(
+      'website',
+      'Sito web',
+      '',
+      'url',
+      'Se disponibile, includi https://.'
+    )}<button class="btn" type="submit">Crea brand →</button></form>`
+  );
+  $('#create-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const button = e.target.querySelector('button');
+    button.disabled = true;
+    try {
+      const b = await api('/brands', {
+        method: 'POST',
+        body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
+      });
+      $('#dialog').close();
+      await load();
+      navigate(b.id + '/overview');
+      toast('Brand creato. Ora rendilo tuo.');
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+function channelStatus(c) {
+  return c.refreshNeeded
+    ? 'Da ricollegare'
+    : c.disabled
+    ? 'Disattivato'
+    : 'Collegato';
+}
 
-function identity(){const b=brand.data;$('#view').innerHTML=`<form id="identity-form" class="two-col"><section class="card"><h2>Identità del brand</h2><p class="small">Queste informazioni diventano la base dei tuoi canali e contenuti.</p>${field('name','Nome',b.name)}${field('tagline','Messaggio principale',b.tagline,'text','Una frase breve per copertine e presentazioni.')}<div class="pair">${field('website','Sito web',b.website,'url')}${field('tone','Tono di voce',b.tone,'text','Per esempio: semplice, concreto, amichevole.')}</div>${field('description','Descrizione del brand',b.description,'textarea')}${field('audience','A chi ti rivolgi',b.audience,'textarea')}${field('cta','Invito all’azione',b.cta,'text','Cosa vuoi che faccia chi scopre il brand?')}${field('keywords','Parole e temi del brand',b.keywords)}<button class="btn" type="submit">Salva identità</button></section><aside class="card sticky"><h2>I tuoi colori.</h2><p class="small">Li useremo nei modelli per le copertine.</p><div class="pair">${field('color','Principale',b.color,'color')}${field('accent','Accento',b.accent,'color')}</div><div style="background:${esc(b.color)};color:${esc(b.accent)};padding:35px 20px;border-radius:12px;font-size:24px;letter-spacing:-1px">${esc(b.name)}</div><div class="note">Il logo si sceglie in Materiali. Le modifiche al brand non vengono pubblicate automaticamente sui canali.</div><a href="#${brand.id}/assets" class="text-link small">Vai ai materiali →</a></aside></form>`;$('#identity-form').oninput=()=>dirty=true;$('#identity-form').onsubmit=async e=>{e.preventDefault();const el=e.target.querySelector('button[type=submit]');el.disabled=true;try{await updateBrand({...b,...Object.fromEntries(new FormData(e.target))});dirty=false;await load();toast('Identità salvata.');}catch(error){toast(error.message,true);}finally{el.disabled=false;}};}
-async function updateBrand(data){return api('/brands/'+brand.id,{method:'PUT',body:JSON.stringify({version:brand.version,data})});}
-function assets(){$('#view').innerHTML=`<div class="heading"><div><h2>Materiali del brand</h2><p class="small">Loghi, immagini e copertine. Materiali riutilizzabili, sempre nel brand giusto.</p></div><button class="btn" id="upload-open">↑ Carica immagine</button></div>${brandAssets().length?`<div class="grid">${brandAssets().map(a=>`<div class="card"><img class="asset-img" src="/hub/api/assets/${a.id}" alt="${esc(a.data.name)}"><div class="asset-title">${esc(a.data.name)}</div><div class="actions"><span class="badge">${a.id===brand.data.logoId?'Logo ufficiale':a.data.role==='logo'?'Logo':a.data.role==='cover'?'Copertina':'Immagine'}</span>${a.id!==brand.data.logoId?`<button class="btn secondary" data-logo="${a.id}">Usa come logo</button>`:''}</div></div>`).join('')}</div>`:`<div class="empty"><div class="empty-mark">▧</div><h3>Il tuo logo è il punto di partenza.</h3><p>Carica un PNG, JPEG o WebP. Un logo con sfondo trasparente funziona bene nei banner.</p></div>`}<div class="note">Conserva qui gli originali approvati. Le esportazioni per i canali vengono preparate separatamente.</div>`;bind('upload-open',()=>{dialog('Aggiungi un materiale',`<form id="upload-form"><div class="field"><label for="file">Immagine</label><input required type="file" id="file" name="file" accept="image/png,image/jpeg,image/webp"><small>PNG, JPEG o WebP · massimo 10 MB.</small></div><div class="field"><label for="role">Utilizzo</label><select id="role" name="role"><option value="logo">Logo</option><option value="photo">Immagine del brand</option><option value="cover">Copertina</option></select></div><button class="btn" type="submit">Carica materiale</button></form>`);$('#upload-form').onsubmit=async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{const form=new FormData(e.target);const file=form.get('file');if(file.size>10*1024*1024)throw Error('Massimo 10 MB per immagine.');const asset=await api('/brands/'+brand.id+'/assets',{method:'POST',body:form});if(form.get('role')==='logo'&&!brand.data.logoId)await updateBrand({...brand.data,logoId:asset.id});$('#dialog').close();await load();toast('Materiale salvato.');}catch(err){toast(err.message,true);}finally{button.disabled=false;}};});document.querySelectorAll('[data-logo]').forEach(el=>el.onclick=async()=>{try{await updateBrand({...brand.data,logoId:el.dataset.logo});await load();toast('Logo ufficiale aggiornato.');}catch(error){toast(error.message,true);}});}
-function channels(){const cs=brandChannels(),unassigned=state.channels.filter(c=>!state.brands.some(b=>b.data.channelIds.includes(c.id)));$('#view').innerHTML=`<section class="card"><div class="heading"><div><h2>Canali associati</h2><p class="small">Gli account di ${esc(brand.data.name)}. Li trovi anche nel calendario globale.</p></div><a class="btn secondary" href="/launches">Apri calendario ↗</a></div>${cs.length?cs.map(c=>`<div class="channel-row"><span class="platform-icon">${uiIcon('channel')}</span><div class="channel-text"><strong>${esc(c.customName||c.name)}</strong><p>${esc(names[c.providerIdentifier]||c.providerIdentifier)}${c.internalId?' · ID '+esc(c.internalId):''}</p></div><span class="badge ${c.refreshNeeded||c.disabled?'muted':''}">${channelStatus(c)}</span>${c.refreshNeeded?`<button class="btn secondary" data-connect="${esc(c.providerIdentifier)}">Ricollega account</button>`:''}${c.providerIdentifier==='youtube'?`<a class="btn secondary" href="#${brand.id}/youtube">Personalizza canale →</a>`:''}</div>`).join(''):'<div class="empty"><h3>Nessun canale associato.</h3><p>Recupera gli account che gestisci per aggiungerli a questo brand.</p></div>'}</section><section class="card" style="margin-top:24px"><h2>Amplia la presenza del brand.</h2><p class="small">Collega un altro account oppure recupera quelli già accessibili. Poi scegli quali associare a ${esc(brand.data.name)}.</p><div class="actions"><a class="btn" href="#connections">Aggiungi un canale →</a><button class="btn secondary" id="manage-associations">Gestisci associazioni</button><button class="btn ghost" id="refresh-channels">↻ Aggiorna elenco</button></div>${unassigned.length?`<p class="hint" style="margin-top:16px">${unassigned.length} account nel workspace ancora senza brand.</p>`:''}<p class="hint" style="margin-top:16px">In Collegamenti trovi le piattaforme disponibili e gli account che puoi aggiungere.</p></section>`;bind('refresh-channels',load);bind('manage-associations',manageAssociations);document.querySelectorAll('[data-connect]').forEach(el=>el.onclick=()=>connect(el.dataset.connect).catch(e=>toast(e.message,true)));}
-function manageAssociations(){dialog('Associazioni di '+esc(brand.data.name),`<p>Seleziona gli account di questo brand. Togliere una selezione rimuove solo l’associazione al brand: l’account resta collegato al workspace.</p><form id="channels-form">${state.channels.map(c=>{const other=state.brands.find(b=>b.id!==brand.id&&b.data.channelIds.includes(c.id));return `<label class="check"><input type="checkbox" name="channel" value="${esc(c.id)}" ${brand.data.channelIds.includes(c.id)?'checked':''} ${other?'disabled':''}><span>${esc(c.customName||c.name)}<br><small class="muted">${esc(names[c.providerIdentifier]||c.providerIdentifier)}${other?' · '+esc(other.data.name):''}</small></span></label>`;}).join('')||'<p>Nessun account disponibile. Aggiungilo da Collegamenti.</p>'}<button class="btn" type="submit">Salva associazioni</button></form>`);$('#channels-form').onsubmit=async e=>{e.preventDefault();try{await updateBrand({...brand.data,channelIds:new FormData(e.target).getAll('channel')});$('#dialog').close();await load();toast('Associazioni aggiornate.');}catch(error){toast(error.message,true);}};}
+async function updateBrand(data) {
+  return api('/brands/' + brand.id, {
+    method: 'PUT',
+    body: JSON.stringify({ version: brand.version, data }),
+  });
+}
+function assets() {
+  $(
+    '#view'
+  ).innerHTML = `<div class="heading"><div><h2>Materiali del brand</h2><p class="small">Loghi, immagini e copertine. Materiali riutilizzabili, sempre nel brand giusto.</p></div><button class="btn" id="upload-open">↑ Carica immagine</button></div>${
+    brandAssets().length
+      ? `<div class="grid">${brandAssets()
+          .map(
+            (a) =>
+              `<div class="card"><img class="asset-img" src="/hub/api/assets/${
+                a.id
+              }" alt="${esc(a.data.name)}"><div class="asset-title">${esc(
+                a.data.name
+              )}</div><div class="actions"><span class="badge">${
+                a.id === brand.data.logoId
+                  ? 'Logo ufficiale'
+                  : a.data.role === 'logo'
+                  ? 'Logo'
+                  : a.data.role === 'cover'
+                  ? 'Copertina'
+                  : 'Immagine'
+              }</span>${
+                a.id !== brand.data.logoId
+                  ? `<button class="btn secondary" data-logo="${a.id}">Usa come logo</button>`
+                  : ''
+              }</div></div>`
+          )
+          .join('')}</div>`
+      : `<div class="empty"><div class="empty-mark">▧</div><h3>Il tuo logo è il punto di partenza.</h3><p>Carica un PNG, JPEG o WebP. Un logo con sfondo trasparente funziona bene nei banner.</p></div>`
+  }<div class="note">Conserva qui gli originali approvati. Le esportazioni per i canali vengono preparate separatamente.</div>`;
+  bind('upload-open', () => {
+    dialog(
+      'Aggiungi un materiale',
+      `<form id="upload-form"><div class="field"><label for="file">Immagine</label><input required type="file" id="file" name="file" accept="image/png,image/jpeg,image/webp"><small>PNG, JPEG o WebP · massimo 10 MB.</small></div><div class="field"><label for="role">Utilizzo</label><select id="role" name="role"><option value="logo">Logo</option><option value="photo">Immagine del brand</option><option value="cover">Copertina</option></select></div><button class="btn" type="submit">Carica materiale</button></form>`
+    );
+    $('#upload-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const button = e.target.querySelector('button');
+      button.disabled = true;
+      try {
+        const form = new FormData(e.target);
+        const file = form.get('file');
+        if (file.size > 10 * 1024 * 1024)
+          throw Error('Massimo 10 MB per immagine.');
+        const asset = await api('/brands/' + brand.id + '/assets', {
+          method: 'POST',
+          body: form,
+        });
+        if (form.get('role') === 'logo' && !brand.data.logoId)
+          await updateBrand({ ...brand.data, logoId: asset.id });
+        $('#dialog').close();
+        await load();
+        toast('Materiale salvato.');
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        button.disabled = false;
+      }
+    };
+  });
+  document.querySelectorAll('[data-logo]').forEach(
+    (el) =>
+      (el.onclick = async () => {
+        try {
+          await updateBrand({ ...brand.data, logoId: el.dataset.logo });
+          await load();
+          toast('Logo ufficiale aggiornato.');
+        } catch (error) {
+          toast(error.message, true);
+        }
+      })
+  );
+}
+function manageAssociations() {
+  dialog(
+    'Associazioni di ' + esc(brand.data.name),
+    `<p>Seleziona gli account di questo brand. Togliere una selezione rimuove solo l’associazione al brand: l’account resta collegato al workspace.</p><form id="channels-form">${
+      state.channels
+        .map((c) => {
+          const other = state.brands.find(
+            (b) => b.id !== brand.id && b.data.channelIds.includes(c.id)
+          );
+          return `<label class="check"><input type="checkbox" name="channel" value="${esc(
+            c.id
+          )}" ${brand.data.channelIds.includes(c.id) ? 'checked' : ''} ${
+            other ? 'disabled' : ''
+          }><span>${esc(c.customName || c.name)}<br><small class="muted">${esc(
+            names[c.providerIdentifier] || c.providerIdentifier
+          )}${
+            other ? ' · ' + esc(other.data.name) : ''
+          }</small></span></label>`;
+        })
+        .join('') ||
+      '<p>Nessun account disponibile. Aggiungilo da Collegamenti.</p>'
+    }<button class="btn" type="submit">Salva associazioni</button></form>`
+  );
+  $('#channels-form').onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await updateBrand({
+        ...brand.data,
+        channelIds: new FormData(e.target).getAll('channel'),
+      });
+      $('#dialog').close();
+      await load();
+      toast('Associazioni aggiornate.');
+    } catch (error) {
+      toast(error.message, true);
+    }
+  };
+}
 
-async function connect(platform){if(!['youtube','facebook','instagram'].includes(platform)){toast('Questo provider non è ancora abilitato nel workspace.');return;}return startConnection(platform==='youtube'?'google':'meta');}
-function youtube(){youtubeReview=null;const b=brand.data,available=brandChannels().filter(c=>c.providerIdentifier==='youtube');$('#view').innerHTML=`<div class="heading"><div><h2>Da un canale vuoto alla tua identità.</h2><p class="small">Prepara i materiali, collega il canale e applica il branding approvato.</p></div><span class="platform-icon youtube">▶</span></div><div class="two-col"><section class="card"><div class="step"><div class="step-num">1</div><div><h3>Crea il canale, se non esiste.</h3><p>Dall’elenco dei canali scegli Crea un canale per aggiungere un canale brand separato. Imposta solo nome e handle, poi torna qui per i materiali.</p><a class="btn secondary" href="https://www.youtube.com/channel_switcher" target="_blank" rel="noopener">Apri creazione YouTube ↗</a></div></div><div class="step"><div class="step-num">2</div><div><h3>Collega e associa il canale.</h3><p>Autorizza l’accesso, seleziona il canale corretto e associalo al brand nella sezione Canali.</p><div class="actions"><button class="btn secondary" id="connect-youtube">Collega YouTube ↗</button><a class="text-link small" href="#${brand.id}/channels">Associa un account esistente</a></div></div></div><div class="step"><div class="step-num">3</div><div style="min-width:0"><h3>Prepara la descrizione.</h3><p>Il testo parte dalle informazioni del brand. Puoi personalizzarlo per YouTube e salvarlo prima di applicarlo.</p><div class="field"><label for="youtube-description">Descrizione del canale</label><textarea id="youtube-description" maxlength="1000" rows="8">${esc(b.youtubeDescription||[b.description,b.cta,b.website].filter(Boolean).join('\n\n').slice(0,1000))}</textarea><small>Massimo 1.000 caratteri. Il sito viene incluso nel testo; i link dedicati si gestiscono in Studio.</small></div><div class="actions"><button class="btn secondary" id="save-youtube-description">Salva descrizione</button><button class="btn ghost" id="copy-description">Copia testo</button></div></div></div><div class="step"><div class="step-num">4</div><div><h3>Confronta e applica.</h3><p>Descrizione e banner possono essere applicati tramite API. Vedrai prima il canale di destinazione e la descrizione attuale.</p>${available.length?`<div class="field"><label for="youtube-channel">Canale di destinazione</label><select id="youtube-channel">${available.map(c=>`<option value="${c.id}">${esc(c.name)} · ${esc(c.internalId)}</option>`).join('')}</select></div><button class="btn" id="review-youtube">Controlla il canale →</button>`:`<div class="note">Collega e associa un canale YouTube per applicare il branding. Nel frattempo puoi scaricare i materiali.</div>`}</div></div><div id="youtube-review"></div></section><aside class="sticky"><div class="card"><h3>Copertina del canale</h3><div class="banner-wrap"><img class="preview" src="${art('banner')}" alt="Banner del brand"><div class="safe-area"></div></div><p class="hint">2560 × 1440 px. Il riquadro indica la zona centrale visibile sui dispositivi più piccoli; non appare nel file esportato.</p><a class="btn secondary" href="${art('banner')}&download=1">↓ Scarica banner PNG</a><h3 style="margin-top:30px">Immagine profilo</h3>${b.logoId?`<img class="preview-avatar" src="${art('avatar')}" alt="Anteprima avatar"><br><a class="btn secondary" href="${art('avatar')}&download=1">↓ Scarica avatar PNG</a>`:`<p class="small">Scegli un logo ufficiale per preparare l’avatar.</p><a class="btn secondary" href="#${brand.id}/assets">Aggiungi il logo →</a>`}<div class="note">Avatar, nome e handle si completano in YouTube Studio. I file sono già pronti: non serve ricrearli.</div><a class="text-link small" href="https://studio.youtube.com/" target="_blank" rel="noopener">Apri YouTube Studio ↗</a></div></aside></div>`;$('#youtube-description').oninput=()=>dirty=true;bind('connect-youtube',()=>connect('youtube'));bind('copy-description',async()=>{await navigator.clipboard.writeText($('#youtube-description').value);toast('Descrizione copiata.');});bind('save-youtube-description',async()=>{await updateBrand({...b,youtubeDescription:$('#youtube-description').value});dirty=false;await load();toast('Descrizione salvata nel brand.');});bind('review-youtube',async()=>{if(dirty)throw Error('Salva la descrizione prima di confrontarla con YouTube.');const channelId=$('#youtube-channel').value;youtubeReview=await api('/brands/'+brand.id+'/youtube?channelId='+encodeURIComponent(channelId));youtubeReview.channelId=channelId;const r=youtubeReview;$('#youtube-review').innerHTML=`<div class="note"><strong>Destinazione: ${esc(r.title)}</strong><br>Canale ${esc(r.id)}</div><div class="comparison"><div><h3>Attuale</h3><pre>${esc(r.description||'Nessuna descrizione')}</pre></div><div><h3>Dal brand</h3><pre>${esc(r.proposedDescription||'Nessuna descrizione: completala prima di applicare.')}</pre></div></div><label class="check"><input type="checkbox" id="apply-description" ${r.proposedDescription?'checked':'disabled'}>Aggiorna la descrizione</label><label class="check"><input type="checkbox" id="apply-banner" checked>Sostituisci il banner con l’anteprima del brand</label><label class="check"><input type="checkbox" id="confirm-youtube">Confermo che questo è il canale corretto e approvo le modifiche selezionate, visibili pubblicamente su YouTube.</label><button class="btn" id="apply-youtube">Applica al canale YouTube</button>`;bind('apply-youtube',async()=>{if(!$('#confirm-youtube').checked)throw Error('Conferma il canale e le modifiche prima di applicare.');if(dirty)throw Error('Salva le modifiche e ricarica il confronto.');const response=await api('/brands/'+brand.id+'/youtube/apply',{method:'POST',body:JSON.stringify({...youtubeReview,confirm:true,description:$('#apply-description').checked,banner:$('#apply-banner').checked})});$('#youtube-review').innerHTML=`<div class="note"><strong>Branding applicato.</strong><br>YouTube potrebbe impiegare qualche minuto per mostrare il banner aggiornato.</div><a class="btn secondary" href="${esc(response.url)}" target="_blank" rel="noopener">Apri il canale ↗</a><p class="small" style="margin-top:15px">Completa l’immagine profilo in YouTube Studio usando l’avatar scaricato.</p>`;toast('Configurazione YouTube aggiornata.');});});}
-function contents(){const items=state.contents.filter(c=>c.data.brandId===brand.id);$('#view').innerHTML=`<div class="heading"><div><h2>Contenuti</h2><p class="small">Salva il contenuto originale e cura le varianti per ogni social.</p></div><button class="btn" id="new-content">＋ Nuovo contenuto</button></div><div class="card">${items.length?items.map(c=>`<div class="content-row"><div><h3>${esc(c.data.title)}</h3><p>${Object.keys(c.data.variants).map(k=>esc(names[k])).join(' · ')||'Contenuto originale'} <span class="badge muted">Bozza</span></p></div><button class="btn secondary" data-content="${c.id}">Apri →</button></div>`).join(''):`<div class="empty"><h3>Nessuna bozza</h3><p>Prepara il messaggio e le varianti per i tuoi canali.</p></div>`}</div><div class="note">Per programmare un post, copia la variante nel compositore del <a class="text-link" href="/launches">calendario globale</a>.</div>`;bind('new-content',()=>editContent());document.querySelectorAll('[data-content]').forEach(el=>el.onclick=()=>editContent(state.contents.find(c=>c.id===el.dataset.content)));}
-function editContent(row){const c=row?.data||{title:'',body:'',variants:{}};const variants=structuredClone(c.variants);dialog(row?'Modifica contenuto':'Nuovo contenuto',`<form id="content-form">${field('content-title','Titolo interno',c.title)}${field('content-body','Messaggio originale',c.body,'textarea')}<div class="field"><label for="variant-platform">Variante per</label><select id="variant-platform">${Object.entries(names).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></div><button type="button" class="btn secondary" id="prepare-variant">Prepara dal messaggio originale</button><p class="hint" style="margin:12px 0">Il modello riutilizza messaggio e invito all’azione. Rivedi il testo per il pubblico di ciascun social.</p>${field('variant-title','Titolo della variante','','text')}${field('variant-text','Testo della variante','','textarea')}<div class="actions"><button class="btn" type="submit">Salva bozza e varianti</button><button class="btn secondary" id="copy-variant" type="button">Copia variante</button><a class="text-link small" href="/launches" target="_blank" rel="noopener">Apri calendario ↗</a></div></form>`);let selected='youtube';let variantEdited=false;function stash(){if(variantEdited||variants[selected])variants[selected]={title:$('#variant-title').value,text:$('#variant-text').value};}function show(){const v=variants[selected]||{title:'',text:''};$('#variant-title').value=v.title;$('#variant-text').value=v.text;variantEdited=false;}show();$('#variant-title').oninput=$('#variant-text').oninput=()=>variantEdited=true;$('#variant-platform').onchange=()=>{stash();selected=$('#variant-platform').value;show();};bind('prepare-variant',()=>{if($('#variant-text').value&&!confirm('Sostituire questa variante con un nuovo testo di partenza?'))return;const title=$('#content-title').value,body=$('#content-body').value;$('#variant-title').value=selected==='youtube'?title.slice(0,100):title;$('#variant-text').value=[body,brand.data.cta,selected==='linkedin'||selected==='facebook'||selected==='youtube'?brand.data.website:''].filter(Boolean).join('\n\n');variantEdited=true;});bind('copy-variant',async()=>{await navigator.clipboard.writeText($('#variant-text').value);toast('Variante copiata.');});$('#content-form').onsubmit=async e=>{e.preventDefault();const button=e.target.querySelector('[type=submit]');button.disabled=true;try{stash();await api('/contents',{method:'POST',body:JSON.stringify({id:row?.id,version:row?.version,brandId:brand.id,title:$('#content-title').value,body:$('#content-body').value,variants})});$('#dialog').close();await load();toast('Bozza salvata.');}catch(error){toast(error.message,true);}finally{button.disabled=false;}};}
-document.addEventListener('click',event=>{const link=event.target.closest('a[href^="#"]');if(link?.getAttribute('href')==='#app'){event.preventDefault();$('#app').focus();return;}if(!link||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();navigate(link.getAttribute('href').slice(1));});window.addEventListener('hashchange',()=>{dirty=false;if(state){render();$('#app').focus({preventScroll:true});}});window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});$('#home-nav').onclick=()=>navigate('');load().catch(error=>{$('#app').innerHTML=`<div class="empty"><h2>Non riusciamo ad aprire il workspace.</h2><p>${esc(error.message)}</p><a class="btn" href="/auth/login">Accedi</a><button class="btn secondary" id="retry-load">Riprova</button></div>`;bind('retry-load',load);});
+async function connect(platform) {
+  if (!['youtube', 'facebook', 'instagram'].includes(platform)) {
+    toast('Questo provider non è ancora abilitato nel workspace.');
+    return;
+  }
+  return startConnection(platform === 'youtube' ? 'google' : 'meta');
+}
+function youtube() {
+  youtubeReview = null;
+  const b = brand.data,
+    available = brandChannels().filter(
+      (c) => c.providerIdentifier === 'youtube'
+    );
+  $(
+    '#view'
+  ).innerHTML = `<div class="heading"><div><h2>Da un canale vuoto alla tua identità.</h2><p class="small">Prepara i materiali, collega il canale e applica il branding approvato.</p></div><span class="platform-icon youtube">▶</span></div><div class="two-col"><section class="card"><div class="step"><div class="step-num">1</div><div><h3>Crea il canale, se non esiste.</h3><p>Dall’elenco dei canali scegli Crea un canale per aggiungere un canale brand separato. Imposta solo nome e handle, poi torna qui per i materiali.</p><a class="btn secondary" href="https://www.youtube.com/channel_switcher" target="_blank" rel="noopener">Apri creazione YouTube ↗</a></div></div><div class="step"><div class="step-num">2</div><div><h3>Collega e associa il canale.</h3><p>Autorizza l’accesso, seleziona il canale corretto e associalo al brand nella sezione Canali.</p><div class="actions"><button class="btn secondary" id="connect-youtube">Collega YouTube ↗</button><a class="text-link small" href="#${
+    brand.id
+  }/channels">Associa un account esistente</a></div></div></div><div class="step"><div class="step-num">3</div><div style="min-width:0"><h3>Prepara la descrizione.</h3><p>Il testo parte dalle informazioni del brand. Puoi personalizzarlo per YouTube e salvarlo prima di applicarlo.</p><div class="field"><label for="youtube-description">Descrizione del canale</label><textarea id="youtube-description" maxlength="1000" rows="8">${esc(
+    b.youtubeDescription ||
+      [b.description, b.cta, b.website]
+        .filter(Boolean)
+        .join('\n\n')
+        .slice(0, 1000)
+  )}</textarea><small>Massimo 1.000 caratteri. Il sito viene incluso nel testo; i link dedicati si gestiscono in Studio.</small></div><div class="actions"><button class="btn secondary" id="save-youtube-description">Salva descrizione</button><button class="btn ghost" id="copy-description">Copia testo</button></div></div></div><div class="step"><div class="step-num">4</div><div><h3>Confronta e applica.</h3><p>Descrizione e banner possono essere applicati tramite API. Vedrai prima il canale di destinazione e la descrizione attuale.</p>${
+    available.length
+      ? `<div class="field"><label for="youtube-channel">Canale di destinazione</label><select id="youtube-channel">${available
+          .map(
+            (c) =>
+              `<option value="${c.id}">${esc(c.name)} · ${esc(
+                c.internalId
+              )}</option>`
+          )
+          .join(
+            ''
+          )}</select></div><button class="btn" id="review-youtube">Controlla il canale →</button>`
+      : `<div class="note">Collega e associa un canale YouTube per applicare il branding. Nel frattempo puoi scaricare i materiali.</div>`
+  }</div></div><div id="youtube-review"></div></section><aside class="sticky"><div class="card"><h3>Copertina del canale</h3><div class="banner-wrap"><img class="preview" src="${art(
+    'banner'
+  )}" alt="Banner del brand"><div class="safe-area"></div></div><p class="hint">2560 × 1440 px. Il riquadro indica la zona centrale visibile sui dispositivi più piccoli; non appare nel file esportato.</p><a class="btn secondary" href="${art(
+    'banner'
+  )}&download=1">↓ Scarica banner PNG</a><h3 style="margin-top:30px">Immagine profilo</h3>${
+    b.logoId
+      ? `<img class="preview-avatar" src="${art(
+          'avatar'
+        )}" alt="Anteprima avatar"><br><a class="btn secondary" href="${art(
+          'avatar'
+        )}&download=1">↓ Scarica avatar PNG</a>`
+      : `<p class="small">Scegli un logo ufficiale per preparare l’avatar.</p><a class="btn secondary" href="#${brand.id}/assets">Aggiungi il logo →</a>`
+  }<div class="note">Avatar, nome e handle si completano in YouTube Studio. I file sono già pronti: non serve ricrearli.</div><a class="text-link small" href="https://studio.youtube.com/" target="_blank" rel="noopener">Apri YouTube Studio ↗</a></div></aside></div>`;
+  $('#youtube-description').oninput = () => (dirty = true);
+  bind('connect-youtube', () => connect('youtube'));
+  bind('copy-description', async () => {
+    await navigator.clipboard.writeText($('#youtube-description').value);
+    toast('Descrizione copiata.');
+  });
+  bind('save-youtube-description', async () => {
+    await updateBrand({
+      ...b,
+      youtubeDescription: $('#youtube-description').value,
+    });
+    dirty = false;
+    await load();
+    toast('Descrizione salvata nel brand.');
+  });
+  bind('review-youtube', async () => {
+    if (dirty)
+      throw Error('Salva la descrizione prima di confrontarla con YouTube.');
+    const channelId = $('#youtube-channel').value;
+    youtubeReview = await api(
+      '/brands/' +
+        brand.id +
+        '/youtube?channelId=' +
+        encodeURIComponent(channelId)
+    );
+    youtubeReview.channelId = channelId;
+    const r = youtubeReview;
+    $(
+      '#youtube-review'
+    ).innerHTML = `<div class="note"><strong>Destinazione: ${esc(
+      r.title
+    )}</strong><br>Canale ${esc(
+      r.id
+    )}</div><div class="comparison"><div><h3>Attuale</h3><pre>${esc(
+      r.description || 'Nessuna descrizione'
+    )}</pre></div><div><h3>Dal brand</h3><pre>${esc(
+      r.proposedDescription ||
+        'Nessuna descrizione: completala prima di applicare.'
+    )}</pre></div></div><label class="check"><input type="checkbox" id="apply-description" ${
+      r.proposedDescription ? 'checked' : 'disabled'
+    }>Aggiorna la descrizione</label><label class="check"><input type="checkbox" id="apply-banner" checked>Sostituisci il banner con l’anteprima del brand</label><label class="check"><input type="checkbox" id="confirm-youtube">Confermo che questo è il canale corretto e approvo le modifiche selezionate, visibili pubblicamente su YouTube.</label><button class="btn" id="apply-youtube">Applica al canale YouTube</button>`;
+    bind('apply-youtube', async () => {
+      if (!$('#confirm-youtube').checked)
+        throw Error('Conferma il canale e le modifiche prima di applicare.');
+      if (dirty) throw Error('Salva le modifiche e ricarica il confronto.');
+      const response = await api('/brands/' + brand.id + '/youtube/apply', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...youtubeReview,
+          confirm: true,
+          description: $('#apply-description').checked,
+          banner: $('#apply-banner').checked,
+        }),
+      });
+      $(
+        '#youtube-review'
+      ).innerHTML = `<div class="note"><strong>Branding applicato.</strong><br>YouTube potrebbe impiegare qualche minuto per mostrare il banner aggiornato.</div><a class="btn secondary" href="${esc(
+        response.url
+      )}" target="_blank" rel="noopener">Apri il canale ↗</a><p class="small" style="margin-top:15px">Completa l’immagine profilo in YouTube Studio usando l’avatar scaricato.</p>`;
+      toast('Configurazione YouTube aggiornata.');
+    });
+  });
+}
+function editContent(row, brand, seriesId) {
+  const c = row?.data || { title: '', body: '', variants: {} };
+  const variants = structuredClone(c.variants);
+  dialog(
+    (row ? 'Modifica contenuto' : 'Nuovo contenuto') +
+      ' · ' +
+      esc(brand.data.name),
+    `<form id="content-form">${field(
+      'content-title',
+      'Titolo interno',
+      c.title
+    )}${field(
+      'content-body',
+      'Messaggio originale',
+      c.body,
+      'textarea'
+    )}<div class="field"><label for="variant-platform">Variante per</label><select id="variant-platform">${Object.entries(
+      names
+    )
+      .filter(([k]) => !k.includes('-'))
+      .map(([k, n]) => `<option value="${k}">${n}</option>`)
+      .join(
+        ''
+      )}</select></div><button type="button" class="btn secondary" id="prepare-variant">Prepara dal messaggio originale</button><p class="hint" style="margin:12px 0">Il modello riutilizza messaggio e invito all’azione. Rivedi il testo per il pubblico di ciascun social.</p>${field(
+      'variant-title',
+      'Titolo della variante',
+      '',
+      'text'
+    )}${field(
+      'variant-text',
+      'Testo della variante',
+      '',
+      'textarea'
+    )}<div class="actions"><button class="btn" type="submit">Salva bozza e varianti</button><button class="btn secondary" id="copy-variant" type="button">Copia variante</button><a class="text-link small" href="/launches?brand=${esc(
+      brand.id
+    )}" target="_blank" rel="noopener">Apri calendario ↗</a></div></form>`
+  );
+  let selected = 'youtube';
+  let variantEdited = false;
+  function stash() {
+    if (variantEdited || variants[selected])
+      variants[selected] = {
+        title: $('#variant-title').value,
+        text: $('#variant-text').value,
+      };
+  }
+  function show() {
+    const v = variants[selected] || { title: '', text: '' };
+    $('#variant-title').value = v.title;
+    $('#variant-text').value = v.text;
+    variantEdited = false;
+  }
+  show();
+  $('#variant-title').oninput = $('#variant-text').oninput = () =>
+    (variantEdited = true);
+  $('#variant-platform').onchange = () => {
+    stash();
+    selected = $('#variant-platform').value;
+    show();
+  };
+  bind('prepare-variant', () => {
+    if (
+      $('#variant-text').value &&
+      !confirm('Sostituire questa variante con un nuovo testo di partenza?')
+    )
+      return;
+    const title = $('#content-title').value,
+      body = $('#content-body').value;
+    $('#variant-title').value =
+      selected === 'youtube' ? title.slice(0, 100) : title;
+    $('#variant-text').value = [
+      body,
+      brand.data.cta,
+      selected === 'linkedin' ||
+      selected === 'facebook' ||
+      selected === 'youtube'
+        ? brand.data.website
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+    variantEdited = true;
+  });
+  bind('copy-variant', async () => {
+    await navigator.clipboard.writeText($('#variant-text').value);
+    toast('Variante copiata.');
+  });
+  $('#content-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const button = e.target.querySelector('[type=submit]');
+    button.disabled = true;
+    try {
+      stash();
+      await api('/contents', {
+        method: 'POST',
+        body: JSON.stringify({
+          id: row?.id,
+          version: row?.version,
+          brandId: brand.id,
+          seriesId,
+          title: $('#content-title').value,
+          body: $('#content-body').value,
+          variants,
+        }),
+      });
+      $('#dialog').close();
+      await load();
+      toast('Bozza salvata.');
+    } catch (error) {
+      toast(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+
+const screenNames = {
+  brands: 'Brand',
+  calendar: 'Calendario',
+  contents: 'Contenuti',
+  media: 'Media',
+  analytics: 'Analytics',
+  settings: 'Impostazioni',
+  agents: 'Agenti e API',
+  connections: 'Accessi social',
+};
+const side = $('brand-navigation');
+function toggleNav(open) {
+  $('#menu').setAttribute('aria-expanded', String(open));
+  $('.workspace').classList.toggle('open-nav', open);
+  if (open) side.shadowRoot?.querySelector('[aria-current]')?.focus();
+  else if (matchMedia('(max-width:1025px)').matches) $('#menu').focus();
+}
+$('#menu').onclick = () => toggleNav(true);
+$('#backdrop').onclick = () => toggleNav(false);
+side.addEventListener('dismiss', () => toggleNav(false));
+function render() {
+  const parts = location.hash.slice(1).split('/');
+  brand = state.brands.find((b) => b.id === parts[0]);
+  tab = parts[1] || 'overview';
+  const page = brand
+    ? 'brands'
+    : !parts[0]
+    ? 'calendar'
+    : Object.hasOwn(screenNames, parts[0])
+    ? parts[0]
+    : 'brands';
+  const setting = ['agents', 'connections', 'settings'].includes(page);
+  side.setAttribute('current', setting ? 'settings' : page);
+  document.title = `${brand?.data.name || screenNames[page]} · Brand Hub`;
+  $('#breadcrumb').textContent = brand?.data.name || screenNames[page];
+  const app = $('#app');
+  app.replaceChildren();
+  if (brand) {
+    if (tab === 'contents') return renderDraftsForBrand(brand);
+    if (['assets', 'youtube'].includes(tab)) {
+      app.innerHTML = `<a class="return-link" href="#${
+        brand.id
+      }/overview">← ${esc(brand.data.name)}</a><div id="view"></div>`;
+      return tab === 'assets' ? assets() : youtube();
+    }
+    return renderBrand();
+  }
+  if (page === 'brands') return home();
+  if (setting) {
+    if (page === 'settings') return settings();
+    if (page === 'agents') renderAgents(parts[1]);
+    else connections();
+    app.insertAdjacentHTML(
+      'afterbegin',
+      '<a class="return-link" href="#settings">← Impostazioni</a>'
+    );
+    return;
+  }
+  renderEditorial(page);
+}
+function settings() {
+  const sections = [
+    [
+      'Profilo e preferenze',
+      'Account, autenticazione e notifiche',
+      '/settings?tab=global_settings',
+      'brands',
+    ],
+    [
+      'Team e permessi',
+      'Membri e ruoli del workspace',
+      '/settings?tab=teams',
+      'channel',
+    ],
+    [
+      'Accessi social',
+      'Autorizzazioni e riconnessioni',
+      '#connections',
+      'connections',
+    ],
+    ['Agenti e API', 'MCP, chiavi, skill e CLI', '#agents', 'code'],
+    [
+      'App e automazioni',
+      'App, webhook, integrazioni e regole',
+      '/settings?tab=apps',
+      'calendar',
+    ],
+  ];
+  $('#app').innerHTML =
+    heading(
+      'Impostazioni',
+      `${esc(
+        state.user.name || state.user.email
+      )} · <a class="text-link" href="/auth/logout">Esci</a>`
+    ) +
+    `<div class="card setting-list">${sections
+      .filter(([, , url]) => !url.endsWith('teams') || state.canManageTeam)
+      .map(
+        ([title, sub, url, icon]) =>
+          `<a href="${url}"><span class="setting-icon">${uiIcon(
+            icon
+          )}</span><div><h3>${title}</h3><span class="small">${sub}</span></div>${uiIcon(
+            'next'
+          )}</a>`
+      )
+      .join('')}</div>`;
+}
+document.addEventListener('click', (e) => {
+  const anchor = e
+    .composedPath()
+    .find((node) => node instanceof HTMLAnchorElement);
+  if (
+    !anchor ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.shiftKey ||
+    e.altKey ||
+    anchor.target === '_blank'
+  )
+    return;
+  const href = anchor.getAttribute('href');
+  if (href === '#app') {
+    e.preventDefault();
+    $('#app').focus();
+    return;
+  }
+  if (href?.startsWith('#') || href?.startsWith('/hub/#')) {
+    e.preventDefault();
+    navigate(anchor.hash.slice(1));
+  }
+});
+window.addEventListener('hashchange', () => {
+  if (!state) return;
+  dirty = false;
+  if ($('#dialog').open) $('#dialog').close();
+  render();
+  $('#app').focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+});
+window.addEventListener('beforeunload', (event) => {
+  if (dirty) {
+    event.preventDefault();
+    event.returnValue = '';
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('.workspace').classList.contains('open-nav'))
+    toggleNav(false);
+});
+load().catch((error) => {
+  $(
+    '#app'
+  ).innerHTML = `<div class="empty"><h2>Non riusciamo ad aprire il workspace.</h2><p>${esc(
+    error.message
+  )}</p><a class="btn" href="/auth/login">Accedi</a><button class="btn secondary" id="retry-load">Riprova</button></div>`;
+  bind('retry-load', load);
+});

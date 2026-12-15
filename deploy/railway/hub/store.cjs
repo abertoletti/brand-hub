@@ -264,8 +264,11 @@ function createStore(db, sharp, uploadDir) {
   async function saveContent(org, input) {
     const { id, version, brandId } = input;
     await get(org, brandId, 'brand');
-    if (id && (await get(org, id, 'content')).data.brandId !== brandId)
-      fail('Brand non valido.');
+    const previous = id ? await get(org, id, 'content') : null;
+    if (previous && previous.data.brandId !== brandId) fail('Brand non valido.');
+    const seriesId = input.seriesId ?? previous?.data.seriesId;
+    if (seriesId && (await get(org, seriesId, 'series')).data.brandId !== brandId)
+      fail('Rubrica di un altro brand.');
     const title = text(input.title, 150);
     if (!title) fail('Inserisci un titolo.');
     const variants = {};
@@ -279,7 +282,7 @@ function createStore(db, sharp, uploadDir) {
       org,
       id,
       'content',
-      { brandId, title, body: text(input.body, 5000), variants },
+      { brandId, title, body: text(input.body, 5000), variants, ...(seriesId ? { seriesId } : {}) },
       version
     );
   }

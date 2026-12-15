@@ -4,6 +4,34 @@ Generic, brand-first workspace mounted at `/hub/` in the existing backend. No
 GeoPieno-specific data or sample brands are shipped. Theme, logo and UI are local
 assets; no third-party font or analytics calls are added.
 
+## Editorial workspace
+
+The default screen is the weekly calendar. The sidebar links to `#brands`,
+`#calendar`, `#contents`, `#media`, `#analytics` and `#settings`. The expanded and
+icon-only forms share one preference across Hub and the full editors. On mobile,
+open the menu from the header. The multi-brand filter is saved per user and
+workspace. Going to Brand or Settings does not change it. All brands includes
+unassigned items. A narrower filter uses the current channel assignments.
+
+Brand lists unassigned social channels. Open a brand to update identity, logo,
+colors, channel associations and private materials. Manage OAuth grants under
+Settings, which also links to the existing profile, team, agents and integration
+controls. Existing agent and credential deep links remain valid.
+
+The calendar uses the browser time zone. Its time range has an inclusive start
+and exclusive end. Batch variants for one brand, status and instant are grouped.
+Choose a brand before entering the full scheduler. The brand parameter filters
+its channel list and publishing library. This is a workspace UX preference.
+Server permissions still apply. The media section keeps private kit images
+separate from publishing uploads. An existing unassigned upload can be linked
+without copying the file. Publishing media associations use the same documents
+as the CLI.
+
+Series group independent editorial drafts, with optional cadence and pause state.
+They never schedule posts. The recurring list separately shows scheduler posts
+with an interval. Analytics load per channel and retain provider-specific data,
+including separate TikTok daily and lifetime results.
+
 ## Scope
 
 - Brand identity, colors, approved YouTube description and channel associations.

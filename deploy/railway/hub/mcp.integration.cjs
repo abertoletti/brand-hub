@@ -344,6 +344,135 @@ async function test() {
     media.id
   );
   await require('node:fs/promises').unlink(pngFile);
+
+  // Exercise the same endpoints used by the browser against the disposable DB.
+  async function browser(path, body, status = 200) {
+    const response = await fetch(
+      hub + path,
+      body
+        ? {
+            method: 'POST',
+            headers: {
+              origin: process.env.FRONTEND_URL,
+              'content-type': 'application/json',
+            },
+            body: JSON.stringify(body),
+          }
+        : {}
+    );
+    const result = await response.json();
+    assert.equal(
+      response.status,
+      status,
+      `${path}: ${result.error || 'unexpected response'}`
+    );
+    return result;
+  }
+  const orphan = await db.media.create({
+    data: {
+      organizationId: org.id,
+      name: 'unassigned',
+      path: '/uploads/example.png',
+    },
+  });
+  const foreign = await db.media.create({
+    data: {
+      organizationId: other.id,
+      name: 'other',
+      path: '/uploads/other.png',
+    },
+  });
+  assert.deepEqual(
+    (await browser('/library?unassigned=1')).results.map((m) => m.id),
+    [orphan.id]
+  );
+  await browser('/library/assign', { mediaId: foreign.id, brandId }, 404);
+  await browser('/library/assign', { mediaId: orphan.id, brandId: b.id });
+  await browser('/library/assign', { mediaId: orphan.id, brandId: b.id });
+  await browser('/library/assign', { mediaId: orphan.id, brandId }, 409);
+  assert.deepEqual(
+    (await browser('/library?brands=' + brandId)).results.map((m) => m.id),
+    [media.id]
+  );
+  assert.equal(
+    (await browser(`/library?brands=${brandId},${b.id}`)).results.length,
+    2
+  );
+  await browser('/library?brands=' + randomUUID(), null, 409);
+  const series = await browser('/series', {
+    brandId,
+    name: 'Weekly',
+    cadence: 'Monday',
+    paused: true,
+  });
+  const episode = { title: 'Episode', brandId, seriesId: series.id };
+  await browser('/contents', { ...episode, brandId: b.id }, 400);
+  const saved = await browser('/contents', episode);
+  assert.equal(saved.data.seriesId, series.id);
+  await browser(
+    '/series',
+    { id: series.id, brandId, version: 0, name: 'Stale' },
+    409
+  );
+  const meta = await browser('/state');
+  assert.equal(meta.series.length, 1);
+  assert.equal(meta.workspace, org.id);
+  assert.equal(
+    (await browser(`/analytics/${ch.id}?days=30`))[0].label,
+    'synthetic'
+  );
+  await browser('/analytics/unknown?days=30', null, 404);
+  const day = '2026-03-01T00:00:00Z';
+  const otherChannel = await db.integration.create({
+    data: {
+      organizationId: org.id,
+      name: 'Account B',
+      providerIdentifier: 'x',
+      type: 'social',
+      token: 'fake',
+      internalId: randomUUID(),
+    },
+  });
+  await browser('/channels/assign', {
+    channelId: otherChannel.id,
+    brandId: b.id,
+  });
+  await browser(
+    '/channels/assign',
+    { channelId: otherChannel.id, brandId },
+    409
+  );
+  for (const integrationId of [ch.id, otherChannel.id]) {
+    await db.post.create({
+      data: {
+        organizationId: org.id,
+        integrationId,
+        content: 'sample',
+        publishDate: new Date(day),
+        group: randomUUID(),
+        intervalInDays: 7,
+      },
+    });
+  }
+  const range = `/posts?from=${day}&to=2026-03-08T00:00:00Z`;
+  assert.equal((await browser(range)).results.length, 2);
+  assert.equal((await browser(range + '&brands=' + brandId)).results.length, 1);
+  assert.equal(
+    (await browser('/posts?view=recurring&brands=' + b.id)).results[0]
+      .integrationId,
+    otherChannel.id
+  );
+  assert.equal(
+    (await browser(`/posts?from=2026-02-28T00:00:00Z&to=${day}`)).results
+      .length,
+    0
+  );
+  await browser(range + '&brands=invalid', null, 409);
+  await browser('/posts?from=bad&to=bad', null, 400);
+  console.log(
+    'Browser calendar, series, multi-brand media, analytics and ownership checks passed'
+  );
+
   const uploadURL = hub.replace(
     '/hub/api',
     '/brand-api/v1/brands/' + brandId + '/assets'
