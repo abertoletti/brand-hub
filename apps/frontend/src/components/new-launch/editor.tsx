@@ -802,8 +802,10 @@ export const Editor: FC<{
         uppy.addFile(file);
       }
 
-      // the uploaded pictures replace the pasted html
-      return inlineImages;
+      // A file-only paste has no document slice. Mark it as handled so
+      // ProseMirror does not retry the same clipboard event via capturePaste.
+      // Keep the default text insertion for mixed text and attachments.
+      return inlineImages || (files.length > 0 && !slice?.size);
     },
     [uppy, num, comments, toaster, t, inlineImages, filterFiles]
   );
