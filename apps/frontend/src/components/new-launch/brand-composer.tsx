@@ -25,7 +25,11 @@ type Draft = {
   version: number;
   title: string;
   content: string;
-  overrides: Record<string, { content: string; youtubeTitle: string }>;
+  media?: { id: string; path: string }[];
+  overrides: Record<
+    string,
+    { content: string; youtubeTitle: string; postType?: string }
+  >;
 };
 type Source = {
   brand: { id: string; name: string; logoId: string; color: string };
@@ -160,6 +164,10 @@ function Session({ query }: { query: string }) {
       scoped && params.get('brand')
         ? encodeURIComponent(params.get('brand')!) + '/contents'
         : from;
+    const episode = params.get('episode');
+    if (from === 'contents' && episode && /^[a-f0-9-]{36}$/.test(episode)) {
+      back.hash += '/episode/' + episode + '/publications';
+    }
     for (const key of ['week', 'selected', 'section'])
       if (params.has(key)) back.searchParams.set(key, params.get(key)!);
     if (result) back.searchParams.set('saved', result);
@@ -253,7 +261,9 @@ function Session({ query }: { query: string }) {
       reopenModal={() => window.location.reload()}
       mutate={() => {}}
       onlyValues={
-        source.draft ? [{ content: source.draft.content }] : undefined
+        source.draft
+          ? [{ content: source.draft.content, image: source.draft.media }]
+          : undefined
       }
     />
   );

@@ -15,6 +15,7 @@ brandhub channels list | assign CHANNEL --brand ID --from ID_OR_null
 brandhub assets list --brand ID
 brandhub assets upload FILE... --brand ID --role logo|photo|cover
 brandhub media list --brand ID | media upload FILE... --brand ID
+brandhub media upload - --name clip.mp4 --brand ID < clip.mp4
 brandhub posts list --brand ID [--from ISO --to ISO]
 brandhub posts publish --brand ID --file post.json --confirm
 brandhub calendar --brand ID [--from ISO --to ISO]
@@ -47,6 +48,7 @@ export function client(url, key) {
       method: 'POST',
       headers: { ...headers, Authorization: 'Bearer ' + key.trim() },
       body,
+      duplex: 'half',
       redirect: 'error',
       signal: AbortSignal.timeout(600000),
     });
@@ -54,7 +56,7 @@ export function client(url, key) {
       throw Error(
         'Brand Hub HTTP ' +
           res.status +
-          ' · check permissions, input and instance URL'
+          ' · check permissions, input and instance URL',
       );
     return res;
   }
@@ -65,7 +67,7 @@ export function client(url, key) {
       {
         'Content-Type': 'application/json',
         Accept: 'application/json, text/event-stream',
-      }
+      },
     );
     const raw = await res.text();
     const response = JSON.parse(raw.match(/^data: *(.*)$/m)?.[1] || raw);
@@ -86,9 +88,33 @@ export function client(url, key) {
     if (data?.output?.errors) throw Error(data.output.errors);
     return data?.output ?? data;
   }
-  async function upload(kind, brandId, file, role = 'photo') {
+  async function upload(kind, brandId, file, role = 'photo', name) {
     if (!['assets', 'media'].includes(kind) || !/^[a-f0-9-]{36}$/.test(brandId))
       throw Error('Invalid upload destination');
+    if (file === '-') {
+      if (
+        kind !== 'media' ||
+        !/^[\p{L}\p{N} _.-]{1,160}\.[a-z0-9]{2,6}$/iu.test(name || '')
+      )
+        throw Error('Use media upload - --name clip.mp4');
+      const boundary = 'BrandHub-' + randomUUID();
+      async function* multipart() {
+        yield Buffer.from(
+          `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: application/octet-stream\r\n\r\n`,
+        );
+        for await (const chunk of process.stdin) yield chunk;
+        yield Buffer.from(`\r\n--${boundary}--\r\n`);
+      }
+      return (
+        await send(
+          '/api/brand-api/v1/brands/' + brandId + '/media',
+          multipart(),
+          {
+            'Content-Type': 'multipart/form-data; boundary=' + boundary,
+          },
+        )
+      ).json();
+    }
     const form = new FormData();
     if (kind === 'assets') form.append('role', role);
     form.append('file', await openAsBlob(file), basename(file));
@@ -160,14 +186,14 @@ async function main(argv) {
       JSON.parse(
         value?.startsWith('@')
           ? await readFile(value.slice(1), 'utf8')
-          : value || '{}'
-      )
+          : value || '{}',
+      ),
     );
   async function brand(ref) {
     if (!ref) throw Error('Specify --brand');
     const rows = await call('brandList');
     const matches = rows.filter(
-      (b) => b.id === ref || b.name.toLowerCase() === ref.toLowerCase()
+      (b) => b.id === ref || b.name.toLowerCase() === ref.toLowerCase(),
     );
     if (matches.length !== 1)
       throw Error('Brand missing or ambiguous. Use an exact brand ID.');
@@ -205,10 +231,14 @@ async function main(argv) {
         brandId,
       });
     if (action === 'upload' && value) {
+      if (args.includes('-') && args.length !== 3)
+        throw Error('Stream one file at a time');
       const completed = [];
       for (const path of args.slice(2)) {
         try {
-          completed.push(await upload(group, brandId, path, opts.role));
+          completed.push(
+            await upload(group, brandId, path, opts.role, opts.name),
+          );
         } catch (error) {
           console.error(JSON.stringify({ completed, failed: path }));
           throw error;
@@ -220,7 +250,7 @@ async function main(argv) {
   if (group === 'analytics') {
     if (opts.post && !opts.channel) throw Error('--post requires --channel');
     const channels = (await call('brandChannelList')).filter(
-      (c) => c.brandId === brandId && (!opts.channel || opts.channel === c.id)
+      (c) => c.brandId === brandId && (!opts.channel || opts.channel === c.id),
     );
     if (!channels.length) throw Error('No matching channel');
     const results = [];
@@ -238,7 +268,7 @@ async function main(argv) {
   }
   if (group === 'calendar' || (group === 'posts' && action === 'list')) {
     const from = new Date(
-      opts.from || Date.now() - 30 * 86400000
+      opts.from || Date.now() - 30 * 86400000,
     ).toISOString();
     const to = new Date(opts.to || Date.now() + 30 * 86400000).toISOString();
     const results = [];
@@ -267,7 +297,7 @@ if (
 ) {
   main(process.argv.slice(2))
     .then((r) =>
-      console.log(typeof r === 'string' ? r : JSON.stringify(r, null, 2))
+      console.log(typeof r === 'string' ? r : JSON.stringify(r, null, 2)),
     )
     .catch((e) => {
       console.error(e.message);

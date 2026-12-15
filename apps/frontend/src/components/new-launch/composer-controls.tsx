@@ -77,7 +77,10 @@ export function ComposerChannels({ source }: { source: Source }) {
     const variant = source.draft?.overrides[c.id];
     addOrRemoveSelectedIntegration(
       c,
-      variant?.youtubeTitle ? { title: variant.youtubeTitle } : {}
+      {
+        ...(variant?.youtubeTitle && { title: variant.youtubeTitle }),
+        ...(variant?.postType && { post_type: variant.postType }),
+      }
     );
     if (!selected && variant?.content && !initialized.current.has(c.id)) {
       initialized.current.add(c.id);
