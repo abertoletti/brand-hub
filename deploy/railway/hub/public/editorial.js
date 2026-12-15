@@ -32,8 +32,7 @@ function restoreSelection() {
   selectedBrands = kept.length ? new Set(kept) : null;
 }
 function setSelection(ids) {
-  selectedBrands =
-    ids.length && ids.length < state.brands.length ? new Set(ids) : null;
+  selectedBrands = ids.length ? new Set(ids) : null;
   savePreference('brands', selectedBrands ? [...selectedBrands] : null);
 }
 function includesBrand(id) {
@@ -76,6 +75,7 @@ function openPicker() {
   const box = $('#options');
   if (!box.hidden) return closePicker();
   const pending = new Set(visibleBrands().map((b) => b.id));
+  let all = !selectedBrands;
   box.innerHTML = `<div class="section-top"><h3>Filtra per brand</h3><button class="plain" id="cancel" aria-label="Chiudi">×</button></div>
  <input type="search" id="find-brand" aria-label="Cerca brand" placeholder="Cerca tra ${state.brands.length} brand">
  <div class="section-top"><label><input id="toggle-all" type="checkbox"> Tutti i brand</label><button class="text-link" id="clear">Deseleziona</button></div>
@@ -85,8 +85,8 @@ function openPicker() {
   $('#scope').setAttribute('aria-expanded', 'true');
   function update() {
     const n = pending.size;
-    $('#toggle-all').checked = n === state.brands.length;
-    $('#toggle-all').indeterminate = n > 0 && n < state.brands.length;
+    $('#toggle-all').checked = all;
+    $('#toggle-all').indeterminate = n > 0 && !all;
     $('#selection-count').textContent =
       n === 1 ? '1 selezionato' : `${n} selezionati`;
     $('#apply-scope').disabled = n === 0;
@@ -113,11 +113,13 @@ function openPicker() {
   $('#find-brand').oninput = options;
   $('#choices').onchange = (e) => {
     const el = e.target;
+    all = false;
     pending[el.checked ? 'add' : 'delete'](el.dataset.choice);
     update();
   };
   $('#choices').onclick = (e) => {
     if (e.target.dataset.only) {
+      all = false;
       pending.clear();
       pending.add(e.target.dataset.only);
       update();
@@ -125,10 +127,12 @@ function openPicker() {
   };
   $('#toggle-all').onchange = (e) => {
     pending.clear();
-    if (e.target.checked) state.brands.forEach((b) => pending.add(b.id));
+    all = e.target.checked;
+    if (all) state.brands.forEach((b) => pending.add(b.id));
     update();
   };
   $('#clear').onclick = () => {
+    all = false;
     pending.clear();
     update();
   };
@@ -138,7 +142,7 @@ function openPicker() {
   };
   $('#apply-scope').onclick = () => {
     if (!pending.size) return;
-    setSelection([...pending]);
+    setSelection(all ? [] : [...pending]);
     if (selectedBrands && mediaView === 'unassigned') mediaView = 'library';
     render();
     $('#scope').focus();
@@ -348,9 +352,10 @@ function calendar() {
   }
   fetchWeek().catch((e) => showError(container, e, calendar));
 }
-function safeExternal(url) {
+function safeExternal(url, base) {
+  if (!url) return '';
   try {
-    const parsed = new URL(url);
+    const parsed = new URL(url, base);
     return /^https?:$/.test(parsed.protocol) ? esc(parsed.href) : '';
   } catch {
     return '';

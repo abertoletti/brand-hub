@@ -26,7 +26,8 @@ import { ChangeDirClient } from '@gitroom/frontend/components/new-layout/change.
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const cookieStore = await cookies();
-  const language = cookieStore.get(cookieName)?.value || fallbackLng;
+  const language = cookieStore.get(cookieName)?.value ||
+    (process.env.BRAND_HUB_MODULE ? 'it' : fallbackLng);
   return (
     <html>
       <head>

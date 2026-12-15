@@ -1,7 +1,7 @@
 'use client';
 
-import useSWR from 'swr';
-import { useCallback, useMemo, useState } from 'react';
+import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
+import { useMemo, useState } from 'react';
 import { capitalize, orderBy } from 'lodash';
 import clsx from 'clsx';
 import ImageWithFallback from '@gitroom/react/helpers/image.with.fallback';
@@ -9,7 +9,6 @@ import {
   isBrandMark,
   PlatformIcon,
 } from '@gitroom/frontend/components/ui/platform.icon.component';
-import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { RenderAnalytics } from '@gitroom/frontend/components/platform-analytics/render.analytics';
 import { Select } from '@gitroom/react/form/select';
 import { Button } from '@gitroom/react/form/button';
@@ -34,7 +33,6 @@ const allowedIntegrations = [
   'x',
 ];
 export const PlatformAnalytics = () => {
-  const fetch = useFetch();
   const t = useT();
   const router = useRouter();
   const { disableXAnalytics } = useVariables();
@@ -44,33 +42,18 @@ export const PlatformAnalytics = () => {
   const [refresh, setRefresh] = useState(false);
   const [collapseMenu, setCollapseMenu] = useCookie('collapseMenu', '0');
   const toaster = useToaster();
-  const load = useCallback(async () => {
-    const int = (
-      await (await fetch('/integrations/list')).json()
-    ).integrations.filter((f: any) => {
-      if (f.identifier === 'x' && disableXAnalytics) {
-        return false;
-      }
-      return true;
-    });
-    return int.filter((f: any) => allowedIntegrations.includes(f.identifier));
-  }, []);
-  const { data, isLoading } = useSWR('analytics-list', load, {
-    revalidateOnFocus: false,
-    revalidateOnReconnect: false,
-    revalidateIfStale: false,
-    revalidateOnMount: true,
-    refreshWhenHidden: false,
-    refreshWhenOffline: false,
-    fallbackData: [],
-  });
+  const { data, isLoading, error } = useIntegrationList();
   const sortedIntegrations = useMemo(() => {
     return orderBy(
-      data,
+      data.filter(
+        (channel: { identifier: string }) =>
+          allowedIntegrations.includes(channel.identifier) &&
+          !(channel.identifier === 'x' && disableXAnalytics)
+      ),
       ['type', 'disabled', 'identifier'],
       ['desc', 'asc', 'asc']
     );
-  }, [data]);
+  }, [data, disableXAnalytics]);
   const currentIntegration = useMemo(() => {
     return sortedIntegrations[current];
   }, [current, sortedIntegrations]);
@@ -141,6 +124,16 @@ export const PlatformAnalytics = () => {
     return options[0]?.key;
   }, [key, currentIntegration]);
 
+  if (error) {
+    return (
+      <div className="p-[24px]">
+        Impossibile caricare i canali selezionati.{' '}
+        <a className="underline" href="/hub/#analytics">
+          Torna alle analytics
+        </a>
+      </div>
+    );
+  }
   if (isLoading) {
     return (
       <div className="bg-newBgColorInner p-[20px] flex flex-1 flex-col gap-[15px] transition-all items-center justify-center">
@@ -167,11 +160,8 @@ export const PlatformAnalytics = () => {
           {t('supported', 'Supported:')}
           {allowedIntegrations.map((p) => capitalize(p)).join(', ')}
         </div>
-        <Button onClick={() => router.push('/launches')}>
-          {t(
-            'go_to_the_calendar_to_add_channels',
-            'Go to the calendar to add channels'
-          )}
+        <Button onClick={() => router.push('/hub/#brands')}>
+          Gestisci i canali in Brand
         </Button>
       </div>
     );

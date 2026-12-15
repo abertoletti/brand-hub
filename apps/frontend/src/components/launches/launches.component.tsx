@@ -475,6 +475,7 @@ export const LaunchesComponent = () => {
   const { billingEnabled } = useVariables();
   const router = useRouter();
   const search = useSearchParams();
+  const brand = search.get('brand');
   const toast = useToaster();
   const fireEvents = useFireEvents();
   const t = useT();
@@ -527,9 +528,9 @@ export const LaunchesComponent = () => {
   const menuIntegrations = useMemo(() => {
     return orderBy(
       Object.values(
-        groupBy(sortedIntegrations, (o) => o?.customer?.id || '')
+        groupBy(sortedIntegrations, (o) => brand ? '' : o?.customer?.id || '')
       ).map((p) => ({
-        name: (p[0].customer?.name || '') as string,
+        name: brand ? '' : (p[0].customer?.name || '') as string,
         id: (p[0].customer?.id || '') as string,
         isEmpty: p.length === 0,
         values: orderBy(
@@ -541,7 +542,7 @@ export const LaunchesComponent = () => {
       ['isEmpty', 'name'],
       ['desc', 'asc']
     );
-  }, [sortedIntegrations]);
+  }, [brand, sortedIntegrations]);
   const update = useCallback(async (shouldReload: boolean) => {
     if (shouldReload) {
       setReload(true);
@@ -727,7 +728,14 @@ export const LaunchesComponent = () => {
               </button>
             </div>
             <div className="flex flex-col gap-[8px] group-[.sidebar]:mx-auto group-[.sidebar]:w-[44px]">
-              <AddProviderButton update={() => update(true)} />
+              {brand ? (
+                <a className="text-center underline group-[.sidebar]:hidden"
+                  href={'/hub/#' + encodeURIComponent(brand) + '/overview'}>
+                  Gestisci canali del brand
+                </a>
+              ) : (
+                <AddProviderButton update={() => update(true)} />
+              )}
               <div className="flex gap-[8px] group-[.sidebar]:flex-col mobile:hidden">
                 {sortedIntegrations?.length > 0 && <NewPost />}
                 {sortedIntegrations?.length > 0 &&

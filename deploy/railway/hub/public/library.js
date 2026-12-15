@@ -57,7 +57,16 @@ function mediaLibrary() {
     return;
   }
   const unassigned = mediaView === 'unassigned';
-  container.innerHTML = `<div class="section-top"><input type="search" id="find-file" aria-label="Cerca file" placeholder="Cerca file"><a class="text-link" href="/media?editor=1">Gestisci libreria completa ↗</a></div><div id="files"></div>`;
+  container.innerHTML = `<div class="section-top"><input type="search" id="find-file" aria-label="Cerca file" placeholder="Cerca file">${
+    selectedBrands
+      ? '<button id="manage-media" class="text-link">Gestisci file per brand ↗</button>'
+      : '<a class="text-link" href="/media?editor=1">Gestisci tutti i file ↗</a>'
+  }</div><div id="files"></div>`;
+  bind('manage-media', () =>
+    chooseBrand('Gestisci file per brand', visibleBrands(), (b) =>
+      location.assign('/media?brand=' + encodeURIComponent(b.id))
+    )
+  );
   let page = 1,
     request = 0,
     timer;
@@ -139,7 +148,7 @@ function mediaLibrary() {
 }
 function fileCard(m) {
   const b = state.brands.find((item) => item.id === m.brandId);
-  const url = safeExternal(new URL(m.path || '', location.origin).href);
+  const url = safeExternal(m.path, location.origin);
   const isVideo = m.type === 'video' || /\.(mp4|mov|webm)(\?|$)/i.test(m.path);
   const preview =
     m.status === 'processing'
@@ -280,7 +289,9 @@ function analytics() {
   $('#view').innerHTML = `<div class="section-top tools">${switcher(
     { 7: '7 giorni', 30: '30 giorni', 60: '60 giorni' },
     days
-  )}<a class="text-link" href="/analytics?editor=1">Grafici completi ↗</a></div>
+  )}<a class="text-link" href="/analytics?${esc(
+    scopedParams({ editor: 1 }).toString()
+  )}">Grafici completi ↗</a></div>
  <div class="analysis">${
    blocks
      .map(
