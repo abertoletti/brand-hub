@@ -1,0 +1,408 @@
+/* Full-page Brand Hub composer. Provider previews retain their own styles. */
+.brand-composer,
+.composer-message {
+  color: #20352d;
+  font: 15px/1.45 'Segoe UI', ui-sans-serif, system-ui, sans-serif;
+}
+.composer-message {
+  max-width: 520px;
+  margin: 15vh auto;
+  padding: 30px;
+  background: #fffefb;
+  border: 1px solid #d8dfd4;
+  border-radius: 16px;
+}
+.composer-message h1 {
+  font-weight: 650;
+  font-size: 21px;
+  margin: 18px 0;
+}
+.composer-message :is(a, button) {
+  color: #234d42;
+  display: inline-flex;
+  align-items: center;
+  font-weight: 600;
+  min-height: 44px;
+  margin-right: 20px;
+  text-decoration: underline;
+}
+.brand-composer {
+  display: flex;
+  flex-direction: column;
+  background: #f5f5ef;
+  max-width: 1536px;
+  height: 100dvh;
+  margin: 0 auto;
+  padding: 0 clamp(16px, 3vw, 52px) 25px;
+  min-width: 0;
+}
+.compose-heading {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 20px 0;
+  flex-shrink: 0;
+}
+.compose-heading button,
+.compose-close,
+.compose-mobile-actions button {
+  color: #234d42;
+  font-weight: 600;
+  font-size: 14px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.compose-heading button span {
+  font-size: 20px;
+}
+.compose-heading button:hover {
+  text-decoration: underline;
+}
+.compose-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  border-left: 1px solid #c8d1c6;
+  padding-left: 22px;
+}
+.compose-identity > div {
+  min-width: 0;
+}
+.compose-identity > img,
+.compose-identity > span {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  object-fit: contain;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: white;
+  font-size: 16px;
+  font-weight: 700;
+}
+.compose-identity small,
+.compose-zone {
+  font-size: 13px;
+  font-weight: 550;
+  color: #526358;
+}
+.compose-identity h1 {
+  font-size: 22px;
+  letter-spacing: -0.03em;
+  font-weight: 680;
+  line-height: 1.26;
+}
+.compose-identity h1,
+.compose-identity small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+.brand-composer > .flex {
+  border: 1px solid #d8dfd4;
+  min-height: 0;
+  border-radius: 16px;
+}
+.brand-composer .compose-close {
+  font-size: 23px;
+  font-weight: 400;
+  width: 40px;
+  border-radius: 8px;
+}
+.compose-close:hover {
+  background: #e5ece1;
+}
+.brand-composer #social-content {
+  padding: 20px 18px 12px 22px;
+  gap: 13px;
+}
+.brand-composer #social-content [contenteditable='true'] {
+  font-size: 16px;
+  line-height: 1.6;
+}
+.brand-composer .compose-targets {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+}
+.compose-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr));
+  gap: 8px;
+}
+.compose-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 650;
+}
+.compose-label span {
+  font-size: 13px;
+  color: #526358;
+  font-weight: 500;
+}
+.brand-composer button[data-hub-publish-target] {
+  display: flex;
+  align-items: center;
+  border: 1px solid #c8d1c6;
+  gap: 9px;
+  padding: 8px 11px;
+  background: #fffefb;
+  min-width: 0;
+  min-height: 55px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.brand-composer button[data-hub-publish-target]:after {
+  content: none;
+}
+.brand-composer button[data-hub-publish-target] > span:nth-last-child(2) {
+  min-width: 0;
+  flex: 1;
+}
+.brand-composer button[data-hub-publish-target] :is(strong, small) {
+  display: block;
+  font-size: 14px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.brand-composer button[data-hub-publish-target] small {
+  font-size: 12px;
+  color: #526358;
+}
+.brand-composer button[data-hub-publish-target] .compose-check {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  border: 1px solid #94a491;
+  flex: none;
+  line-height: 1;
+  font-size: 12px;
+  font-weight: bold;
+}
+.brand-composer button[data-hub-publish-target][aria-pressed='true'] {
+  background: #edf4e9;
+  border-color: #37604e !important;
+}
+.brand-composer
+  button[data-hub-publish-target][aria-pressed='true']
+  .compose-check {
+  background: #234d42;
+  border-color: #234d42;
+  color: white;
+}
+.brand-composer button[data-hub-publish-target]:hover,
+.compose-tabs button:hover {
+  background: #f1f5ee;
+  border-color: #234d42;
+}
+.compose-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 3px;
+}
+.compose-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  border-radius: 8px;
+  padding: 6px 11px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #526358;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.compose-tabs button[aria-pressed='true'] {
+  color: #fffefb;
+  background: #234d42;
+}
+.compose-tabs button span {
+  font-size: 11px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+.compose-mobile-actions {
+  display: none;
+}
+.brand-composer button:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+.brand-composer [class*='bg-[#612BD3]'] {
+  background: #234d42 !important;
+}
+.brand-composer #wrapper-settings > div {
+  border-radius: 10px;
+}
+.brand-composer [class*='h-[65px]'] {
+  background: #fffefb;
+  min-height: 60px;
+  height: 60px;
+  border-bottom: 1px solid #d8dfd4;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+.brand-composer [style*='no-video-youtube.png']:empty {
+  background: #edf2e8 !important;
+  display: grid;
+  place-items: center;
+}
+.brand-composer [style*='no-video-youtube.png']:empty::after {
+  content: 'Nessun media allegato';
+  color: #526358;
+  font-weight: 500;
+  font-size: 14px;
+}
+.compose-simulation {
+  color: #526358;
+  font-weight: 500;
+  font-size: 13px;
+  margin-left: 10px;
+}
+.compose-send {
+  display: flex;
+}
+.compose-send:has(.compose-other) .btnSub {
+  border-radius: 8px 0 0 8px;
+  min-width: 120px;
+}
+.compose-other {
+  border-radius: 0 8px 8px 0;
+  border-left: 1px solid #fff6;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  background: #234d42;
+  cursor: pointer;
+}
+.compose-send button:focus-visible {
+  outline: 2px solid #234d42;
+  outline-offset: 2px;
+}
+@media (min-width: 1026px) {
+  .brand-composer [class*='w-[580px]'] {
+    width: 42%;
+    max-width: 580px;
+  }
+  .brand-composer [class*='h-[84px]'] {
+    flex-shrink: 0;
+    gap: 10px;
+    height: auto;
+    min-height: 80px;
+    padding: 14px 0;
+    flex-wrap: wrap;
+  }
+  .brand-composer [class*='h-[84px]'] > div:first-child {
+    min-width: max-content;
+  }
+  .brand-composer [class*='h-[84px]'] > div:last-child {
+    margin-left: auto;
+  }
+  .brand-composer [class*='h-[84px]'] button {
+    font-size: 14px;
+  }
+  .brand-composer .btnSub {
+    min-width: 152px;
+  }
+}
+@media (max-width: 1025px) {
+  .brand-composer {
+    height: auto;
+    min-height: 100dvh;
+    padding: 0;
+  }
+  .brand-composer > .flex {
+    border: 0;
+    border-radius: 0;
+  }
+  .compose-heading {
+    gap: 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid #d8dfd4;
+  }
+  .compose-identity {
+    gap: 9px;
+    padding-left: 12px;
+  }
+  .compose-identity h1 {
+    font-size: 17px;
+  }
+  .compose-identity > span,
+  .compose-identity > img {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    font-size: 13px;
+  }
+  .compose-zone {
+    display: none;
+  }
+  .brand-composer #social-content {
+    padding: 12px 16px 0;
+    gap: 8px;
+  }
+  .brand-composer .compose-targets {
+    gap: 9px;
+  }
+  .compose-options {
+    grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+    gap: 6px;
+  }
+  .brand-composer button[data-hub-publish-target] {
+    min-height: 50px;
+    padding: 7px;
+    gap: 6px;
+  }
+  .compose-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 3px 0;
+  }
+  .compose-tabs button {
+    flex: none;
+    min-height: 40px;
+    max-width: 90%;
+  }
+  .compose-mobile-actions {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    justify-content: flex-end;
+  }
+  .compose-mobile-actions .compose-simulation {
+    margin: 0 auto 0 0;
+    font-size: 12px;
+  }
+  .compose-mobile-actions button {
+    min-height: 40px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 370px) {
+  .compose-heading button {
+    font-size: 0;
+  }
+  .compose-heading button span {
+    font-size: 22px;
+  }
+}

@@ -441,9 +441,7 @@ function editContent(row, brand, seriesId) {
       'Testo della variante',
       '',
       'textarea'
-    )}<div class="actions"><button class="btn" type="submit">Salva bozza e varianti</button><button class="btn secondary" id="copy-variant" type="button">Copia variante</button><a class="text-link small" href="/launches?brand=${esc(
-      brand.id
-    )}" target="_blank" rel="noopener">Apri calendario ↗</a></div></form>`
+    )}<div class="actions"><button class="btn" type="submit">Salva bozza e varianti</button><button class="btn secondary" id="copy-variant" type="button">Copia variante</button><button class="btn secondary" type="submit" id="compose-draft">Salva e componi post →</button></div></form>`
   );
   let selected = 'youtube';
   let variantEdited = false;
@@ -497,11 +495,13 @@ function editContent(row, brand, seriesId) {
   });
   $('#content-form').onsubmit = async (e) => {
     e.preventDefault();
-    const button = e.target.querySelector('[type=submit]');
-    button.disabled = true;
+    const compose = e.submitter?.id === 'compose-draft';
+    const actions = e.target.querySelectorAll('button[type=submit]');
+    if (actions[0].disabled) return;
+    actions.forEach((button) => (button.disabled = true));
     try {
       stash();
-      await api('/contents', {
+      const saved = await api('/contents', {
         method: 'POST',
         body: JSON.stringify({
           id: row?.id,
@@ -514,12 +514,16 @@ function editContent(row, brand, seriesId) {
         }),
       });
       $('#dialog').close();
+      if (compose) {
+        location.assign(composerUrl(brand, { draft: saved.id }));
+        return;
+      }
       await load();
       toast('Bozza salvata.');
     } catch (error) {
       toast(error.message, true);
     } finally {
-      button.disabled = false;
+      actions.forEach((button) => (button.disabled = false));
     }
   };
 }
@@ -673,6 +677,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('.workspace').classList.contains('open-nav'))
     toggleNav(false);
 });
+restoreComposerView();
 load().catch((error) => {
   $(
     '#app'

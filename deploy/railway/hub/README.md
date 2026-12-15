@@ -20,12 +20,24 @@ controls. Existing agent and credential deep links remain valid.
 
 The calendar uses the browser time zone. Its time range has an inclusive start
 and exclusive end. Batch variants for one brand, status and instant are grouped.
-Choose a brand before entering the full scheduler. The brand parameter filters
-its channel list and publishing library. This is a workspace UX preference.
-Server permissions still apply. The media section keeps private kit images
-separate from publishing uploads. An existing unassigned upload can be linked
-without copying the file. Publishing media associations use the same documents
-as the CLI.
+Calendar and Contents open the full-page composer at `/compose`. When several
+brands are in view, choose one before creating a post. The composer uses the
+chosen day and displays the account time zone. Going back restores the original
+week, day or Contents tab. Channel authorization still uses the connection flow
+at `/launches?connect=1`.
+
+Opening an editorial draft copies the common body. Selecting an account loads
+its saved variant and any explicit YouTube title. An internal draft title stays
+private. Saving a post records a link to the latest usable post for that draft.
+Reopen the post to edit it, or start a separate copy. Changes in the publication
+editor leave the editorial draft intact. Selecting a channel never submits a
+post. The existing posts API handles validation, scheduling and publishing.
+
+The brand scopes channel selection and the publishing library. Server permissions
+still apply. Files uploaded directly in the editor are assigned to that brand.
+The Media section keeps private kit images separate from publishing uploads. An
+existing unassigned upload can be linked without copying the file. Publishing
+media associations use the same documents as the CLI.
 
 Series group independent editorial drafts, with optional cadence and pause state.
 They never schedule posts. The recurring list separately shows scheduler posts

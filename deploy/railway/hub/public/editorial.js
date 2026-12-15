@@ -210,18 +210,42 @@ function localDate(d) {
     String(d.getDate()).padStart(2, '0'),
   ].join('-');
 }
-function editorUrl(b, dt) {
-  const q = new URLSearchParams({ brand: b.id });
-  if (dt) {
-    const start = new Date(dt);
-    start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
-    const end = new Date(start);
-    end.setDate(end.getDate() + 6);
-    q.set('display', 'week');
-    q.set('startDate', localDate(start));
-    q.set('endDate', localDate(end));
+function composerUrl(b, { draft, post } = {}) {
+  const from = document.querySelector('#posts') ? 'calendar' : 'contents';
+  const q = new URLSearchParams({ brand: b?.id || 'unassigned', from });
+  if (from === 'calendar') {
+    q.set('week', String(weekOffset));
+    if (selectedDay !== null) q.set('selected', String(selectedDay));
+    if (!post && (selectedDay !== null || weekOffset !== 0))
+      q.set('day', localDate(dateAt(selectedDay ?? 0)));
+  } else {
+    const scoped = b && location.hash === '#' + b.id + '/contents';
+    q.set('section', scoped ? 'brand' : contentView);
   }
-  return '/launches?' + q;
+  if (draft) q.set('draft', draft);
+  if (post) q.set('post', post);
+  return '/compose?' + q;
+}
+function restoreComposerView() {
+  const url = new URL(location.href);
+  const q = url.searchParams;
+  if (!['week', 'section', 'saved'].some((key) => q.has(key))) return;
+  const week = Number(q.get('week'));
+  if (Number.isInteger(week) && Math.abs(week) < 5200) weekOffset = week;
+  if (/^[0-6]$/.test(q.get('selected') || ''))
+    selectedDay = Number(q.get('selected'));
+  if (['drafts', 'recurring', 'published'].includes(q.get('section')))
+    contentView = q.get('section');
+  const message = new Map([
+    ['draft', 'Bozza salvata nel calendario.'],
+    ['deleted', 'Post rimosso dal calendario.'],
+    ['schedule', 'Post salvato nel calendario.'],
+    ['now', 'Invio richiesto. Verifica lo stato nel calendario.'],
+    ['update', 'Post aggiornato.'],
+  ]).get(q.get('saved'));
+  for (const key of ['week', 'selected', 'section', 'saved']) q.delete(key);
+  history.replaceState(null, '', url);
+  if (message) toast(message);
 }
 function openEditor() {
   chooseBrand('Programma un post', visibleBrands(), (b) => {
@@ -232,7 +256,7 @@ function openEditor() {
       );
       return;
     }
-    location.assign(editorUrl(b, dateAt(selectedDay ?? 0)));
+    location.assign(composerUrl(b));
   });
 }
 function calendar() {
@@ -432,9 +456,9 @@ function postCards(posts) {
         }</div>`
     )
     .join('')}
-  <a class="text-link" href="${
-    b ? esc(editorUrl(b, d)) : '/launches?editor=1'
-  }">Apri nell’editor settimanale →</a></details></div>`;
+  <a class="text-link" href="${esc(
+    composerUrl(b, { post: first.id })
+  )}">Apri post →</a></details></div>`;
     })
     .join('');
 }
@@ -484,16 +508,33 @@ function editorialContents(single) {
   });
   const target = $('#editorial-items');
   const owner = (item) => list.find((b) => b.id === item.data.brandId);
-  const draft = (item) =>
-    `<div class="line-item"><div>${brandLabel(owner(item))}<h3>${esc(
-      item.data.title
-    )}</h3><span class="small">${
+  const draft = (item) => {
+    const b = owner(item);
+    const link = state.linkedPosts?.find(
+      (l) => l.draftId === item.id && l.brandId === b.id
+    );
+    return `<div class="line-item draft-entry"><div>${brandLabel(
+      owner(item)
+    )}<h3>${esc(item.data.title)}</h3><span class="small">${
       Object.keys(item.data.variants || {})
         .map((k) => esc(names[k] || k))
         .join(' · ') || 'Testo originale'
-    }</span></div><button class="btn secondary" data-draft="${
+    }</span></div><div class="draft-actions">
+      <button class="text-link" data-draft="${item.id}">Modifica</button>
+      ${
+        link
+          ? `<a class="btn secondary" href="${esc(
+              composerUrl(b, { post: link.postId })
+            )}">${link.state === 'DRAFT' ? 'Riprendi post' : 'Apri post'}</a>`
+          : ''
+      }
+      <a class="${link ? 'text-link' : 'btn secondary'}" data-compose="${
       item.id
-    }">Modifica</button></div>`;
+    }" href="${esc(composerUrl(b, { draft: item.id }))}">${
+      link ? 'Nuovo dalla bozza' : 'Componi post'
+    } →</a>
+    </div></div>`;
+  };
   if (mode === 'drafts') {
     target.innerHTML = `<section class="card"><h2>Bozze editoriali</h2>${
       items.map(draft).join('') ||
@@ -546,7 +587,7 @@ function editorialContents(single) {
         published: 'Post pubblicati',
         recurring: 'Ripetizioni dello stesso post',
       }[mode]
-    }</h2><button class="text-link" id="planner">Apri editor →</button></div><div id="published"></div>`
+    }</h2><button class="text-link" id="planner">Componi post →</button></div><div id="published"></div>`
   );
   bind('planner', openEditor);
   let page = 1;

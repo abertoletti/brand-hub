@@ -46,6 +46,10 @@ import { TrialTracker } from '@gitroom/frontend/components/layout/gtm.component'
 import { setSentryUser } from '@gitroom/react/sentry/initialize.sentry.client';
 import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 
+function WithoutAssistant({ children }: { children: ReactNode }) {
+  return <>{children}</>;
+}
+
 export const LayoutComponent = ({
   children,
   brandWorkspace,
@@ -84,10 +88,12 @@ export const LayoutComponent = ({
   }, [user]);
 
   if (!user) return null;
+  const isComposer = brandWorkspace && pathname === '/compose';
+  const Assistant = isComposer ? WithoutAssistant : CopilotKit;
 
   return (
     <ContextWrapper user={user}>
-      <CopilotKit
+      <Assistant
         credentials="include"
         runtimeUrl={backendUrl + '/copilot/chat'}
         useSingleEndpoint={true}
@@ -105,6 +111,7 @@ export const LayoutComponent = ({
             <PreConditionComponent />
             <NewSubscription />
             <ContinueProvider />
+            {isComposer ? children : (
             <div
               className={clsx(
                 'flex flex-col min-h-screen min-w-screen text-newTextColor p-[12px] mobile:p-[8px] mobile:pb-[80px]',
@@ -209,9 +216,10 @@ export const LayoutComponent = ({
                 </>
               )}
             </div>
+            )}
           </CheckPayment>
         </MantineWrapper>
-      </CopilotKit>
+      </Assistant>
     </ContextWrapper>
   );
 };

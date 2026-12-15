@@ -11,6 +11,7 @@ import React, {
 } from 'react';
 import { AddEditModalProps } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import clsx from 'clsx';
+import { ComposerChannels, ComposerHeading } from './composer-controls';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { PicksSocialsComponent } from '@gitroom/frontend/components/new-launch/picks.socials.component';
 import { EditorWrapper } from '@gitroom/frontend/components/new-launch/editor';
@@ -97,7 +98,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   });
   const { data: shortlinkPreferenceData } = useShortlinkPreference();
 
-  const { addEditSets, mutate, customClose, dummy } = props;
+  const { addEditSets, mutate, customClose, dummy, composer } = props;
 
   const {
     selectedIntegrations,
@@ -267,11 +268,13 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
 
     if (
       await deleteDialog(
-        t(
-          'are_you_sure_you_want_to_close_this_modal_all_data_will_be_lost',
-          'Are you sure you want to close this modal? (all data will be lost)'
-        ),
-        t('yes_close_it', 'Yes, close it!')
+        composer
+          ? 'Vuoi uscire? Perderai solo le modifiche non salvate in questa schermata.'
+          : t(
+              'are_you_sure_you_want_to_close_this_modal_all_data_will_be_lost',
+              'Are you sure you want to close this modal? (all data will be lost)'
+            ),
+        composer ? 'Esci senza salvare' : t('yes_close_it', 'Yes, close it!')
       )
     ) {
       if (customClose) {
@@ -280,7 +283,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       }
       modal.closeAll();
     }
-  }, [activateExitButton, dummy]);
+  }, [activateExitButton, dummy, customClose, composer, t]);
 
   const deletePost = useCallback(async () => {
     setLoading(true);
@@ -345,13 +348,20 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         return;
       }
 
-      await Promise.all(
+      const removed = await Promise.all(
         groups.map((group) =>
-          fetch(`/posts/${group}`, {
-            method: 'DELETE',
-          })
+          fetch('/posts/' + encodeURIComponent(group), { method: 'DELETE' })
         )
       );
+      if (removed.some((res) => !res.ok)) {
+        toaster.show(
+          'Verifica i post nel calendario. Eliminazione incompleta.',
+          'warning'
+        );
+        setLoading(false);
+        return;
+      }
+      if (composer) return composer.finish('deleted');
       mutate();
       modal.closeAll();
       return;
@@ -375,16 +385,29 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       setLoading(false);
       return;
     }
-    await fetch(`/posts/${existingData.group}`, {
-      method: 'DELETE',
-    });
+    const removed = await fetch(
+      '/posts/' + encodeURIComponent(existingData.group),
+      { method: 'DELETE' }
+    );
+    if (!removed.ok) {
+      toaster.show('Impossibile eliminare il post.', 'warning');
+      setLoading(false);
+      return;
+    }
+    if (composer) return composer.finish('deleted');
     mutate();
     modal.closeAll();
     return;
-  }, [existingData, mutate, modal, integrations, date, channelDates]);
+  }, [existingData, mutate, modal, integrations, date, channelDates, composer]);
 
-  const schedule = useCallback(
+  const submit = useCallback(
     (type: 'draft' | 'now' | 'schedule' | 'update') => async () => {
+      if (
+        composer &&
+        type === 'now' &&
+        !window.confirm('Pubblicare subito sui canali selezionati?')
+      )
+        return;
       let republish = false;
       // the channels saved as another type, the rest are saved as `type`
       const saveAs: Record<string, 'draft' | 'schedule' | 'update'> = {};
@@ -694,6 +717,20 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         }
       }
 
+      if (
+        composer &&
+        type === 'schedule' &&
+        !republish &&
+        existingPosts.some(
+          (p) => saveTypeOf(p.integration) === 'schedule' && passed(p)
+        )
+      ) {
+        toaster.show(
+          'Scegli un orario futuro per programmare il post.',
+          'warning'
+        );
+        return;
+      }
       setLoading(true);
 
       // Pull the local values to build the payload, but rely on the server
@@ -897,6 +934,11 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         } else {
           // every type of save is its own request, the drafts last, since a
           // draft save skips the checks the others still run
+          if (composer)
+            await composer.verify(
+              selectedIntegrations.map((p) => p.integration.id)
+            );
+          const receipts: { postId: string; integration: string }[] = [];
           let saved = false;
           for (const requestType of ['update', 'schedule', 'now', 'draft']) {
             const request = {
@@ -931,8 +973,21 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
               setLoading(false);
               return;
             }
+            if (composer) {
+              const created = await response.json();
+              if (
+                !Array.isArray(created) ||
+                created.length !== request.posts.length ||
+                created.some((item) => !item.postId)
+              )
+                throw Error(
+                  'Verifica il calendario prima di riprovare. Conferma incompleta dal server.'
+                );
+              receipts.push(...created);
+            }
             saved = true;
           }
+          if (composer && saved) return await composer.finish(type, receipts);
         }
 
         if (!addEditSets) {
@@ -966,13 +1021,30 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       addEditSets,
       dummy,
       shortlinkPreferenceData,
+      composer,
     ]
   );
+
+  const schedule = (type: Parameters<typeof submit>[0]) => async () => {
+    try {
+      await submit(type)();
+    } catch (error) {
+      setLoading(false);
+      toaster.show(
+        error instanceof Error
+          ? error.message
+          : 'Verifica il calendario prima di riprovare.',
+        'warning'
+      );
+    }
+  };
 
   const scheduleLabel = dummy
     ? t('create_output', 'Create output')
     : !existingData?.integration
-    ? t('add_to_calendar', 'Add to calendar')
+    ? composer
+      ? 'Programma'
+      : t('add_to_calendar', 'Add to calendar')
     : existingData?.posts?.[0]?.state === 'DRAFT'
     ? t('schedule', 'Schedule')
     : t('update', 'Update');
@@ -1049,10 +1121,18 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   );
 
   return (
-    <div className="w-full h-full flex-1 p-[40px] mobile:p-0 mobile:h-auto mobile:min-h-full flex relative">
+    <div
+      className={
+        composer
+          ? 'brand-composer'
+          : 'w-full h-full flex-1 p-[40px] mobile:p-0 mobile:h-auto mobile:min-h-full flex relative'
+      }
+    >
+      {composer && <ComposerHeading session={composer} onBack={askClose} />}
       <div className="flex flex-1 min-w-0 bg-newBgColorInner rounded-[20px] mobile:rounded-none flex-col">
         <MobileTopBar
-          onBack={askClose}
+          onBack={composer ? undefined : askClose}
+          menuLabel={composer ? 'Azioni' : undefined}
           actions={mobileActions}
           disabled={selectedIntegrations.length === 0 || loading || locked}
           loading={loading}
@@ -1074,7 +1154,9 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
             )}
           >
             <div className="bg-newBgColor h-[65px] rounded-s-[20px] !rounded-b-[0] mobile:hidden flex items-center gap-[12px] px-[20px] text-[20px] font-[600]">
-              {t('create_post_title', 'Create Post')}
+              {composer
+                ? 'Composizione'
+                : t('create_post_title', 'Create Post')}
               <CreationMethodBadge
                 creationMethod={existingData?.posts?.[0]?.creationMethod}
                 size="sm"
@@ -1092,66 +1174,102 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                   id="social-content"
                   className="gap-[32px] mobile:gap-[16px] flex flex-col pe-[8px] pt-[20px] ps-[20px] mobile:px-[16px] mobile:pt-[12px] mobile:static mobile:flex-1 absolute top-0 left-0 w-full h-full mobile:h-auto overflow-x-hidden overflow-y-scroll mobile:overflow-y-visible scrollbar scrollbar-thumb-newColColor scrollbar-track-newBgColorInner"
                 >
-                  <div
-                    className={clsx(
-                      'flex w-full',
-                      !existingData.integration && 'mobile:hidden'
-                    )}
-                  >
-                    <div className="flex flex-1">
-                      <PicksSocialsComponent toolTip={true} />
-                    </div>
-                    <div className="mobile:hidden">
-                      {/* an existing post keeps its channels */}
-                      {!dummy && !existingData.integration && (
-                        <SelectCustomer
-                          onChange={changeCustomer}
-                          integrations={integrations}
-                        />
+                  {composer ? (
+                    <ComposerChannels source={composer.source} />
+                  ) : (
+                    <div
+                      className={clsx(
+                        'flex w-full',
+                        !existingData.integration && 'mobile:hidden'
                       )}
-                    </div>
-                    {!!existingData.integration && (
-                      <>
-                        <div className="hidden mobile:flex items-center">
-                          <CreationMethodBadge
-                            creationMethod={
-                              existingData?.posts?.[0]?.creationMethod
-                            }
-                            size="sm"
-                          />
-                        </div>
-                        {previewButton}
-                        {settingsButton}
-                      </>
-                    )}
-                  </div>
-                  <div className="flex flex-1 gap-[6px] mobile:gap-[16px] flex-col">
-                    <div className="flex mobile:items-center mobile:gap-[4px]">
-                      <div className="flex-1 mobile:flex-initial mobile:min-w-0">
-                        {(!existingData.integration ||
-                          !!existingData.siblings?.length) && <SelectCurrent />}
+                    >
+                      <div className="flex flex-1">
+                        <PicksSocialsComponent toolTip={true} />
                       </div>
-                      {!existingData.integration && (
+                      <div className="mobile:hidden">
+                        {/* an existing post keeps its channels */}
+                        {!dummy && !existingData.integration && (
+                          <SelectCustomer
+                            onChange={changeCustomer}
+                            integrations={integrations}
+                          />
+                        )}
+                      </div>
+                      {!!existingData.integration && (
                         <>
-                          <div
-                            onClick={() => setMobileSheet('channels')}
-                            className="hidden mobile:flex shrink-0 w-[44px] h-[44px] rounded-[8px] bg-btnSimple justify-center items-center cursor-pointer"
-                          >
-                            <PlusIcon size={24} />
+                          <div className="hidden mobile:flex items-center">
+                            <CreationMethodBadge
+                              creationMethod={
+                                existingData?.posts?.[0]?.creationMethod
+                              }
+                              size="sm"
+                            />
                           </div>
-                          <div className="hidden mobile:block flex-1" />
                           {previewButton}
                           {settingsButton}
                         </>
                       )}
                     </div>
+                  )}
+                  <div className="flex flex-1 gap-[6px] mobile:gap-[16px] flex-col">
+                    {composer ? (
+                      <div className="compose-mobile-actions">
+                        {mobileTab === 'preview' && (
+                          <small className="compose-simulation">Dati di esempio</small>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMobileTab(
+                              mobileTab === 'edit' ? 'preview' : 'edit'
+                            )
+                          }
+                        >
+                          {mobileTab === 'edit' ? 'Anteprima' : 'Modifica'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMobileSheet('settings')}
+                        >
+                          Impostazioni
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex mobile:items-center mobile:gap-[4px]">
+                        <div className="flex-1 mobile:flex-initial mobile:min-w-0">
+                          {(!existingData.integration ||
+                            !!existingData.siblings?.length) && (
+                            <SelectCurrent />
+                          )}
+                        </div>
+                        {!existingData.integration && (
+                          <>
+                            <div
+                              onClick={() => setMobileSheet('channels')}
+                              className="hidden mobile:flex shrink-0 w-[44px] h-[44px] rounded-[8px] bg-btnSimple justify-center items-center cursor-pointer"
+                            >
+                              <PlusIcon size={24} />
+                            </div>
+                            <div className="hidden mobile:block flex-1" />
+                            {previewButton}
+                            {settingsButton}
+                          </>
+                        )}
+                      </div>
+                    )}
                     <div
                       className={clsx(
                         'flex-1 flex',
                         mobileTab === 'preview' && 'mobile:hidden'
                       )}
                     >
-                      {!hide && <EditorWrapper totalPosts={1} value="" />}
+                      {!hide && (
+                        <EditorWrapper
+                          brandComposer={!!composer}
+                          totalPosts={1}
+                          value=""
+                        />
+                      )}
                     </div>
                     <div
                       id="social-empty"
@@ -1241,17 +1359,36 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
             )}
           >
             <div className="bg-newBgColor h-[65px] rounded-e-[20px] !rounded-b-[0] mobile:hidden flex items-center px-[20px] text-[20px] font-[600]">
-              <div className="flex-1">{t('post_preview', 'Post Preview')}</div>
-              <div className="cursor-pointer mobile:hidden">
-                <CloseIcon onClick={askClose} className="text-[#A3A3A3]" />
+              <div className="flex-1">
+                {composer ? (
+                  <>
+                    Anteprima{' '}
+                    <small className="compose-simulation">Dati di esempio</small>
+                  </>
+                ) : (
+                  t('post_preview', 'Post Preview')
+                )}
               </div>
+              {composer ? (
+                <button
+                  className="compose-close"
+                  aria-label="Chiudi compositore"
+                  onClick={askClose}
+                >
+                  ×
+                </button>
+              ) : (
+                <div className="cursor-pointer mobile:hidden">
+                  <CloseIcon onClick={askClose} className="text-[#A3A3A3]" />
+                </div>
+              )}
             </div>
             <div className="flex-1 relative">
               <Scrollable
                 scrollClasses="!pe-[20px]"
                 className="absolute mobile:static top-0 p-[20px] pe-[8px] mobile:p-[16px] left-0 w-full h-full mobile:h-auto overflow-x-hidden overflow-y-scroll mobile:overflow-y-visible scrollbar scrollbar-thumb-newColColor scrollbar-track-newBgColorInner"
               >
-                <ShowAllProviders ref={ref} />
+                <ShowAllProviders ref={ref} brand={composer?.source.brand} />
               </Scrollable>
             </div>
           </div>
@@ -1317,7 +1454,13 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
               </button>
             )}
             {!addEditSets && (
-              <div ref={postNowRef} className="group cursor-pointer relative">
+              <div
+                ref={postNowRef}
+                className={clsx(
+                  'group cursor-pointer relative',
+                  composer && 'compose-send'
+                )}
+              >
                 <button
                   disabled={
                     selectedIntegrations.length === 0 || loading || locked
@@ -1337,10 +1480,12 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     )}
                   >
                     {selectedIntegrations.length === 0
-                      ? t('check_circles_above', 'Seleziona almeno un canale')
+                      ? composer
+                        ? 'Seleziona un canale'
+                        : t('check_circles_above', 'Seleziona almeno un canale')
                       : scheduleLabel}
                   </div>
-                  {!dummy && (
+                  {!dummy && !composer && (
                     <div
                       onClick={(e) => {
                         e.stopPropagation();
@@ -1358,6 +1503,25 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                   )}
                 </button>
 
+                {composer && !dummy && (
+                  <button
+                    type="button"
+                    className="compose-other"
+                    aria-label="Altre azioni"
+                    aria-expanded={showPostNow}
+                    disabled={
+                      selectedIntegrations.length === 0 || loading || locked
+                    }
+                    onClick={() => setShowPostNow(!showPostNow)}
+                  >
+                    <DropdownArrowSmallIcon
+                      className={clsx(
+                        'text-white',
+                        showPostNow && 'rotate-180'
+                      )}
+                    />
+                  </button>
+                )}
                 {!dummy && (
                   <button
                     onClick={schedule('now')}
@@ -1366,7 +1530,11 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     }
                     className={clsx(
                       'rounded-[8px] z-[300] disabled:cursor-not-allowed disabled:opacity-80 absolute bottom-[100%] -left-[12px] p-[12px] w-[206px] bg-newBgColorInner',
-                      showPostNow ? 'flex' : 'hidden group-hover:flex'
+                      showPostNow
+                        ? 'flex'
+                        : composer
+                        ? 'hidden'
+                        : 'hidden group-hover:flex'
                     )}
                   >
                     <div className="text-white rounded-[8px] bg-[#D82D7E] h-[44px] w-full flex justify-center items-center post-now">

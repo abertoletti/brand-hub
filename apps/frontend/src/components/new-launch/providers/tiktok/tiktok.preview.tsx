@@ -1,8 +1,7 @@
 import { useIntegration } from '@gitroom/frontend/components/launches/helpers/use.integration';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { useMediaDirectory } from '@gitroom/react/helpers/use.media.directory';
-import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
-import { textSlicer } from '@gitroom/helpers/utils/count.length';
+import { previewCaption } from '@gitroom/frontend/components/new-launch/preview-caption';
 import { FC, ReactNode } from 'react';
 import { SliderComponent } from '@gitroom/frontend/components/third-parties/slider.component';
 import { VideoOrImage } from '@gitroom/react/helpers/video.or.image';
@@ -25,36 +24,12 @@ export const TiktokPreview: FC<{
   const mediaDir = useMediaDirectory();
 
   const renderContent = topValue.map((p) => {
-    const newContent = stripHtmlValidation(
-      'normal',
-      p.content.replace(
-        /<span.*?data-mention-id="([.\s\S]*?)"[.\s\S]*?>([.\s\S]*?)<\/span>/gi,
-        (match, match1, match2) => {
-          return `[[[${match2}]]]`;
-        }
-      ),
-      true
-    );
-
-    const { start, end } = textSlicer(
+    const caption = previewCaption(
+      p.content,
       integration?.identifier || '',
-      props.maximumCharacters || 10000,
-      newContent
+      props.maximumCharacters
     );
-
-    const finalValue =
-      newContent
-        .slice(start, end)
-        .replace(/\[\[\[([.\s\S]*?)]]]/, (match, match1) => {
-          return `<span class="font-bold font-[arial]" style="color: #ae8afc">${match1}</span>`;
-        }) +
-      `<mark class="bg-red-500" data-tooltip-id="tooltip" data-tooltip-content="This text will be cropped">` +
-      newContent.slice(end).replace(/\[\[\[([.\s\S]*?)]]]/, (match, match1) => {
-        return `<span class="font-bold font-[arial]" style="color: #ae8afc">${match1}</span>`;
-      }) +
-      `</mark>`;
-
-    return { text: finalValue, images: p.image };
+    return { text: caption, images: p.image };
   });
   return (
     <div className="p-[15px] absolute left-0 top-0 w-full h-full flex justify-center bg-newBgColorInner">
@@ -74,9 +49,12 @@ export const TiktokPreview: FC<{
         />
         <div className="absolute pointer-events-none w-full h-full start-0 top-0 px-[12px] py-[25px] justify-end items-start text-white flex flex-col">
           <div className="text-[14px] font-[500]">@{integration?.name}</div>
-          <div dir="auto" className="text-[13px] font-[400] whitespace-pre-line line-clamp-6 w-full"
-            dangerouslySetInnerHTML={{ __html: renderContent?.[0]?.text || '' }}
-          />
+          <div
+            dir="auto"
+            className="text-[13px] font-[400] whitespace-pre-line line-clamp-6 w-full"
+          >
+            {renderContent?.[0]?.text || ''}
+          </div>
         </div>
       </div>
       <div className="flex flex-col justify-end gap-[10px] ml-[18px]">

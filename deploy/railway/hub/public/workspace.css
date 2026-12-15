@@ -912,3 +912,17 @@ summary {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.draft-entry,
+.draft-actions {
+  flex-wrap: wrap;
+}
+.draft-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.draft-actions .text-link {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+}

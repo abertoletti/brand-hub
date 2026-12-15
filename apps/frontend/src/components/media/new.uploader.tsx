@@ -39,6 +39,7 @@ export class CompressionWrapper<M = any, B = any> extends Compressor<any, any> {
 }
 
 export function useUppyUploader(props: {
+  brandId?: string | null;
   // @ts-ignore
   onUploadSuccess: (result: UploadResult) => void;
   onStart: () => void;
@@ -55,11 +56,38 @@ export function useUppyUploader(props: {
     transloadit,
     mediaProcessing,
   } = useVariables();
-  const { onUploadSuccess, allowedFileTypes } = props;
+  const { onUploadSuccess, allowedFileTypes, brandId } = props;
   const fetch = useFetch();
   return useMemo(() => {
     // Track file order to maintain original sequence after upload
     let fileOrderIndex = 0;
+
+    // Files uploaded from the library and directly in the editor belong to the same brand.
+    const completeUpload = async (
+      files: Parameters<typeof onUploadSuccess>[0]
+    ) => {
+      try {
+        if (brandId && brandId !== 'unassigned') {
+          for (const media of files) {
+            const result = await window.fetch('/hub/api/library/assign', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ brandId, mediaId: media.id }),
+            });
+            if (!result.ok) throw new Error();
+          }
+        }
+        await onUploadSuccess(files);
+      } catch {
+        toast.show(
+          'Verifica i file caricati in Media prima di continuare.',
+          'warning'
+        );
+      } finally {
+        setLocked(false);
+        fileOrderIndex = 0;
+      }
+    };
 
     const uppy2 = new Uppy({
       autoProceed: true,
@@ -259,16 +287,17 @@ export function useUppyUploader(props: {
       });
 
       if (storageProvider === 'local') {
-        setLocked(false);
-        fileOrderIndex = 0;
-        onUploadSuccess(sortedSuccessful.map((p) => p.response.body));
-        return;
+        return completeUpload(sortedSuccessful.map((p) => p.response.body));
       }
 
       if (useTransloadit) {
         // @ts-ignore
         const allRes = result.transloadit[0].results;
-        const toSave = uniqBy<{ name: string; originalName: string; order: number }>(
+        const toSave = uniqBy<{
+          name: string;
+          originalName: string;
+          order: number;
+        }>(
           // @ts-ignore
           Object.values(allRes).flatMap((p: any[]) => {
             return p.flatMap((item) => ({
@@ -300,16 +329,9 @@ export function useUppyUploader(props: {
             return a.order - b.order;
           })
           .map((p) => p.file);
-
-        setLocked(false);
-        fileOrderIndex = 0;
-        onUploadSuccess(loadAllMedia);
-        return;
+        return completeUpload(loadAllMedia);
       }
-
-      setLocked(false);
-      fileOrderIndex = 0;
-      onUploadSuccess(sortedSuccessful.map((p) => p.response.body.saved));
+      return completeUpload(sortedSuccessful.map((p) => p.response.body.saved));
     });
     uppy2.on('upload-success', (file, response) => {
       const current = uppy2.getState().files[file.id];
@@ -327,5 +349,5 @@ export function useUppyUploader(props: {
       });
     });
     return uppy2;
-  }, []);
+  }, [brandId]);
 }

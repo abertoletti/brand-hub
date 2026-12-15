@@ -1,8 +1,7 @@
 import { useIntegration } from '@gitroom/frontend/components/launches/helpers/use.integration';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { useMediaDirectory } from '@gitroom/react/helpers/use.media.directory';
-import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
-import { textSlicer } from '@gitroom/helpers/utils/count.length';
+import { previewCaption } from '@gitroom/frontend/components/new-launch/preview-caption';
 import { FC } from 'react';
 import { VideoOrImage } from '@gitroom/react/helpers/video.or.image';
 
@@ -252,36 +251,12 @@ export const LinkedinPreview: FC<{
   const mediaDir = useMediaDirectory();
 
   const renderContent = topValue.map((p) => {
-    const newContent = stripHtmlValidation(
-      'normal',
-      p.content.replace(
-        /<span.*?data-mention-id="([.\s\S]*?)"[.\s\S]*?>([.\s\S]*?)<\/span>/gi,
-        (match, match1, match2) => {
-          return `[[[${match2}]]]`;
-        }
-      ),
-      true
-    );
-
-    const { start, end } = textSlicer(
+    const caption = previewCaption(
+      p.content,
       integration?.identifier || '',
-      props.maximumCharacters || 10000,
-      newContent
+      props.maximumCharacters
     );
-
-    const finalValue =
-      newContent
-        .slice(start, end)
-        .replace(/\[\[\[([.\s\S]*?)]]]/, (match, match1) => {
-          return `<span class="font-bold font-[arial]" style="color: #ae8afc">${match1}</span>`;
-        }) +
-      `<mark class="bg-red-500" data-tooltip-id="tooltip" data-tooltip-content="This text will be cropped">` +
-      newContent.slice(end).replace(/\[\[\[([.\s\S]*?)]]]/, (match, match1) => {
-        return `<span class="font-bold font-[arial]" style="color: #ae8afc">${match1}</span>`;
-      }) +
-      `</mark>`;
-
-    return { text: finalValue, images: p.image };
+    return { text: caption, images: p.image };
   });
   return (
     <div className="py-[15px] flex flex-col px-[15px] w-full gap-[20px] bg-bgLinkedin rounded-[12px]">
@@ -317,13 +292,9 @@ export const LinkedinPreview: FC<{
           </div>
         </div>
       </div>
-      <div
-        dir="auto"
-        className="text-[14px] font-[400] whitespace-pre-line"
-        dangerouslySetInnerHTML={{
-          __html: renderContent?.[0]?.text,
-        }}
-      />
+      <div dir="auto" className="text-[14px] font-[400] whitespace-pre-line">
+        {renderContent?.[0]?.text}
+      </div>
       {!!renderContent?.[0]?.images?.length && (
         <div className="h-[280px] -mx-[15px] overflow-hidden flex">
           {renderContent?.[0]?.images.map((image, index) => (
@@ -455,10 +426,9 @@ export const LinkedinPreview: FC<{
                   <div
                     dir="auto"
                     className="whitespace-pre-line text-[14px] font-[400]"
-                    dangerouslySetInnerHTML={{
-                      __html: value.text,
-                    }}
-                  />
+                  >
+                    {value.text}
+                  </div>
                   <div className="flex gap-[6px] font-[400] text-[12px] text-textLinkedin items-center">
                     <div className="font-[700]">Like</div>
                     <div>•</div>

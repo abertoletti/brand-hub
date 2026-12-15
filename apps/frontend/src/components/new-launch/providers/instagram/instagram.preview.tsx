@@ -1,8 +1,7 @@
 import { useIntegration } from '@gitroom/frontend/components/launches/helpers/use.integration';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { useMediaDirectory } from '@gitroom/react/helpers/use.media.directory';
-import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
-import { textSlicer } from '@gitroom/helpers/utils/count.length';
+import { previewCaption } from '@gitroom/frontend/components/new-launch/preview-caption';
 import { FC } from 'react';
 import { VideoOrImage } from '@gitroom/react/helpers/video.or.image';
 import { SliderComponent } from '@gitroom/frontend/components/third-parties/slider.component';
@@ -15,38 +14,22 @@ export const InstagramPreview: FC<{
   const mediaDir = useMediaDirectory();
 
   const renderContent = topValue.map((p) => {
-    const newContent = stripHtmlValidation(
-      'normal',
-      p.content.replace(
-        /<span.*?data-mention-id="([.\s\S]*?)"[.\s\S]*?>([.\s\S]*?)<\/span>/gi,
-        (match, match1, match2) => {
-          return `[[[${match2}]]]`;
-        }
-      ),
-      true
-    );
-
-    const { start, end } = textSlicer(
+    const caption = previewCaption(
+      p.content,
       integration?.identifier || '',
-      props.maximumCharacters || 10000,
-      newContent
+      props.maximumCharacters
     );
-
-    const finalValue =
-      `<strong class="text-[15px] font-[600]">${integration?.name} </strong>` +
-      `<span dir="auto">` +
-      newContent
-        .slice(start, end)
-        .replace(/\[\[\[([.\s\S]*?)]]]/, (match, match1) => {
-          return `<span class="font-bold font-[arial]" style="color: #ae8afc">${match1}</span>`;
-        }) +
-      `<mark class="bg-red-500" data-tooltip-id="tooltip" data-tooltip-content="This text will be cropped">` +
-      newContent.slice(end).replace(/\[\[\[([.\s\S]*?)]]]/, (match, match1) => {
-        return `<span class="font-bold font-[arial]" style="color: #ae8afc">${match1}</span>`;
-      }) +
-      `</mark></span>`;
-
-    return { text: finalValue, images: p.image };
+    return {
+      text: (
+        <>
+          <strong className="text-[15px] font-[600]">
+            {integration?.name}{' '}
+          </strong>
+          <span dir="auto">{caption}</span>
+        </>
+      ),
+      images: p.image,
+    };
   });
   return (
     <div className="py-[10px] flex flex-col px-[15px] w-full gap-[10px] bg-bgInstagram rounded-[12px]">
@@ -82,13 +65,9 @@ export const InstagramPreview: FC<{
           className="!bg-cover w-full aspect-[calc(16/9)] rounded-[8px] overflow-hidden"
         />
       )}
-      <div
-        dir="auto"
-        className="text-[14px] font-[400] whitespace-pre-line"
-        dangerouslySetInnerHTML={{
-          __html: renderContent?.[0]?.text,
-        }}
-      />
+      <div dir="auto" className="text-[14px] font-[400] whitespace-pre-line">
+        {renderContent?.[0]?.text}
+      </div>
       <div className="py-[8px] text-textColor flex text-[14px] font-[700] gap-[10.5px]">
         <div className="flex gap-[4px] items-center">
           <svg
@@ -185,10 +164,9 @@ export const InstagramPreview: FC<{
                     <div
                       dir="auto"
                       className="whitespace-pre-line text-[14px] font-[400] flex-1"
-                      dangerouslySetInnerHTML={{
-                        __html: value.text,
-                      }}
-                    />
+                    >
+                      {value.text}
+                    </div>
                     <div>
                       <svg
                         xmlns="http://www.w3.org/2000/svg"

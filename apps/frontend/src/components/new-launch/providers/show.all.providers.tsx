@@ -183,7 +183,7 @@ export const Providers = [
     component: TumblrProvider,
   },
 ];
-export const ShowAllProviders = forwardRef((props, ref) => {
+export const ShowAllProviders = forwardRef<unknown, { brand?: { name: string; logoId: string } }>((props, ref) => {
   const { date, current, global, selectedIntegrations, allIntegrations } =
     useLaunchStore(
       useShallow((state) => ({
@@ -240,7 +240,7 @@ export const ShowAllProviders = forwardRef((props, ref) => {
             </div>
           ) : (
             <div className="border border-borderPreview rounded-[12px] shadow-previewShadow">
-              <GeneralPreviewComponent maximumCharacters={100000000} />
+              <GeneralPreviewComponent brand={props.brand} maximumCharacters={100000000} />
             </div>
           )}
         </IntegrationContext.Provider>

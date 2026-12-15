@@ -24,12 +24,13 @@ const actionColors = {
 // the composer header on phones, a single action is triggered directly,
 // more than one opens a menu
 export const MobileTopBar: FC<{
-  onBack: () => void;
+  onBack?: () => void;
+  menuLabel?: string;
   actions: MobileTopBarAction[];
   disabled: boolean;
   loading: boolean;
   children: ReactNode;
-}> = ({ onBack, actions, disabled, loading, children }) => {
+}> = ({ onBack, actions, disabled, loading, children, menuLabel }) => {
   const t = useT();
   const [open, setOpen] = useState(false);
   const ref = useClickOutside<HTMLDivElement>(() => setOpen(false));
@@ -37,15 +38,18 @@ export const MobileTopBar: FC<{
 
   return (
     <div className="hidden mobile:flex sticky top-0 z-[450] h-[60px] items-center gap-[8px] px-[16px] bg-newBgColorInner select-none">
-      <div
-        onClick={onBack}
-        className="w-[24px] h-[24px] flex justify-center items-center cursor-pointer text-[#A3A3A3]"
-      >
-        <ChevronLeftIcon strokeWidth={1.5} className="rtl:rotate-180" />
-      </div>
+      {onBack && (
+        <div
+          onClick={onBack}
+          className="w-[24px] h-[24px] flex justify-center items-center cursor-pointer text-[#A3A3A3]"
+        >
+          <ChevronLeftIcon strokeWidth={1.5} className="rtl:rotate-180" />
+        </div>
+      )}
       <div className="flex-1 min-w-0 flex">{children}</div>
       <div ref={ref} className="relative">
         <button
+          aria-expanded={single ? undefined : open}
           disabled={disabled}
           onClick={() => (single ? actions[0].onClick() : setOpen(!open))}
           className={clsx(
@@ -59,7 +63,7 @@ export const MobileTopBar: FC<{
             </div>
           )}
           <div className={clsx(loading && 'invisible')}>
-            {single ? actions[0].label : t('post', 'Post')}
+            {single ? actions[0].label : menuLabel || t('post', 'Post')}
           </div>
           {!single && (
             <DropdownArrowIcon

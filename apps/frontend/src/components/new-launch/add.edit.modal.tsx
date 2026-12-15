@@ -19,6 +19,7 @@ import { Post } from '@prisma/client';
 
 export interface AddEditModalProps {
   dummy?: boolean;
+  composer?: import('./brand-composer').ComposerSession;
   date: dayjs.Dayjs;
   integrations: Integrations[];
   allIntegrations?: Integrations[];

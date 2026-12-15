@@ -235,7 +235,8 @@ export const MediaBox: FC<{
       params.set('search', debouncedSearch.trim());
     }
     if (brand) {
-      params.set('brands', brand);
+      if (brand === 'unassigned') params.set('unassigned', '1');
+      else params.set('brands', brand);
       params.set('ready', '1');
       const response = await window.fetch('/hub/api/library?' + params);
       if (!response.ok) throw new Error('Media non disponibili.');
@@ -254,6 +255,7 @@ export const MediaBox: FC<{
   const [loading, setLoading] = useState(false);
 
   const uppy = useUppyUploader({
+    brandId: brand,
     allowedFileTypes:
       type == 'image'
         ? 'image/*'
@@ -263,21 +265,6 @@ export const MediaBox: FC<{
         ? 'video/mp4'
         : 'image/*,video/mp4',
     onUploadSuccess: async (arr) => {
-      if (brand) {
-        try {
-          for (const media of arr) {
-            const result = await window.fetch('/hub/api/library/assign', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ brandId: brand, mediaId: media.id }),
-            });
-            if (!result.ok) throw new Error();
-          }
-        } catch {
-          toaster.show('Verifica i file da assegnare in Media prima di continuare.', 'warning');
-          return;
-        }
-      }
       await mutate();
       if (standalone) {
         return;

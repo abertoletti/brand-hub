@@ -27,8 +27,10 @@ async function mountHub(app) {
   router.use(express.json({limit:'1mb'}));
   require('./access.cjs').settings({router,db,wrap});
   router.get('/',(req,res)=>{res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://yt3.ggpht.com https://yt3.googleusercontent.com; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'");res.sendFile(path.join(__dirname,'public/index.html'));});
+  const composer=require('./composer.cjs');
+  composer.mount({router,db,store,wrap});
   require('./editorial.cjs').routes({router,db,store,app,base,wrap});
-  router.get('/api/state',wrap(async(req,res)=>{const org=req.org.id;const [brands,assets,contents,channels,series]=await Promise.all([list(org,'brand'),list(org,'asset'),list(org,'content'),readChannels(org),list(org,'series')]);res.json({workspace:org,canManageTeam:['ADMIN','SUPERADMIN'].includes(req.org.users[0]?.role),user:{id:req.user.id,name:req.user.name,email:req.user.email},brands,assets,contents,channels,series});}));
+  router.get('/api/state',wrap(async(req,res)=>{const org=req.org.id;const [brands,assets,contents,channels,series]=await Promise.all([list(org,'brand'),list(org,'asset'),list(org,'content'),readChannels(org),list(org,'series')]);const linkedPosts=await composer.linkedPosts(db,store,org,brands);res.json({linkedPosts,workspace:org,canManageTeam:['ADMIN','SUPERADMIN'].includes(req.org.users[0]?.role),user:{id:req.user.id,name:req.user.name,email:req.user.email},brands,assets,contents,channels,series});}));
   router.post('/api/brands',wrap(async(req,res)=>res.json(await createBrand(req.org.id,req.body))));
   router.put('/api/brands/:id',wrap(async(req,res)=>res.json(await updateBrand(req.org.id,req.params.id,req.body.version,req.body.data))));
   const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:maxBytes,files:1}});

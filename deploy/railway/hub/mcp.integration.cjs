@@ -454,6 +454,44 @@ async function test() {
       },
     });
   }
+  const source = '/composer?brand=' + brandId;
+  const seed = await browser(source + '&draft=' + saved.id);
+  assert.equal(seed.draft.id, saved.id);
+  assert.ok(seed.channelIds.includes(ch.id));
+  assert.ok(!seed.channelIds.includes(otherChannel.id));
+  await browser('/composer?brand=' + b.id + '&draft=' + saved.id, null, 404);
+  await browser(source + '&draft=' + saved.id + '&post=invalid', null, 400);
+  const ownPost = await db.post.findFirstOrThrow({
+    where: { integrationId: ch.id, content: 'sample' },
+  });
+  const foreignPost = await db.post.findFirstOrThrow({
+    where: { integrationId: otherChannel.id },
+  });
+  assert.equal(
+    (await browser(source + '&post=' + ownPost.id)).post.group,
+    ownPost.group
+  );
+  await browser(source + '&post=' + foreignPost.id, null, 404);
+  await browser('/composer?brand=unassigned&post=' + ownPost.id, null, 404);
+  const relation = {
+    brand: brandId,
+    draft: saved.id,
+    version: saved.version,
+    postIds: [ownPost.id],
+  };
+  await browser('/composer/link', { ...relation, version: 0 }, 409);
+  await browser(
+    '/composer/link',
+    { ...relation, postIds: [foreignPost.id] },
+    404
+  );
+  await browser('/composer/link', relation);
+  assert.equal((await browser('/state')).linkedPosts[0].postId, ownPost.id);
+  assert.equal(
+    (await browser(source + '&draft=' + saved.id)).draft.version,
+    saved.version
+  );
+  console.log('Composer draft, channel, post and saved link checks passed');
   const range = `/posts?from=${day}&to=2026-03-08T00:00:00Z`;
   assert.equal((await browser(range)).results.length, 2);
   assert.equal((await browser(range + '&brands=' + brandId)).results.length, 1);

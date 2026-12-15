@@ -12,6 +12,7 @@ import React, {
   useImperativeHandle,
 } from 'react';
 import clsx from 'clsx';
+import { useSearchParams } from 'next/navigation';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import EmojiPicker from 'emoji-picker-react';
 import { Theme } from 'emoji-picker-react';
@@ -123,10 +124,7 @@ const EditorImage = Node.create({
   },
 });
 
-const insertImages = (
-  editor: any,
-  media: { path: string; alt?: string }[]
-) => {
+const insertImages = (editor: any, media: { path: string; alt?: string }[]) => {
   if (!media.length) {
     return;
   }
@@ -143,10 +141,40 @@ const insertImages = (
     ?.run();
 };
 
+function EditorAssistant({
+  items,
+  setValue,
+}: {
+  items: { content: string }[];
+  setValue: (value: string[]) => void;
+}): null {
+  useCopilotReadable({
+    description: 'Current content of posts',
+    value: items.map((p) => p.content),
+  });
+
+  useCopilotAction({
+    name: 'setPosts',
+    description: 'a thread of posts',
+    parameters: [
+      {
+        name: 'content',
+        type: 'string[]',
+        description: 'a thread of posts',
+      },
+    ],
+    handler: async ({ content }) => {
+      setValue(content);
+    },
+  });
+  return null;
+}
+
 export const EditorWrapper: FC<{
+  brandComposer?: boolean;
   totalPosts: number;
   value: string;
-}> = () => {
+}> = ({ brandComposer }) => {
   const t = useT();
   const {
     setGlobalValueText,
@@ -269,26 +297,6 @@ export const EditorWrapper: FC<{
     },
     [internal, items]
   );
-
-  useCopilotReadable({
-    description: 'Current content of posts',
-    value: items.map((p) => p.content),
-  });
-
-  useCopilotAction({
-    name: 'setPosts',
-    description: 'a thread of posts',
-    parameters: [
-      {
-        name: 'content',
-        type: 'string[]',
-        description: 'a thread of posts',
-      },
-    ],
-    handler: async ({ content }) => {
-      setValue(content);
-    },
-  });
 
   const changeValue = useCallback(
     (index: number) => (value: string) => {
@@ -433,7 +441,9 @@ export const EditorWrapper: FC<{
           <div className="flex gap-[6px] items-center mobile:hidden">
             <div className="w-[8px] h-[8px] rounded-full bg-[#FC69FF]" />
             <div className="text-[14px] font-[600]">
-              {t('editing_a_specific_network', 'Editing a Specific Network')}
+              {brandComposer
+                ? 'Variante'
+                : t('editing_a_specific_network', 'Editing a Specific Network')}
             </div>
           </div>
           <div className="flex gap-[6px] items-center">
@@ -441,7 +451,9 @@ export const EditorWrapper: FC<{
               <ResetIcon />
             </div>
             <div className="text-[13px] font-[600] mobile:hidden">
-              {t('back_to_global', 'Back to global')}
+              {brandComposer
+                ? 'Usa testo comune'
+                : t('back_to_global', 'Back to global')}
             </div>
           </div>
         </div>
@@ -463,6 +475,7 @@ export const EditorWrapper: FC<{
           'bg-newSettings mobile:bg-transparent rounded-[12px]'
       )}
     >
+      {!brandComposer && <EditorAssistant items={items} setValue={setValue} />}
       {isCreateSet && current !== 'global' && (
         <>
           <div className="text-center absolute w-full h-full left-0 top-0 items-center justify-center flex z-[101] flex-col gap-[16px]">
@@ -498,14 +511,18 @@ export const EditorWrapper: FC<{
               <div className="w-[54px] h-[54px] rounded-full bg-newSettings opacity-80 mobile:bg-newBgColorInner mobile:opacity-100" />
             </div>
             <div className="text-[14px] font-[600] text-white mobile:text-textColor">
-              {t(
-                'click_to_exit_global_editing',
-                'Click this button to exit global editing and customize the post for this channel'
-              )}
+              {brandComposer
+                ? 'Questo canale usa il testo comune. Puoi creare una variante solo per questo canale.'
+                : t(
+                    'click_to_exit_global_editing',
+                    'Click this button to exit global editing and customize the post for this channel'
+                  )}
             </div>
             <div>
               <div className="text-white rounded-[8px] h-[44px] px-[20px] bg-[#D82D7E] cursor-pointer flex justify-center items-center">
-                {t('edit_content', 'Edit content')}
+                {brandComposer
+                  ? 'Crea variante'
+                  : t('edit_content', 'Edit content')}
               </div>
             </div>
           </div>
@@ -661,7 +678,9 @@ export const Editor: FC<{
   const inlineImagesRef = useRef(inlineImages);
   inlineImagesRef.current = inlineImages;
 
+  const brand = useSearchParams().get('brand');
   const uppy = useUppyUploader({
+    brandId: brand,
     onUploadSuccess: (result: any) => {
       const editor = editorRef?.current?.editor;
       if (inlineImagesRef.current && editor) {
@@ -1118,13 +1137,17 @@ export const Editor: FC<{
                           ? clsx(
                               'post-toolbar mobile:fixed mobile:bottom-0 mobile:inset-x-0 mobile:items-center mobile:px-[16px] mobile:py-[12px] mobile:bg-newBgColorInner',
                               // the picker opens from the bar and has to cover the top bar
-                              emojiPickerOpen ? 'mobile:z-[500]' : 'mobile:z-[440]'
+                              emojiPickerOpen
+                                ? 'mobile:z-[500]'
+                                : 'mobile:z-[440]'
                             )
                           : 'mobile:hidden'
                         : undefined
                     }
                     toolsStyle={
-                      flat && active && keyboard ? { bottom: keyboard } : undefined
+                      flat && active && keyboard
+                        ? { bottom: keyboard }
+                        : undefined
                     }
                     toolBarEnd={
                       flat && active ? (
