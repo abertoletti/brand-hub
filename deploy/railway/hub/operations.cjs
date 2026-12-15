@@ -4,22 +4,24 @@ function register(
   { db, app, base, agentTools, getAuth, store },
   tool,
   z,
-  tools
+  tools,
 ) {
   const brandId = z.string().uuid();
   const channelId = z.string().min(1).max(200);
   const service = (path, name) =>
     app.get(
-      require(base +
-        '/libraries/nestjs-libraries/src/database/prisma/' +
-        path +
-        '.service.js')[name],
-      { strict: false }
+      require(
+        base +
+          '/libraries/nestjs-libraries/src/database/prisma/' +
+          path +
+          '.service.js',
+      )[name],
+      { strict: false },
     );
   async function channels(org, id) {
     const brand = await store.get(org, id, 'brand');
     return (await store.channels(org)).filter((c) =>
-      brand.data.channelIds.includes(c.id)
+      brand.data.channelIds.includes(c.id),
     );
   }
   tool(
@@ -37,7 +39,7 @@ function register(
         publish: auth.agent ? auth.publish : true,
         tools: Object.keys(tools).filter((id) => available(auth, id)),
       };
-    }
+    },
   );
   tool(
     'brandCalendar',
@@ -72,7 +74,7 @@ function register(
         take: 200,
         skip: a.offset || 0,
       });
-    }
+    },
   );
   tool(
     'brandAnalytics',
@@ -101,14 +103,14 @@ function register(
         return service('posts/posts', 'PostsService').checkPostAnalytics(
           org,
           a.postId,
-          a.days
+          a.days,
         );
       }
       return service(
         'integrations/integration',
-        'IntegrationService'
+        'IntegrationService',
       ).checkAnalytics({ id: org }, a.channelId, String(a.days));
-    }
+    },
   );
   tool(
     'brandMediaList',
@@ -118,14 +120,80 @@ function register(
     async (org, a) => {
       await store.get(org, a.brandId, 'brand');
       const ids = (await store.list(org, 'media', a.brandId)).map(
-        (row) => row.data.mediaId
+        (row) => row.data.mediaId,
       );
       return db.media.findMany({
         where: { organizationId: org, deletedAt: null, id: { in: ids } },
         select: { id: true, originalName: true, path: true, status: true },
         orderBy: { createdAt: 'desc' },
       });
-    }
+    },
+  );
+  const version = z.number().int().positive();
+  const ref = z.object({ id: brandId, version }).strict();
+  const edit = { brandId, id: brandId.optional(), version: version.optional() };
+  const idea = {
+    title: z.string().min(1).max(150),
+    body: z.string().max(5000).optional(),
+    motion: z.string().max(2000).optional(),
+    sources: z.string().max(2000).optional(),
+  };
+  tool(
+    'brandEditorialList',
+    'Read a brand’s series, episodes, account-specific editions, publication history and available formats.',
+    { brandId },
+    'read',
+    (org, a) => store.plan.read(org, a.brandId),
+  );
+  tool(
+    'brandSeriesSave',
+    'Create or update a series. Optional episodes create independent draft ideas atomically. Use source to retain a legacy proposal.',
+    {
+      ...edit,
+      name: z.string().min(1).max(120),
+      description: z.string().max(2000).optional(),
+      cadence: z.string().max(120).optional(),
+      paused: z.boolean().optional(),
+      episodes: z.array(z.object(idea).strict()).max(100).optional(),
+      source: ref.optional(),
+    },
+    'update',
+    (org, a) => store.plan.series(org, a),
+  );
+  tool(
+    'brandEpisodeSave',
+    'Save a draft episode in a series. Editing the brief resets its approval.',
+    { ...edit, seriesId: brandId, ...idea },
+    'update',
+    (org, a) => store.plan.episode(org, a),
+  );
+  tool(
+    'brandEditionSave',
+    'Save one draft for one channel and format of an approved episode. Supply the entire revision including any media IDs.',
+    {
+      ...edit,
+      episodeId: brandId,
+      channelId,
+      format: z.string().min(1).max(80),
+      title: z.string().max(150).optional(),
+      text: z.string().max(5000).optional(),
+      mediaIds: z.array(channelId).max(30).optional(),
+    },
+    'update',
+    (org, a) => store.plan.edition(org, a),
+  );
+  tool(
+    'brandEditorialReview',
+    'Record explicit approval or change requests for exact revisions in a single transaction. Never schedules posts.',
+    {
+      brandId,
+      kind: z.enum(['episode', 'edition']),
+      items: z.array(ref).min(1).max(200),
+      approved: z.boolean(),
+      feedback: z.string().max(1500).optional(),
+    },
+    'update',
+    (org, a) => store.plan.review(org, a),
   );
   const schedule = agentTools.integrationSchedulePostTool;
   if (schedule)
@@ -135,27 +203,55 @@ function register(
       {
         brandId,
         confirm: z.literal(true),
+        editionId: brandId.optional(),
+        editionVersion: version.optional(),
         post: schedule.inputSchema.shape.socialPost.element,
       },
       'update',
       async (org, a) => {
         const post = a.post;
+        if (Boolean(a.editionId) !== Boolean(a.editionVersion))
+          fail('Indica contenuto e versione insieme.');
+        if (a.editionId) {
+          const { row, files } = await store.plan.ready(
+            org,
+            a.brandId,
+            a.editionId,
+            a.editionVersion,
+          );
+          if (row.data.channelId !== post.integrationId)
+            fail('Canale diverso dal contenuto selezionato.');
+          if (
+            post.postsAndComments.length !== 1 ||
+            post.postsAndComments[0].content !==
+              require('./composer.cjs').paragraphs(row.data.text)
+          )
+            fail('Il testo non corrisponde alla versione approvata.');
+          const paths = post.postsAndComments.flatMap((p) =>
+            p.attachments.map((v) => (typeof v === 'string' ? v : v.path)),
+          );
+          if (
+            paths.length !== files.length ||
+            files.some((f, i) => f.path !== paths[i])
+          )
+            fail('I media non corrispondono alla versione approvata.');
+        }
         const permitted = (await channels(org, a.brandId)).find(
-          (c) => c.id === post.integrationId
+          (c) => c.id === post.integrationId,
         );
         if (!permitted || permitted.disabled || permitted.refreshNeeded)
           fail('Canale non disponibile.', 403);
         if (
           post.settings.some((s) =>
-            ['__proto__', 'prototype', 'constructor', '__type'].includes(s.key)
+            ['__proto__', 'prototype', 'constructor', '__type'].includes(s.key),
           )
         )
           fail('Impostazione riservata.');
         // Do not accept another brand's publishing media via a restricted key.
         const attachments = post.postsAndComments.flatMap((p) =>
           p.attachments.flatMap((v) =>
-            typeof v === 'string' ? [v] : [v.path, v.thumbnail].filter(Boolean)
-          )
+            typeof v === 'string' ? [v] : [v.path, v.thumbnail].filter(Boolean),
+          ),
         );
         if (
           attachments.length &&
@@ -163,7 +259,7 @@ function register(
           getAuth().brandIds !== null
         ) {
           const ids = (await store.list(org, 'media', a.brandId)).map(
-            (row) => row.data.mediaId
+            (row) => row.data.mediaId,
           );
           const media = await db.media.findMany({
             where: { id: { in: ids }, organizationId: org, deletedAt: null },
@@ -174,12 +270,29 @@ function register(
         }
         const result = await schedule.execute(
           { socialPost: [post] },
-          { requestContext: new Map() }
+          { requestContext: new Map() },
         );
         if (!result?.output)
           fail('Pubblicazione non confermata. Controlla il calendario.');
+        if (a.editionId) {
+          try {
+            await require('./composer.cjs').linkDraft(db, store, org, {
+              brand: a.brandId,
+              draft: a.editionId,
+              version: a.editionVersion,
+              postIds: result.output.map((p) => p.postId),
+            });
+          } catch {
+            return {
+              posts: result.output,
+              linked: false,
+              warning:
+                'Post salvato. Controlla il calendario prima di procedere. Non ripetere l’invio.',
+            };
+          }
+        }
         return result.output;
-      }
+      },
     );
 }
 module.exports = { register };

@@ -38,9 +38,14 @@ async function test() {
       validatePosts: async () => [{ valid: true, errors: true }],
       createPost: async () => [{ postId: 'fixture', integration: channel.id }],
     },
-    { getIntegrationById: async () => channel }
+    { getIntegrationById: async () => channel },
   ).run();
   const services = {
+    PostsService: {
+      checkPostAnalytics: async (owner, id) => [
+        { label: id, data: [{ total: owner === org.id ? 42 : 0 }] },
+      ],
+    },
     MediaService: {
       saveFile: (organizationId, name, path, originalName) =>
         db.media.create({ data: { organizationId, name, path, originalName } }),
@@ -81,7 +86,7 @@ async function test() {
           'content-type': 'application/json',
         },
         body: JSON.stringify({ jsonrpc: '2.0', id: ++seq, method, params }),
-      }
+      },
     );
     if (key === 'invalid') return assert.equal(res.status, 401);
     const raw = await res.text();
@@ -104,10 +109,10 @@ async function test() {
     clientInfo: { name: 'fixture', version: '1' },
   });
   const { tools } = await rpc('tools/list', {});
-  assert.equal(tools.filter((t) => t.name.startsWith('brand')).length, 20);
+  assert.equal(tools.filter((t) => t.name.startsWith('brand')).length, 25);
   assert.equal(
     tools.find((t) => t.name === 'brandList').annotations.readOnlyHint,
-    true
+    true,
   );
   const a = await call('brandCreate', { name: 'Test A', tone: 'informale' });
   const b = await call('brandCreate', { name: 'Test B' });
@@ -127,7 +132,7 @@ async function test() {
   const padded = (size) =>
     Buffer.concat([Buffer.from(base64, 'base64')], size).toString('base64');
   await assert.rejects(
-    call('brandAssetUpload', { ...upload, base64: padded(3000001) })
+    call('brandAssetUpload', { ...upload, base64: padded(3000001) }),
   );
   const image = await call('brandAssetUpload', {
     ...upload,
@@ -142,7 +147,7 @@ async function test() {
   });
   assert.equal(
     (await call('brandAssetList', { brandId, role: 'cover' }))[0].data.name,
-    'Cover'
+    'Cover',
   );
   const edit = {
     brandId,
@@ -159,7 +164,7 @@ async function test() {
   assert.equal(
     preview.content[0].type,
     'image',
-    preview.content[0].text?.slice(0, 500)
+    preview.content[0].text?.slice(0, 500),
   );
   assert.equal(preview.structuredContent.version, 2);
   for (const [kind, width] of [
@@ -189,7 +194,7 @@ async function test() {
   assert.equal(
     (await call('brandContentGet', { brandId, contentId })).data.variants.x
       .text,
-    'Hi'
+    'Hi',
   );
   assert.equal((await call('brandContentList', { brandId }))[0].version, 2);
   const [ch] = await call('brandChannelList');
@@ -211,7 +216,7 @@ async function test() {
   });
   assert.deepEqual(
     (await call('brandGet', { brandId: previousBrandId })).data.channelIds,
-    []
+    [],
   );
   await call('brandChannelAssign', {
     ...link,
@@ -257,14 +262,14 @@ async function test() {
   assert.equal((await call('brandStatus', {}, reader.key)).write, false);
   assert.deepEqual(
     (await call('brandList', {}, reader.key)).map((b) => b.id),
-    [brandId]
+    [brandId],
   );
   await assert.rejects(call('brandGet', { brandId: b.id }, reader.key));
   await assert.rejects(
-    call('brandContentCreate', { brandId, title: 'Denied' }, reader.key)
+    call('brandContentCreate', { brandId, title: 'Denied' }, reader.key),
   );
   await assert.rejects(
-    call('brandContentCreate', { brandId: b.id, title: 'Denied' }, writer.key)
+    call('brandContentCreate', { brandId: b.id, title: 'Denied' }, writer.key),
   );
   await assert.rejects(call('brandChannelAssign', link, writer.key));
   await call('brandContentCreate', { brandId, title: 'Allowed' }, writer.key);
@@ -281,31 +286,31 @@ async function test() {
   const publish = { brandId, confirm: true, post };
   await assert.rejects(call('brandPublish', publish, writer.key));
   await assert.rejects(
-    call('brandPublish', { ...publish, brandId: b.id }, publisher.key)
+    call('brandPublish', { ...publish, brandId: b.id }, publisher.key),
   );
   assert.equal(
     (await call('brandPublish', publish, publisher.key))[0].postId,
-    'fixture'
+    'fixture',
   );
   assert.equal(
     (
       await call(
         'brandAnalytics',
         { brandId, channelId: ch.id, days: 7 },
-        reader.key
+        reader.key,
       )
     )[0].label,
-    'synthetic'
+    'synthetic',
   );
   assert.equal(
     (
       await call(
         'brandCalendar',
         { brandId, from: '2026-01-01T00:00:00Z', to: '2027-01-01T00:00:00Z' },
-        reader.key
+        reader.key,
       )
     ).length,
-    0
+    0,
   );
   assert.deepEqual(await call('brandMediaList', { brandId }, reader.key), []);
   const { promisify } = require('node:util');
@@ -320,7 +325,7 @@ async function test() {
           BRANDHUB_API_KEY: writer.key,
           BRANDHUB_URL: new URL(hub).origin,
         },
-      }
+      },
     );
     return JSON.parse(stdout);
   };
@@ -331,17 +336,17 @@ async function test() {
   const pngFile = '/tmp/' + randomUUID() + '.png';
   await require('node:fs/promises').writeFile(
     pngFile,
-    Buffer.from(base64, 'base64')
+    Buffer.from(base64, 'base64'),
   );
   assert.equal(
     (await cli('assets', 'upload', pngFile, '--brand', brandId))[0].data
       .brandId,
-    brandId
+    brandId,
   );
   const [media] = await cli('media', 'upload', pngFile, '--brand', brandId);
   assert.equal(
     (await cli('media', 'list', '--brand', brandId))[0].id,
-    media.id
+    media.id,
   );
   await require('node:fs/promises').unlink(pngFile);
 
@@ -358,13 +363,13 @@ async function test() {
             },
             body: JSON.stringify(body),
           }
-        : {}
+        : {},
     );
     const result = await response.json();
     assert.equal(
       response.status,
       status,
-      `${path}: ${result.error || 'unexpected response'}`
+      `${path}: ${result.error || 'unexpected response'}`,
     );
     return result;
   }
@@ -384,7 +389,7 @@ async function test() {
   });
   assert.deepEqual(
     (await browser('/library?unassigned=1')).results.map((m) => m.id),
-    [orphan.id]
+    [orphan.id],
   );
   await browser('/library/assign', { mediaId: foreign.id, brandId }, 404);
   await browser('/library/assign', { mediaId: orphan.id, brandId: b.id });
@@ -392,11 +397,11 @@ async function test() {
   await browser('/library/assign', { mediaId: orphan.id, brandId }, 409);
   assert.deepEqual(
     (await browser('/library?brands=' + brandId)).results.map((m) => m.id),
-    [media.id]
+    [media.id],
   );
   assert.equal(
     (await browser(`/library?brands=${brandId},${b.id}`)).results.length,
-    2
+    2,
   );
   await browser('/library?brands=' + randomUUID(), null, 409);
   const series = await browser('/series', {
@@ -412,14 +417,14 @@ async function test() {
   await browser(
     '/series',
     { id: series.id, brandId, version: 0, name: 'Stale' },
-    409
+    409,
   );
   const meta = await browser('/state');
   assert.equal(meta.series.length, 1);
   assert.equal(meta.workspace, org.id);
   assert.equal(
     (await browser(`/analytics/${ch.id}?days=30`))[0].label,
-    'synthetic'
+    'synthetic',
   );
   await browser('/analytics/unknown?days=30', null, 404);
   const day = '2026-03-01T00:00:00Z';
@@ -440,7 +445,7 @@ async function test() {
   await browser(
     '/channels/assign',
     { channelId: otherChannel.id, brandId },
-    409
+    409,
   );
   for (const integrationId of [ch.id, otherChannel.id]) {
     await db.post.create({
@@ -469,7 +474,7 @@ async function test() {
   });
   assert.equal(
     (await browser(source + '&post=' + ownPost.id)).post.group,
-    ownPost.group
+    ownPost.group,
   );
   await browser(source + '&post=' + foreignPost.id, null, 404);
   await browser('/composer?brand=unassigned&post=' + ownPost.id, null, 404);
@@ -483,13 +488,13 @@ async function test() {
   await browser(
     '/composer/link',
     { ...relation, postIds: [foreignPost.id] },
-    404
+    404,
   );
   await browser('/composer/link', relation);
   assert.equal((await browser('/state')).linkedPosts[0].postId, ownPost.id);
   assert.equal(
     (await browser(source + '&draft=' + saved.id)).draft.version,
-    saved.version
+    saved.version,
   );
   console.log('Composer draft, channel, post and saved link checks passed');
   const range = `/posts?from=${day}&to=2026-03-08T00:00:00Z`;
@@ -498,22 +503,155 @@ async function test() {
   assert.equal(
     (await browser('/posts?view=recurring&brands=' + b.id)).results[0]
       .integrationId,
-    otherChannel.id
+    otherChannel.id,
   );
   assert.equal(
     (await browser(`/posts?from=2026-02-28T00:00:00Z&to=${day}`)).results
       .length,
-    0
+    0,
   );
   await browser(range + '&brands=invalid', null, 409);
   await browser('/posts?from=bad&to=bad', null, 400);
+  const proposal = {
+    brandId,
+    name: 'Fuel',
+    description: 'Brief',
+    source: { id: contentId, version: 2 },
+    episodes: [{ title: 'First', body: 'A' }, { title: 'Second' }],
+  };
+  await assert.rejects(call('brandSeriesSave', proposal, reader.key));
+  await assert.rejects(
+    call('brandSeriesSave', { ...proposal, brandId: b.id }, writer.key),
+  );
+  const created = await call('brandSeriesSave', proposal, writer.key);
+  assert.equal(created.episodes.length, 2);
+  await assert.rejects(call('brandSeriesSave', proposal, writer.key));
+  assert.equal(
+    (await call('brandContentGet', { brandId, contentId })).version,
+    2,
+  );
+  const [first, second] = created.episodes;
+  const approve = {
+    brandId,
+    kind: 'episode',
+    items: [first, second].map(({ id, version }) => ({ id, version })),
+    approved: true,
+  };
+  await browser(
+    '/review',
+    { ...approve, items: [approve.items[0], { id: second.id, version: 10 }] },
+    409,
+  );
+  assert.equal(
+    (await call('brandContentGet', { brandId, contentId: first.id })).version,
+    1,
+  );
+  const create = {
+    brandId,
+    episodeId: first.id,
+    channelId: ch.id,
+    format: 'Short',
+    title: 'Short',
+    text: 'Good',
+    mediaIds: [media.id],
+  };
+  await assert.rejects(call('brandEditionSave', create, writer.key));
+  await call('brandEditorialReview', approve, writer.key);
+  await browser('/editions', { ...create, mediaIds: [orphan.id] }, 400);
+  await browser('/editions', { ...create, channelId: otherChannel.id }, 400);
+  const edition = await call('brandEditionSave', create, writer.key);
+  const video = await browser('/editions', { ...create, format: 'Video' });
+  assert.notEqual(edition.id, video.id);
+  const open = source + '&draft=' + edition.id;
+  await browser(open, null, 409);
+  await browser('/review', {
+    brandId,
+    kind: 'edition',
+    items: [{ id: edition.id, version: 1 }],
+    approved: true,
+  });
+  const prepared = await browser(open);
+  assert.deepEqual(prepared.channelIds, [ch.id]);
+  assert.equal(prepared.draft.media[0].id, media.id);
+  assert.equal(prepared.draft.content, '<p>Good</p>');
+  await browser(source + '&draft=' + first.id, null, 409);
+  await browser(open.replace(brandId, b.id), null, 404);
+  for (const state of ['PUBLISHED', 'PUBLISHED', 'QUEUE']) {
+    const row = await db.post.create({
+      data: {
+        organizationId: org.id,
+        integrationId: ch.id,
+        content: 'Good',
+        publishDate: new Date(day),
+        group: randomUUID(),
+        state,
+      },
+    });
+    const rel = {
+      brand: brandId,
+      draft: edition.id,
+      version: 2,
+      postIds: [row.id],
+    };
+    await browser('/composer/link', rel);
+    await browser('/composer/link', rel);
+    const metrics = '/publications/' + row.id + '/analytics?brandId=';
+    await browser(metrics + b.id, null, 404);
+    if (state === 'PUBLISHED')
+      assert.equal((await browser(metrics + brandId))[0].label, row.id);
+    else await browser(metrics + brandId, null, 404);
+  }
+  const snapshot = await call('brandEditorialList', { brandId }, reader.key);
+  assert.equal(
+    snapshot.linkedPosts.filter((p) => p.editionId === edition.id).length,
+    3,
+  );
+  assert.equal(snapshot.editions.length, 2);
+  await assert.rejects(
+    call('brandEditorialList', { brandId: b.id }, reader.key),
+  );
+  await browser('/editions', {
+    ...create,
+    id: edition.id,
+    version: 2,
+    text: 'Second revision',
+  });
+  await browser(open, null, 409);
+  const stream = await new Promise((resolve, reject) => {
+    const child = require('node:child_process').execFile(
+      process.execPath,
+      [
+        __dirname + '/public/brandhub.mjs',
+        'media',
+        'upload',
+        '-',
+        '--brand',
+        brandId,
+        '--name',
+        'stream.png',
+      ],
+      {
+        env: {
+          ...process.env,
+          BRANDHUB_API_KEY: writer.key,
+          BRANDHUB_URL: new URL(hub).origin,
+        },
+      },
+      (err, out) => (err ? reject(err) : resolve(JSON.parse(out))),
+    );
+    child.stdin.end(Buffer.from(base64, 'base64'));
+  });
+  assert.equal(stream[0].originalName, 'stream.png');
   console.log(
-    'Browser calendar, series, multi-brand media, analytics and ownership checks passed'
+    'Series, atomic approvals, editions, media streaming and repeat publication checks passed',
+  );
+  console.log(
+    'Browser calendar, series, multi-brand media, analytics and ownership checks passed',
   );
 
   const uploadURL = hub.replace(
     '/hub/api',
-    '/brand-api/v1/brands/' + brandId + '/assets'
+    '/brand-api/v1/brands/' + brandId + '/assets',
   );
   const form = new FormData();
   form.set('role', 'logo');
@@ -530,7 +668,7 @@ async function test() {
           body: form,
         })
       ).status,
-      status
+      status,
     );
   }
   assert.equal(
@@ -540,11 +678,11 @@ async function test() {
         headers: { origin: process.env.FRONTEND_URL },
       })
     ).status,
-    200
+    200,
   );
   await assert.rejects(call('brandList', {}, reader.key));
   console.log(
-    '20 Brand Hub tools, key isolation, uploads and revocation passed via HTTP'
+    '25 Brand Hub tools, key isolation, uploads and revocation passed via HTTP',
   );
   server.close();
   await db.$disconnect();
@@ -554,5 +692,5 @@ test().then(
   (err) => {
     console.error(err);
     process.exit(1);
-  }
+  },
 );

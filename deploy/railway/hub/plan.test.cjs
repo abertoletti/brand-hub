@@ -1,0 +1,103 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  editorialModel,
+  publicationStats,
+  episodeIndicator,
+} = require('./public/plan-model.js');
+const { channelFormats } = require('./plan.cjs');
+function fixture() {
+  const brand = { id: 'a', data: { channelIds: ['ig', 'yt'] } };
+  const edition = (id, channelId) => ({
+    id,
+    version: 2,
+    data: { brandId: 'a', episodeId: 'ep', channelId, approved: true },
+  });
+  return {
+    brands: [brand],
+    channels: [{ id: 'ig' }, { id: 'yt' }],
+    series: [{ id: 's', data: { brandId: 'a', source: { id: 'original' } } }],
+    contents: [
+      { id: 'ep', data: { seriesId: 's', approved: true, brandId: 'a' } },
+      { id: 'original', data: { brandId: 'a' } },
+      { id: 'other', data: { brandId: 'b' } },
+    ],
+    editions: [
+      edition('reel', 'ig'),
+      edition('story', 'ig'),
+      edition('video', 'yt'),
+    ],
+    linkedPosts: [],
+  };
+}
+const post = (id, state, d) => ({
+  brandId: 'a',
+  episodeId: 'ep',
+  channelId: 'ig',
+  editionId: 'reel',
+  postId: id,
+  state,
+  version: 2,
+  publishDate: '2026-04-' + d,
+});
+test('Repeated publications and future posts are independent of approval and of other formats on one account', () => {
+  const state = fixture();
+  state.linkedPosts = [
+    post('a', 'PUBLISHED', '01'),
+    post('a', 'PUBLISHED', '01'),
+    post('c', 'QUEUE', '28'),
+    post('b', 'PUBLISHED', '10'),
+    post('d', 'QUEUE', '25'),
+  ];
+  const model = editorialModel(state, state.brands);
+  const episode = model.byEpisode.get('ep');
+  assert.equal(episode.row.data.approved, true);
+  assert.equal(episodeIndicator(episode)[0], 'both');
+  const stats = publicationStats(episode.posts);
+  assert.equal(stats.last.postId, 'b');
+  assert.equal(stats.published.length, 2);
+  assert.equal(stats.next.postId, 'd');
+  assert.equal(model.count, 2);
+  assert.equal(model.legacy.length, 0);
+  assert.deepEqual(
+    [...model.grouped.get('schedule').values()][0].map((t) => t.edition.row.id),
+    ['story', 'video'],
+  );
+  assert.ok(channelFormats('youtube').includes('Video'));
+  assert.ok(channelFormats('youtube').includes('Short'));
+  assert.ok(channelFormats('instagram-standalone').includes('Storia'));
+});
+test('Tasks cover new versions, unscheduled drafts, channel issues and errors', () => {
+  const state = fixture();
+  state.linkedPosts = [post('a', 'ERROR', '01'), post('b', 'DRAFT', '02')];
+  state.editions[1].data.approved = false;
+  state.editions[1].data.feedback = 'change';
+  state.channels[1].disabled = true;
+  let model = editorialModel(state, state.brands);
+  assert.deepEqual([...model.grouped.keys()].sort(), [
+    'channels',
+    'errors',
+    'finish',
+    'revise',
+  ]);
+  state.editions[0].version++;
+  assert.equal(
+    editorialModel(state, state.brands).grouped.has('schedule'),
+    true,
+  );
+  state.series[0].data.paused = true;
+  assert.equal(editorialModel(state, state.brands).count, 2);
+  assert.equal(editorialModel(state, []).count, 0);
+});
+test('New proposals and approved ideas with no deliverables stay in separate work groups', () => {
+  const state = fixture();
+  state.editions = [];
+  state.contents.push({
+    id: 'another',
+    data: { brandId: 'a', seriesId: 's', approved: false },
+  });
+  const model = editorialModel(state, state.brands);
+  assert.equal(model.groups.length, 1);
+  assert.equal(model.count, 2);
+  assert.ok(model.grouped.has('produce') && model.grouped.has('ideas'));
+});

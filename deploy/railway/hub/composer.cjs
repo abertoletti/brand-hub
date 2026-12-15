@@ -69,10 +69,43 @@ async function prepare(db, store, org, { brand, draft, post }) {
       .map((c) => c.id),
   };
   if (draft) {
-    const row = await store.get(org, draft, 'content');
-    if (row.data.brandId !== brand)
-      fail('Bozza non disponibile per questo brand.', 404);
-    result.draft = editorialCopy(row, channels);
+    const row = await store.get(org, draft, 'content').catch((err) => {
+      if (err.status !== 404) throw err;
+      return null;
+    });
+    if (row) {
+      if (row.data.brandId !== brand)
+        fail('Bozza non disponibile per questo brand.', 404);
+      if (row.data.editorial)
+        fail('Apri il contenuto per canale, non l’idea privata.', 409);
+      result.draft = editorialCopy(row, channels);
+    } else {
+      const {
+        row: edition,
+        parent,
+        files,
+      } = await store.plan.ready(org, brand, draft);
+      const e = edition.data;
+      result.channelIds = result.channelIds.filter((id) => id === e.channelId);
+      const provider = e.provider.split('-')[0];
+      result.draft = {
+        id: draft,
+        version: edition.version,
+        episodeId: parent.id,
+        title: parent.data.title + ' · ' + e.format,
+        content: paragraphs(e.text),
+        media: files,
+        overrides: {
+          [e.channelId]: {
+            content: '',
+            youtubeTitle: provider === 'youtube' ? e.title : '',
+            ...(['instagram', 'facebook'].includes(provider)
+              ? { postType: e.format === 'Storia' ? 'story' : 'post' }
+              : {}),
+          },
+        },
+      };
+    }
   }
   if (post) {
     const root = await db.post.findFirst({
@@ -120,16 +153,24 @@ async function linkDraft(db, store, org, { brand, draft, version, postIds }) {
     new Set(posts.map((p) => p.batchId)).size !== 1
   )
     fail('Post non disponibili.', 404);
+  const episodeId = source.draft.episodeId;
   await store.save(org, null, 'composition', {
     brandId: brand,
     draftId: draft,
+    ...(episodeId ? { episodeId, editionId: draft } : {}),
     version,
     postIds,
   });
   return { ok: true };
 }
 async function linkedPosts(db, store, org, brands) {
-  const links = await store.list(org, 'composition');
+  const links = (
+    await store.list(
+      org,
+      'composition',
+      brands.length === 1 ? brands[0].id : undefined,
+    )
+  ).filter((l) => brands.some((b) => b.id === l.data.brandId));
   if (!links.length) return [];
   const posts = await db.post.findMany({
     where: {
@@ -138,41 +179,57 @@ async function linkedPosts(db, store, org, brands) {
       parentPostId: null,
       id: { in: links.flatMap((l) => l.data.postIds) },
     },
-    select: { id: true, state: true, integrationId: true },
+    select: {
+      id: true,
+      state: true,
+      integrationId: true,
+      publishDate: true,
+      releaseURL: true,
+    },
   });
   const owners = new Map(
-    brands.flatMap((b) => b.data.channelIds.map((id) => [id, b.id]))
+    brands.flatMap((b) => b.data.channelIds.map((id) => [id, b.id])),
   );
   const byId = new Map(posts.map((p) => [p.id, p]));
-  return links.flatMap(({ data }) => {
-    const post = data.postIds
-      .map((id) => byId.get(id))
-      .find((p) => p && owners.get(p.integrationId) === data.brandId);
-    return post
-      ? [
-          {
-            draftId: data.draftId,
-            brandId: data.brandId,
-            version: data.version,
-            postId: post.id,
-            state: post.state,
-          },
-        ]
-      : [];
-  });
+  const seen = new Set(),
+    results = [];
+  for (const { data } of links)
+    for (const postId of data.postIds) {
+      const post = byId.get(postId);
+      if (
+        !post ||
+        owners.get(post.integrationId) !== data.brandId ||
+        seen.has(postId)
+      )
+        continue;
+      seen.add(postId);
+      results.push({
+        brandId: data.brandId,
+        episodeId: data.episodeId || data.draftId,
+        editionId: data.editionId,
+        version: data.version,
+        draftId: data.draftId,
+        postId,
+        channelId: post.integrationId,
+        state: post.state,
+        publishDate: post.publishDate,
+        releaseURL: post.releaseURL,
+      });
+    }
+  return results;
 }
 function mount({ router, db, store, wrap }) {
   router.get(
     '/api/composer',
     wrap(async (req, res) =>
-      res.json(await prepare(db, store, req.org.id, req.query))
-    )
+      res.json(await prepare(db, store, req.org.id, req.query)),
+    ),
   );
   router.post(
     '/api/composer/link',
     wrap(async (req, res) =>
-      res.json(await linkDraft(db, store, req.org.id, req.body))
-    )
+      res.json(await linkDraft(db, store, req.org.id, req.body)),
+    ),
   );
 }
-module.exports = { mount, linkedPosts, paragraphs, editorialCopy };
+module.exports = { mount, linkDraft, linkedPosts, paragraphs, editorialCopy };

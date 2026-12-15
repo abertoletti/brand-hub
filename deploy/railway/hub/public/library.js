@@ -4,7 +4,7 @@ function mediaLibrary() {
   if (!selectedBrands) tabs.unassigned = 'Da assegnare';
   $('#view').innerHTML = `<div class="section-top tools">${switcher(
     tabs,
-    mediaView
+    mediaView,
   )}
  <button class="btn" id="upload">${uiIcon('plus')} Carica file</button></div>
  <div id="library"></div>`;
@@ -15,8 +15,8 @@ function mediaLibrary() {
   });
   bind('upload', () =>
     chooseBrand('Carica file per un brand', visibleBrands(), (b) =>
-      uploadMedia(b, kit)
-    )
+      uploadMedia(b, kit),
+    ),
   );
   const container = $('#library');
   if (kit) {
@@ -25,7 +25,7 @@ function mediaLibrary() {
         .map((b) => {
           const assets = state.assets.filter((a) => a.data.brandId === b.id);
           return `<section class="card kit"><div class="section-top">${brandLabel(
-            b
+            b,
           )}<a class="text-link" href="#${
             b.id
           }/assets">Gestisci materiali →</a></div>
@@ -35,15 +35,15 @@ function mediaLibrary() {
           (a) => `<div><a href="/hub/api/assets/${
             a.id
           }" target="_blank" rel="noopener"><img class="preview" alt="${esc(
-            a.data.name
+            a.data.name,
           )}" src="/hub/api/assets/${a.id}" loading="lazy"></a>
     <strong>${esc(a.data.name)}</strong><small>${
-            a.id === b.data.logoId
-              ? 'Logo ufficiale'
-              : { cover: 'Copertina', photo: 'Immagine', logo: 'Logo' }[
-                  a.data.role
-                ] || 'Materiale'
-          }</small></div>`
+      a.id === b.data.logoId
+        ? 'Logo ufficiale'
+        : { cover: 'Copertina', photo: 'Immagine', logo: 'Logo' }[
+            a.data.role
+          ] || 'Materiale'
+    }</small></div>`,
         )
         .join('') || '<span class="small">Nessun materiale privato.</span>'
     }</div></section>`;
@@ -52,7 +52,7 @@ function mediaLibrary() {
       nothing(
         'Nessun brand',
         'Crea un brand per raccogliere i materiali privati.',
-        '<a class="text-link" href="#brands">I tuoi brand →</a>'
+        '<a class="text-link" href="#brands">I tuoi brand →</a>',
       );
     return;
   }
@@ -64,8 +64,8 @@ function mediaLibrary() {
   }</div><div id="files"></div>`;
   bind('manage-media', () =>
     chooseBrand('Gestisci file per brand', visibleBrands(), (b) =>
-      location.assign('/media?brand=' + encodeURIComponent(b.id))
-    )
+      location.assign('/media?brand=' + encodeURIComponent(b.id)),
+    ),
   );
   let page = 1,
     request = 0,
@@ -86,7 +86,7 @@ function mediaLibrary() {
           unassigned ? 'Nessun file da assegnare' : 'Nessun file trovato',
           unassigned
             ? 'Qui trovi i file che non hanno ancora un brand.'
-            : 'Carica un’immagine o un video oppure verifica i filtri.'
+            : 'Carica un’immagine o un video oppure verifica i filtri.',
         );
         return;
       }
@@ -115,16 +115,16 @@ function mediaLibrary() {
         (btn) =>
           (btn.onclick = () => {
             const media = data.results.find(
-              (m) => m.id === btn.dataset.assignFile
+              (m) => m.id === btn.dataset.assignFile,
             );
             if (!state.brands.length) return createBrand();
             dialog(
               'Assegna file',
               `<form id="file-owner"><p>${esc(
-                media.originalName || media.name
+                media.originalName || media.name,
               )}</p>${brandSelect(
-                state.brands
-              )}<button class="btn" type="submit">Conferma associazione</button></form>`
+                state.brands,
+              )}<button class="btn" type="submit">Conferma associazione</button></form>`,
             );
             submitForm('#file-owner', async (form) => {
               await assignFile(form.get('brand'), media.id);
@@ -132,7 +132,7 @@ function mediaLibrary() {
               page = 1;
               await refresh();
             });
-          })
+          }),
       );
     } catch (error) {
       if (token === request) showError(files, error, refresh);
@@ -154,19 +154,19 @@ function fileCard(m) {
     m.status === 'processing'
       ? 'Elaborazione…'
       : !url
-      ? 'Anteprima non disponibile'
-      : isVideo
-      ? `<video controls preload="metadata" playsinline class="preview" src="${url}"></video>`
-      : `<a href="${url}" target="_blank" rel="noopener"><img loading="lazy" class="preview" src="${url}" alt="${esc(
-          m.alt || m.originalName
-        )}"></a>`;
+        ? 'Anteprima non disponibile'
+        : isVideo
+          ? `<video controls preload="metadata" playsinline class="preview" src="${url}"></video>`
+          : `<a href="${url}" target="_blank" rel="noopener"><img loading="lazy" class="preview" src="${url}" alt="${esc(
+              m.alt || m.originalName,
+            )}"></a>`;
   return `<article class="card file-card">${preview}${brandLabel(
-    b
-  )}<strong>${esc(m.originalName || m.name)}</strong>${
+    b,
+  )}<strong>${esc(m.originalName || m.name)}</strong>${mediaEpisodeLinks(m)}${
     b
       ? ''
       : `<button class="text-link" data-assign-file="${esc(
-          m.id
+          m.id,
         )}">Assegna al brand</button>`
   }</article>`;
 }
@@ -188,7 +188,7 @@ function uploadMedia(b, kit) {
      ? '<label class="field">Kit privato · massimo 10 MB<select name="role"><option value="photo">Immagine</option><option value="logo">Logo</option><option value="cover">Copertina</option></select></label>'
      : '<p class="small">File per i post. Chi ha il link al file può visualizzarlo. Per gli originali riservati usa il kit privato.</p>'
  }
- <button class="btn" type="submit">Carica file</button></form>`
+ <button class="btn" type="submit">Carica file</button></form>`,
   );
   submitForm('#file-upload', async (form) => {
     const file = form.get('file');
@@ -210,7 +210,7 @@ function uploadMedia(b, kit) {
       } catch {
         $('#dialog').close();
         throw Error(
-          'File caricato. Completa l’associazione in Media → Tutti i brand → Da assegnare.'
+          'File caricato. Completa l’associazione in Media → Tutti i brand → Da assegnare.',
         );
       }
       mediaView = 'library';
@@ -230,11 +230,13 @@ const metricsLabels = {
   Videos: 'Video',
   Following: 'Seguiti',
 };
-function metric(row, provider) {
+function metric(row, provider, publication = false) {
   const data = Array.isArray(row.data)
     ? row.data.filter(
         (p) =>
-          p.total !== null && p.total !== '' && Number.isFinite(Number(p.total))
+          p.total !== null &&
+          p.total !== '' &&
+          Number.isFinite(Number(p.total)),
       )
     : [];
   if (!data.length) return '';
@@ -244,14 +246,14 @@ function metric(row, provider) {
     .replace(/^Public videos · lifetime /, '')
     .replace(/ \(.+\)$/, '');
   const key = Object.keys(metricsLabels).find(
-    (k) => k.toLowerCase() === original.toLowerCase()
+    (k) => k.toLowerCase() === original.toLowerCase(),
   );
   const title = key ? metricsLabels[key] : original;
   const daily =
     provider === 'tiktok-business' &&
     !lifetime &&
     ['Views', 'Profile views', 'Likes', 'Comments', 'Shares'].includes(
-      original
+      original,
     );
   const value = daily
     ? data.reduce((sum, d) => sum + Number(d.total), 0)
@@ -259,21 +261,23 @@ function metric(row, provider) {
   const caption = lifetime
     ? 'Video pubblici · dall’inizio'
     : daily
-    ? `${data.length} giorni disponibili su ${days}`
-    : data.length === 1
-    ? 'Dato del canale'
-    : `Ultimo valore · ${data.length} rilevazioni`;
+      ? `${data.length} giorni disponibili su ${days}`
+      : data.length === 1
+        ? publication
+          ? 'Dato della pubblicazione'
+          : 'Dato del canale'
+        : `Ultimo valore · ${data.length} rilevazioni`;
   const format = (x) => Number(x).toLocaleString('it-IT');
   return `<details class="metric-item"><summary><span>${esc(
-    title
+    title,
   )}</span><strong>${format(value)}</strong><small>${esc(
-    caption
+    caption,
   )}</small></summary><div>${data
     .map(
       (d) =>
         `<div class="section-top"><small>${esc(d.date)}</small><b>${format(
-          d.total
-        )}</b></div>`
+          d.total,
+        )}</b></div>`,
     )
     .join('')}</div></details>`;
 }
@@ -288,9 +292,9 @@ function analytics() {
     blocks.push({ b: null, channels: unassigned });
   $('#view').innerHTML = `<div class="section-top tools">${switcher(
     { 7: '7 giorni', 30: '30 giorni', 60: '60 giorni' },
-    days
+    days,
   )}<a class="text-link" href="/analytics?${esc(
-    scopedParams({ editor: 1 }).toString()
+    scopedParams({ editor: 1 }).toString(),
   )}">Grafici completi ↗</a></div>
  <div class="analysis">${
    blocks
@@ -300,9 +304,9 @@ function analytics() {
    channels
      .map(
        (
-         c
+         c,
        ) => `<div class="channel-stats"><div class="section-top">${channelLabel(
-         c
+         c,
        )}${
          !c.disabled && !c.refreshNeeded
            ? ''
@@ -313,20 +317,20 @@ function analytics() {
  ${
    !c.disabled && !c.refreshNeeded
      ? `<div data-metrics="${esc(
-         c.id
+         c.id,
        )}"><span class="small">Caricamento…</span></div>`
      : ''
- }</div>`
+ }</div>`,
      )
      .join('') ||
    `<p class="small">Nessun canale collegato. <a class="text-link" href="#${b.id}/overview">Gestisci brand →</a></p>`
- }</section>`
+ }</section>`,
      )
      .join('') ||
    nothing(
      'Nessun canale',
      'Aggiungi un canale per leggere le metriche.',
-     '<a href="#brands" class="text-link">I tuoi brand →</a>'
+     '<a href="#brands" class="text-link">I tuoi brand →</a>',
    )
  }</div>`;
   onSwitch((next) => {
@@ -339,7 +343,7 @@ function analytics() {
     const channel = state.channels.find((c) => c.id === id);
     try {
       const rows = await api(
-        `/analytics/${encodeURIComponent(id)}?days=${days}`
+        `/analytics/${encodeURIComponent(id)}?days=${days}`,
       );
       if (!el.isConnected) return;
       const cards = rows

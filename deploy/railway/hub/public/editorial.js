@@ -3,7 +3,7 @@ const today = new Date();
 const monday = new Date(
   today.getFullYear(),
   today.getMonth(),
-  today.getDate() - ((today.getDay() + 6) % 7)
+  today.getDate() - ((today.getDay() + 6) % 7),
 );
 let weekOffset = 0,
   selectedDay = null,
@@ -51,17 +51,17 @@ function picker() {
   const title = !selectedBrands
     ? 'Tutti i brand'
     : list.length === 1
-    ? list[0].data.name
-    : `${list.length} di ${state.brands.length} brand`;
+      ? list[0].data.name
+      : `${list.length} di ${state.brands.length} brand`;
   const icons = selectedBrands
     ? list.slice(0, 2).map(brandAvatar).join('')
     : uiIcon('brands');
   return `<div class="picker"><button class="btn secondary" id="scope" aria-haspopup="dialog" aria-expanded="false" aria-label="Filtra brand, ${esc(
-    title
+    title,
   )}"><span class="pile">${icons}</span><span class="sel-name">${esc(
-    title
+    title,
   )}</span>${uiIcon(
-    'down'
+    'down',
   )}</button><div id="options" hidden role="dialog" aria-label="Selezione brand"></div></div>`;
 }
 function closePicker() {
@@ -105,7 +105,7 @@ function openPicker() {
               b.id
             }">${brandLabel(b)}</label><button class="plain" data-only="${
               b.id
-            }" aria-label="Solo ${esc(b.data.name)}">Solo</button></div>`
+            }" aria-label="Solo ${esc(b.data.name)}">Solo</button></div>`,
         )
         .join('') || '<p class="small">Nessun brand trovato.</p>';
     update();
@@ -162,13 +162,13 @@ document.addEventListener('keydown', (e) => {
 function showError(container, error, retry) {
   if (!container.isConnected) return;
   container.innerHTML = `<div class="card problem"><p>${esc(
-    error.message
+    error.message,
   )}</p><button class="btn secondary">Riprova</button></div>`;
   container.querySelector('button').onclick = retry;
 }
 function nothing(title, detail, action = '') {
   return `<div class="card blank"><h3>${esc(title)}</h3><p>${esc(
-    detail
+    detail,
   )}</p>${action}</div>`;
 }
 function renderEditorial(page) {
@@ -187,7 +187,7 @@ function switcher(tabs, selected) {
       ([k, label]) =>
         `<button data-switch="${k}" aria-pressed="${
           String(selected) === k
-        }">${esc(label)}</button>`
+        }">${esc(label)}</button>`,
     )
     .join('')}</div>`;
 }
@@ -200,7 +200,7 @@ function dateAt(i) {
   return new Date(
     monday.getFullYear(),
     monday.getMonth(),
-    monday.getDate() + weekOffset * 7 + i
+    monday.getDate() + weekOffset * 7 + i,
   );
 }
 function localDate(d) {
@@ -219,9 +219,11 @@ function composerUrl(b, { draft, post } = {}) {
     if (!post && (selectedDay !== null || weekOffset !== 0))
       q.set('day', localDate(dateAt(selectedDay ?? 0)));
   } else {
-    const scoped = b && location.hash === '#' + b.id + '/contents';
+    const scoped = b && location.hash.startsWith('#' + b.id + '/contents');
     q.set('section', scoped ? 'brand' : contentView);
   }
+  const episode = location.hash.match(/\/episode\/([a-f0-9-]{36})(?:\/|$)/);
+  if (episode) q.set('episode', episode[1]);
   if (draft) q.set('draft', draft);
   if (post) q.set('post', post);
   return '/compose?' + q;
@@ -252,7 +254,7 @@ function openEditor() {
     if (!b.data.channelIds.length) {
       dialog(
         esc(b.data.name),
-        `<p>Collega un canale per programmare i post di questo brand.</p><a class="btn" href="#${b.id}/overview">Gestisci brand</a>`
+        `<p>Collega un canale per programmare i post di questo brand.</p><a class="btn" href="#${b.id}/overview">Gestisci brand</a>`,
       );
       return;
     }
@@ -268,12 +270,12 @@ function calendar() {
     year: 'numeric',
   });
   view.innerHTML = `<div class="section-top tools"><div class="inline"><h2 class="month">${month}</h2><button class="plain" id="prev" aria-label="Settimana precedente">${uiIcon(
-    'prev'
+    'prev',
   )}</button><button class="plain" id="next" aria-label="Settimana successiva">${uiIcon(
-    'next'
+    'next',
   )}</button><button class="text-link" id="today">Oggi</button></div>
  <button id="open-editor" class="btn">${uiIcon(
-   'plus'
+   'plus',
  )} Programma post</button></div>
  <div class="week">${Array.from({ length: 7 }, (_, i) => {
    const d = dateAt(i);
@@ -292,8 +294,8 @@ function calendar() {
          month: 'long',
        })
  }</strong><span class="small">${esc(
-    Intl.DateTimeFormat().resolvedOptions().timeZone
-  )}</span></div>
+   Intl.DateTimeFormat().resolvedOptions().timeZone,
+ )}</span></div>
  <div id="posts" aria-live="polite">Caricamento…</div>`;
   const change = (n) => {
     weekOffset = n;
@@ -313,24 +315,25 @@ function calendar() {
       const owners = new Set(
         rows
           .filter((r) => localDate(new Date(r.publishDate)) === date)
-          .map((p) => channelOwner(p.integrationId))
+          .map((p) => channelOwner(p.integrationId)),
       );
       el.querySelector('.indicators').innerHTML = [...owners]
         .slice(0, 5)
         .map(
-          (b) => `<i style="background:${esc(b?.data.color || '#81917f')}"></i>`
+          (b) =>
+            `<i style="background:${esc(b?.data.color || '#81917f')}"></i>`,
         )
         .join('');
     }
     const visible = rows.filter(
-      (p) => !day || localDate(new Date(p.publishDate)) === day
+      (p) => !day || localDate(new Date(p.publishDate)) === day,
     );
     container.innerHTML = visible.length
       ? postCards(visible)
       : nothing(
           'Nessuna uscita in queste date',
           'Puoi preparare una bozza o scegliere un’altra settimana.',
-          `<a class="text-link" href="#contents">Vai ai contenuti →</a>`
+          `<a class="text-link" href="#contents">Vai ai contenuti →</a>`,
         );
   }
   view.querySelectorAll('[data-day]').forEach(
@@ -342,8 +345,8 @@ function calendar() {
           .forEach((btn) =>
             btn.setAttribute(
               'aria-pressed',
-              String(+btn.dataset.day === selectedDay)
-            )
+              String(+btn.dataset.day === selectedDay),
+            ),
           );
         view.querySelector('.agenda-info strong').textContent =
           selectedDay === null
@@ -354,7 +357,7 @@ function calendar() {
                 month: 'long',
               });
         if (loaded) display();
-      })
+      }),
   );
   let loaded = false;
   const params = scopedParams({
@@ -425,39 +428,37 @@ function postCards(posts) {
         'Post multimediale';
       return `<div class="agenda-row"><time datetime="${d.toISOString()}">${dt}<small>${d.toLocaleTimeString(
         'it-IT',
-        { hour: '2-digit', minute: '2-digit' }
+        { hour: '2-digit', minute: '2-digit' },
       )}</small></time>
   <details class="card entry"><summary><div>${brandLabel(b)}<h3>${esc(
-        title
-      )}</h3><div class="inline">${group
-        .map(channel)
-        .filter(Boolean)
-        .map(platform)
-        .join('')}${
-        first.intervalInDays
-          ? `<span class="small">Ogni ${Number(
-              first.intervalInDays
-            )} giorni</span>`
-          : ''
-      }</div></div><span class="badge ${
-        first.state === 'ERROR' ? 'warning' : ''
-      }">${esc(status)}</span>${uiIcon('down')}</summary>
+    title,
+  )}</h3><div class="inline">${group
+    .map(channel)
+    .filter(Boolean)
+    .map(platform)
+    .join('')}${
+    first.intervalInDays
+      ? `<span class="small">Ogni ${Number(first.intervalInDays)} giorni</span>`
+      : ''
+  }</div></div><span class="badge ${
+    first.state === 'ERROR' ? 'warning' : ''
+  }">${esc(status)}</span>${uiIcon('down')}</summary>
   ${group
     .map(
       (p) =>
         `<div class="post-variant">${
           channel(p) ? channelLabel(channel(p)) : ''
-        }<p>${esc(p.content)}</p>${
+        }${episodePostLink(p.id)}<p>${esc(p.content)}</p>${
           safeExternal(p.releaseURL)
             ? `<a class="text-link" href="${safeExternal(
-                p.releaseURL
+                p.releaseURL,
               )}" target="_blank" rel="noopener">Vedi pubblicazione ↗</a>`
             : ''
-        }</div>`
+        }</div>`,
     )
     .join('')}
   <a class="text-link" href="${esc(
-    composerUrl(b, { post: first.id })
+    composerUrl(b, { post: first.id }),
   )}">Apri post →</a></details></div>`;
     })
     .join('');
@@ -466,182 +467,9 @@ function postCards(posts) {
 function renderDraftsForBrand(b) {
   $('#app').innerHTML =
     `<a class="return-link" href="#${b.id}/overview">← ${esc(
-      b.data.name
+      b.data.name,
     )}</a>` +
     heading('Contenuti', esc(b.data.name)) +
     '<div id="view"></div>';
   editorialContents(b);
-}
-function editorialContents(single) {
-  const list = single ? [single] : visibleBrands();
-  const items = state.contents.filter((c) =>
-    list.some((b) => b.id === c.data.brandId)
-  );
-  const series = state.series.filter((s) =>
-    list.some((b) => b.id === s.data.brandId)
-  );
-  const mode = single ? 'drafts' : contentView;
-  $('#view').innerHTML = `<div class="section-top tools">
- ${
-   single
-     ? '<h2>Bozze</h2>'
-     : switcher(
-         {
-           drafts: 'Bozze',
-           published: 'Pubblicati',
-           recurring: 'Post ciclici',
-         },
-         mode
-       )
- }
- <button class="btn" id="create-content">${uiIcon('plus')} ${
-    mode === 'recurring' ? 'Nuova rubrica' : 'Nuovo contenuto'
-  }</button></div><div id="editorial-items"></div>`;
-  bind('create-content', () =>
-    chooseBrand('Scegli il brand', list, (b) =>
-      mode === 'recurring' ? editSeries(b) : editContent(null, b)
-    )
-  );
-  onSwitch((next) => {
-    contentView = next;
-    editorialContents();
-  });
-  const target = $('#editorial-items');
-  const owner = (item) => list.find((b) => b.id === item.data.brandId);
-  const draft = (item) => {
-    const b = owner(item);
-    const link = state.linkedPosts?.find(
-      (l) => l.draftId === item.id && l.brandId === b.id
-    );
-    return `<div class="line-item draft-entry"><div>${brandLabel(
-      owner(item)
-    )}<h3>${esc(item.data.title)}</h3><span class="small">${
-      Object.keys(item.data.variants || {})
-        .map((k) => esc(names[k] || k))
-        .join(' · ') || 'Testo originale'
-    }</span></div><div class="draft-actions">
-      <button class="text-link" data-draft="${item.id}">Modifica</button>
-      ${
-        link
-          ? `<a class="btn secondary" href="${esc(
-              composerUrl(b, { post: link.postId })
-            )}">${link.state === 'DRAFT' ? 'Riprendi post' : 'Apri post'}</a>`
-          : ''
-      }
-      <a class="${link ? 'text-link' : 'btn secondary'}" data-compose="${
-      item.id
-    }" href="${esc(composerUrl(b, { draft: item.id }))}">${
-      link ? 'Nuovo dalla bozza' : 'Componi post'
-    } →</a>
-    </div></div>`;
-  };
-  if (mode === 'drafts') {
-    target.innerHTML = `<section class="card"><h2>Bozze editoriali</h2>${
-      items.map(draft).join('') ||
-      '<p class="small">Qui trovi i testi e le varianti da preparare prima di programmarli.</p>'
-    }</section>`;
-  } else if (mode === 'recurring') {
-    target.innerHTML = `<div class="series-grid">${
-      series
-        .map((s) => {
-          const episodes = items.filter((c) => c.data.seriesId === s.id);
-          return `<section class="card">${brandLabel(
-            owner(s)
-          )}<div class="section-top"><h2>${esc(
-            s.data.name
-          )}</h2><span class="badge">${
-            s.data.paused ? 'In pausa' : 'Attiva'
-          }</span></div>
-   <p class="small">${esc(s.data.cadence || 'Cadenza libera')} · ${
-            episodes.length
-          } episodi</p>
-   <div class="inline"><button class="btn secondary" data-episode="${
-     s.id
-   }">Nuovo episodio</button><button class="text-link" data-series="${
-            s.id
-          }">Modifica rubrica</button></div>${episodes
-            .map(draft)
-            .join('')}</section>`;
-        })
-        .join('') ||
-      nothing(
-        'Nessuna rubrica',
-        'Raggruppa episodi diversi con una cadenza indicativa. Ogni uscita si programma separatamente.'
-      )
-    }</div>`;
-  }
-  const find = (attr, rows, fn) =>
-    target.querySelectorAll(`[data-${attr}]`).forEach((button) => {
-      const item = rows.find((row) => row.id === button.dataset[attr]);
-      button.onclick = () => fn(owner(item), item);
-    });
-  find('episode', series, (b, s) => editContent(null, b, s.id));
-  find('series', series, editSeries);
-  find('draft', items, (b, c) => editContent(c, b));
-  if (single) return;
-  target.insertAdjacentHTML(
-    'beforeend',
-    `<div class="section-top tools"><h2>${
-      {
-        drafts: 'Bozze nel calendario',
-        published: 'Post pubblicati',
-        recurring: 'Ripetizioni dello stesso post',
-      }[mode]
-    }</h2><button class="text-link" id="planner">Componi post →</button></div><div id="published"></div>`
-  );
-  bind('planner', openEditor);
-  let page = 1;
-  const results = $('#published');
-  async function more() {
-    const data = await api('/posts?' + scopedParams({ view: mode, page }));
-    if (!results.isConnected) return;
-    results.querySelector('#show-more')?.remove();
-    results.insertAdjacentHTML(
-      'beforeend',
-      data.results.length
-        ? postCards(data.results)
-        : '<p class="small">Nessun post in questa sezione.</p>'
-    );
-    page++;
-    if (data.more) {
-      results.insertAdjacentHTML(
-        'beforeend',
-        '<button id="show-more" class="btn secondary">Carica altri</button>'
-      );
-      bind('show-more', more);
-    }
-  }
-  more().catch((err) => showError(results, err, more));
-}
-function editSeries(b, s) {
-  dialog(
-    `${s ? 'Modifica rubrica' : 'Nuova rubrica'} · ${esc(b.data.name)}`,
-    `<form id="series-form">
- ${field('name', 'Titolo', s?.data.name)}${field(
-      'cadence',
-      'Cadenza indicativa',
-      s?.data.cadence,
-      'text',
-      'Per esempio, ogni martedì. Non crea pubblicazioni automatiche.'
-    )}
- <label class="check"><input type="checkbox" name="paused" ${
-   s?.data.paused ? 'checked' : ''
- }> In pausa</label>
- <button class="btn" type="submit">Salva rubrica</button></form>`
-  );
-  submitForm('#series-form', async (form) => {
-    await api('/series', {
-      method: 'POST',
-      body: JSON.stringify({
-        brandId: b.id,
-        id: s?.id,
-        version: s?.version,
-        name: form.get('name'),
-        cadence: form.get('cadence'),
-        paused: form.has('paused'),
-      }),
-    });
-    $('#dialog').close();
-    await load();
-  });
 }

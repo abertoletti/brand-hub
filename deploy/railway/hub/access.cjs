@@ -31,6 +31,7 @@ function available(auth, id) {
         'brandAssetPreview',
         'brandContentList',
         'brandContentGet',
+        'brandEditorialList',
         'brandCalendar',
         'brandAnalytics',
         'brandMediaList',

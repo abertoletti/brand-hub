@@ -12,22 +12,22 @@ const roles = ['logo', 'photo', 'cover'];
 const maxBytes = 10 * 1024 * 1024;
 
 function createStore(db, sharp, uploadDir) {
-  async function list(org, kind, brandId) {
+  async function list(org, kind, brandId, client = db) {
     if (brandId)
-      return db.$queryRawUnsafe(
+      return client.$queryRawUnsafe(
         "SELECT id,version,data FROM brand_hub.documents WHERE org_id=$1 AND kind=$2 AND data->>'brandId'=$3 ORDER BY updated_at DESC",
         org,
         kind,
         brandId
       );
-    return db.$queryRawUnsafe(
+    return client.$queryRawUnsafe(
       'SELECT id,version,data FROM brand_hub.documents WHERE org_id=$1 AND kind=$2 ORDER BY updated_at DESC',
       org,
       kind
     );
   }
-  async function get(org, id, kind) {
-    const [row] = await db.$queryRawUnsafe(
+  async function get(org, id, kind, client = db) {
+    const [row] = await client.$queryRawUnsafe(
       'SELECT id,version,data FROM brand_hub.documents WHERE org_id=$1 AND id=$2 AND kind=$3',
       org,
       id,
@@ -266,6 +266,7 @@ function createStore(db, sharp, uploadDir) {
     await get(org, brandId, 'brand');
     const previous = id ? await get(org, id, 'content') : null;
     if (previous && previous.data.brandId !== brandId) fail('Brand non valido.');
+    if (previous?.data.editorial) fail('Usa la scheda episodio per modificare l’idea.',409);
     const seriesId = input.seriesId ?? previous?.data.seriesId;
     if (seriesId && (await get(org, seriesId, 'series')).data.brandId !== brandId)
       fail('Rubrica di un altro brand.');
@@ -286,7 +287,7 @@ function createStore(db, sharp, uploadDir) {
       version
     );
   }
-  return {
+  const store = {
     list,
     get,
     save,
@@ -299,5 +300,7 @@ function createStore(db, sharp, uploadDir) {
     uploadAsset,
     saveContent,
   };
+  store.plan = require('./plan.cjs').createPlan(db, store);
+  return store;
 }
 module.exports = { createStore, roles, maxBytes };
