@@ -44,6 +44,9 @@ export class TiktokBusinessProvider
     'user.info.basic',
     'user.info.username',
     'user.info.stats',
+    // business/get rejects the whole profile query with 40130 when
+    // followers_count is requested without the account analytics grant.
+    'user.insights',
     'video.list',
     'video.upload',
     'video.publish',

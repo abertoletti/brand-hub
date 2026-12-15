@@ -26,7 +26,7 @@ docker run --name "$name-app" --network "$name" --pull never \
   -e JWT_SECRET=fixture -e BRAND_HUB_TEST_DB=disposable \
   -e UPLOAD_DIRECTORY=/uploads -e NEXT_PUBLIC_UPLOAD_DIRECTORY=/uploads \
   "$image" sh -ec '
-    node --test deploy/mac-mini/social-dispatcher.test.cjs
+    FRONTEND_URL=https://hub.example.org node --test deploy/mac-mini/social-dispatcher.test.cjs
     pnpm exec prisma db push --skip-generate --schema libraries/nestjs-libraries/src/database/prisma/schema.prisma
     cd /opt/postiz-railway/hub
     node --test *.test.cjs
