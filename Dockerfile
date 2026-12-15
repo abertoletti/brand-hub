@@ -19,8 +19,9 @@ WORKDIR /app
 
 COPY package.json ./
 RUN npm --no-update-notifier --no-fund --global install "$(node -p "require('./package.json').packageManager")" pm2
-# The Hub is mounted separately in production. Only the logo is needed at build time.
-COPY --exclude=deploy/railway/hub . /app
+# The Hub, CLI and agent skill ship together in the production stage.
+# Updating these files only needs to rebuild the agent package and its checks.
+COPY --exclude=deploy/railway/hub --exclude=skills/brand-hub --exclude=apps/cli/brandhub.mjs . /app
 COPY deploy/railway/hub/public/logo.svg /app/deploy/railway/hub/public/logo.svg
 COPY var/docker/nginx.conf /etc/nginx/nginx.conf
 
