@@ -8,10 +8,11 @@ Under **Chiavi e permessi**, a workspace administrator can issue a key, select i
 
 | Grant | Capabilities |
 | --- | --- |
-| Read | Inspect permitted brands, channels, assets, drafts, publishing media, calendar and metrics |
-| Write | Edit identity and drafts, manage images, generate artwork and upload media |
-| Write on all brands | Also create brands and move or unlink channels |
-| Publish | Submit calendar drafts, schedule and publish on assigned channels via brandPublish with explicit confirmation |
+| Read | Inspect permitted brands, channels, assets, editorial plans, tasks, calendar and metrics. Prepare approved editions without submitting |
+| Write | Edit identity, series, episodes and channel editions. Record reviews, look up channel options, manage images and upload media |
+| Write on all brands | Also create brands, manage existing connections and assign channels and unowned media |
+| Publish | Create, edit, schedule, withdraw or remove calendar items on assigned channels with explicit confirmation |
+| Write and publish | Also apply reviewed YouTube channel branding |
 
 All brands includes future brands. Read access includes content on channels assigned to each selected brand. Moving a channel changes the visibility of its history. A restricted agent cannot move channels. Review channel ownership before making a change.
 
@@ -33,9 +34,36 @@ brandhub brands update ID --tone "Friendly" --version 1
 brandhub assets upload logo.png --role logo --brand ID
 brandhub channels list
 brandhub channels assign CHANNEL --from null --brand ID
+brandhub editorial todo --brand ID
+brandhub tools brandSeriesSave
+brandhub episodes list --brand ID --series SERIES
+brandhub episodes get EPISODE --brand ID --providers instagram,youtube
 brandhub calendar --brand ID
 brandhub analytics --brand ID --days 30
 ```
+
+## Editorial operations
+
+Start with `brandStatus`. `brandhub tools TOOL` returns the exact installed schema. Every allowed MCP tool can also be called with `brandhub call TOOL @-` and a JSON object on standard input. For several brands, repeat the operation per selected brand and keep the returned IDs scoped to their brand. The [series and episodes guide](../../skills/brand-hub/references/editorial.md) includes complete sample payloads.
+
+| Workflow | MCP | CLI after `brandhub` |
+| --- | --- | --- |
+| Full plan and task queue | `brandEditorialList`, `brandEditorialTasks` | `editorial list`, `editorial todo` |
+| Create, convert, edit, pause or resume a series | `brandSeriesSave` | `series save --file -` |
+| Add or edit an idea | `brandEpisodeSave` | `episodes save --file -` |
+| Inspect one idea, its editions, files and publication history | `brandEpisodeGet` | `episodes get ID`, `editions list --episode ID` |
+| Save complete channel and format revisions | `brandEditionSave` | `editions save --file -` |
+| Record an approval or request revisions by ID and version | `brandEditorialReview` | `editorial review --file - --confirm` |
+| Find and assign final files | `brandMediaList`, `brandMediaSearch`, `brandMediaAssign` | `media list`, `media search`, `media assign ID`, `media upload FILE` |
+| Prepare a specific approved edition without saving | `brandPublicationPrepare`, `integrationSchema`, `brandChannelLookup` | `posts prepare --edition ID --version N --date ISO` |
+| Submit the reviewed payload with its edition reference | `brandPublish` | `posts publish --file - --confirm` |
+| Edit an existing post, reschedule, withdraw, remove or recover a missing link | `brandPublicationGet`, `brandPublicationUpdate` | `posts get ID`, `posts update --file - --confirm` |
+| Calendar, recurring posts, drafts and history | `brandCalendar`, `brandPostList` | `calendar`, `posts list --view recurring` |
+| Metrics per occurrence | `brandAnalytics` | `analytics --channel CHANNEL --post POST --days 30` |
+
+Use `--brand ID` on each named command. Keep the approved edition ID and version when scheduling. The [publishing guide](../../skills/brand-hub/references/publishing.md) explains how to preserve the post ID during changes and how to reconcile an uncertain result. See the [connection guide](../../skills/brand-hub/references/connection.md) for existing grants and YouTube channel settings. Interactive consent and initial key issuance remain owner actions.
+
+## JavaScript SDK
 
 The same downloadable module exports the SDK without a separate dependency. Use the .mjs filename when importing.
 

@@ -5,13 +5,9 @@ const {resourceKey,propose,seal,unseal,discoverMeta,discoverGoogle,publicResourc
 // This onboarding needs discovery, publishing and insights, not that extra access.
 const META_SCOPES=['pages_show_list','pages_manage_posts','pages_read_engagement','read_insights','instagram_basic','instagram_content_publish','instagram_manage_comments','instagram_manage_insights'];
 const GOOGLE_SCOPES=['https://www.googleapis.com/auth/userinfo.profile','https://www.googleapis.com/auth/userinfo.email','https://www.googleapis.com/auth/youtube','https://www.googleapis.com/auth/yt-analytics.readonly'];
-function mountConnections({router,db,list,save,wrap,dep}){
+function connectionContext({db,list,dep}){
  const google=dep('googleapis').google,secret=process.env.JWT_SECRET;
- const origin=new URL(process.env.FRONTEND_URL).origin;
- const callback=p=>origin+'/integrations/social/'+(p==='meta'?'facebook':'youtube');
- const metaScopes=process.env.META_INCLUDE_BUSINESS_PORTFOLIOS==='false'?META_SCOPES:[...META_SCOPES,'business_management'];
  const encrypt=(value,org)=>seal(value,secret,org),decrypt=(value,org)=>unseal(value,secret,org);
- const googleClient=()=>new google.auth.OAuth2(process.env.YOUTUBE_CLIENT_ID,process.env.YOUTUBE_CLIENT_SECRET,callback('google'));
  const configured=p=>p==='meta'?!!(process.env.FACEBOOK_APP_ID&&process.env.FACEBOOK_APP_SECRET):!!(process.env.YOUTUBE_CLIENT_ID&&process.env.YOUTUBE_CLIENT_SECRET);
  const safeError=(p,e)=>e.status?e.message:(p==='google'?'Google non restituisce un canale utilizzabile. Se il canale esiste, ricollega Google scegliendo quel canale.':'Accesso Meta non disponibile: ricollega le Pagine da recuperare.');
  async function sources(org){
@@ -23,6 +19,14 @@ function mountConnections({router,db,list,save,wrap,dep}){
   }
   return {all,existing};
  }
+ return {db,list,sources,encrypt,decrypt,google,configured,safeError};
+}
+function mountConnections({router,db,list,save,wrap,dep}){
+ const {sources,encrypt,decrypt,google,configured,safeError}=connectionContext({db,list,dep});
+ const origin=new URL(process.env.FRONTEND_URL).origin;
+ const callback=p=>origin+'/integrations/social/'+(p==='meta'?'facebook':'youtube');
+ const metaScopes=process.env.META_INCLUDE_BUSINESS_PORTFOLIOS==='false'?META_SCOPES:[...META_SCOPES,'business_management'];
+ const googleClient=()=>new google.auth.OAuth2(process.env.YOUTUBE_CLIENT_ID,process.env.YOUTUBE_CLIENT_SECRET,callback('google'));
  require('./credentials.cjs').mountCredentialRoutes({router,db,list,sources,encrypt,decrypt,wrap,google,configured,safeError});
  router.get('/api/connections',wrap(async(req,res)=>{const {all}=await sources(req.org.id);res.json({connections:all.map(s=>({id:s.id,provider:s.provider,name:s.name,existing:!!s.existing})),configured:{meta:configured('meta'),google:configured('google')}});}));
  router.post('/api/connections/:provider/start',wrap(async(req,res)=>{
@@ -97,4 +101,4 @@ function mountConnections({router,db,list,save,wrap,dep}){
   },{timeout:20000});res.json(result);
  }));
 }
-module.exports={mountConnections};
+module.exports={mountConnections,connectionContext};

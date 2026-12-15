@@ -2,7 +2,7 @@ const path=require('node:path'),fs=require('node:fs/promises');
 const {createRequire}=require('node:module');
 const dep=createRequire('/app/package.json');
 const express=dep('express'), sharp=dep('sharp'), multer=dep('multer');
-const {youtubeDescription,snapshot,mergeBranding,fail}=require('./domain.cjs');
+const {fail}=require('./domain.cjs');
 const base='/app/apps/backend/dist';
 const uploadDir='/uploads/.brand-hub';
 const {createStore,maxBytes}=require('./store.cjs');
@@ -51,36 +51,10 @@ async function mountHub(app) {
   router.get('/api/assets/:id',wrap(async(req,res)=>{const a=await asset(req.org.id,req.params.id);res.type('png').sendFile(a.file,{dotfiles:'allow'});}));
   router.get('/api/brands/:id/artwork/:kind',wrap(async(req,res)=>{if(!['avatar','banner'].includes(req.params.kind))fail('Formato non disponibile.',404);const {data}=await get(req.org.id,req.params.id,'brand');if(req.query.download)res.attachment(req.params.kind+'.png');res.type('png').send(await artwork(req.org.id,data,req.params.kind));}));
   router.post('/api/contents',wrap(async(req,res)=>res.json(await saveContent(req.org.id,req.body))));
-  async function youtube(req) {
-    const brand=await get(req.org.id,req.params.id,'brand');const channelId=req.body.channelId||req.query.channelId;
-    if(!brand.data.channelIds.includes(channelId))fail('Associa prima il canale YouTube al brand.');
-    const integration=await db.integration.findFirst({where:{id:channelId,organizationId:req.org.id,providerIdentifier:'youtube',deletedAt:null,inBetweenSteps:false,disabled:false}});
-    if(!integration)fail('Canale YouTube non disponibile.');
-    const {google}=dep('googleapis');const auth=new google.auth.OAuth2(process.env.YOUTUBE_CLIENT_ID,process.env.YOUTUBE_CLIENT_SECRET);
-    auth.setCredentials({access_token:integration.token,refresh_token:integration.refreshToken||undefined,expiry_date:integration.tokenExpiration?.getTime()});
-    const api=google.youtube({version:'v3',auth});
-    const response=await api.channels.list({part:['snippet','brandingSettings'],mine:true});
-    const channel=response.data.items?.find(item=>item.id===integration.internalId);
-    if(!channel)fail('Il canale autorizzato non corrisponde a quello selezionato. Ricollega YouTube.',409);
-    return {brand,api,channel,integration};
-  }
-  router.get('/api/brands/:id/youtube',wrap(async(req,res)=>{const {brand,channel}=await youtube(req);res.json({id:channel.id,title:channel.snippet.title,description:channel.brandingSettings?.channel?.description||channel.snippet.description||'',snapshot:snapshot(channel),proposedDescription:youtubeDescription(brand.data),brandVersion:brand.version});}));
+  const branding=require('./youtube.cjs').youtubeBranding({db,store,dep});
+  router.get('/api/brands/:id/youtube',wrap(async(req,res)=>res.json(await branding.preview(req.org.id,{brandId:req.params.id,channelId:req.query.channelId}))));
   require('./connections.cjs').mountConnections({router,db,list,save,wrap,dep});
-  const applying=new Set();
-  router.post('/api/brands/:id/youtube/apply',wrap(async(req,res)=>{
-    if(req.body.confirm!==true)fail('Conferma esplicita richiesta.');const key=req.org.id+':'+req.params.id;if(applying.has(key))fail('Aggiornamento già in corso.',409);applying.add(key);
-    try{
-      const {brand,api,channel}=await youtube(req);
-      if(req.body.brandVersion!==brand.version||req.body.snapshot!==snapshot(channel))fail('Il brand o il canale è cambiato. Ricarica il confronto prima di applicare.',409);
-      if(!req.body.description&&!req.body.banner)fail('Seleziona almeno un elemento.');
-      let bannerUrl;
-      if(req.body.banner){const buffer=await artwork(req.org.id,brand.data,'banner');const uploaded=await api.channelBanners.insert({media:{mimeType:'image/png',body:require('node:stream').Readable.from(buffer)}});bannerUrl=uploaded.data.url;if(!bannerUrl)fail('YouTube non ha restituito il banner. Riprova.',502);}
-      const body=mergeBranding(channel,req.body.description?youtubeDescription(brand.data):undefined,bannerUrl);
-      await api.channels.update({part:['brandingSettings'],requestBody:body});
-      await save(req.org.id,null,'event',{brandId:brand.id,channelId:channel.id,action:'youtube-branding',fields:[req.body.description?'description':null,req.body.banner?'banner':null].filter(Boolean),at:new Date().toISOString()});
-      res.json({ok:true,url:'https://www.youtube.com/channel/'+channel.id});
-    }finally{applying.delete(key);}
-  }));
+  router.post('/api/brands/:id/youtube/apply',wrap(async(req,res)=>res.json(await branding.apply(req.org.id,{...req.body,brandId:req.params.id}))));
   router.use((error,req,res,next)=>{if(res.headersSent)return next(error);const googleStatus=error.response?.status;const message=error.status?error.message:error.code==='LIMIT_FILE_SIZE'?'Immagine troppo grande: massimo 10 MB.':googleStatus===403?'YouTube non autorizza questa modifica. Controlla i permessi e ricollega il canale.':googleStatus===401?'Autorizzazione YouTube scaduta. Ricollega il canale.':'Operazione non riuscita. Riprova; i dati già salvati restano disponibili.';console.error('[Brand Hub]',error.status||googleStatus||500,error.code||error.name);res.status(error.status||([401,403].includes(googleStatus)?422:500)).json({error:message});});
   app.use('/hub',router);
   console.log('Brand Hub mounted at /hub/');

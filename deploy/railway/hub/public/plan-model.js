@@ -1,5 +1,18 @@
 // Derive work from the same episode, edition and calendar records used by the UI.
 // No saved "in progress" or "published" status on the episode.
+const editorialTaskLabels = {
+  errors: 'Correggi le uscite non riuscite',
+  channels: 'Verifica i canali',
+  ideas: 'Approva le idee',
+  reviseIdeas: 'Rivedi le idee',
+  produce: 'Prepara i contenuti',
+  complete: 'Completa le bozze',
+  revise: 'Modifica i contenuti',
+  review: 'Approva i contenuti',
+  schedule: 'Programma le uscite',
+  finish: 'Completa le bozze in calendario',
+};
+
 function editorialModel(state, brands) {
   const scope = new Set(brands.map((b) => b.id));
   const owners = new Map(brands.map((b) => [b.id, b]));
@@ -106,8 +119,8 @@ function editorialModel(state, brands) {
             c.feedback
               ? 'revise'
               : !c.text && !c.mediaIds.length
-                ? 'complete'
-                : 'review',
+              ? 'complete'
+              : 'review',
             entry,
             edition,
           );
@@ -139,7 +152,7 @@ function editorialModel(state, brands) {
 function publicationStats(posts) {
   const sorted = posts
     .slice()
-    .sort((a, b) => a.publishDate.localeCompare(b.publishDate));
+    .sort((a, b) => new Date(a.publishDate) - new Date(b.publishDate));
   const published = sorted.filter((p) => p.state === 'PUBLISHED').reverse();
   const scheduled = sorted.filter((p) => p.state === 'QUEUE');
   const errors = sorted.filter((p) => p.state === 'ERROR');
@@ -166,4 +179,9 @@ function episodeIndicator(entry) {
     : ['draft', 'Bozza'];
 }
 if (typeof module !== 'undefined')
-  module.exports = { editorialModel, publicationStats, episodeIndicator };
+  module.exports = {
+    editorialTaskLabels,
+    editorialModel,
+    publicationStats,
+    episodeIndicator,
+  };

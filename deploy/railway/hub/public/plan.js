@@ -189,18 +189,6 @@ function editorialContents(single) {
    ${g.episodes.length ? '<section class="card">' + episodeRows(g, g.episodes, true) + '</section>' : nothing('Nessun episodio', 'Aggiungi la prima idea della rubrica.')}`;
   }
   function todo() {
-    const states = {
-      errors: 'Correggi le uscite non riuscite',
-      channels: 'Verifica i canali',
-      ideas: 'Approva le idee',
-      reviseIdeas: 'Rivedi le idee',
-      produce: 'Prepara i contenuti',
-      complete: 'Completa le bozze',
-      revise: 'Modifica i contenuti',
-      review: 'Approva i contenuti',
-      schedule: 'Programma le uscite',
-      finish: 'Completa le bozze in calendario',
-    };
     const pending =
       model.pending
         .map((post) => {
@@ -214,7 +202,7 @@ function editorialContents(single) {
             'Assegna le bozze a una rubrica (' + model.legacy.length + ')',
           )
         : '');
-    const tasks = Object.entries(states)
+    const tasks = Object.entries(editorialTaskLabels)
       .map(([key, title]) => {
         const category = model.grouped.get(key);
         if (!category) return '';

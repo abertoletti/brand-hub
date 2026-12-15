@@ -1,0 +1,45 @@
+# Series and episodes
+
+One series (rubrica) belongs to one brand. Each idea is a separate episode. Each channel edition belongs to one episode, one account and one format. Each actual publication has a separate postId. The Social Manager creates the material. Brand Hub records the plan, decisions, final assets, calendar and results.
+
+## Find the work
+
+```sh
+brandhub editorial todo --brand BRAND
+brandhub series list --brand BRAND
+brandhub episodes list --brand BRAND --series SERIES
+brandhub episodes get EPISODE --brand BRAND --providers instagram,youtube
+brandhub editions list --brand BRAND --episode EPISODE --channels CHANNEL_A,CHANNEL_B
+```
+
+Use `brandEditorialList` to get the full plan and formats. Only records in contents with data.seriesId are episodes. Match formats by the first segment of providerIdentifier, or use formats.default. Use `brandEpisodeGet` with brandId and episodeId, plus optional channelIds and providers arrays. Combining filters narrows the result. Inspect editions, mediaIds and publications, including totals by provider and channel.
+
+`brandEditorialTasks` groups the same pending work as **Da fare**. Each group has an action, seriesId and items. Resolve errors and channel issues first. Review ideas and reviseIdeas with the owner, produce approved ideas, complete or revise editions, review them, then schedule approved editions or finish existing calendar drafts. Paused series still surface calendar issues. The count also includes unfiled drafts and pendingPosts outside series. Always read current records before a decision.
+
+## Save the series and briefs
+
+For example, replace each placeholder with a real ID. MCP uses the exact object. For the CLI pass the object with `--file -` or a JSON file. The CLI supplies brandId from `--brand` and rejects conflicting values.
+
+```json
+{"brandId":"BRAND","name":"Travel costs","description":"Practical comparisons","cadence":"Weekly","episodes":[{"title":"Is the detour worth it?","body":"Compare two routes.","motion":"Trace the extra distance.","sources":"Route measurements"},{"title":"One stop or two?"}]}
+```
+
+Use `brandSeriesSave` or `brandhub series save --brand BRAND --file -`. Up to 100 initial episodes are saved atomically. For conversion include source with the original id and version. The original remains readable with `brandContentGet`. `brandContentList`, `brandContentCreate` and `brandContentUpdate` support legacy standalone drafts. Keep new series in the editorial workflow.
+
+For edits send id, version and name. Include paused=true to pause or false to resume. Initial episodes and source apply only to new series. Use `brandEpisodeSave` or `brandhub episodes save --brand BRAND --file -` to add a later episode with seriesId and title. Include the complete brief (body, motion, sources) and current id and version for edits. An edit returns the idea to draft.
+
+## Record separate decisions
+
+Only record an explicit decision on the exact versions reviewed. Call `brandEditorialReview` or `brandhub editorial review --brand BRAND --file - --confirm`. Review up to 200 items of one kind atomically. A stale version invalidates the batch. Use approved=false and feedback to request changes. Re-read each new version.
+
+```json
+{"brandId":"BRAND","kind":"episode","items":[{"id":"EPISODE_A","version":1},{"id":"EPISODE_B","version":1}],"approved":true}
+```
+
+After idea approval, create the material outside Brand Hub. Link a final file by its ID from `brandMediaList` or an authorized CLI upload. Save one complete revision per account and format using `brandEditionSave` or `brandhub editions save --brand BRAND --file -`.
+
+```json
+{"brandId":"BRAND","episodeId":"EPISODE_A","channelId":"CHANNEL","format":"Short","title":"The cost of a detour","text":"Compare the full trip.","mediaIds":["MEDIA"]}
+```
+
+Supply id and version on edits. Keep the same episode, channel and format. A different format such as YouTube Video needs a new edition. Review with kind=edition using edition IDs and their current versions. An approved idea or edition alone gives no authority to schedule. See [Publishing](publishing.md) for the separate calendar action.

@@ -261,12 +261,12 @@ function agentDownloads(view, info) {
   const url = location.origin + '/hub/static/';
   view.innerHTML = `<div class="agent-grid"><section class="card"><span class="badge">v${esc(
     info.version
-  )}</span><h2>Skill Brand Hub</h2><p>Le istruzioni per gestire identità, materiali, canali e contenuti con un agente. Estrai lo ZIP nella cartella delle skill del client.</p>
+  )}</span><h2>Skill Brand Hub</h2><p>Guida per gestire brand, rubriche, episodi e contenuti per canale, dalla revisione ai risultati di ogni pubblicazione. Estrai lo ZIP nella cartella delle skill del client.</p>
   <div class="actions"><a class="btn" href="/hub/static/brand-hub.zip" download>Scarica ZIP</a><a class="btn secondary" href="/hub/static/SKILL.md" download>Scarica SKILL.md</a></div>
   <h3>Installazione per Codex</h3><pre id="agent-install"></pre><button class="btn secondary" id="copy-install">Copia comando</button></section>
   <section class="card"><span class="badge">Node.js 22+</span><h2>CLI Brand Hub</h2><p>Carica file locali e usa le operazioni MCP dal terminale. Salva la chiave in un file privato con permessi 600.</p>
   <a class="btn" href="/hub/static/brandhub.mjs" download>Scarica CLI</a><pre id="agent-cli"></pre><button class="btn secondary" id="copy-cli">Copia comandi</button>
-  <details><summary>Esempi di utilizzo</summary><pre>brandhub brands list\nbrandhub channels list\nbrandhub calendar --brand ID\nbrandhub tools</pre></details></section></div>`;
+  <details><summary>Esempi di utilizzo</summary><pre>brandhub brands list\nbrandhub editorial todo --brand ID\nbrandhub series list --brand ID\nbrandhub episodes get EPISODIO --brand ID\nbrandhub calendar --brand ID\nbrandhub tools brandSeriesSave</pre></details></section></div>`;
   $('#agent-install').textContent =
     'mkdir -p ~/.codex/skills && curl -fsS ' +
     url +

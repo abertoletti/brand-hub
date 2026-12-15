@@ -1,0 +1,8 @@
+# Brand Hub contributor rules
+
+Every product operation must be usable by agents, including Social Manager, through the Brand Hub MCP server or the official `brandhub` CLI. Treat this as a release requirement for new features and changes to existing ones.
+
+- Provide the operation, inputs, current state, IDs, version checks, results and recoverable errors in the same change as the UI. Reuse the same domain functions and workspace and brand checks. Keep authorization, decision recording and publication separate.
+- Agents use MCP or CLI. Never require browser automation, dashboard cookies, direct database access or a copied workspace key. Leave interactive sign-in, provider consent and human editorial decisions to the owner.
+- Document every operation in `skills/brand-hub/` and update `docs/agents/README.md`, the CLI help and examples when relevant. `brandhub call TOOL @-` is the generic CLI path to an MCP tool. Keep large binary transfers on the streaming CLI path.
+- Exercise the supported agent path with synthetic data, including denied access and stale revisions. For editorial changes compare agent results to the UI model. Run `deploy/mac-mini/test-image.sh IMAGE` on the production image. Verify downloads and the installed skill after an authorized rollout. Use read-only checks on real brands unless the owner requested a specific change.

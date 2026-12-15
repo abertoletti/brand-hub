@@ -1,0 +1,70 @@
+const { fail } = require('./domain.cjs');
+const { connectionContext } = require('./connections.cjs');
+const { credentialService } = require('./credentials.cjs');
+const { youtubeBranding } = require('./youtube.cjs');
+
+function registerConnections(
+  { db, store, dep, brandId, channelId, version },
+  tool,
+  z,
+) {
+  const service = () =>
+    credentialService(connectionContext({ db, list: store.list, dep }));
+  const youtube = youtubeBranding({ db, store, dep });
+  tool(
+    'brandConnectionList',
+    'List authorized Meta and Google connections and their cached resources. Workspace editors only. Credentials and tokens are never returned.',
+    {},
+    'read',
+    (org) => service().read(org),
+  );
+  tool(
+    'brandConnectionRefresh',
+    'Refresh the available channels of an existing Meta or Google connection. Re-read brandConnectionList before assigning them.',
+    { connectionId: channelId },
+    'update',
+    (org, a) => service().refresh(org, a.connectionId),
+  );
+  tool(
+    'brandConnectionAssign',
+    'Import an already authorized resource or change its assignment. Use platform:externalId as resourceKey and supply previousBrandId (null if free). Choose brandId, null to unlink, or newName to create a brand.',
+    {
+      connectionId: channelId,
+      resourceKey: z.string().min(1).max(400),
+      previousBrandId: brandId.nullable(),
+      brandId: brandId.nullable().optional(),
+      newName: z.string().trim().min(1).max(100).optional(),
+    },
+    'update',
+    (org, a) => {
+      if ((a.brandId !== undefined) === Boolean(a.newName))
+        fail(
+          'Specifica il brand di destinazione oppure il nome del nuovo brand.',
+        );
+      return service().assign(org, a.connectionId, a);
+    },
+  );
+  tool(
+    'brandYouTubePreview',
+    'Compare the linked YouTube channel with the brand description. Returns the snapshot and brandVersion required for a confirmed update.',
+    { brandId, channelId },
+    'read',
+    youtube.preview,
+  );
+  tool(
+    'brandYouTubeApply',
+    'Apply the explicitly approved description and/or banner to YouTube after brandYouTubePreview. Requires both write and publish.',
+    {
+      brandId,
+      channelId,
+      brandVersion: version,
+      snapshot: z.string().regex(/^[a-f0-9]{64}$/),
+      description: z.boolean(),
+      banner: z.boolean(),
+      confirm: z.literal(true),
+    },
+    'update',
+    youtube.apply,
+  );
+}
+module.exports = { registerConnections };

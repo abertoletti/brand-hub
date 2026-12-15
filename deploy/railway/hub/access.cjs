@@ -1,13 +1,17 @@
 const { randomBytes, randomUUID, createHash } = require('node:crypto');
 const { fail } = require('./domain.cjs');
 const digest = (key) => createHash('sha256').update(key).digest('hex');
-const version = '1.0.0';
+const version = '1.1.0';
 const authId = (key) => /^bh_[a-f0-9]{64}$/.test(key);
 const admin = (req) =>
   ['ADMIN', 'SUPERADMIN'].includes(req.org?.users?.[0]?.role) &&
   !req.org.users[0].disabled;
 const allowed = (auth, id) =>
   auth.brandIds === null || auth.brandIds.includes(id);
+const workspaceOperations = [
+  'brandCreate', 'brandChannelAssign', 'brandMediaAssign', 'brandConnectionList',
+  'brandConnectionRefresh', 'brandConnectionAssign',
+];
 function available(auth, id) {
   if (!auth.agent) return true;
   if (
@@ -19,9 +23,10 @@ function available(auth, id) {
     ].includes(id)
   )
     return true;
-  if (['brandCreate', 'brandChannelAssign'].includes(id))
+  if (workspaceOperations.includes(id))
     return auth.write && auth.brandIds === null;
-  if (id === 'brandPublish') return auth.publish;
+  if (id === 'brandYouTubeApply') return auth.write && auth.publish;
+  if (['brandPublish', 'brandPublicationUpdate'].includes(id)) return auth.publish;
   return (
     id.startsWith('brand') &&
     (auth.write ||
@@ -32,6 +37,13 @@ function available(auth, id) {
         'brandContentList',
         'brandContentGet',
         'brandEditorialList',
+        'brandEditorialTasks',
+        'brandEpisodeGet',
+        'brandPublicationPrepare',
+        'brandPublicationGet',
+        'brandPostList',
+        'brandMediaSearch',
+        'brandYouTubePreview',
         'brandCalendar',
         'brandAnalytics',
         'brandMediaList',
@@ -41,6 +53,8 @@ function available(auth, id) {
 function authorize(auth, id, args) {
   if (!auth.agent) return;
   if (!available(auth, id)) fail('Permesso insufficiente.', 403);
+  if (id === 'brandMediaSearch' && args.unassigned && auth.brandIds !== null)
+    fail('La ricerca di media senza brand richiede accesso a tutto il workspace.', 403);
   if (
     ![
       'brandList',

@@ -33,15 +33,52 @@ async function test() {
   const {
     IntegrationSchedulePostTool,
   } = require('/app/apps/backend/dist/libraries/nestjs-libraries/src/chat/tools/integration.schedule.post.js');
-  const schedule = new IntegrationSchedulePostTool(
-    {
-      validatePosts: async () => [{ valid: true, errors: true }],
-      createPost: async () => [{ postId: 'fixture', integration: channel.id }],
+  let persist = false;
+  const posting = {
+    validatePosts: async () => [{ valid: true, errors: true }],
+    async createPost(organizationId, body, method, keepGroup) {
+      if (!persist) return [{ postId: 'fixture', integration: channel.id }];
+      assert.equal(method, 'MCP');
+      const { integration, group, value, settings } = body.posts[0];
+      const data = {
+        organizationId,
+        group,
+        integrationId: integration.id,
+        publishDate: new Date(body.date),
+        state: body.type === 'draft' ? 'DRAFT' : 'QUEUE',
+        content: value[0].content,
+        image: JSON.stringify(value[0].image),
+        settings: JSON.stringify(settings),
+        intervalInDays: body.inter || null,
+      };
+      const saved = keepGroup
+        ? await db.post.update({ where: { id: value[0].id }, data })
+        : await db.post.create({ data });
+      return [{ postId: saved.id, integration: integration.id }];
     },
-    { getIntegrationById: async () => channel },
-  ).run();
+    changePostStatus: (organizationId, id, status) =>
+      db.post.update({
+        where: { organizationId, id },
+        data: { state: status.toUpperCase() },
+        select: { id: true, state: true },
+      }),
+    async deletePost(organizationId, group) {
+      const { id } = await db.post.findFirst({
+        where: { organizationId, group },
+      });
+      return db.post.update({
+        where: { id },
+        data: { deletedAt: new Date() },
+        select: { id: true },
+      });
+    },
+  };
+  const schedule = new IntegrationSchedulePostTool(posting, {
+    getIntegrationById: async () => channel,
+  }).run();
   const services = {
     PostsService: {
+      ...posting,
       checkPostAnalytics: async (owner, id) => [
         { label: id, data: [{ total: owner === org.id ? 42 : 0 }] },
       ],
@@ -67,7 +104,23 @@ async function test() {
     },
     LoadToolsService: {
       loadTools: async (widget) =>
-        widget ? {} : { integrationSchedulePostTool: schedule },
+        widget
+          ? {}
+          : {
+              integrationSchedulePostTool: schedule,
+              triggerTool: dep('@mastra/core/tools').createTool({
+                id: 'triggerTool',
+                description: 'Synthetic provider lookup',
+                inputSchema: dep('zod').z.object({
+                  integrationId: dep('zod').z.string(),
+                  methodName: dep('zod').z.string(),
+                  dataSchema: dep('zod').z.array(dep('zod').z.any()),
+                }),
+                execute: async ({ integrationId }) => ({
+                  output: { integrationId },
+                }),
+              }),
+            },
     },
   };
   const nest = { get: (cls) => services[cls.name], use: app.use.bind(app) };
@@ -109,7 +162,58 @@ async function test() {
     clientInfo: { name: 'fixture', version: '1' },
   });
   const { tools } = await rpc('tools/list', {});
-  assert.equal(tools.filter((t) => t.name.startsWith('brand')).length, 25);
+  const brandTools = tools.filter((t) => t.name.startsWith('brand'));
+  // Every dashboard editorial route needs an agent equivalent in the same release.
+  const parity = {
+    '/api/posts': ['brandPostList', 'brandCalendar'],
+    '/api/library': ['brandMediaSearch'],
+    '/api/library/assign': ['brandMediaAssign'],
+    '/api/channels/assign': ['brandChannelAssign'],
+    '/api/series': [
+      'brandSeriesSave',
+      'brandEditorialList',
+      'brandEditorialTasks',
+    ],
+    '/api/episodes': ['brandEpisodeGet', 'brandEpisodeSave'],
+    '/api/editions': ['brandEditionSave'],
+    '/api/review': ['brandEditorialReview'],
+    '/api/mediaSelection': ['brandMediaList'],
+    '/api/publications/:post/analytics': ['brandAnalytics'],
+    '/api/analytics/:channel': ['brandAnalytics'],
+    '/api/composer': ['brandPublicationPrepare', 'brandPublicationGet'],
+    '/api/composer/link': ['brandPublicationUpdate', 'brandPublish'],
+  };
+  const routes = [];
+  const registerRoute = (route) => routes.push(route);
+  const fixture = {
+    router: { get: registerRoute, post: registerRoute },
+    wrap: (fn) => fn,
+  };
+  require('./editorial.cjs').routes(fixture);
+  require('./composer.cjs').mount(fixture);
+  assert.deepEqual(
+    routes.sort(),
+    Object.keys(parity).sort(),
+    'Update the agent operation map for changed editorial routes',
+  );
+  for (const [route, ops] of Object.entries(parity))
+    for (const op of ops)
+      assert.ok(
+        brandTools.some((t) => t.name === op),
+        route + ' requires ' + op,
+      );
+  const skill = require('node:fs').readFileSync(
+    __dirname + '/public/SKILL.md',
+    'utf8',
+  );
+  for (const { name } of brandTools)
+    assert.ok(
+      skill.includes('`' + name + '`'),
+      'Document ' + name + ' in the downloadable skill',
+    );
+  console.log(
+    brandTools.length + ' Brand Hub tools covered by the packaged skill',
+  );
   assert.equal(
     tools.find((t) => t.name === 'brandList').annotations.readOnlyHint,
     true,
@@ -259,6 +363,53 @@ async function test() {
   const reader = await createKey({});
   const writer = await createKey({ write: true });
   const publisher = await createKey({ publish: true });
+  const manager = await createKey({
+    brandIds: null,
+    write: true,
+    publish: true,
+  });
+  const managerStatus = await call('brandStatus', {}, manager.key);
+  assert.equal(managerStatus.version, require('./access.cjs').version);
+  assert.deepEqual(
+    managerStatus.tools.sort(),
+    brandTools.map((t) => t.name).sort(),
+  );
+  const readerStatus = await call('brandStatus', {}, reader.key);
+  for (const op of [
+    'brandMediaAssign',
+    'brandPublish',
+    'brandPublicationUpdate',
+    'brandConnectionList',
+    'brandYouTubeApply',
+  ])
+    assert.ok(!readerStatus.tools.includes(op));
+  assert.ok(readerStatus.tools.includes('brandEpisodeGet'));
+  const inventory = await call('brandConnectionList', {}, manager.key);
+  assert.ok(!JSON.stringify(inventory).includes('hidden-fixture'));
+  assert.equal(inventory.credentials[0].provider, 'google');
+  await assert.rejects(
+    call('brandConnectionRefresh', { connectionId: 'missing' }, manager.key),
+  );
+  await assert.rejects(call('brandConnectionList', {}, writer.key));
+  await assert.rejects(
+    call(
+      'brandConnectionAssign',
+      {
+        connectionId: channel.id,
+        resourceKey: 'youtube:missing',
+        brandId,
+        previousBrandId: null,
+      },
+      manager.key,
+    ),
+  );
+  await assert.rejects(
+    call(
+      'brandYouTubePreview',
+      { brandId: b.id, channelId: channel.id },
+      manager.key,
+    ),
+  );
   assert.equal((await call('brandStatus', {}, reader.key)).write, false);
   assert.deepEqual(
     (await call('brandList', {}, reader.key)).map((b) => b.id),
@@ -274,6 +425,19 @@ async function test() {
   await assert.rejects(call('brandChannelAssign', link, writer.key));
   await call('brandContentCreate', { brandId, title: 'Allowed' }, writer.key);
   await call('brandChannelAssign', link);
+  const lookup = {
+    brandId,
+    channelId: ch.id,
+    methodName: 'test',
+    dataSchema: [],
+  };
+  assert.equal(
+    (await call('brandChannelLookup', lookup, manager.key)).integrationId,
+    ch.id,
+  );
+  await assert.rejects(
+    call('brandChannelLookup', { ...lookup, brandId: b.id }, manager.key),
+  );
   const post = {
     integrationId: ch.id,
     isPremium: false,
@@ -392,6 +556,29 @@ async function test() {
     [orphan.id],
   );
   await browser('/library/assign', { mediaId: foreign.id, brandId }, 404);
+  await assert.rejects(call('brandMediaSearch', {}, manager.key));
+  await assert.rejects(
+    call('brandMediaSearch', { unassigned: true }, reader.key),
+  );
+  await assert.rejects(
+    call('brandMediaSearch', { unassigned: true, brandId }, manager.key),
+  );
+  assert.equal(
+    (await call('brandMediaSearch', { unassigned: true }, manager.key))
+      .results[0].id,
+    orphan.id,
+  );
+  await assert.rejects(
+    call('brandMediaAssign', { mediaId: orphan.id, brandId }, writer.key),
+  );
+  await call(
+    'brandMediaAssign',
+    { mediaId: orphan.id, brandId: b.id },
+    manager.key,
+  );
+  await assert.rejects(
+    call('brandMediaAssign', { mediaId: orphan.id, brandId }, manager.key),
+  );
   await browser('/library/assign', { mediaId: orphan.id, brandId: b.id });
   await browser('/library/assign', { mediaId: orphan.id, brandId: b.id });
   await browser('/library/assign', { mediaId: orphan.id, brandId }, 409);
@@ -541,6 +728,26 @@ async function test() {
     2,
   );
   const [first, second] = created.episodes;
+  const tasks = await cli('editorial', 'todo', '--brand', brandId);
+  const ideas = tasks.groups.find(
+    (g) => g.seriesId === created.id && g.action === 'ideas',
+  );
+  assert.deepEqual(
+    ideas.items.map((i) => i.episodeId),
+    [first.id, second.id],
+  );
+  assert.equal(
+    tasks.unfiled.some((item) => item.id === contentId),
+    false,
+  );
+  assert.equal(
+    (await cli('episodes', 'list', '--series', created.id, '--brand', brandId))
+      .length,
+    2,
+  );
+  await assert.rejects(
+    call('brandEditorialTasks', { brandId: b.id }, reader.key),
+  );
   const approve = {
     brandId,
     kind: 'episode',
@@ -570,6 +777,19 @@ async function test() {
   await browser('/editions', { ...create, mediaIds: [orphan.id] }, 400);
   await browser('/editions', { ...create, channelId: otherChannel.id }, 400);
   const edition = await call('brandEditionSave', create, writer.key);
+  const prepareArgs = {
+    brandId,
+    editionId: edition.id,
+    editionVersion: 2,
+    date: new Date(Date.now() + 86400000).toISOString(),
+  };
+  await assert.rejects(
+    call(
+      'brandPublicationPrepare',
+      { ...prepareArgs, editionVersion: 1 },
+      reader.key,
+    ),
+  );
   const video = await browser('/editions', { ...create, format: 'Video' });
   assert.notEqual(edition.id, video.id);
   const open = source + '&draft=' + edition.id;
@@ -617,6 +837,291 @@ async function test() {
     3,
   );
   assert.equal(snapshot.editions.length, 2);
+  const episodeArgs = { brandId, episodeId: first.id };
+  const detail = await call('brandEpisodeGet', episodeArgs, reader.key);
+  assert.equal(detail.totals.published, 2);
+  assert.equal(detail.totals.scheduled, 1);
+  assert.equal(detail.byProvider[0].provider, 'youtube');
+  assert.equal(detail.byChannel[0].channelId, ch.id);
+  assert.deepEqual(detail.mediaIds, [media.id]);
+  assert.equal(
+    (
+      await call(
+        'brandMediaList',
+        { brandId, mediaIds: detail.mediaIds },
+        reader.key,
+      )
+    )[0].path,
+    media.path,
+  );
+  await assert.rejects(
+    call('brandMediaList', { brandId, mediaIds: [orphan.id] }, reader.key),
+  );
+  const [live] = detail.publications.published;
+  const metrics = { brandId, channelId: ch.id, postId: live.postId, days: 30 };
+  assert.equal(
+    (await call('brandAnalytics', metrics, reader.key))[0].label,
+    live.postId,
+  );
+  await assert.rejects(
+    call(
+      'brandAnalytics',
+      { ...metrics, postId: detail.publications.next.postId },
+      reader.key,
+    ),
+  );
+  assert.equal(
+    (
+      await cli(
+        'episodes',
+        'get',
+        first.id,
+        '--brand',
+        brandId,
+        '--providers',
+        'instagram',
+      )
+    ).editions.length,
+    0,
+  );
+  assert.equal(
+    (
+      await cli(
+        'editions',
+        'list',
+        '--episode',
+        first.id,
+        '--brand',
+        brandId,
+        '--channels',
+        ch.id,
+      )
+    ).length,
+    2,
+  );
+  await assert.rejects(
+    call('brandEpisodeGet', { ...episodeArgs, brandId: b.id }, manager.key),
+  );
+  const send = async (input, ...args) =>
+    new Promise((resolve, reject) => {
+      const child = require('node:child_process').execFile(
+        process.execPath,
+        [
+          __dirname + '/public/brandhub.mjs',
+          ...args,
+          '--brand',
+          brandId,
+          '--file',
+          '-',
+        ],
+        {
+          env: {
+            ...process.env,
+            BRANDHUB_API_KEY: manager.key,
+            BRANDHUB_URL: new URL(hub).origin,
+          },
+        },
+        (err, out) => (err ? reject(err) : resolve(JSON.parse(out))),
+      );
+      child.stdin.end(JSON.stringify(input));
+    });
+  const freshSeries = await send({ name: 'Trial' }, 'series', 'save');
+  const trial = await send(
+    { title: 'One', seriesId: freshSeries.id },
+    'episodes',
+    'save',
+  );
+  const decision = {
+    kind: 'episode',
+    items: [{ id: trial.id, version: trial.version }],
+    approved: true,
+  };
+  await assert.rejects(send(decision, 'editorial', 'review'));
+  await send(decision, 'editorial', 'review', '--confirm');
+  await assert.rejects(send(decision, 'editorial', 'review', '--confirm'));
+  await send({ ...create, episodeId: trial.id }, 'editions', 'save');
+  const draftPost = await cli(
+    'posts',
+    'prepare',
+    '--edition',
+    edition.id,
+    '--version',
+    '2',
+    '--brand',
+    brandId,
+    '--date',
+    prepareArgs.date,
+  );
+  assert.equal(
+    draftPost.post.postsAndComments[0].content,
+    prepared.draft.content,
+  );
+  assert.equal(
+    draftPost.post.postsAndComments[0].attachments[0].path,
+    media.path,
+  );
+  assert.equal(draftPost.post.settings[0].value, 'Short');
+  assert.equal(draftPost.post.type, 'draft');
+  assert.equal(draftPost.confirm, undefined);
+  await assert.rejects(send(draftPost, 'posts', 'publish'));
+  await assert.rejects(
+    send({ ...draftPost, brandId: b.id }, 'posts', 'publish', '--confirm'),
+  );
+  await assert.rejects(
+    send(
+      draftPost,
+      'posts',
+      'publish',
+      '--confirm',
+      '--version',
+      '3',
+      '--edition',
+      edition.id,
+    ),
+  );
+  await assert.rejects(
+    send(
+      draftPost.post,
+      'posts',
+      'publish',
+      '--confirm',
+      '--edition',
+      edition.id,
+    ),
+  );
+  await assert.rejects(
+    send(
+      { ...draftPost, post: { ...draftPost.post, settings: [] } },
+      'posts',
+      'publish',
+      '--confirm',
+    ),
+  );
+  persist = true;
+  const [newPost] = await send(draftPost, 'posts', 'publish', '--confirm');
+  const result = await cli('posts', 'get', newPost.postId, '--brand', brandId);
+  assert.equal(result.episodeId, first.id);
+  assert.equal(result.revision.editionId, edition.id);
+  assert.equal(result.revision.editionVersion, 2);
+  assert.equal(result.state, 'DRAFT');
+  const draftAction = {
+    action: 'save',
+    ...result.revision,
+    intervalInDays: 7,
+    post: { ...result.revision.post, type: 'schedule' },
+  };
+  await assert.rejects(
+    call(
+      'brandPublicationUpdate',
+      { ...draftAction, confirm: true },
+      writer.key,
+    ),
+  );
+  await assert.rejects(
+    send({ ...draftAction, editionVersion: 3 }, 'posts', 'update', '--confirm'),
+  );
+  await assert.rejects(
+    send(
+      {
+        ...draftAction,
+        post: { ...draftAction.post, postsAndComments: post.postsAndComments },
+      },
+      'posts',
+      'update',
+      '--confirm',
+    ),
+  );
+  await assert.rejects(
+    call(
+      'brandPublicationGet',
+      { brandId: b.id, postId: newPost.postId },
+      manager.key,
+    ),
+  );
+  assert.ok(
+    (
+      await cli('posts', 'list', '--brand', brandId, '--view', 'drafts')
+    ).results.some((r) => r.id === newPost.postId),
+  );
+  const savedPost = await send(draftAction, 'posts', 'update', '--confirm');
+  assert.equal(savedPost.postId, newPost.postId);
+  await assert.rejects(send(draftAction, 'posts', 'update', '--confirm'));
+  const revised = await cli('posts', 'get', newPost.postId, '--brand', brandId);
+  assert.equal(revised.state, 'QUEUE');
+  assert.equal(revised.revision.intervalInDays, 7);
+  const scheduled = await cli('calendar', '--brand', brandId);
+  assert.equal(
+    scheduled.find((row) => row.id === newPost.postId).editionId,
+    edition.id,
+  );
+  const withdraw = {
+    action: 'withdraw',
+    postId: newPost.postId,
+    updatedAt: revised.revision.updatedAt,
+  };
+  const back = await send(withdraw, 'posts', 'update', '--confirm');
+  assert.equal(back.state, 'DRAFT');
+  const readBack = await cli(
+    'posts',
+    'get',
+    newPost.postId,
+    '--brand',
+    brandId,
+  );
+  assert.ok(
+    (
+      await send(
+        {
+          ...withdraw,
+          action: 'remove',
+          updatedAt: readBack.revision.updatedAt,
+        },
+        'posts',
+        'update',
+        '--confirm',
+      )
+    ).removed,
+  );
+  await assert.rejects(cli('posts', 'get', newPost.postId, '--brand', brandId));
+  await assert.rejects(
+    send(
+      { action: 'remove', postId: live.postId, updatedAt: live.updatedAt },
+      'posts',
+      'update',
+      '--confirm',
+    ),
+  );
+  const [again] = await send(
+    draftPost.post,
+    'posts',
+    'publish',
+    '--confirm',
+    '--edition',
+    edition.id,
+    '--version',
+    '2',
+  );
+  assert.equal(
+    (await cli('posts', 'get', again.postId, '--brand', brandId)).episodeId,
+    first.id,
+  );
+  const [missing] = await send(draftPost.post, 'posts', 'publish', '--confirm');
+  const missingRevision = (
+    await cli('posts', 'get', missing.postId, '--brand', brandId)
+  ).revision;
+  const recover = {
+    action: 'link',
+    postId: missing.postId,
+    updatedAt: missingRevision.updatedAt,
+    editionId: edition.id,
+    editionVersion: 2,
+  };
+  assert.ok((await send(recover, 'posts', 'update', '--confirm')).ok);
+  await assert.rejects(send(recover, 'posts', 'update', '--confirm'));
+  assert.equal((await call('brandEpisodeGet', episodeArgs)).totals.drafts, 2);
+  console.log(
+    'CLI and MCP editorial tasks, post preparation, scheduling, recovery and analytics passed',
+  );
   await assert.rejects(
     call('brandEditorialList', { brandId: b.id }, reader.key),
   );
@@ -692,7 +1197,7 @@ async function test() {
   );
   await assert.rejects(call('brandList', {}, reader.key));
   console.log(
-    '25 Brand Hub tools, key isolation, uploads and revocation passed via HTTP',
+    'Brand Hub tools, key isolation, uploads and revocation passed via HTTP',
   );
   server.close();
   await db.$disconnect();

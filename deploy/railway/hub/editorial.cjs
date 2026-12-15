@@ -37,6 +37,7 @@ async function postList(db, store, org, q) {
       id: true,
       integrationId: true,
       publishDate: true,
+      updatedAt: true,
       state: true,
       title: true,
       content: true,

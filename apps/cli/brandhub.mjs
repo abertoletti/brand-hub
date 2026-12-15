@@ -5,22 +5,52 @@ import { fileURLToPath } from 'node:url';
 import { basename, dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
+import { text as readText } from 'node:stream/consumers';
 
-export const version = '1.0.0';
-const help = `Brand Hub CLI 1.0.0 · Node 22+
+export const version = '1.1.0';
+const help = `Brand Hub CLI ${version} · Node 22.12+
 brandhub auth login --url https://HOST --key-file PATH
-brandhub status | tools | call TOOL [JSON | @file.json]
+brandhub status | tools [TOOL] | call TOOL [JSON | @file.json | @-]
 brandhub brands list | get ID | create NAME | update ID --tone TEXT [--version N]
 brandhub channels list | assign CHANNEL --brand ID --from ID_OR_null
 brandhub assets list --brand ID
 brandhub assets upload FILE... --brand ID --role logo|photo|cover
 brandhub media list --brand ID | media upload FILE... --brand ID
 brandhub media upload - --name clip.mp4 --brand ID < clip.mp4
+brandhub media search --brand ID|unassigned [--search TEXT] [--page N]
+brandhub media assign MEDIA_ID --brand ID
+brandhub editorial list --brand ID
+brandhub editorial todo --brand ID
+brandhub series list --brand ID
+brandhub series save --brand ID --file series.json
+brandhub episodes list --brand ID [--series ID]
+brandhub episodes get ID --brand ID [--channels ID,ID] [--providers instagram,youtube]
+brandhub editions list --brand ID --episode ID [--channels ID,ID] [--providers youtube]
+brandhub episodes save --brand ID --file revision.json
+brandhub editions save --brand ID --file revision.json
+brandhub editorial review --brand ID --file decision.json --confirm
+brandhub posts prepare --brand ID --edition ID --version N --date ISO [--type draft|schedule|now]
+brandhub posts publish --brand ID --file prepared.json --confirm
+brandhub posts publish --brand ID [--edition ID --version N] --file post.json --confirm
 brandhub posts list --brand ID [--from ISO --to ISO]
-brandhub posts publish --brand ID --file post.json --confirm
+brandhub posts list --brand ID --view drafts|published|recurring [--page N]
+brandhub posts get ID --brand ID
+brandhub posts update --brand ID --file change.json --confirm
 brandhub calendar --brand ID [--from ISO --to ISO]
 brandhub analytics --brand ID [--channel ID] [--post ID] [--days 30]
+Use --file - for JSON on stdin. Check the schema with brandhub tools TOOL.
+Preparing a post never saves it. Keep editionId and editionVersion for an episode.
 BRANDHUB_URL and BRANDHUB_KEY_FILE or BRANDHUB_API_KEY override the saved profile.`;
+
+async function jsonFile(file) {
+  if (!file) throw Error('Specify --file PATH or --file - for stdin');
+  const data = JSON.parse(
+    file === '-' ? await readText(process.stdin) : await readFile(file, 'utf8'),
+  );
+  if (!data || typeof data !== 'object' || Array.isArray(data))
+    throw Error('Expected one JSON object.');
+  return data;
+}
 
 function origin(value) {
   const u = new URL(value);
@@ -179,15 +209,19 @@ async function main(argv) {
   const key = env.BRANDHUB_API_KEY || (file && (await load(file)));
   const { call, upload, tools } = client(url, key);
   if (group === 'status') return call('brandStatus');
-  if (group === 'tools') return tools();
+  if (group === 'tools') {
+    const list = await tools();
+    if (!action) return list;
+    const tool = list.find((t) => t.name === action);
+    if (!tool) throw Error('Tool unavailable for this credential.');
+    return tool;
+  }
   if (group === 'call')
     return call(
       action,
-      JSON.parse(
-        value?.startsWith('@')
-          ? await readFile(value.slice(1), 'utf8')
-          : value || '{}',
-      ),
+      value?.startsWith('@')
+        ? await jsonFile(value.slice(1))
+        : JSON.parse(value || '{}'),
     );
   async function brand(ref) {
     if (!ref) throw Error('Specify --brand');
@@ -224,7 +258,68 @@ async function main(argv) {
           opts.from === 'null' ? null : (await brand(opts.from)).id,
       });
   }
+  const page = opts.page === undefined ? undefined : Number(opts.page);
+  if (group === 'media' && action === 'search' && opts.brand === 'unassigned')
+    return call('brandMediaSearch', {
+      unassigned: true,
+      search: opts.search,
+      page,
+    });
   const brandId = (await brand(opts.brand)).id;
+  async function scopedInput() {
+    const data = await jsonFile(opts.file);
+    if (data.brandId !== undefined && data.brandId !== brandId)
+      throw Error('File brandId does not match --brand.');
+    return { ...data, brandId };
+  }
+  function confirm() {
+    if (opts.confirm !== true) throw Error('Explicit --confirm required.');
+  }
+  if (group === 'editorial') {
+    if (action === 'list') return call('brandEditorialList', { brandId });
+    if (action === 'todo') return call('brandEditorialTasks', { brandId });
+    if (action === 'review') {
+      confirm();
+      return call('brandEditorialReview', await scopedInput());
+    }
+  }
+  if (['series', 'episodes', 'editions'].includes(group)) {
+    if (action === 'save') {
+      const names = {
+        series: 'brandSeriesSave',
+        episodes: 'brandEpisodeSave',
+        editions: 'brandEditionSave',
+      };
+      return call(names[group], await scopedInput());
+    }
+    if (action === 'list' && group !== 'editions') {
+      const { series, contents } = await call('brandEditorialList', {
+        brandId,
+      });
+      if (group === 'series') return series;
+      return contents.filter(
+        ({ data }) =>
+          data.seriesId && (!opts.series || opts.series === data.seriesId),
+      );
+    }
+    if (
+      (group === 'episodes' && action === 'get') ||
+      (group === 'editions' && action === 'list')
+    ) {
+      const csv = (s) => s?.split(',').map((part) => part.trim());
+      const result = await call('brandEpisodeGet', {
+        brandId,
+        episodeId: group === 'episodes' ? value : opts.episode,
+        channelIds: csv(opts.channels),
+        providers: csv(opts.providers),
+      });
+      return group === 'editions' ? result.editions : result;
+    }
+  }
+  if (group === 'media' && action === 'search')
+    return call('brandMediaSearch', { brandId, search: opts.search, page });
+  if (group === 'media' && action === 'assign')
+    return call('brandMediaAssign', { brandId, mediaId: value });
   if (['assets', 'media'].includes(group)) {
     if (action === 'list')
       return call(group === 'assets' ? 'brandAssetList' : 'brandMediaList', {
@@ -266,6 +361,8 @@ async function main(argv) {
       });
     return results;
   }
+  if (group === 'posts' && action === 'list' && opts.view)
+    return call('brandPostList', { brandId, view: opts.view, page });
   if (group === 'calendar' || (group === 'posts' && action === 'list')) {
     const from = new Date(
       opts.from || Date.now() - 30 * 86400000,
@@ -283,12 +380,55 @@ async function main(argv) {
       if (page.length < 200) return results;
     }
   }
-  if (group === 'posts' && action === 'publish' && opts.confirm === true)
-    return call('brandPublish', {
-      brandId,
-      confirm: true,
-      post: JSON.parse(await readFile(opts.file, 'utf8')),
-    });
+  if (group === 'posts') {
+    if (action === 'get')
+      return call('brandPublicationGet', { brandId, postId: value });
+    if (action === 'update') {
+      confirm();
+      return call('brandPublicationUpdate', {
+        ...(await scopedInput()),
+        confirm: true,
+      });
+    }
+    if (action === 'prepare')
+      return call('brandPublicationPrepare', {
+        brandId,
+        editionId: opts.edition,
+        editionVersion: Number(opts.version),
+        type: opts.type,
+        date: opts.date,
+      });
+    if (action === 'publish') {
+      confirm();
+      const unknown = Object.keys(opts).find(
+        (key) =>
+          !['brand', 'file', 'edition', 'version', 'confirm'].includes(key),
+      );
+      if (unknown) throw Error('Unsupported publishing option --' + unknown);
+      const data = await scopedInput();
+      const { brandId: target, ...post } = data;
+      if (!data.post && ('editionId' in post || 'editionVersion' in post))
+        throw Error(
+          'Place editionId and editionVersion alongside the post object.',
+        );
+      const payload = data.post ? data : { brandId: target, post };
+      if (opts.edition !== undefined || opts.version !== undefined) {
+        if (!opts.edition || !opts.version)
+          throw Error('Use --edition and --version together.');
+        if (
+          (payload.editionId && payload.editionId !== opts.edition) ||
+          (payload.editionVersion !== undefined &&
+            payload.editionVersion !== Number(opts.version))
+        )
+          throw Error('Edition or version does not match the prepared post.');
+        payload.editionId = opts.edition;
+        payload.editionVersion = Number(opts.version);
+      }
+      if (Boolean(payload.editionId) !== Boolean(payload.editionVersion))
+        throw Error('Supply both editionId and editionVersion.');
+      return call('brandPublish', { ...payload, confirm: true });
+    }
+  }
   throw Error(help);
 }
 if (

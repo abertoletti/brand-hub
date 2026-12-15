@@ -6,6 +6,7 @@ const {
   episodeIndicator,
 } = require('./public/plan-model.js');
 const { channelFormats } = require('./plan.cjs');
+const { tasks, episodeView } = require('./agent-plan.cjs');
 function fixture() {
   const brand = { id: 'a', data: { channelIds: ['ig', 'yt'] } };
   const edition = (id, channelId) => ({
@@ -100,4 +101,55 @@ test('New proposals and approved ideas with no deliverables stay in separate wor
   assert.equal(model.groups.length, 1);
   assert.equal(model.count, 2);
   assert.ok(model.grouped.has('produce') && model.grouped.has('ideas'));
+});
+
+test('Agent tasks and per-account results agree with the shared UI across networks and versions', () => {
+  const state = fixture();
+  for (const { data } of state.editions) {
+    data.provider =
+      data.channelId === 'ig' ? 'instagram-standalone' : 'youtube';
+    data.mediaIds = [data.channelId];
+  }
+  state.pendingPosts = [
+    { id: 'one', integrationId: 'ig' },
+    { id: 'other', integrationId: 'foreign' },
+  ];
+  state.linkedPosts = [
+    {
+      ...post('a', 'PUBLISHED', '03'),
+      publishDate: new Date('2026-04-03T10:00:00Z'),
+    },
+    {
+      ...post('b', 'QUEUE', '01'),
+      publishDate: new Date('2026-05-01T10:00:00Z'),
+    },
+    { ...post('c', 'ERROR', '02'), channelId: 'yt', editionId: 'video' },
+  ];
+  const ui = editorialModel(state, state.brands);
+  const queue = tasks(ui);
+  assert.equal(queue.count, ui.count);
+  assert.equal(queue.count, 3);
+  assert.deepEqual(
+    queue.groups.map((g) => g.action),
+    ['errors', 'schedule'],
+  );
+  assert.equal(queue.groups[1].items[0].editionId, 'story');
+  assert.equal(queue.pendingPosts[0].id, 'one');
+  const view = episodeView(ui, { episodeId: 'ep', providers: ['instagram'] });
+  assert.equal(view.editions.length, 2);
+  assert.deepEqual(view.mediaIds, ['ig']);
+  assert.equal(view.totals.errors, 0);
+  assert.equal(view.publications.next.postId, 'b');
+  assert.equal(view.publications.last.postId, 'a');
+  const empty = episodeView(ui, {
+    episodeId: 'ep',
+    providers: ['instagram'],
+    channelIds: ['yt'],
+  });
+  assert.equal(empty.editions.length, 0);
+  assert.equal(empty.publications.published.length, 0);
+  assert.throws(
+    () => episodeView(ui, { episodeId: 'other' }),
+    /non disponibile/,
+  );
 });

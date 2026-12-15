@@ -22,7 +22,8 @@ function buildTools(store, getAuth, dep, runtime) {
           readOnlyHint: read,
           destructiveHint: mode === 'update',
           idempotentHint: read,
-          openWorldHint: ['brandPublish', 'brandAnalytics'].includes(id),
+          openWorldHint: ['brandPublish', 'brandPublicationUpdate', 'brandChannelLookup',
+            'brandConnectionRefresh','brandYouTubePreview','brandYouTubeApply','brandAnalytics'].includes(id),
         },
       },
       execute: async (input) => {
@@ -261,7 +262,7 @@ function buildTools(store, getAuth, dep, runtime) {
     .strict();
   tool(
     'brandContentList',
-    'List editorial draft IDs, titles and versions for one brand.',
+    'List original documents and brief IDs. Use brandEditorialList for series and episodes.',
     scope,
     'read',
     async (org, a) => {
@@ -271,6 +272,7 @@ function buildTools(store, getAuth, dep, runtime) {
           id,
           version,
           title: data.title,
+          seriesId: data.seriesId,
           platforms: Object.keys(data.variants),
         })
       );
@@ -285,14 +287,14 @@ function buildTools(store, getAuth, dep, runtime) {
   );
   tool(
     'brandContentCreate',
-    'Create a Brand Hub editorial draft, without publishing or scheduling.',
+    'Create one standalone legacy draft. For new ideas use brandSeriesSave with one episode per idea, or brandEpisodeSave in an existing series.',
     { ...scope, title, body: body.optional(), variants: variants.optional() },
     'create',
     (org, a) => store.saveContent(org, a)
   );
   tool(
     'brandContentUpdate',
-    'Patch a brand draft by version. Supplied platform variants replace that platform only. Never schedules posts.',
+    'Patch a standalone legacy draft. For episodes and channel editions use brandEpisodeSave and brandEditionSave. Converted originals are read-only.',
     {
       ...scope,
       contentId: uuid,

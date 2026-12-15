@@ -152,7 +152,7 @@ This extension is distributed under the repository's AGPL-3.0 license.
 
 ## Managing brands through MCP
 
-The production Dockerfile installs 25 Brand Hub tools on the existing authenticated MCP
+The production Dockerfile installs the Brand Hub tools on the existing authenticated MCP
 server. Use the organization's bearer key at `/api/mcp` through Nginx. The
 organization comes from the authenticated request. Anyone with that key can
 manage all its brands. The remote self-hosted relay is unchanged.
@@ -160,12 +160,15 @@ manage all its brands. The remote self-hosted relay is unchanged.
 | Area | Tools | Usage |
 | --- | --- | --- |
 | System | `brandStatus` | Read workspace, version and granted capabilities. |
-| Publishing | `brandCalendar`, `brandPublish`, `brandAnalytics`, `brandMediaList` | Review the [permissions and publishing guide](../../../docs/agents/README.md). |
+| Publishing | `brandCalendar`, `brandPostList`, `brandPublicationPrepare`, `brandPublish`, `brandPublicationGet`, `brandPublicationUpdate`, `brandAnalytics` | Review the [permissions and publishing guide](../../../docs/agents/README.md). |
+| Publishing files | `brandMediaList`, `brandMediaSearch`, `brandMediaAssign` | Upload with `brandhub media upload`, reuse by ID, search the library and assign unowned files. |
 | Identity | `brandList`, `brandGet`, `brandCreate`, `brandUpdate` | Find a brand before creating it. Patch only the desired identity fields. |
 | Materials | `brandAssetList`, `brandAssetPreview`, `brandAssetUpload`, `brandAssetUpdate` | Upload raw standard Base64 PNG, JPEG or WebP up to 3,000,000 bytes before encoding. Rename or change the role to `logo`, `photo` or `cover`. |
 | Templates | `brandArtworkCreate` | Save an `avatar` or `banner` in the library using the current brand version. |
-| Channels | `brandChannelList`, `brandChannelAssign` | Move an existing integration or remove its local assignment. OAuth grants stay intact. |
-| Editorial | `brandEditorialList`, `brandSeriesSave`, `brandEpisodeSave`, `brandEditionSave`, `brandEditorialReview` | Read the plan and available formats. Create a series with one draft per idea, review decisions and prepare editions by account and format. |
+| Channels | `brandChannelList`, `brandChannelAssign`, `brandChannelLookup` | Manage assignments and look up provider options from `integrationSchema`. |
+| Existing grants | `brandConnectionList`, `brandConnectionRefresh`, `brandConnectionAssign` | Inspect authorized Meta and Google connections, refresh their inventory and import resources. |
+| YouTube | `brandYouTubePreview`, `brandYouTubeApply` | Review and apply explicitly confirmed channel branding. |
+| Editorial | `brandEditorialList`, `brandEditorialTasks`, `brandSeriesSave`, `brandEpisodeGet`, `brandEpisodeSave`, `brandEditionSave`, `brandEditorialReview` | Read the plan, tasks and available formats. Create a series with one draft per idea, review decisions and prepare editions by account and format. |
 | Legacy drafts | `brandContentList`, `brandContentGet`, `brandContentCreate`, `brandContentUpdate` | Read earlier proposals and maintain standalone drafts. |
 
 Use `source` with the original `id` and `version` and a list of `episodes`
@@ -184,7 +187,7 @@ Use the current document version for each update. On conflict, read again
 and reconcile changes. For `brandChannelAssign`, supply `channelId` and the
 exact `previousBrandId` from the channel listing (null when unassigned).
 Set `brandId` to the destination UUID or null to unlink. Refresh affected
-brands after a move. Identity and association edits do not publish. Only brandPublish submits calendar posts among these tools.
+brands after a move. Identity and association edits do not publish. `brandPublish` submits a new calendar post. `brandPublicationUpdate` can schedule an existing one.
 
 The Docker build runs `mcp.test.cjs`. For HTTP integration testing, use a
 disposable production container with a fresh PostgreSQL database and isolated

@@ -183,7 +183,9 @@ async function linkedPosts(db, store, org, brands) {
       id: true,
       state: true,
       integrationId: true,
+      integration: { select: { providerIdentifier: true } },
       publishDate: true,
+      updatedAt: true,
       releaseURL: true,
     },
   });
@@ -211,8 +213,10 @@ async function linkedPosts(db, store, org, brands) {
         draftId: data.draftId,
         postId,
         channelId: post.integrationId,
+        provider: post.integration?.providerIdentifier,
         state: post.state,
         publishDate: post.publishDate,
+        updatedAt: post.updatedAt,
         releaseURL: post.releaseURL,
       });
     }
@@ -232,4 +236,4 @@ function mount({ router, db, store, wrap }) {
     ),
   );
 }
-module.exports = { mount, linkDraft, linkedPosts, paragraphs, editorialCopy };
+module.exports = { mount, prepare, linkDraft, linkedPosts, paragraphs, editorialCopy };
