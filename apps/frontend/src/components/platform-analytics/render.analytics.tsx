@@ -168,7 +168,7 @@ const EmptyState: FC<{ onRefresh: () => void }> = ({ onRefresh }) => {
 };
 
 export const RenderAnalytics: FC<{
-  integration: Integration;
+  integration: Integration & { identifier?: string };
   date: number;
 }> = (props) => {
   const { integration, date } = props;
@@ -177,11 +177,18 @@ export const RenderAnalytics: FC<{
 
   const load = useCallback(async () => {
     setLoading(true);
-    const load = (
-      await fetch(`/analytics/${integration.id}?date=${date}`)
-    ).json();
-    setLoading(false);
-    return load;
+    try {
+      const response = await fetch(`/analytics/${integration.id}?date=${date}`);
+      const series = await response.json();
+      // Providers serialize counts as strings. Convert before summing both
+      // the card totals and the chart buckets.
+      return series.map((item: AnalyticsDataItem) => ({
+        ...item,
+        data: item.data.map(point => ({ ...point, total: Number(point.total) })),
+      }));
+    } finally {
+      setLoading(false);
+    }
   }, [integration, date]);
 
   const { data } = useSWR(`/analytics-${integration?.id}-${date}`, load, {
@@ -238,6 +245,14 @@ export const RenderAnalytics: FC<{
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-[16px]">
+      {integration.identifier === 'tiktok-business' && (
+        <p className="col-span-full text-sm text-newTableText">
+          {t(
+            'tiktok_analytics_period',
+            'Daily activity covers the selected days through yesterday (UTC). Profile counts and lifetime totals for public videos are current snapshots.'
+          )}
+        </p>
+      )}
       {data?.length === 0 && (
         <EmptyState onRefresh={refreshChannel(integration as any)} />
       )}

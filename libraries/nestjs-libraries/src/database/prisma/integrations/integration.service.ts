@@ -663,9 +663,11 @@ export class IntegrationService {
       }
     }
 
-    const getIntegrationData = await ioRedis.get(
-      `integration:${org.id}:${integration}:${days}`
-    );
+    const cacheKey = `integration:${org.id}:${integration}:${days}` +
+      (getIntegration.providerIdentifier === 'tiktok-business'
+        ? `:daily:${new Date().toISOString().slice(0, 10)}`
+        : '');
+    const getIntegrationData = await ioRedis.get(cacheKey);
     if (getIntegrationData) {
       return JSON.parse(getIntegrationData);
     }
@@ -678,7 +680,7 @@ export class IntegrationService {
           days
         );
         await ioRedis.set(
-          `integration:${org.id}:${integration}:${days}`,
+          cacheKey,
           JSON.stringify(loadAnalytics),
           'EX',
           !process.env.NODE_ENV || process.env.NODE_ENV === 'development'

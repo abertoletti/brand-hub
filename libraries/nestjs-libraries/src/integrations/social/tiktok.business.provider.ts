@@ -940,30 +940,52 @@ export class TiktokBusinessProvider
   private async loadVideoList(
     accessToken: string,
     businessId: string,
-    fields: string[]
+    fields: string[],
+    cursor?: string
   ) {
-    const videoListData = await (
-      await this.fetch(
-        `${this.baseUrl}/business/video/list/?business_id=${encodeURIComponent(
-          businessId
-        )}&fields=${encodeURIComponent(
-          JSON.stringify(fields)
-        )}&max_count=20`,
-        {
-          method: 'GET',
-          headers: {
-            'Access-Token': accessToken,
-          },
+    const query = new URLSearchParams({
+      business_id: businessId,
+      fields: JSON.stringify(fields),
+      max_count: '20',
+    });
+    if (cursor) query.set('cursor', cursor);
+    const response = await this.fetch(
+      `${this.baseUrl}/business/video/list/?${query}`,
+      { headers: { 'Access-Token': accessToken } }
+    );
+    const body = await response.json();
+    this.throwIfTokenError(body);
+    return body?.code === 0 ? body.data : undefined;
+  }
+
+  // Lifetime counters are separate from activity on a date. Never present
+  // a truncated or failed scan as the total for the whole public library.
+  private async publicVideoTotals(accessToken: string, id: string) {
+    const totals = { video_views: 0, likes: 0, comments: 0, shares: 0 };
+    const fields = Object.keys(totals) as (keyof typeof totals)[];
+    const seen = new Set<string>();
+    const cursors = new Set<string>();
+    let cursor: string | undefined;
+    do {
+      const page = await this.loadVideoList(accessToken, id, ['item_id', ...fields], cursor);
+      if (!Array.isArray(page?.videos)) return;
+      for (const video of page.videos) {
+        if (!video.item_id) return;
+        const key = String(video.item_id);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        for (const field of fields) {
+          const value = video[field];
+          if (!Number.isSafeInteger(value) || value < 0) return;
+          totals[field] += value;
         }
-      )
-    ).json();
-
-    // Same HTTP 200 + non-zero code envelope: a token error must surface as
-    // RefreshToken so the analytics/missing callers refresh and retry instead
-    // of silently showing empty data until the user reconnects.
-    this.throwIfTokenError(videoListData);
-
-    return videoListData?.data?.videos;
+      }
+      if (page.has_more === false) return seen.size ? totals : undefined;
+      if (!page.has_more || !page.cursor || cursors.size >= 99) return;
+      cursor = String(page.cursor);
+      if (cursors.has(cursor)) return;
+      cursors.add(cursor);
+    } while (true);
   }
 
   // photo posts (p_pub_... / p_inbox_...) live under /photo/, TikTok rejects
@@ -997,130 +1019,81 @@ export class TiktokBusinessProvider
   async analytics(
     id: string,
     accessToken: string,
-    date: number
+    days: number
   ): Promise<AnalyticsData[]> {
-    const today = dayjs().format('YYYY-MM-DD');
+    // TikTok accepts an inclusive window of up to 60 completed UTC days.
+    const now = Date.now();
+    const day = (ago: number) => new Date(now - ago * 86400000).toISOString().slice(0, 10);
+    const count = Math.min(60, Math.max(1, Math.trunc(days) || 7));
+    const start = day(count);
+    const end = day(1);
+    const daily = {
+      video_views: 'Views',
+      likes: 'Likes',
+      comments: 'Comments',
+      shares: 'Shares',
+      profile_views: 'Profile views',
+    };
+    const profile = {
+      followers_count: 'Followers',
+      following_count: 'Following',
+      total_likes: 'Total Likes',
+      videos_count: 'Videos',
+    };
+    const query = new URLSearchParams({
+      business_id: id,
+      fields: JSON.stringify([...Object.keys(profile), ...Object.keys(daily)]),
+      start_date: start,
+      end_date: end,
+    });
+    const response = await this.fetch(`${this.baseUrl}/business/get/?${query}`, {
+      headers: { 'Access-Token': accessToken },
+    });
+    const body = await response.json();
+    this.throwIfTokenError(body);
+    if (body?.code !== 0 || !body.data) return [];
 
-    try {
-      // Real-time account stats (followers, following, likes, videos)
-      const userStatsData = await (
-        await this.fetch(
-          `${this.baseUrl}/business/get/?business_id=${encodeURIComponent(
-            id
-          )}&fields=${encodeURIComponent(
-            JSON.stringify([
-              'followers_count',
-              'following_count',
-              'total_likes',
-              'videos_count',
-            ])
-          )}`,
-          {
-            method: 'GET',
-            headers: {
-              'Access-Token': accessToken,
-            },
-          }
-        )
-      ).json();
-
-      this.throwIfTokenError(userStatsData);
-
-      const userStats = userStatsData?.data;
-
-      const result: AnalyticsData[] = [];
-
-      if (userStats) {
-        if (userStats.followers_count !== undefined) {
-          result.push({
-            label: 'Followers',
-            percentageChange: 0,
-            data: [{ total: String(userStats.followers_count), date: today }],
-          });
-        }
-
-        if (userStats.following_count !== undefined) {
-          result.push({
-            label: 'Following',
-            percentageChange: 0,
-            data: [{ total: String(userStats.following_count), date: today }],
-          });
-        }
-
-        if (userStats.total_likes !== undefined) {
-          result.push({
-            label: 'Total Likes',
-            percentageChange: 0,
-            data: [{ total: String(userStats.total_likes), date: today }],
-          });
-        }
-
-        if (userStats.videos_count !== undefined) {
-          result.push({
-            label: 'Videos',
-            percentageChange: 0,
-            data: [{ total: String(userStats.videos_count), date: today }],
-          });
-        }
-      }
-
-      // Recent posts with their lifetime engagement, aggregated
-      const videos = await this.loadVideoList(accessToken, id, [
-        'item_id',
-        'likes',
-        'comments',
-        'shares',
-        'video_views',
-      ]);
-
-      if (videos && videos.length > 0) {
-        let totalViews = 0;
-        let totalLikes = 0;
-        let totalComments = 0;
-        let totalShares = 0;
-
-        for (const video of videos) {
-          totalViews += video.video_views || 0;
-          totalLikes += video.likes || 0;
-          totalComments += video.comments || 0;
-          totalShares += video.shares || 0;
-        }
-
-        result.push({
-          label: 'Views',
-          percentageChange: 0,
-          data: [{ total: String(totalViews), date: today }],
-        });
-
-        result.push({
-          label: 'Recent Likes',
-          percentageChange: 0,
-          data: [{ total: String(totalLikes), date: today }],
-        });
-
-        result.push({
-          label: 'Recent Comments',
-          percentageChange: 0,
-          data: [{ total: String(totalComments), date: today }],
-        });
-
-        result.push({
-          label: 'Recent Shares',
-          percentageChange: 0,
-          data: [{ total: String(totalShares), date: today }],
-        });
-      }
-
-      return result;
-    } catch (err) {
-      // The callers catch RefreshToken and retry with a refreshed token -
-      // swallowing it here would leave the panel empty until a manual reconnect.
-      if (err instanceof RefreshToken || err instanceof Disconnect) {
-        throw err;
-      }
-      console.error('Error fetching TikTok Business analytics:', err);
-      return [];
+    const result: AnalyticsData[] = [];
+    const metrics = new Map<string, Record<string, number>>();
+    for (const row of body.data.metrics ?? []) {
+      if (row.date >= start && row.date <= end) metrics.set(row.date, row);
     }
+    const dates = Array.from({ length: count }, (_, i) => day(count - i));
+    for (const [field, label] of Object.entries(daily)) {
+      const data = dates.flatMap((date) => {
+        const value = metrics.get(date)?.[field];
+        return typeof value === 'number' && Number.isFinite(value)
+          ? [{ date, total: String(value) }]
+          : [];
+      });
+      if (!data.length) continue;
+      const coverage = data.length < count
+        ? ` (${data.length}/${count} days available)`
+        : days > count ? ` (last ${count} days)` : '';
+      result.push({ label: label + coverage, data, percentageChange: 0 });
+    }
+
+    const snapshot = (label: string, value: number) => {
+      if (Number.isFinite(value)) {
+        result.push({ label, percentageChange: 0, data: [{ date: day(0), total: String(value) }] });
+      }
+    };
+    for (const [field, label] of Object.entries(profile)) {
+      snapshot(label, body.data[field]);
+    }
+    try {
+      const totals = await this.publicVideoTotals(accessToken, id);
+      if (totals) {
+        for (const [field, value] of Object.entries(totals)) {
+          snapshot(`Public videos · lifetime ${daily[field as keyof typeof daily].toLowerCase()}`, value);
+        }
+      }
+    } catch (error) {
+      if (error instanceof RefreshToken || error instanceof Disconnect) throw error;
+      // The independent daily and profile results are still valid.
+      console.warn('TikTok public video totals unavailable');
+    }
+    return result;
   }
 
   async missing(
@@ -1128,10 +1101,11 @@ export class TiktokBusinessProvider
     accessToken: string
   ): Promise<{ id: string; url: string }[]> {
     try {
-      const videos = await this.loadVideoList(accessToken, id, [
+      const page = await this.loadVideoList(accessToken, id, [
         'item_id',
         'thumbnail_url',
       ]);
+      const videos = page?.videos;
 
       if (!videos || videos.length === 0) {
         return [];
