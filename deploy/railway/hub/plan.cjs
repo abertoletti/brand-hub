@@ -110,6 +110,11 @@ function createPlan(db, store) {
       sources: optional(a.sources, 2000),
     };
   }
+  async function isSource(org, brandId, id, tx = db) {
+    return (await store.list(org, 'series', brandId, tx)).some(
+      (s) => s.data.source?.id === id,
+    );
+  }
   function series(org, a) {
     const { brandId, id, version } = a;
     return write(org, brandId, async (tx) => {
@@ -129,10 +134,8 @@ function createPlan(db, store) {
         versioned(original, a.source.version);
         if (original.data.seriesId || !inputs.length)
           fail('Scegli una proposta senza rubrica e indica gli episodi.');
-        const exists = (await store.list(org, 'series', brandId, tx)).some(
-          (s) => s.data.source?.id === original.id,
-        );
-        if (exists) fail('Proposta già convertita. Rileggi le rubriche.', 409);
+        if (await isSource(org, brandId, original.id, tx))
+          fail('Proposta già convertita. Rileggi le rubriche.', 409);
         source = {
           id: original.id,
           version: original.version,
@@ -185,9 +188,7 @@ function createPlan(db, store) {
       if (
         id &&
         !old.data.seriesId &&
-        (await store.list(org, 'series', brandId, tx)).some(
-          (s) => s.data.source?.id === id,
-        )
+        (await isSource(org, brandId, id, tx))
       )
         fail('La proposta originale è archiviata.', 409);
       const position =
@@ -341,6 +342,6 @@ function createPlan(db, store) {
     const pendingPosts = pending.filter((p) => !ids.has(p.id));
     return { series, contents, editions, linkedPosts, pendingPosts, formats };
   }
-  return { series, episode, edition, review, read, ready, media };
+  return { series, episode, edition, review, read, ready, media, isSource };
 }
 module.exports = { createPlan, channelFormats };

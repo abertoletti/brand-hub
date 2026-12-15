@@ -526,6 +526,16 @@ async function test() {
   const created = await call('brandSeriesSave', proposal, writer.key);
   assert.equal(created.episodes.length, 2);
   await assert.rejects(call('brandSeriesSave', proposal, writer.key));
+  await assert.rejects(
+    call('brandContentUpdate', {
+      brandId,
+      contentId,
+      version: 2,
+      changes: { body: 'Overwrite the original' },
+    }),
+  );
+  await browser(source + '&draft=' + contentId, null, 409);
+  await browser(source + '&draft=' + created.episodes[0].id, null, 409);
   assert.equal(
     (await call('brandContentGet', { brandId, contentId })).version,
     2,

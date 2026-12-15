@@ -76,7 +76,7 @@ async function prepare(db, store, org, { brand, draft, post }) {
     if (row) {
       if (row.data.brandId !== brand)
         fail('Bozza non disponibile per questo brand.', 404);
-      if (row.data.editorial)
+      if (row.data.editorial || (await store.plan.isSource(org, brand, draft)))
         fail('Apri il contenuto per canale, non l’idea privata.', 409);
       result.draft = editorialCopy(row, channels);
     } else {

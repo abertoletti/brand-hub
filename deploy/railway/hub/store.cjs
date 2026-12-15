@@ -261,14 +261,21 @@ function createStore(db, sharp, uploadDir) {
     }
     return { id, version: 1, data };
   }
-  async function saveContent(org, input) {
+  function saveContent(org, input) {
+    // Serialize older clients' edits with conversions that archive their draft.
+    return locked(org, (tx) => saveLegacyContent(org, input, tx));
+  }
+  async function saveLegacyContent(org, input, tx) {
     const { id, version, brandId } = input;
-    await get(org, brandId, 'brand');
-    const previous = id ? await get(org, id, 'content') : null;
+    await get(org, brandId, 'brand', tx);
+    const previous = id ? await get(org, id, 'content', tx) : null;
     if (previous && previous.data.brandId !== brandId) fail('Brand non valido.');
-    if (previous?.data.editorial) fail('Usa la scheda episodio per modificare l’idea.',409);
+    if (previous?.data.editorial)
+      fail('Usa la scheda episodio per modificare l’idea.', 409);
+    if (id && await store.plan.isSource(org, brandId, id, tx))
+      fail('La proposta originale è archiviata.', 409);
     const seriesId = input.seriesId ?? previous?.data.seriesId;
-    if (seriesId && (await get(org, seriesId, 'series')).data.brandId !== brandId)
+    if (seriesId && (await get(org, seriesId, 'series', tx)).data.brandId !== brandId)
       fail('Rubrica di un altro brand.');
     const title = text(input.title, 150);
     if (!title) fail('Inserisci un titolo.');
@@ -284,7 +291,8 @@ function createStore(db, sharp, uploadDir) {
       id,
       'content',
       { brandId, title, body: text(input.body, 5000), variants, ...(seriesId ? { seriesId } : {}) },
-      version
+      version,
+      tx
     );
   }
   const store = {

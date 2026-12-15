@@ -26,12 +26,26 @@ chosen day and displays the account time zone. Going back restores the original
 week, day or Contents tab. Channel authorization still uses the connection flow
 at `/launches?connect=1`.
 
-Opening an editorial draft copies the common body. Selecting an account loads
-its saved variant and any explicit YouTube title. An internal draft title stays
-private. Saving a post records a link to the latest usable post for that draft.
-Reopen the post to edit it, or start a separate copy. Changes in the publication
-editor leave the editorial draft intact. Selecting a channel never submits a
-post. The existing posts API handles validation, scheduling and publishing.
+Contents opens a list of series. `#contents/episodes` groups episodes by brand
+and series. `#contents/todo` groups work by action and series, including
+unreviewed ideas, revisions, missing deliverables, approved editions awaiting a
+date, unfinished calendar drafts and failures. `#contents/archive` includes
+legacy drafts and the existing post list. Prefix these routes with the brand
+ID for a stable link such as `#<brandId>/contents/series/<seriesId>`.
+
+Each episode holds one idea with optional visual notes and sources. Review a
+selection of ideas in one version-checked transaction. An approved idea can
+have multiple editions per account, each with a format, copy, media and its own
+review. Editing an idea or edition reopens that record in draft. Converting a
+legacy proposal preserves the original and exposes it in the series details.
+The original and private ideas cannot be sent directly to the composer.
+
+Opening an approved edition seeds the publishing editor with the chosen
+account, copy and files. Only an explicit YouTube title becomes a public title.
+Each submission links its post IDs and edition version. Reopen an existing post
+to edit it or start a separate release. The publication history and per-post
+analytics use those links. The channel filter applies to both editions and
+releases. The existing posts API handles validation, scheduling and publishing.
 
 The brand scopes channel selection and the publishing library. Server permissions
 still apply. Files uploaded directly in the editor are assigned to that brand.
@@ -39,8 +53,8 @@ The Media section keeps private kit images separate from publishing uploads. An
 existing unassigned upload can be linked without copying the file. Publishing
 media associations use the same documents as the CLI.
 
-Series group independent editorial drafts, with optional cadence and pause state.
-They never schedule posts. The recurring list separately shows scheduler posts
+Series support optional cadence and pause state. They never schedule posts.
+The recurring list separately shows scheduler posts
 with an interval. Analytics load per channel and retain provider-specific data,
 including separate TikTok daily and lifetime results.
 
@@ -68,8 +82,8 @@ including separate TikTok daily and lifetime results.
 - Guided YouTube Brand Account creation through the channel switcher.
 - Comparison and explicit confirmation before updating the selected YouTube
   channel's description and/or banner. Ownership is checked using `mine=true`.
-- Independent editable editorial variants with copy-to-Postiz handoff. Drafts
-  are not automatically scheduled or synchronized with Postiz posts.
+- Independent editorial decisions and calendar history. A new review never
+  changes an existing scheduled or published post.
 - Avatar/name/handle are completed in YouTube Studio. Campaigns, website SEO,
   Search Console and website analytics are outside this release.
 
@@ -80,11 +94,16 @@ are stored in PostgreSQL schema `brand_hub`, separate from the upstream `public`
 Prisma schema. Every query is organization-scoped and parameterized. Updates
 use optimistic version checks. Existing Postiz tables are not altered.
 
-Images live on the persistent volume under `/uploads/.brand-hub`. Nginx blocks
+Private kit images live on the persistent volume under `/uploads/.brand-hub`. Nginx blocks
 public access to that directory; images are served only through authenticated,
 workspace-scoped handlers. Uploads are raster-only, decoded and re-encoded with
 pixel and file size limits. Browser mutations require the configured frontend
 Origin. OAuth access/refresh tokens never leave the server.
+
+Publishing files use the configured storage provider. An edition references
+media by ID. To avoid staging files on the server, pipe binary data into
+`brandhub media upload - --name clip.mp4 --brand ID` over SSH. Keep private
+sources and renders awaiting review outside any public delivery bucket.
 
 Connections use existing registered Facebook/YouTube redirect URLs. Nginx routes
 only `hub_` state callbacks to Hub; ordinary Postiz callbacks keep their original
@@ -133,7 +152,7 @@ This extension is distributed under the repository's AGPL-3.0 license.
 
 ## Managing brands through MCP
 
-The production Dockerfile installs 20 Brand Hub tools on the existing authenticated MCP
+The production Dockerfile installs 25 Brand Hub tools on the existing authenticated MCP
 server. Use the organization's bearer key at `/api/mcp` through Nginx. The
 organization comes from the authenticated request. Anyone with that key can
 manage all its brands. The remote self-hosted relay is unchanged.
@@ -146,7 +165,14 @@ manage all its brands. The remote self-hosted relay is unchanged.
 | Materials | `brandAssetList`, `brandAssetPreview`, `brandAssetUpload`, `brandAssetUpdate` | Upload raw standard Base64 PNG, JPEG or WebP up to 3,000,000 bytes before encoding. Rename or change the role to `logo`, `photo` or `cover`. |
 | Templates | `brandArtworkCreate` | Save an `avatar` or `banner` in the library using the current brand version. |
 | Channels | `brandChannelList`, `brandChannelAssign` | Move an existing integration or remove its local assignment. OAuth grants stay intact. |
-| Drafts | `brandContentList`, `brandContentGet`, `brandContentCreate`, `brandContentUpdate` | Edit copy and independent variants for YouTube, Instagram, Facebook, TikTok, LinkedIn and X. |
+| Editorial | `brandEditorialList`, `brandSeriesSave`, `brandEpisodeSave`, `brandEditionSave`, `brandEditorialReview` | Read the plan and available formats. Create a series with one draft per idea, review decisions and prepare editions by account and format. |
+| Legacy drafts | `brandContentList`, `brandContentGet`, `brandContentCreate`, `brandContentUpdate` | Read earlier proposals and maintain standalone drafts. |
+
+Use `source` with the original `id` and `version` and a list of `episodes`
+when converting an existing proposal via `brandSeriesSave`. The conversion
+is atomic and rejects a second conversion. For a release, pass `editionId`
+and `editionVersion` to `brandPublish` with the approved content and channel.
+Use `brandAnalytics` with the returned `postId` for individual results.
 
 For example, call `brandCreate` with `{"name":"Example"}`. Pass the returned
 `id` as `brandId` to `brandAssetUpload` with `name`, `role` and `base64`.
