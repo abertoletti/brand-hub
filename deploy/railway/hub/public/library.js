@@ -149,13 +149,15 @@ function mediaLibrary() {
 function fileCard(m) {
   const b = state.brands.find((item) => item.id === m.brandId);
   const url = safeExternal(m.path, location.origin);
-  const isVideo = m.type === 'video' || /\.(mp4|mov|webm)(\?|$)/i.test(m.path);
+  const kind = mediaKind(m);
   const preview =
     m.status === 'processing'
       ? 'Elaborazione…'
       : !url
         ? 'Anteprima non disponibile'
-        : isVideo
+        : kind === 'unknown'
+          ? `<a href="${url}" target="_blank" rel="noopener">Tipo di file da verificare</a>`
+          : kind === 'video'
           ? `<video controls preload="metadata" playsinline class="preview" src="${url}"></video>`
           : `<a href="${url}" target="_blank" rel="noopener"><img loading="lazy" class="preview" src="${url}" alt="${esc(
               m.alt || m.originalName,

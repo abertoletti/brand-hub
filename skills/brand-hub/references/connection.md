@@ -11,7 +11,7 @@ Use the installed CLI or download it from the instance at `/hub/static/brandhub.
 
 ## Publishing library
 
-`brandMediaList` lists the brand's existing files. Pass the mediaIds of an edition to retrieve only those files in order. `brandMediaSearch` accepts a brandId, optional search string, ready flag and page (starting at 1). Check status before delivery. A workspace-wide key can use unassigned=true instead of brandId to find unassigned files. Use `brandMediaAssign` with brandId and mediaId to claim an unassigned file. In the CLI use `brandhub media search --brand unassigned` and `brandhub media assign MEDIA_ID --brand ID`.
+`brandMediaList` lists the brand's existing files. Pass the mediaIds of an edition to retrieve only those files in order. `brandMediaSearch` accepts a brandId, optional search string, ready flag and page (starting at 1). Check status before delivery. Every file carries `kind`: `image`, `video` or `unknown`. Read the kind, never `type`: `type` is the raw upstream column and stays `image` for most videos. `kind` follows the stored path and is `unknown` when the path has no image or video extension or the original name or type contradicts it. Ask the owner to check an unknown file before linking it to an edition. A workspace-wide key can use unassigned=true instead of brandId to find unassigned files. Use `brandMediaAssign` with brandId and mediaId to claim an unassigned file. In the CLI use `brandhub media search --brand unassigned` and `brandhub media assign MEDIA_ID --brand ID`.
 
 ## Authorized connections
 

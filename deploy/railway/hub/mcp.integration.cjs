@@ -1157,6 +1157,156 @@ async function test() {
     child.stdin.end(Buffer.from(base64, 'base64'));
   });
   assert.equal(stream[0].originalName, 'stream.png');
+  assert.equal(stream[0].kind, 'image');
+
+  // Uploads keep the schema default type 'image', videos included, as every
+  // upstream upload does. kind is derived from the stored file instead.
+  const box = (name, body) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(8 + body.length);
+    head.write(name, 4);
+    return Buffer.concat([head, body]);
+  };
+  const mp4 = Buffer.concat([
+    box('ftyp', Buffer.from('isom\0\0\x02\0isomiso2avc1mp41', 'latin1')),
+    box('mdat', Buffer.alloc(256)),
+  ]);
+  const mp4File = '/tmp/' + randomUUID() + '.mp4';
+  await require('node:fs/promises').writeFile(mp4File, mp4);
+  const [clip] = await cli('media', 'upload', mp4File, '--brand', brandId);
+  await require('node:fs/promises').unlink(mp4File);
+  const [piped] = await new Promise((resolve, reject) => {
+    const child = require('node:child_process').execFile(
+      process.execPath,
+      [
+        __dirname + '/public/brandhub.mjs',
+        'media',
+        'upload',
+        '-',
+        '--brand',
+        brandId,
+        '--name',
+        'piped.mp4',
+      ],
+      {
+        env: {
+          ...process.env,
+          BRANDHUB_API_KEY: writer.key,
+          BRANDHUB_URL: new URL(hub).origin,
+        },
+      },
+      (err, out) => (err ? reject(err) : resolve(JSON.parse(out))),
+    );
+    child.stdin.end(mp4);
+  });
+  for (const file of [clip, piped]) {
+    assert.equal(file.kind, 'video');
+    assert.match(file.path, /\.mp4$/);
+    assert.match(file.originalName, /\.mp4$/);
+  }
+  // Rows saved before this release: the same columns, never rewritten.
+  const legacyRow = (name, path, originalName) =>
+    db.media.create({
+      data: { organizationId: org.id, name, path, originalName },
+    });
+  const legacy = await legacyRow(
+    'c3d4.mp4',
+    'https://pub.example.r2.dev/2026/12/01/c3d4.mp4',
+    'master.mp4',
+  );
+  const renamed = await legacyRow(
+    'e5f6.png',
+    '/uploads/2026/12/01/e5f6.png',
+    'clip.mp4',
+  );
+  for (const row of [legacy, renamed])
+    await call('brandMediaAssign', { mediaId: row.id, brandId }, manager.key);
+  const ids = [legacy.id, clip.id, piped.id, renamed.id, stream[0].id];
+  const kinds = { [stream[0].id]: 'image', [renamed.id]: 'unknown' };
+  const expected = ids.map((id) => [id, 'image', kinds[id] || 'video']);
+  const shape = (files) => files.map((m) => [m.id, m.type, m.kind]);
+  const stored = () =>
+    db.media.findMany({ where: { id: { in: ids } }, orderBy: { id: 'asc' } });
+  const before = await stored();
+  assert.ok(before.every((m) => m.type === 'image'));
+  assert.deepEqual(
+    shape(
+      await call('brandMediaList', { brandId, mediaIds: ids }, reader.key),
+    ),
+    expected,
+  );
+  assert.deepEqual(
+    shape(await browser('/mediaSelection', { brandId, mediaIds: ids })),
+    expected,
+  );
+  const byId = (files) =>
+    shape(files.filter((m) => ids.includes(m.id))).sort((x, y) =>
+      x[0].localeCompare(y[0]),
+    );
+  const sorted = [...expected].sort((x, y) => x[0].localeCompare(y[0]));
+  assert.deepEqual(byId(await call('brandMediaList', { brandId })), sorted);
+  assert.deepEqual(byId(await cli('media', 'list', '--brand', brandId)), sorted);
+  assert.deepEqual(
+    byId((await call('brandMediaSearch', { brandId }, reader.key)).results),
+    sorted,
+  );
+  assert.deepEqual(
+    byId((await browser('/library?brands=' + brandId)).results),
+    sorted,
+  );
+  // An unapproved edition keeps its links, then is approved and prepared
+  // without any request to a social network.
+  const reel = await call(
+    'brandEditionSave',
+    { ...create, format: 'Short', mediaIds: [legacy.id, clip.id] },
+    writer.key,
+  );
+  assert.deepEqual(
+    shape(
+      await call(
+        'brandMediaList',
+        { brandId, mediaIds: reel.data.mediaIds },
+        reader.key,
+      ),
+    ),
+    expected.slice(0, 2),
+  );
+  const unchanged = await call('brandEpisodeGet', episodeArgs, reader.key);
+  const listed = unchanged.editions.find((e) => e.id === reel.id);
+  assert.equal(listed.version, reel.version);
+  assert.equal(listed.data.approved, false);
+  assert.deepEqual(listed.data.mediaIds, [legacy.id, clip.id]);
+  await call(
+    'brandEditorialReview',
+    {
+      brandId,
+      kind: 'edition',
+      items: [{ id: reel.id, version: reel.version }],
+      approved: true,
+    },
+    writer.key,
+  );
+  const composed = await browser(source + '&draft=' + reel.id);
+  assert.deepEqual(
+    composed.draft.media.map((m) => [m.id, m.kind]),
+    [
+      [legacy.id, 'video'],
+      [clip.id, 'video'],
+    ],
+  );
+  const dryRun = await call(
+    'brandPublicationPrepare',
+    { ...prepareArgs, editionId: reel.id, editionVersion: reel.version + 1 },
+    reader.key,
+  );
+  assert.deepEqual(
+    dryRun.post.postsAndComments[0].attachments.map((a) => a.path),
+    [legacy.path, clip.path],
+  );
+  assert.deepEqual(await stored(), before);
+  console.log(
+    'Video kind across upload, CLI, MCP, library, editions and preparation passed',
+  );
   console.log(
     'Series, atomic approvals, editions, media streaming and repeat publication checks passed',
   );

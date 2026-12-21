@@ -103,7 +103,16 @@ pixel and file size limits. Browser mutations require the configured frontend
 Origin. OAuth access/refresh tokens never leave the server.
 
 Publishing files use the configured storage provider. An edition references
-media by ID. To avoid staging files on the server, pipe binary data into
+media by ID. Upstream never writes the `Media.type` column, so every row keeps
+its default `image`, videos included. Brand Hub leaves that column untouched and
+reports it as `type`. Next to it, every listing, the upload response, the
+composer and the dashboard use `kind` from `mediaKind` in
+`public/plan-model.js`. The stored path decides it: uploads name the object
+after the sniffed bytes and the providers recognize a video by its path. The
+original name and a type other than the default can only confirm it. A
+contradiction or a path without an image or video extension gives `unknown`,
+which the dashboard shows as a link instead of guessing a preview. Existing
+rows are classified when read, without a migration. To avoid staging files on the server, pipe binary data into
 `brandhub media upload - --name clip.mp4 --brand ID` over SSH. Keep private
 sources and renders awaiting review outside any public delivery bucket.
 

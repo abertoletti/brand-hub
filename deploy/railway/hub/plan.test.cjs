@@ -4,6 +4,7 @@ const {
   editorialModel,
   publicationStats,
   episodeIndicator,
+  mediaKind,
 } = require('./public/plan-model.js');
 const { channelFormats } = require('./plan.cjs');
 const { tasks, episodeView } = require('./agent-plan.cjs');
@@ -152,4 +153,32 @@ test('Agent tasks and per-account results agree with the shared UI across networ
     () => episodeView(ui, { episodeId: 'other' }),
     /non disponibile/,
   );
+});
+test('Media kind comes from the stored path and ignores the default type column', () => {
+  // Rows as upstream writes them: type keeps its schema default.
+  const row = (path, originalName, type = 'image') => ({
+    path,
+    originalName,
+    type,
+  });
+  const r2 = 'https://pub.example.r2.dev/2026/12/21/a1b2c3.mp4';
+  assert.equal(mediaKind(row(r2, 'clip.mp4')), 'video');
+  assert.equal(mediaKind(row(r2.toUpperCase(), 'CLIP.MP4')), 'video');
+  assert.equal(mediaKind(row(r2 + '?X-Amz-Signature=1#t=2', null)), 'video');
+  assert.equal(mediaKind(row('/uploads/a.mov', 'a.mov')), 'video');
+  assert.equal(mediaKind(row('/uploads/a.mp4', 'a.mp4', 'video')), 'video');
+  assert.equal(mediaKind({ path: '/uploads/a.mp4' }), 'video');
+  for (const ext of ['png', 'jpg', 'jpeg', 'webp', 'gif'])
+    assert.equal(mediaKind(row('/uploads/a.' + ext, 'a.' + ext)), 'image');
+  assert.equal(mediaKind(row('/uploads/a.png', 'Cover final.v2')), 'image');
+  // Mismatched or missing evidence is never guessed.
+  assert.equal(mediaKind(row('/uploads/a.png', 'clip.mp4')), 'unknown');
+  assert.equal(mediaKind(row(r2, 'cover.png')), 'unknown');
+  assert.equal(mediaKind(row('/uploads/a.png', 'a.png', 'video')), 'unknown');
+  assert.equal(mediaKind(row(r2, 'clip.mp4', 'audio')), 'unknown');
+  assert.equal(mediaKind(row('/uploads/abc', 'clip.mp4')), 'unknown');
+  assert.equal(mediaKind(row('/uploads/a.mp4/', 'a.mp4')), 'unknown');
+  assert.equal(mediaKind(row('/uploads/a.pdf', 'a.pdf')), 'unknown');
+  assert.equal(mediaKind(row('https://cdn.example/a?f=x.mp4', 'a')), 'unknown');
+  assert.equal(mediaKind(undefined), 'unknown');
 });
