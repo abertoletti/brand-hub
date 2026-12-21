@@ -734,7 +734,6 @@ function createProfiles({ db, store, dep, app, base }) {
         else if (!state.ok) checks.push(block('provider_unavailable', state.error.message));
         else if (state.fields[key]?.state !== 'read') checks.push(warn('current_unknown', 'Il valore attuale non è leggibile: controllalo sul profilo prima di cambiarlo.'));
         if (how.code === 'permission_denied') checks.push(warn('permission_denied', `Il social ha rifiutato questa modifica${how.providerCode ? ` (errore ${how.providerCode})` : ''}: usa la procedura manuale.`));
-        if (how.method === 'api' && !how.verified) checks.push(warn('write_unverified', 'Il social non documenta il permesso esatto: prova un campo alla volta e controlla il risultato.'));
         checks.push(...(state.cautions[key] || []).map((c) => warn(c.code, c.message)));
         if (rules.age().stale) checks.push(warn('rules_stale', 'Le regole di questo social vanno ricontrollate.'));
         if (key === 'handle') checks.push(warn('handle_change', 'Cambiare il nome utente può interrompere i link esistenti.'));
@@ -769,11 +768,14 @@ function createProfiles({ db, store, dep, app, base }) {
           text = detail;
           checks.push(...issues);
         }
+        // A text beyond the limit of the API keeps its full length and is entered by hand.
+        const method = checks.some((c) => c.code === 'text_too_long' && c.scope === 'api') ? 'manual' : how.method;
+        if (method === 'api' && !how.verified) checks.push(warn('write_unverified', 'Il social non documenta il permesso esatto: prova un campo alla volta e controlla il risultato.'));
         const seen = state.fields[key];
         const item = {
           id: randomUUID(), channelId: channel.id, externalId: channel.internalId, platform: channel.platform,
           account: channel.customName || channel.name, handle: state.fields.handle?.value || null, url: state.url,
-          field: key, label: rule.label, status, method: how.method, methodReason: how.code ?? null,
+          field: key, label: rule.label, status, method, methodReason: method === how.method ? how.code ?? null : 'api_text_limit',
           ...(how.missing ? { missingPermissions: how.missing } : {}),
           before: { state: seen?.state ?? (state.withheld ? 'skipped' : 'unreadable'), value: (seen?.state === 'read' ? seen : seen?.last)?.value ?? null, readAt: (seen?.state === 'read' ? seen : seen?.last)?.readAt ?? null },
           ...(link ? { link } : {}),
@@ -1078,7 +1080,7 @@ function createProfiles({ db, store, dep, app, base }) {
         itemId: item.id, digest: item.digest, field: item.field, label: item.label, state, method: state === 'manual' ? 'manual' : item.method, methodReason: refusal ? 'permission_denied' : writes.get(item.id)?.data.error?.code ?? item.methodReason, ...(refusal ? { refusal } : {}),
         approved: !!item.approval, blocked: item.blocked, invalid: invalid[item.id], checks: item.checks,
         ...(item.after.value !== undefined ? { copy: item.after.value } : { file: item.after.name }),
-        manual: { url, steps: steps.map((step) => step.replace(/(?:avatar|cover)\.png/, item.after.name ?? '$&')) },
+        manual: { url, steps: steps.map((step) => step.replace(/(?:avatar|cover)\.png/, item.after.name ?? '$&')), ...(typeof before === 'string' ? { currentText: before, readAt: item.before.readAt } : {}) },
         // Enough to undo the change by hand. Unknown stays unknown.
         rollback: { known: item.before.readAt !== null, readAt: item.before.readAt, ...(before?.sha256 ? { file: 'before-' + item.id } : item.before.readAt !== null ? { copy: before ?? '' } : {}) },
       });

@@ -33,9 +33,12 @@ function checkText(platform, key, value, { linkAvailable, dep }) {
   const issues = [];
   const result = { length: null, issues };
   if (rule.limit) {
-    const { max, count: method, kind } = rule.limit;
-    Object.assign(result, { length: count(value, method, dep), max, method, basis: kind });
-    if (result.length > max)
+    const { max, count: method, kind, scope } = rule.limit;
+    Object.assign(result, { length: count(value, method, dep), max, method, basis: kind, ...(scope ? { scope } : {}) });
+    // A limit of the API says nothing about what a person can type in the editor.
+    if (result.length > max && scope === 'api')
+      issues.push({ ...warn('text_too_long', `La API documenta un massimo di ${max} caratteri e questo testo ne ha ${result.length}: va aggiornato a mano. L’editor del social può avere un limite diverso.`), scope });
+    else if (result.length > max)
       issues.push(block('text_too_long', `Testo troppo lungo: ${result.length} caratteri su ${max}.`));
   }
   if (rule.preview) {
@@ -244,7 +247,7 @@ function compose(platform, brand, { linkAvailable, dep }) {
       const option = fit(limit - count(suffix, method, dep), method);
       if (suffix && option.value) option.value += suffix;
       const check = checkText(platform, key, option.value, { linkAvailable, dep });
-      if (option.shortened) check.issues.push(warn('needs_editing', 'Nessuna frase intera rientra nel limite: rivedi il testo.'));
+      if (option.shortened) check.issues.push(warn('needs_editing', 'Nessuna frase intera rientra nello spazio previsto per la proposta: rivedi il testo.'));
       if (!option.value) check.issues.push(block('missing_facts', 'Completa messaggio principale o descrizione del brand.'));
       return { field: key, variant, ...option, ...check, ...(suffix ? { address: { text: address, clickable: rules[key].textLink ?? null } } : {}) };
     });

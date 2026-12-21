@@ -572,10 +572,20 @@ async function main(argv) {
                     }. ${item.refusal.next.message}`,
                   ]
                 : []),
+              ...(item.manual.currentText === ''
+                ? ['\nTesto attuale: vuoto\n']
+                : item.manual.currentText
+                ? [
+                    `\nTesto attuale:\n${item.manual.currentText.replace(
+                      /^/gm,
+                      '> '
+                    )}\n`,
+                  ]
+                : []),
               ...item.manual.steps.map((step) => `- [ ] ${step}`),
               item.copy === undefined
                 ? `\nFile: ${account.platform}-${account.channelId}/clean/${item.file}`
-                : '\n' + item.copy.replace(/^/gm, '> '),
+                : '\nNuovo testo:\n' + item.copy.replace(/^/gm, '> '),
             ]),
           ]),
         ].join('\n') + '\n',

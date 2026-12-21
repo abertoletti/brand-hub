@@ -265,7 +265,16 @@ async function workflow({ net, db, org, ids, rival, origin, key, outsider, run, 
     }
     const short = books.listed.find((i) => i.itemId === about.id);
     assert.equal(short.rollback.copy, 'Vecchio testo');
-    assert.match(short.manual.steps.join(' '), /testo breve.*Informazioni aggiuntive sono un campo separato/);
+    assert.match(short.manual.steps.join(' '), /About.*Intro.*Edit bio.*testo attuale.*Informazioni aggiuntive sono un campo separato/);
+    assert.doesNotMatch(JSON.stringify(books.open), /\d+\s*caratteri/);
+    assert.equal(short.manual.currentText, 'Vecchio testo');
+    // The checklist for the owner carries the same path and the same cue.
+    const folder = await fs.mkdtemp('/tmp/kit-');
+    const { steps: checklist } = await command(id, ['kit', review.id, '--output', folder]);
+    const page = await fs.readFile(checklist, 'utf8'), section = page.slice(page.indexOf('### Bio'), page.indexOf('\n## ', page.indexOf('### Bio')));
+    assert.match(section, /Testo attuale:\n> Vecchio testo\n[^]*About[^]*Intro[^]*Edit bio[^]*Nuovo testo:\n> Sentieri senza fretta/);
+    assert.doesNotMatch(page, /\d+\s*caratteri/);
+    await save(`steps-${transport}.md`, page);
     assert.deepEqual(['avatar', 'bio'].map((key) => seen(books.audit, 'facebook', key).status), ['different', 'different'], 'A refusal is not progress');
 
     // Repeating the call sends nothing: neither refused nor verified fields.
@@ -330,6 +339,20 @@ async function workflow({ net, db, org, ids, rival, origin, key, outsider, run, 
     await settle({ channelId: ids.facebook, retryWrites: ['bio'] });
     assert.equal((await access('facebook', 'bio')).write.cause, 'available');
     net.fb.fail = {};
+    // The owner can approve a longer text. The API does not get it and nothing cuts it.
+    const longer = wanted + ' Itinerari per tutte le stagioni, con mappe da stampare.';
+    assert.ok([...longer].length > 100);
+    await settle({ channelId: ids.facebook, fields: { bio: longer } });
+    const extended = await steps.plan({ channelIds: [ids.facebook], fields: ['bio'] }), text = extended.items[0];
+    assert.deepEqual([text.method, text.methodReason, text.blocked, text.checks.map((c) => c.code)], ['manual', 'api_text_limit', false, ['text_too_long']]);
+    await steps.review(extended, [text.id]);
+    const sent = requests();
+    assert.equal((await steps.apply(extended, [text.id])).results[0].outcome, 'manual_required');
+    assert.deepEqual(requests(), sent);
+    const guide = await steps.kit(extended);
+    await save(`kit-long-bio-${transport}.json`, guide);
+    assert.deepEqual([guide.remaining.manual, guide.accounts[0].items[0].copy, guide.accounts[0].items[0].manual.currentText], [1, longer, 'Vecchio testo']);
+    await settle({ channelId: ids.facebook, fields: { bio: wanted } });
 
     // Dated evidence, and every way it stops counting.
     const links = await steps.plan({ channelIds: [ids.youtube], fields: ['website'] });
@@ -453,14 +476,14 @@ async function dashboard({ origin, brandId, net, save }) {
   // Meta refuses two approved fields: both stay in the list as manual, once.
   $('#dialog').close();
   net.fb.fail = { photo: 283, about: { code: 283, message: '(#283) Requires pages_manage_metadata permission to manage the object. fb-secret' } };
-  for (const label of ['Immagine profilo', 'Bio breve']) change('Facebook', label).querySelector('[name=item]').checked = true;
+  for (const label of ['Immagine profilo', 'Bio']) change('Facebook', label).querySelector('[name=item]').checked = true;
   $('#review-confirm').checked = true;
   submit('#review-form');
   await until(() => /3 campi approvati/.test($('#view').textContent), 'approvals');
   $('#apply-confirm').checked = true;
   $('#apply-profile').click();
   await until(() => /Il social ha rifiutato questa modifica \(errore 283\)/.test($('#view').textContent), 'refusal');
-  for (const label of ['Immagine profilo', 'Bio breve']) {
+  for (const label of ['Immagine profilo', 'Bio']) {
     assert.match(change('Facebook', label).textContent, /Non applicato.*errore 283.*Come aggiornarlo a mano/s);
     assert.equal(change('Facebook', label).querySelectorAll('.note').length, 1);
   }

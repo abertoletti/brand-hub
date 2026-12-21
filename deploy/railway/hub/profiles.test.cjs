@@ -192,11 +192,27 @@ test('a refusal names only what is proven and never assumes an app review', () =
   }
 });
 
-test('the short and the long Facebook text have separate steps', () => {
+test('manual steps lead to the right text and never describe it by its length', () => {
   const { bio, description } = rules.platforms.facebook.fields;
+  const path = bio.manual.steps.join(' ');
+  assert.match(path, /About.*Intro.*Bio.*Edit bio.*lingua.*testo attuale.*Informazioni aggiuntive sono un campo separato/);
+  assert.match(description.manual.steps.join(' '), /Additional Information.*bio è un campo separato/);
   assert.notEqual(bio.label, description.label);
-  assert.match(bio.manual.steps.join(' '), /testo breve.*100 caratteri.*Informazioni aggiuntive sono un campo separato/);
-  assert.match(description.manual.steps.join(' '), /testo lungo.*bio breve è un campo separato/);
+  // Editors change their counters. No network gets a length in its instructions.
+  for (const [name, { fields }] of Object.entries(rules.platforms))
+    for (const [key, field] of Object.entries(fields))
+      assert.doesNotMatch([field.label, ...(field.manual?.steps || [])].join(' '), /\d+\s*(?:caratteri|characters)|(?:caratteri|characters)\D{0,12}\d|\blimite\b|\b(?:breve|lungo)\b/i, name + '.' + key);
+});
+
+test('a limit of the API is not a limit of the editor', () => {
+  const { limit } = rules.platforms.facebook.fields.bio;
+  assert.deepEqual([limit.max, limit.scope, limit.kind], [100, 'api', 'requirement'], 'The documented API limit stays');
+  const check = (length) => checkText('facebook', 'bio', 'a'.repeat(length), { linkAvailable: true, dep });
+  assert.deepEqual(check(100).issues, []);
+  const [issue, ...more] = check(101).issues;
+  assert.deepEqual([issue.code, issue.severity, issue.scope, more.length], ['text_too_long', 'warning', 'api', 0]);
+  assert.match(issue.message, /La API documenta.*a mano.*può avere un limite diverso/);
+  assert.equal(checkText('x', 'bio', 'a'.repeat(161), { linkAvailable: true, dep }).issues[0].severity, 'block', 'A limit of the network itself still blocks');
 });
 
 test('covers keep every word clear of the avatar and inside the safe area', async () => {

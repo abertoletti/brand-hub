@@ -2,7 +2,7 @@
 // approvals are bound to it and older previews stop being applicable.
 // kind: requirement (documented limit), recommendation (documented advice) or
 // assumption (measured or estimated here, always shown as provisional).
-const version = '2026-12-21.4';
+const version = '2026-12-21.5';
 const checkedAt = '2026-12-21';
 const maxAgeDays = 120;
 // An owner confirmation describes one day. After this age the field is unverified again.
@@ -160,15 +160,20 @@ const platforms = {
         basis: requirement(docs.facebookPage),
         manual: facebookSteps('Sostituisci la copertina con il file fornito e controllala su desktop e telefono.'),
       }),
-      // Two texts with similar names. The API calls them about and description.
-      bio: field('Bio breve', {
+      // Two separate texts. The API calls them about and description. A counter in the
+      // Page editor can differ from the API, so no step identifies a field by length.
+      bio: field('Bio', {
         ...facebookDetails, required: true, provider: 'about',
-        limit: text(100, 'characters', requirement(docs.facebookPage)),
-        manual: facebookSteps('Apri il testo breve della Pagina, con un limite di 100 caratteri. Facebook può chiamarlo Bio o Descrizione.', 'Sostituisci solo questo testo. Le Informazioni aggiuntive sono un campo separato: lasciale come sono.'),
+        limit: text(100, 'characters', { ...requirement(docs.facebookPage), scope: 'api', note: 'Documented for the about field of the API. The Page editor can accept a different length.' }),
+        manual: manual('https://www.facebook.com/pages/?category=your_pages',
+          'Passa alla Pagina con un profilo che può modificarla.',
+          'Apri Informazioni (About), poi la sezione introduttiva (Intro). In Bio scegli Modifica bio (Edit bio). I nomi possono cambiare con la lingua.',
+          'Controlla che il campo contenga il testo attuale indicato nel confronto. Se è diverso, fermati e rileggi il profilo.',
+          'Sostituisci solo la bio e salva. Le Informazioni aggiuntive sono un campo separato: lasciale come sono.'),
       }),
       description: field('Informazioni aggiuntive', {
         ...facebookDetails, provider: 'description', basis: requirement(docs.facebookPage),
-        manual: facebookSteps('Apri Informazioni aggiuntive, il testo lungo della Pagina.', 'Sostituisci solo questo testo. La bio breve è un campo separato: lasciala com’è.'),
+        manual: facebookSteps('Apri Informazioni aggiuntive (Additional Information).', 'Sostituisci solo questo testo. La bio è un campo separato: lasciala com’è.'),
       }),
       website: field('Sito web', {
         ...facebookDetails, required: true, link: true, links: 'many', provider: 'website', basis: requirement(docs.facebookPage),

@@ -118,7 +118,9 @@ Four facts are separate. `missing[]` states three: `source` says who names the p
 
 Meta can refuse a write with error 283 even when the documented permissions are granted. The code is not in the official [Page error list](https://developers.facebook.com/documentation/pages-api/error-codes). `missing` contains a name only when Meta states it. The field becomes manual, and repeating `apply` does not send it again. This ends when the connection is renewed or when `retryWrites` in `profiles save` clears the refusal. After the cause is fixed, `apply` with `--retry` and only that field tries once more.
 
-On Facebook, `bio` is the short text with a limit of 100 characters (`about` in the API) and `description` is the long Additional Information text. They are separate fields with separate steps. Never paste one into the other.
+On Facebook, `bio` is the text under About > Intro > Bio > Edit bio (`about` in the API) and `description` is Additional Information. Labels change with the language. They are separate fields with separate steps, so never paste one into the other. Recognise the bio by its current text, which the kit gives in `manual.currentText`, never by a character counter.
+
+Meta documents 100 characters for `about` in the API. `limit.scope` `api` marks a limit that applies only there: the Page editor can accept a different length. Proposals stay within it so that the API can apply them. A longer text approved by the owner is never cut. Its item becomes manual, with `methodReason` `api_text_limit` and a `text_too_long` warning whose `scope` is `api`. Without that scope, `text_too_long` still blocks.
 
 ## Coverage
 
