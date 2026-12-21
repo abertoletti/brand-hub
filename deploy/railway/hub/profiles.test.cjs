@@ -151,25 +151,52 @@ test('imported pictures adapt size and format without being enlarged', async () 
   assert.deepEqual(codes(tiny.violations), ['source_too_small']);
 });
 
-test('a refusal at runtime outweighs the nominal permission and names its cause', () => {
+test('a refusal names only what is proven and never assumes an app review', () => {
   const { createProviders } = require('./profile-providers.cjs');
   const providers = createProviders({ dep: () => {}, db: {}, service: () => {} });
   const consent = ['pages_show_list', 'pages_manage_posts', 'pages_read_engagement', 'business_management'];
-  const state = (scopes = ['MANAGE', 'CREATE_CONTENT', ...consent]) => ({ ok: true, scopes, fields: { avatar: { state: 'read', value: null }, bio: { state: 'read', value: '' } } });
-  const explain = (platform, key, how, more = state()) => providers.diagnose(platform, key, { state: more, how, requested: consent }).write;
-  const refusal = (required) => ({ method: 'manual', code: 'permission_denied', providerCode: '283', deniedAt: '2026-12-21T10:00:00Z', required, nominal: { method: 'api', verified: true } });
+  const everything = ['MANAGE', 'CREATE_CONTENT', ...consent];
+  const seen = { state: 'read', value: '' };
+  const state = (scopes = everything) => ({ ok: true, scopes, fields: { avatar: seen, bio: seen } });
+  const explain = (platform, key, how, more = state(), provider = platform) => providers.diagnose(platform, key, { state: more, how, requested: consent, provider }).write;
+  const refusal = (more = {}) => ({ method: 'manual', code: 'permission_denied', providerCode: '283', deniedAt: '2026-12-21T10:00:00Z', nominal: { method: 'api', verified: true }, ...more });
+  const brief = ({ cause, action, appReview }) => [cause, action, appReview];
+  const denied = (missing) => ({ method: 'manual', code: 'permission_required', missing });
   assert.equal(explain('facebook', 'avatar', { method: 'api', verified: true }).cause, 'available');
-  assert.equal(explain('facebook', 'avatar', refusal(['pages_manage_metadata'])).cause, 'app_review');
-  assert.equal(explain('facebook', 'avatar', refusal(['pages_manage_posts'])).cause, 'unknown', 'Granted and still refused');
-  assert.equal(explain('facebook', 'avatar', refusal(undefined)).cause, 'unknown', 'A code alone does not name a permission');
-  assert.equal(explain('facebook', 'avatar', { method: 'manual', code: 'permission_required', missing: ['pages_manage_posts'] }, state(['MANAGE'])).cause, 'missing_grant');
-  assert.equal(explain('facebook', 'avatar', { method: 'manual', code: 'permission_required', missing: ['MANAGE'] }, state(consent)).cause, 'account_role');
+  for (const key of ['avatar', 'bio']) {
+    assert.deepEqual(brief(explain('facebook', key, refusal())), ['unknown', 'check_app_access', 'not_established'], 'A code alone proves nothing');
+    const named = explain('facebook', key, refusal({ required: ['pages_manage_metadata'] }));
+    assert.deepEqual(brief(named), ['not_requested', 'check_app_access', 'not_established']);
+    assert.deepEqual(named.missing, [{ name: 'pages_manage_metadata', type: 'permission', granted: false, requested: false, source: 'provider' }]);
+    assert.ok(named.check.startsWith('https://developers.facebook.com/'));
+    assert.deepEqual(brief(explain('facebook', key, refusal({ required: ['pages_manage_posts'] }))), ['unknown', 'check_app_access', 'not_established'], 'Granted and still refused');
+    assert.deepEqual(brief(explain('facebook', key, refusal({ required: ['pages_manage_posts'] }), state(null))), ['unknown', 'check_app_access', 'not_established'], 'Unknown grants are not missing grants');
+  }
+  assert.deepEqual(brief(explain('facebook', 'avatar', refusal({ review: true }))), ['app_review', 'request_review', 'required'], 'Only the statement of the provider counts');
+  assert.deepEqual(brief(explain('x', 'bio', refusal({ providerCode: '453' }), { ok: true, scopes: null, fields: { bio: seen } })), ['unknown', 'check_app_access', 'not_established']);
+  assert.equal(explain('facebook', 'avatar', denied(['pages_manage_posts']), state(['MANAGE'])).cause, 'missing_grant');
+  assert.equal(explain('facebook', 'avatar', denied(['MANAGE']), state(consent)).cause, 'account_role');
   assert.equal(explain('facebook', 'avatar', { method: 'api', verified: true }, { reconnect: true, fields: {} }).cause, 'reconnect');
   assert.equal(explain('instagram', 'bio', { method: 'manual', code: 'not_supported' }).cause, 'unsupported');
+  // Both TikTok surfaces miss the same scope. Only one of them asks for it.
+  const bio = (requested, more, scopes = null) => providers.diagnose('tiktok', 'bio', { state: { ok: true, scopes, fields: { bio: { state: 'unreadable', code: 'permission_required', required: ['user.info.profile'], ...more } } }, how: { method: 'manual', code: 'not_supported' }, requested, provider: 'tiktok' }).read;
+  assert.equal(bio(['user.info.basic'], {}, ['user.info.basic']).cause, 'not_requested');
+  assert.equal(bio(['user.info.profile'], { ungranted: true }).cause, 'missing_grant');
+  // A refusal of the entire profile is explained like a refusal of one field.
+  const whole = providers.diagnose('youtube', 'description', { state: { ok: false, checkedAt: '2026-12-21T10:00:00Z', error: { code: 'permission_required', providerCode: 'forbidden' }, fields: {} }, how: { method: 'api', verified: true }, requested: [], provider: 'youtube' }).read;
+  assert.deepEqual([...brief(whole), whole.runtime.providerCode], ['unknown', 'check_app_access', 'not_established', 'forbidden']);
   for (const [name, platform] of Object.entries(rules.platforms)) {
     assert.ok(platform.cost.source.startsWith('https://') && typeof platform.cost.charged === 'boolean', name);
+    for (const provider of platform.providers) assert.ok(platform.appAccess[provider].startsWith('https://'), provider);
     for (const key of Object.keys(platform.fields)) assert.ok(rules.sources(name, key).every((url) => url.startsWith('https://')), name + '.' + key);
   }
+});
+
+test('the short and the long Facebook text have separate steps', () => {
+  const { bio, description } = rules.platforms.facebook.fields;
+  assert.notEqual(bio.label, description.label);
+  assert.match(bio.manual.steps.join(' '), /testo breve.*100 caratteri.*Informazioni aggiuntive sono un campo separato/);
+  assert.match(description.manual.steps.join(' '), /testo lungo.*bio breve è un campo separato/);
 });
 
 test('covers keep every word clear of the avatar and inside the safe area', async () => {

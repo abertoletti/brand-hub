@@ -8,30 +8,32 @@ const { mergeBranding } = require('./domain.cjs');
 const graphVersion = 'v25.0';
 const messages = {
   reconnect_required: 'L’autorizzazione è scaduta o revocata. Ricollega l’account.',
-  permission_required: 'Il collegamento non include il permesso necessario.',
+  permission_required: 'Il social ha rifiutato la richiesta per un permesso o un livello di accesso.',
   rate_limited: 'Il provider limita le richieste. Riprova più tardi.',
   provider_unavailable: 'Il provider non risponde. Riprova più tardi.',
   provider_rejected: 'Il provider ha rifiutato la richiesta.',
-  access_denied: 'L’app non ha accesso a questa funzione del provider.',
+  access_denied: 'Il social ha rifiutato la richiesta con l’accesso attuale.',
   account_mismatch: 'Il collegamento apre un account diverso. Ricollega quello corretto.',
   not_configured: 'Le credenziali dell’app per questo provider non sono configurate.',
   paid_access_required: 'Questo social può addebitare ogni richiesta. Nessuna lettura senza un’autorizzazione esplicita per questo account.',
-  permission_denied: 'Il social ha rifiutato questa modifica anche se i permessi risultano concessi.',
+  permission_denied: 'Il social ha già rifiutato questa modifica. Nessun nuovo tentativo parte da solo.',
   permission_unverified: 'Non è stato possibile verificare il permesso necessario.',
   not_returned: 'Il provider non ha restituito il campo.',
   uncertain: 'Il provider non ha confermato la richiesta. Verifica prima di riprovare.',
 };
 class ProviderError extends Error {
-  constructor(code, detail, required) {
+  constructor(code, detail, { required, review, ungranted } = {}) {
     super(messages[code]);
     this.code = code;
     this.required = required;
+    this.review = review;
+    this.ungranted = ungranted;
     // Provider error identifiers only. Raw messages can echo request parameters.
     this.detail = /^[\w.-]{1,60}$/.test(String(detail ?? '')) ? String(detail) : undefined;
   }
 }
 const problem = (error) => ({
-  code: error.code, message: error.message, ...(error.detail ? { providerCode: error.detail } : {}), ...(error.required?.length ? { required: error.required } : {}),
+  code: error.code, message: error.message, ...(error.detail ? { providerCode: error.detail } : {}), ...(error.required?.length ? { required: error.required } : {}), ...(error.review ? { review: true } : {}), ...(error.ungranted ? { ungranted: true } : {}),
 });
 const read = (value) => ({ state: 'read', value: value ?? '' });
 const image = (url) => ({ state: 'read', value: url ? { url } : null });
@@ -58,10 +60,12 @@ async function graph(route, token, { params = {}, body, host = 'graph.facebook.c
   const { code, error_subcode, message } = result.error || {};
   // Meta names the permission only in the message. Known names are safe to keep.
   const required = [...new Set(String(message || '').match(/\b(?:pages_[a-z_]+|instagram_[a-z_]+|business_management|publish_video|read_insights)\b/g))];
+  // Only an explicit statement proves that the app has to pass a review.
+  const review = /must be reviewed and approved by (?:Facebook|Meta)/i.test(message);
   const id = [code, error_subcode].filter(Boolean).join('.');
   if (code === 190 || code === 102) throw new ProviderError('reconnect_required', id);
   if ([4, 17, 32, 613].includes(code) || response.status === 429) throw new ProviderError('rate_limited', id);
-  if (code === 10 || code === 3 || (code >= 200 && code < 300)) throw new ProviderError('permission_required', id, required);
+  if (code === 10 || code === 3 || (code >= 200 && code < 300)) throw new ProviderError('permission_required', id, { required, review });
   if (body && response.status >= 500) throw new ProviderError('uncertain', id);
   throw new ProviderError(response.status >= 500 || [1, 2].includes(code) ? 'provider_unavailable' : 'provider_rejected', id);
 }
@@ -236,16 +240,19 @@ const tiktok = {
     if (!code || code === 'ok') return body.data?.user || {};
     if (code === 'access_token_invalid') throw new ProviderError('reconnect_required', code);
     if (code === 'rate_limit_exceeded') throw new ProviderError('rate_limited', code);
+    // The account did not grant the scope of these fields. TikTok documents this code.
+    if (code === 'scope_not_authorized') throw new ProviderError('permission_required', code, { required: [fields.includes('bio_description') ? 'user.info.profile' : 'user.info.basic'], ungranted: true });
     throw new ProviderError(/scope/.test(code) ? 'permission_required' : 'provider_rejected', code);
   },
   async read(channel) {
     const business = channel.providerIdentifier === 'tiktok-business';
     const load = (fields) => (business ? tiktok.business : tiktok.display)(channel, fields);
+    let scopes = null;
     const user = await load(business ? ['username', 'display_name', 'profile_image'] : ['open_id', 'display_name', 'avatar_large_url']);
     // Bio needs an extra grant. Its absence must not hide the rest of the profile.
     const extra = await (async () => {
-      if (business && !(await tiktok.granted(channel)).includes('user.info.profile'))
-        throw new ProviderError('permission_required', 'user.info.profile');
+      if (business) scopes = await tiktok.granted(channel);
+      if (scopes && !scopes.includes('user.info.profile')) throw new ProviderError('permission_required', 'user.info.profile', { required: ['user.info.profile'] });
       const data = await load(business ? ['bio_description'] : ['username', 'bio_description']);
       if (typeof data.bio_description !== 'string') throw new ProviderError('not_returned');
       return data;
@@ -257,7 +264,7 @@ const tiktok = {
     const username = business ? user.username : extra.username || channel.profile;
     const url = username && 'https://www.tiktok.com/@' + username;
     return {
-      url, scopes: null,
+      url, scopes,
       fields: {
         name: read(user.display_name), handle: denied && !business ? unreadable(extra) : read(username), url: read(url),
         bio: denied ? unreadable(extra) : read(extra.bio_description),
@@ -380,8 +387,9 @@ function createProviders({ db, dep, service }) {
       return { accepted: false, uncertain: error.code === 'uncertain', error: problem(error), ...(secrets ? { grant: grantOf(secrets) } : {}) };
     }
   }
-  // Name what blocks one field, and who can remove it. requested is the consent
-  // that Brand Hub asks for today: a permission outside it needs an app change.
+  // Name what blocks one field, and who can remove it. Four facts stay separate:
+  // the permission is named, granted, requested by Brand Hub, and open to the app.
+  // The first three never prove the last one, so it is a check and not a verdict.
   const isTask = (name) => /^[A-Z_]+$/.test(name);
   const causes = {
     available: ['none', 'Disponibile.'],
@@ -389,59 +397,68 @@ function createProviders({ db, dep, service }) {
     reconnect: ['reconnect', 'Il proprietario deve ricollegare l’account.'],
     missing_grant: ['reconnect', 'Il collegamento non include un permesso che Brand Hub richiede già. Ricollega l’account e accetta tutti i permessi.'],
     account_role: ['ask_admin', 'La persona che ha collegato l’account non ha il ruolo necessario. Un amministratore deve assegnarlo.'],
-    app_review: ['app_review', 'L’app non richiede questo permesso o non ha l’accesso necessario. Serve l’approvazione del social.'],
+    not_requested: ['check_app_access', 'Brand Hub non chiede questo permesso quando collega l’account. Controlla prima quale accesso ha già l’app: non risulta che serva una revisione.'],
+    app_review: ['request_review', 'Il social dichiara che l’app deve superare una revisione per questa funzione.'],
+    access_unknown: ['check_app_access', 'Il social ha rifiutato la richiesta senza una causa verificabile. Controlla prima l’accesso dell’app e il ruolo sull’account.'],
     unsupported: ['manual_update', 'Il social non offre questa funzione nella sua API.'],
-    unknown: ['manual_update', 'La causa non è documentata o non è stata verificata. Usa la procedura manuale.'],
+    unknown: ['inspect_again', 'La causa non è stata verificata. Ripeti la lettura.'],
   };
-  function lack(names, scopes, requested) {
+  function lack({ names = [], review, ungranted, source }, scopes, requested) {
     const missing = names.filter((name) => !scopes?.includes(name)).map((name) => ({
-      name, type: isTask(name) ? 'page_task' : 'permission', ...(isTask(name) ? {} : { requested: requested.includes(name) }),
+      name, type: isTask(name) ? 'page_task' : 'permission', granted: scopes || ungranted ? false : null, ...(isTask(name) ? {} : { requested: requested.includes(name) }), source,
     }));
-    const cause = !missing.length ? 'unknown'
-      : missing.some((m) => m.requested === false) ? 'app_review'
-      : missing.some((m) => m.type === 'permission') ? 'missing_grant' : 'account_role';
-    return { cause, missing };
+    const some = (test) => missing.some(test);
+    if (review) return { cause: 'app_review', missing };
+    if (some((m) => m.requested === false)) return { cause: 'not_requested', missing };
+    if (some((m) => m.requested && m.granted === false)) return { cause: 'missing_grant', missing };
+    if (some((m) => m.type === 'page_task' && m.granted === false)) return { cause: 'account_role', missing };
+    return {
+      cause: 'access_unknown', missing,
+      ...(names.length && scopes ? { message: `Il social indica ${names.join(', ')}, che risulta già concesso. Controlla prima il livello di accesso dell’app e il ruolo sull’account.` } : {}),
+    };
   }
-  function diagnose(platform, key, { state, how, requested }) {
+  function diagnose(platform, key, { state, how, requested, provider }) {
     const rule = platforms[platform].fields[key], seen = state?.fields[key];
     const pages = sources(platform, key);
     const answer = (found, more = {}) => {
       const [action, message] = causes[found.cause];
-      return { cause: found.cause, message: found.message || message, action, ...(found.missing?.length ? { missing: found.missing } : {}), ...more };
+      return {
+        cause: found.cause === 'access_unknown' ? 'unknown' : found.cause, message: found.message || message, action,
+        ...(action === 'check_app_access' ? { appReview: 'not_established', check: platforms[platform].appAccess[provider] } : found.cause === 'app_review' ? { appReview: 'required' } : {}),
+        ...(found.missing?.length ? { missing: found.missing } : {}), ...more,
+      };
     };
+    const refusal = (said, source) => lack({ names: said.required, review: said.review, ungranted: said.ungranted, source }, state?.scopes, requested);
+    // A refused request can hide one field or the entire profile.
+    const trouble = seen?.state === 'unreadable' ? seen : state && !state.ok ? state.error : null;
     const reading = (() => {
       if (rule.read === 'unsupported') return { cause: 'unsupported' };
       if (state?.withheld) return { cause: 'paid_consent' };
       if (state?.reconnect) return { cause: 'reconnect' };
       if (seen?.state === 'read' && state.ok) return { cause: 'available' };
-      if (['permission_required', 'access_denied'].includes(seen?.code))
-        return lack(seen.required || (/^[a-z]+[._][a-z_.]+$/.test(seen.providerCode || '') ? [seen.providerCode] : []), state.scopes, requested);
-      return { cause: 'unknown', message: seen?.message || state?.error?.message || 'Questo campo non è ancora stato letto.' };
+      if (['permission_required', 'access_denied'].includes(trouble?.code)) return refusal(trouble, 'provider');
+      return { cause: 'unknown', message: trouble?.message || 'Questo campo non è ancora stato letto.' };
     })();
     const writing = (() => {
       if (rule.write !== 'api') return { cause: 'unsupported' };
       if (state?.reconnect) return { cause: 'reconnect' };
       if (how.method === 'api') return { cause: 'available', ...(how.verified ? {} : { message: 'Il permesso esatto non è documentato: il risultato va controllato dopo ogni modifica.' }) };
       if (how.code === 'paid_access_required') return { cause: 'paid_consent' };
-      if (how.code === 'permission_required') return lack(how.missing, state?.scopes, requested);
-      if (how.code === 'permission_denied') {
-        if (platforms[platform].refusal) return platforms[platform].refusal;
-        const found = lack(how.required || [], state?.scopes, requested);
-        return found.missing.length ? found : { cause: 'unknown', message: messages.permission_denied + ' Possono mancare l’accesso avanzato dell’app o un ruolo sulla Pagina.' };
-      }
-      if (how.code === 'write_unverified') return { cause: 'unknown', message: 'Il permesso esatto non è documentato. La modifica dalla API resta spenta finché il workspace non la abilita per una prova.' };
-      if (how.code === 'cannot_verify') return { cause: reading.cause === 'available' ? 'unknown' : reading.cause, missing: reading.missing, message: 'Il valore attuale non è leggibile, quindi una modifica non si può verificare.' };
+      if (how.code === 'permission_required') return refusal({ required: how.missing }, 'documentation');
+      if (how.code === 'permission_denied') return refusal(how, 'provider');
+      if (how.code === 'write_unverified') return { cause: 'access_unknown', message: 'Il permesso esatto non è documentato. La modifica dalla API resta spenta finché il workspace non la abilita per una prova.' };
+      if (how.code === 'cannot_verify') return { ...(reading.cause === 'available' ? { cause: 'unknown' } : reading), message: 'Il valore attuale non è leggibile, quindi una modifica non si può verificare.' };
       return { cause: 'unknown', message: messages[how.code] };
     })();
     return {
-      read: answer(reading, seen?.state === 'unreadable' ? { runtime: { code: seen.code, providerCode: seen.providerCode, at: seen.at } } : {}),
+      read: answer(reading, trouble && reading.cause !== 'available' ? { runtime: { code: trouble.code, providerCode: trouble.providerCode, at: trouble.at ?? state.checkedAt } } : {}),
       write: answer(writing, {
         method: how.method, ...(how.code ? { code: how.code } : {}), ...(how.switch ? { switch: how.switch } : {}),
         ...(rule.access ? { documented: rule.access } : {}),
         // The provider's last answer wins over what the granted permissions suggest.
         ...(how.nominal ? { nominal: how.nominal, runtime: { providerCode: how.providerCode, at: how.deniedAt, ...(how.required ? { required: how.required } : {}) } } : {}),
       }),
-      sources: how.nominal && platforms[platform].errors ? [...pages, platforms[platform].errors] : pages,
+      sources: how.nominal && platforms[platform].errors ? [...new Set([...pages, platforms[platform].errors])] : pages,
       ...(rule.evidence?.note ? { note: rule.evidence.note } : {}),
       manual: rule.manual || null,
     };

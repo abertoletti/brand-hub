@@ -5,8 +5,10 @@ const { fail, youtubeDescription } = require('./domain.cjs');
 const rules = require('./profile-rules.cjs');
 const { block, warn, checkText, checkUrl, compose, linkParts, linkList, addTracking, compareLink, mergeLink, upgrades } = require('./profile-copy.cjs');
 const { createArtwork, transformVersion, inputsHash, brief, contrast, rgb, sha256 } = require('./profile-artwork.cjs');
-const { createProviders, problem, ProviderError } = require('./profile-providers.cjs');
+const { createProviders, messages, problem, ProviderError } = require('./profile-providers.cjs');
 const DAY = 86400000;
+// Refusals that a repeated request cannot change.
+const denialCodes = ['permission_required', 'access_denied', 'permission_denied'];
 const verified = ['matching', 'observed'];
 const unknown = ['skipped', 'unreadable', 'unsupported', 'stale', 'reconnect_required'];
 // Six answers and one exclusion. Each applicable field counts exactly once.
@@ -493,7 +495,7 @@ function createProfiles({ db, store, dep, app, base }) {
     const result = providers.capability(channel.platform, key, state?.scopes);
     const denial = denied?.[key];
     if (result.method === 'api' && refused(denial, state))
-      return { method: 'manual', code: 'permission_denied', providerCode: denial.providerCode, deniedAt: denial.at, ...(denial.required ? { required: denial.required } : {}), nominal: result };
+      return { method: 'manual', code: 'permission_denied', providerCode: denial.providerCode, deniedAt: denial.at, ...(denial.required ? { required: denial.required } : {}), ...(denial.review ? { review: true } : {}), nominal: result };
     // Without a reliable read there is no before value to protect or confirm.
     if (result.method === 'api' && state?.ok && state.fields[key]?.state !== 'read') return { method: 'manual', code: 'cannot_verify' };
     return result;
@@ -611,7 +613,7 @@ function createProfiles({ db, store, dep, app, base }) {
         requests: { charged: definition.cost.charged, inspect: 1, applyField: definition.paid ? 3 : null },
         fields: Object.entries(definition.fields).filter(([, rule]) => !rule.derived).map(([key, rule]) => ({
           field: key, label: rule.label, required: rule.required,
-          ...providers.diagnose(channel.platform, key, { state, how: capability(channel, key, state, denied), requested: consent }),
+          ...providers.diagnose(channel.platform, key, { state, how: capability(channel, key, state, denied), requested: consent, provider: channel.providerIdentifier }),
         })),
       };
     }));
@@ -905,6 +907,11 @@ function createProfiles({ db, store, dep, app, base }) {
     if (!untouched) return finish('conflict', { error: staleSnapshot });
     // An accepted request may still be propagating: never repeat it by default.
     if (previous?.sent && !retry) return finish('unverified', { error: { code: 'not_visible_yet', message: 'Il provider ha accettato la modifica ma non la mostra ancora. Ripeti la verifica più tardi.' } });
+    // A refusal stands until the connection changes, the owner clears it or this
+    // call asks for a retry. Repeating the same call sends nothing.
+    const how = capability(channel, item.field, now.state, await denials(org, brandId, channel));
+    if (how.code === 'permission_denied' && !retry)
+      return finish('failed', { attempts: previous?.attempts ?? 0, fallback: 'manual', error: { code: how.code, message: messages.permission_denied, providerCode: how.providerCode, ...(how.required ? { required: how.required } : {}) } });
     const value = item.after.value !== undefined ? item.after.value
       : { name: item.after.name, mime: item.after.mime, data: await fs.readFile(filePath(item.after.folder, item.after.name)) };
     if (item.after.sha256 && sha256(value.data) !== item.after.sha256) return finish('failed', { error: { code: 'file_changed', message: 'Il file approvato non corrisponde più.' } });
@@ -913,9 +920,9 @@ function createProfiles({ db, store, dep, app, base }) {
     const result = await providers.write(org, channel, item.field, value, paid);
     if (!result.accepted && !result.uncertain) {
       // Remembered per field, so the next review starts from what really happened.
-      if (['permission_required', 'access_denied'].includes(result.error.code))
+      if (denialCodes.includes(result.error.code))
         await saveDenials(org, brandId, channel, (fields) => {
-          fields[item.field] = { code: result.error.code, providerCode: result.error.providerCode, required: result.error.required, at: new Date().toISOString(), grant: result.grant ?? null, scopes: now.state.scopes };
+          fields[item.field] = { code: result.error.code, providerCode: result.error.providerCode, required: result.error.required, review: result.error.review, at: new Date().toISOString(), grant: result.grant ?? null, scopes: now.state.scopes };
         });
       return finish('failed', { sent: false, before: undefined, error: result.error, fallback: 'manual' });
     }
@@ -940,7 +947,7 @@ function createProfiles({ db, store, dep, app, base }) {
     });
   }
   // The same checks as a real run, with no write and no write record.
-  async function rehearse(org, brandId, channels, chosen, invalid, paid) {
+  async function rehearse(org, brandId, channels, chosen, invalid, { retry, paid }) {
     const results = [];
     for (const item of chosen) {
       const { manual } = rules.platforms[item.platform].fields[item.field];
@@ -956,8 +963,8 @@ function createProfiles({ db, store, dep, app, base }) {
         if (!now.readable) return { outcome: 'blocked', error: now.state.error ?? { code: 'unreadable', message: 'Il valore attuale non è leggibile.' }, manual };
         if (now.result === 'matching') return { outcome: 'already_applied' };
         if (!(await untouchedSince(channel, item, now))) return { outcome: 'conflict', error: staleSnapshot };
-        // A real run still tries, so a permission granted meanwhile is noticed.
         const how = capability(channel, item.field, now.state, await denials(org, brandId, channel));
+        if (how.code === 'permission_denied' && !retry) return { outcome: 'manual_required', reason: how.code, error: { code: how.code, message: messages.permission_denied, providerCode: how.providerCode }, manual };
         return { outcome: 'would_apply', ...(how.method === 'api' ? {} : { risk: { code: how.code, providerCode: how.providerCode, missing: how.missing }, manual }) };
       };
       results.push({ ...ref, ...(await answer()) });
@@ -969,7 +976,7 @@ function createProfiles({ db, store, dep, app, base }) {
     const chosen = pick(row, a.items);
     const paid = payment(channels, a.paidChannelIds);
     if (a.dryRun) {
-      const results = await rehearse(org, a.brandId, channels, chosen, invalid, paid);
+      const results = await rehearse(org, a.brandId, channels, chosen, invalid, { retry: a.retry, paid });
       const count = (outcome) => results.filter((r) => r.outcome === outcome).length;
       return { planId: row.id, dryRun: true, status: 'dry_run', wouldApply: count('would_apply'), total: results.length, paidRequests: paid.requests, results };
     }
@@ -1028,37 +1035,47 @@ function createProfiles({ db, store, dep, app, base }) {
     return { ok: true, channelId: item.channelId, field: item.field, verifiedByProvider: false,
       ...(readable ? { next: { code: 'inspect_again', tool: 'brandProfileInspect', message: 'Questo campo è leggibile: conferma con una nuova lettura.' } } : {}) };
   }
-  // What is left to do for one reviewed field, from its write, evidence and last reading.
+  // What is left to do for one reviewed field. Every field has exactly one state,
+  // taken from the same reading, evidence and exceptions as the audit.
   async function progress(org, context, item, write) {
     const { brand, kit, channels, invalid } = context;
-    if (write?.data.status === 'verified') return 'done';
-    const channel = channels.find((c) => c.id === item.channelId);
-    if (channel && item.after.origin !== 'restore') {
-      const seen = await snapshot(org, brand.id, channel);
-      const state = seen && withheld(channel, { channelIds: [] }) ? { ...seen, withheld: true } : seen;
+    const channel = channels.find((c) => c.id === item.channelId), sent = write?.data.status === 'verified';
+    if (!channel) return { state: sent ? 'done' : 'blocked' };
+    const own = channelKit(kit, channel.id), seen = await snapshot(org, brand.id, channel);
+    const state = seen && withheld(channel, { channelIds: [] }) ? { ...seen, withheld: true } : seen;
+    if (item.after.origin !== 'restore') {
       const wanted = item.after.value !== undefined ? { value: item.after.requested ?? item.after.value, configured: item.after.configured } : item.after;
-      const { status } = await evaluate(channel, channelKit(kit, channel.id), item.field, state, wanted, false);
-      if (['matching', 'owner_evidence'].includes(status)) return 'done';
+      const { status } = await evaluate(channel, own, item.field, state, wanted, false);
+      if (['matching', 'owner_evidence'].includes(status)) return { state: 'done' };
+      // A newer reading outweighs an earlier success.
+      if (sent && ['missing', 'different'].includes(status) && Date.parse(state.fields[item.field].readAt) > Date.parse(write.data.finishedAt))
+        return { state: 'blocked', reason: { code: 'changed_after_write', message: 'Il profilo è cambiato dopo la modifica. Prepara un nuovo confronto.' } };
+      if (!sent && own.exceptions[item.field]) return { state: 'excepted' };
     }
-    if (item.blocked || invalid[item.id].length) return 'blocked';
-    if (item.method === 'api' && write?.data.fallback !== 'manual') return 'api';
-    return 'manual';
+    if (sent) return { state: 'done' };
+    if (item.blocked || invalid[item.id].length) return { state: 'blocked' };
+    if (item.method !== 'api') return { state: 'manual' };
+    const how = capability(channel, item.field, state, await denials(org, brand.id, channel));
+    if (how.code === 'permission_denied')
+      return { state: 'manual', refusal: { providerCode: how.providerCode, at: how.deniedAt, ...(how.required ? { required: how.required } : {}), automaticRetry: false, next: { code: 'check_app_access', tool: 'brandProfilePermissions', message: 'Aggiorna il campo a mano. Prima di riprovare dalla API controlla l’accesso dell’app.' } } };
+    // Once a refusal is cleared, the approved field can go through the API again.
+    return { state: write?.data.fallback === 'manual' && !denialCodes.includes(write.data.error?.code) ? 'manual' : 'api' };
   }
   async function kitExport(org, { brandId, planId, all }) {
     const context = await openPlan(org, brandId, planId), { row, invalid, brand } = context;
     const writes = new Map((await store.list(org, 'profile-write', brandId)).filter((w) => w.data.planId === planId).map((w) => [w.data.itemId, w]));
-    const accounts = [], remaining = { manual: 0, api: 0, blocked: 0, done: 0 }, blocked = [];
+    const accounts = [], remaining = { manual: 0, api: 0, blocked: 0, excepted: 0, done: 0 }, blocked = [];
     for (const item of row.data.items) {
-      const state = await progress(org, context, item, writes.get(item.id));
+      const { state, reason, refusal } = await progress(org, context, item, writes.get(item.id));
       remaining[state]++;
-      if (state === 'blocked') blocked.push({ itemId: item.id, channelId: item.channelId, field: item.field, reasons: [...invalid[item.id], ...item.checks.filter((c) => c.severity === 'block')] });
+      if (state === 'blocked') blocked.push({ itemId: item.id, channelId: item.channelId, field: item.field, reasons: [...(reason ? [reason] : []), ...invalid[item.id], ...item.checks.filter((c) => c.severity === 'block')].filter((r, i, all) => all.findIndex((x) => x.code === r.code) === i) });
       if (!all && state !== 'manual') continue;
       let account = accounts.find((x) => x.channelId === item.channelId);
       if (!account) accounts.push((account = { channelId: item.channelId, platform: item.platform, account: item.account, handle: item.handle, url: item.url, items: [], files: [] }));
       const { steps, url } = rules.platforms[item.platform].fields[item.field].manual;
       const before = item.before.value;
       account.items.push({
-        itemId: item.id, digest: item.digest, field: item.field, label: item.label, state, method: item.method, methodReason: writes.get(item.id)?.data.error?.code ?? item.methodReason,
+        itemId: item.id, digest: item.digest, field: item.field, label: item.label, state, method: state === 'manual' ? 'manual' : item.method, methodReason: refusal ? 'permission_denied' : writes.get(item.id)?.data.error?.code ?? item.methodReason, ...(refusal ? { refusal } : {}),
         approved: !!item.approval, blocked: item.blocked, invalid: invalid[item.id], checks: item.checks,
         ...(item.after.value !== undefined ? { copy: item.after.value } : { file: item.after.name }),
         manual: { url, steps: steps.map((step) => step.replace(/(?:avatar|cover)\.png/, item.after.name ?? '$&')) },
@@ -1077,7 +1094,7 @@ function createProfiles({ db, store, dep, app, base }) {
     }
     return {
       planId: row.id, brandId, brand: brand.data.name, ruleVersion: row.data.ruleVersion, sourceVersion: row.data.sourceVersion,
-      createdAt: row.data.createdAt, reviewedAt: row.data.reviewedAt ?? null, exportedAt: new Date().toISOString(), scope: all ? 'all' : 'outstanding', remaining, blocked, accounts,
+      createdAt: row.data.createdAt, reviewedAt: row.data.reviewedAt ?? null, exportedAt: new Date().toISOString(), scope: all ? 'all' : 'outstanding', total: row.data.items.length, remaining, blocked, accounts,
     };
   }
   // One call from brand identity to one review. It only fills what is missing or

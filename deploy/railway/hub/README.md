@@ -119,6 +119,9 @@ Library images used on a profile are read, never rewritten. Every adaptation is 
 separate `profile-artwork` document with the source checksum and transform.
 A write refused for a missing permission is stored in `profile-denial:<channel>`
 with a one-way fingerprint of the connection, so a renewed connection clears it.
+Until then only a call with `retry` repeats that write. The diagnosis reports
+`app_review` only when the provider states it: everything else is a check of the
+app's access, because a missing scope does not prove a missing approval.
 Permission names come from a fixed pattern. Provider messages are not stored.
 
 The website check opens public `https://` addresses on the default port, without

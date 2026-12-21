@@ -16,7 +16,7 @@ async function startProviders(png) {
     fb: {
       id: '9001', name: 'Trail Notes', username: 'trailnotes', about: 'Vecchio testo', website: 'https://trail.example.org/',
       link: 'https://www.facebook.com/trailnotes', category: 'Blog', cover: 'fb-cover', picture: 'fb-avatar',
-      scopes: ['pages_show_list', 'pages_manage_posts', 'pages_read_engagement', 'business_management'], tasks: ['CREATE_CONTENT', 'MANAGE'], fail: {}, photos: 0,
+      scopes: ['pages_show_list', 'pages_manage_posts', 'pages_read_engagement', 'business_management'], tasks: ['CREATE_CONTENT', 'MANAGE'], fail: {}, refused: 0, photos: 0,
     },
     ig: { id: '9002', username: 'trailnotes', name: 'Trail Notes', biography: 'Sentieri facili.', profile_picture_url: 'https://img.example.net/ig-avatar' },
     x: {
@@ -31,7 +31,8 @@ async function startProviders(png) {
     state.images.set(name, await png(color));
   const url = (name) => 'https://img.example.net/' + name;
   const store = (name, data) => (state.images.set(name, data), name);
-  const oauthError = (code) => ({ status: 400, json: { error: { code, message: code === 283 ? '(#283) Requires pages_manage_metadata permission to manage the object. fb-secret' : 'fixture token fb-secret rejected' } } });
+  // A number answers without naming a permission. An object can carry Meta's own words.
+  const oauthError = (fault) => ({ status: 400, json: { error: { type: 'OAuthException', message: 'fixture token fb-secret rejected', ...(typeof fault === 'object' ? fault : { code: fault }) } } });
   // Pull one binary part out of a multipart body.
   function part(body, type) {
     const boundary = Buffer.from('\r\n--' + type.match(/boundary="?([^";]+)/)[1]);
@@ -60,12 +61,13 @@ async function startProviders(png) {
         } };
       }
       if (path.endsWith('/photos')) {
+        if (fb.fail.upload) return fb.refused++, oauthError(fb.fail.upload);
         const { names, file } = part(body, type);
         if (!names.some((n) => n.includes('name="published"'))) throw Error('Photo upload would create a post');
         return { json: { id: store('photo-' + ++fb.photos, file) } };
       }
       const values = Object.fromEntries(new URLSearchParams(body.toString()));
-      for (const key of Object.keys(values)) if (fb.fail[key]) return oauthError(fb.fail[key]);
+      for (const key of Object.keys(values)) if (fb.fail[key]) return fb.refused++, oauthError(fb.fail[key]);
       state.writes.push(['facebook', path.endsWith('/picture') ? { picture: true, ...values } : values]);
       if (path.endsWith('/picture')) fb.picture = values.photo;
       else for (const [key, value] of Object.entries(values)) if (key in fb || key === 'description') fb[key] = value;

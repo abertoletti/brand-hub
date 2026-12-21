@@ -60,7 +60,7 @@ One brand logo, identity, description and website become one review of all accou
 4. `brandhub profiles plan --brand ID`. Show the owner every item: account, current value, new value, checks and destination.
 5. `brandhub profiles review PLAN --brand ID --approve ITEM,ITEM --confirm`, only for fields the owner explicitly approved. `--approve ready` selects every unblocked item, so use it only when the owner approved the entire review.
 6. `brandhub profiles apply PLAN --brand ID --items approved --dry-run` repeats every check without writing. Then use `--confirm` instead.
-7. `brandhub profiles kit PLAN --brand ID --output DIR` for what is left to do by hand. It contains only outstanding manual fields, including API fields refused for a missing permission. `steps.md` is the checklist and `rollback` keeps the earlier value. `remaining` counts the rest. Use `--all` for every field. The owner acts only on approved items. Record the result with `profiles evidence` only when the owner confirms it and the field cannot be read.
+7. `brandhub profiles kit PLAN --brand ID --output DIR` for what is left to do by hand. It contains only outstanding manual fields, including once each API field refused by the provider, with `refusal`. `steps.md` is the checklist and `rollback` keeps the earlier value. `remaining` puts every field in one group (`manual`, `api`, `blocked`, `excepted`, `done`) and adds up to `total`. Use `--all` for every field. The owner acts only on approved items. Record the result with `profiles evidence` only when the owner confirms it and the field cannot be read.
 
 Example for `profiles save --file -`. Take `version` from `kitVersion` in the audit. `null` removes an override.
 
@@ -108,12 +108,17 @@ Example for `profiles save --file -`. Take `version` from `kitVersion` in the au
 | `missing_grant` | The owner reconnects and accepts every permission. Brand Hub already asks for it |
 | `reconnect` | The owner reconnects an expired or revoked account |
 | `account_role` | A Page administrator assigns the missing task |
-| `app_review` | The app does not ask for the permission or lacks access. It needs provider approval first. Reconnecting does not help |
+| `not_requested` | Brand Hub does not ask for this permission. Check first which access the app already has. Reconnecting does not help |
+| `app_review` | The provider states that the app must pass a review. Used only with that statement |
 | `unsupported` | Nobody. The API does not offer it. Follow `manual` |
 | `paid_consent` | The owner allows a paid request for one call |
-| `unknown` | The cause is not documented or not checked. Follow `manual` |
+| `unknown` | The cause is not proven. With `check_app_access`, check the access of the app and the role on the account first. With `inspect_again`, repeat the read |
 
-Meta can answer with error 283 when a required permission is missing, even when the documented ones are granted. The code is not in the official [Page error list](https://developers.facebook.com/documentation/pages-api/error-codes), so `missing` contains a name only when Meta states it. The field becomes manual in new reviews. This ends when the connection is renewed, a write succeeds, or `retryWrites` in `profiles save` forgets the refusal. Use `retryWrites` only after the cause is fixed.
+Four facts are separate. `missing[]` states three: `source` says who names the permission (`provider` or `documentation`), `granted` whether the connection has it (null when unknown) and `requested` whether Brand Hub asks for it. The fourth, `appReview`, is `not_established` unless the provider says that a review is required. Never tell the owner to request a review from the first three. An app used only by people with a role on it can work without one ([Meta access levels](https://developers.facebook.com/docs/graph-api/overview/access-levels)). `check` links to the official page to start from.
+
+Meta can refuse a write with error 283 even when the documented permissions are granted. The code is not in the official [Page error list](https://developers.facebook.com/documentation/pages-api/error-codes). `missing` contains a name only when Meta states it. The field becomes manual, and repeating `apply` does not send it again. This ends when the connection is renewed or when `retryWrites` in `profiles save` clears the refusal. After the cause is fixed, `apply` with `--retry` and only that field tries once more.
+
+On Facebook, `bio` is the short text with a limit of 100 characters (`about` in the API) and `description` is the long Additional Information text. They are separate fields with separate steps. Never paste one into the other.
 
 ## Coverage
 
@@ -158,12 +163,12 @@ An account is ready when every required field is verified, documented or has an 
 | `unverified` | The request was accepted or its response was lost. Repeat the command later to check. Add `--retry` only when the profile still shows the old value |
 | `needs_review` | The image looks similar after recompression. Ask the owner to look |
 | `conflict` | The profile changed after the review. Prepare a new plan |
-| `failed` | Nothing was accepted. Read `error.code`, fix the cause and repeat. With `fallback` `manual`, follow the kit |
+| `failed` | Nothing was accepted. Read `error.code`. With `fallback` `manual`, follow the kit. `permission_denied` means that an earlier refusal still applies and no request was sent. After fixing the cause, repeat only that field with `--retry` |
 | `skipped` | An approved X write without paid access. Use the kit, or repeat with `--allow-paid` after the owner agrees |
 | `manual_required` | Use the kit |
 | `in_progress` | Another request is running |
 
-A dry run returns `would_apply`, `already_applied`, `conflict`, `blocked`, `skipped` or `manual_required` per field. `risk` marks a field the provider refused before.
+A dry run returns `would_apply`, `already_applied`, `conflict`, `blocked`, `skipped` or `manual_required` per field. A field the provider refused before is `manual_required`, with `reason` `permission_denied`.
 
 The CLI exits with 2 when at least one field is not verified, or would not be applied in a dry run, and 1 when the request is rejected. Rejections start with an HTTP status and a stable code, such as `409 approval_missing`, `409 stale_approval` or `409 digest_mismatch`. A repeated request never repeats a verified write.
 

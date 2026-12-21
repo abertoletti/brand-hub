@@ -2,7 +2,7 @@
 // approvals are bound to it and older previews stop being applicable.
 // kind: requirement (documented limit), recommendation (documented advice) or
 // assumption (measured or estimated here, always shown as provisional).
-const version = '2026-12-21.3';
+const version = '2026-12-21.4';
 const checkedAt = '2026-12-21';
 const maxAgeDays = 120;
 // An owner confirmation describes one day. After this age the field is unverified again.
@@ -18,6 +18,7 @@ const docs = {
   facebookManage:
     'https://developers.facebook.com/documentation/pages-api/manage-pages',
   facebookErrors: 'https://developers.facebook.com/documentation/pages-api/error-codes',
+  metaAccess: 'https://developers.facebook.com/docs/graph-api/overview/access-levels',
   facebookImages: 'https://www.facebook.com/help/125379114252045',
   instagramUser:
     'https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user',
@@ -28,6 +29,7 @@ const docs = {
     'https://help.x.com/en/managing-your-account/common-issues-when-uploading-profile-photo',
   xPricing: 'https://docs.x.com/x-api/getting-started/pricing',
   xCounting: 'https://docs.x.com/fundamentals/counting-characters',
+  xErrors: 'https://docs.x.com/x-api/fundamentals/response-codes-and-errors',
   // Two separate APIs. A scope granted for one does not apply to the other.
   tiktokDisplay: 'https://developers.tiktok.com/docs/en/tiktok-api-scopes',
   tiktokBusiness:
@@ -38,6 +40,7 @@ const docs = {
     'https://developers.google.com/youtube/data/reference/rest/v3/channels/update',
   youtubeBanner:
     'https://developers.google.com/youtube/v3/docs/channelBanners/insert',
+  youtubeErrors: 'https://developers.google.com/youtube/data/reference/rest/v3/errors',
   youtubeQuota: 'https://developers.google.com/youtube/v3/determine_quota_cost',
   youtubeBranding: 'https://support.google.com/youtube/answer/10456525',
   youtubeProfile: 'https://support.google.com/youtube/answer/2972003',
@@ -109,9 +112,9 @@ const studio = {
   profile: ['Apri YouTube Studio con l’account proprietario.', 'Vai a Personalizzazione, poi Profilo.'],
 };
 const manual = (url, ...steps) => ({ url, steps });
-const facebookSteps = (step) =>
+const facebookSteps = (...steps) =>
   manual('https://www.facebook.com/pages/?category=your_pages',
-    'Passa alla Pagina con un profilo che può modificarla.', 'Apri Modifica nella Pagina.', step);
+    'Passa alla Pagina con un profilo che può modificarla.', 'Apri Modifica nella Pagina.', ...steps);
 const instagramSteps = (step) =>
   manual('https://www.instagram.com/accounts/edit/', 'Apri Modifica profilo con l’account professionale.', step);
 const xSteps = (step) =>
@@ -134,6 +137,7 @@ const field = (label, options) => ({ label, required: false, read: 'api', write:
 const platforms = {
   facebook: {
     label: 'Facebook', accountType: 'page', providers: ['facebook'], sources: [docs.facebookPage, docs.facebookManage], errors: docs.facebookErrors,
+    appAccess: { facebook: docs.metaAccess },
     cost: { charged: false, note: 'No charge per request is documented. Rate limits apply.', source: docs.facebookPage },
     fields: {
       name: field('Nome', {
@@ -156,14 +160,15 @@ const platforms = {
         basis: requirement(docs.facebookPage),
         manual: facebookSteps('Sostituisci la copertina con il file fornito e controllala su desktop e telefono.'),
       }),
-      bio: field('Informazioni brevi', {
+      // Two texts with similar names. The API calls them about and description.
+      bio: field('Bio breve', {
         ...facebookDetails, required: true, provider: 'about',
         limit: text(100, 'characters', requirement(docs.facebookPage)),
-        manual: facebookSteps('Incolla il testo in Informazioni, nel campo Descrizione.'),
+        manual: facebookSteps('Apri il testo breve della Pagina, con un limite di 100 caratteri. Facebook può chiamarlo Bio o Descrizione.', 'Sostituisci solo questo testo. Le Informazioni aggiuntive sono un campo separato: lasciale come sono.'),
       }),
       description: field('Informazioni aggiuntive', {
         ...facebookDetails, provider: 'description', basis: requirement(docs.facebookPage),
-        manual: facebookSteps('Incolla il testo nelle informazioni aggiuntive.'),
+        manual: facebookSteps('Apri Informazioni aggiuntive, il testo lungo della Pagina.', 'Sostituisci solo questo testo. La bio breve è un campo separato: lasciala com’è.'),
       }),
       website: field('Sito web', {
         ...facebookDetails, required: true, link: true, links: 'many', provider: 'website', basis: requirement(docs.facebookPage),
@@ -190,6 +195,7 @@ const platforms = {
   },
   instagram: {
     label: 'Instagram', accountType: 'professional', providers: ['instagram', 'instagram-standalone'], sources: [docs.instagramUser],
+    appAccess: { instagram: docs.metaAccess, 'instagram-standalone': docs.metaAccess },
     cost: { charged: false, note: 'No charge per request is documented. Rate limits apply.', source: docs.instagramUser },
     fields: {
       name: field('Nome', { required: true, manual: instagramSteps('Aggiorna il nome visualizzato.') }),
@@ -214,10 +220,10 @@ const platforms = {
     avatar: square(720, assumption('Dimensione prudente per una resa nitida.', 'medium')),
   },
   x: {
-    label: 'X', accountType: 'profile', providers: ['x'], sources: [docs.xUser, docs.xProfile],
+    label: 'X', accountType: 'profile', providers: ['x'], sources: [docs.xUser, docs.xProfile], errors: docs.xErrors,
+    appAccess: { x: docs.xErrors },
     cost: { charged: true, read: '$0.010 per profile returned', write: null, checkedAt, source: docs.xPricing,
       note: 'X lists a price for user reads and none for profile updates. Check the Developer Console before use.' },
-    refusal: { cause: 'app_review', message: 'X ha rifiutato la modifica: il piano dell’app non include questo metodo.' },
     // Every API request can be charged, so none is sent without paidChannelIds.
     paid: { source: docs.xPricing, note: 'X charges each profile read and each write request.' },
     fields: {
@@ -249,6 +255,7 @@ const platforms = {
   },
   tiktok: {
     label: 'TikTok', accountType: 'business', providers: ['tiktok-business', 'tiktok'], sources: [docs.tiktokBusiness, docs.tiktokDisplay],
+    appAccess: { 'tiktok-business': docs.tiktokBusiness, tiktok: docs.tiktokDisplay },
     cost: { charged: false, note: 'No charge per request is documented. Rate limits apply.', source: docs.tiktokBusiness },
     fields: {
       name: field('Nome', { required: true, manual: tiktokSteps('Aggiorna il nome.') }),
@@ -272,7 +279,8 @@ const platforms = {
     avatar: square(720, assumption('Dimensione prudente per una resa nitida.', 'medium')),
   },
   youtube: {
-    label: 'YouTube', accountType: 'channel', providers: ['youtube'], sources: [docs.youtubeUpdate, docs.youtubeProfile],
+    label: 'YouTube', accountType: 'channel', providers: ['youtube'], sources: [docs.youtubeUpdate, docs.youtubeProfile], errors: docs.youtubeErrors,
+    appAccess: { youtube: docs.youtubeErrors },
     cost: { charged: false, quota: { read: 1, description: 50, cover: 50 }, checkedAt, source: docs.youtubeQuota,
       note: 'Free within the daily quota of the Google project.' },
     fields: {

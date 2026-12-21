@@ -79,7 +79,7 @@ async function workflow({ net, db, org, ids, rival, origin, key, outsider, run, 
 
   for (const [transport, connect] of Object.entries(transports)) {
     // Every account starts with somebody else's public profile.
-    Object.assign(net.fb, { name: 'Trail Notes', about: 'Vecchio testo', description: undefined, website: 'https://old.example.org, https://shop.example.org', cover: 'fb-cover', picture: 'fb-avatar', fail: {} });
+    Object.assign(net.fb, { name: 'Trail Notes', about: 'Vecchio testo', description: undefined, website: 'https://old.example.org, https://shop.example.org', cover: 'fb-cover', picture: 'fb-avatar', fail: {}, refused: 0 });
     Object.assign(net.ig, { biography: 'Sentieri facili.', website: 'http://trail.example.org/', profile_picture_url: 'https://img.example.net/ig-avatar' });
     Object.assign(net.yt, { revoked: false, avatar: 'yt-avatar', settings: { channel: { description: 'Descrizione precedente', keywords: 'sentieri', defaultLanguage: 'it' } } });
     Object.assign(net, { upgrade: true, plainRequests: [] });
@@ -179,7 +179,8 @@ async function workflow({ net, db, org, ids, rival, origin, key, outsider, run, 
     assert.deepEqual([
       cause('facebook', 'avatar', 'write'), cause('facebook', 'bio', 'write'), cause('instagram', 'bio', 'write'), cause('tiktok', 'bio', 'read'),
       cause('x', 'bio', 'read'), cause('youtube', 'description', 'write'), cause('youtube', 'website', 'read'),
-    ], ['available', 'unknown', 'unsupported', 'app_review', 'paid_consent', 'available', 'unsupported']);
+    ], ['available', 'unknown', 'unsupported', 'not_requested', 'paid_consent', 'available', 'unsupported']);
+    assert.equal(rights.accounts.flatMap((a) => a.fields).filter((f) => [f.read, f.write].some((s) => s.cause === 'app_review')).length, 0, 'No provider asked for a review');
     for (const account of rights.accounts) {
       assert.ok(account.cost.source.startsWith('https://'));
       for (const f of account.fields) assert.ok(f.sources.length && f.manual?.steps.length, account.platform + ' ' + f.field);
@@ -216,30 +217,116 @@ async function workflow({ net, db, org, ids, rival, origin, key, outsider, run, 
     assert.equal(net.writes.length, writes, 'A dry run writes nothing');
     assert.equal((await steps.get(review.id)).writes.length, 0);
     await assert.rejects(rpc(key, 'brandProfileApply', { brandId: id, planId: review.id, items: refs(review, [chosen[0].id]) }), /400 confirmation_missing/);
-    net.fb.fail = { about: 283 };
-    const partial = await steps.apply(review, chosen.map((i) => i.id));
+    // The reported failure: Meta refuses the picture and the short text. One answer
+    // has only a code, the other names a permission that Brand Hub never asks for.
+    const named = { code: 283, message: '(#283) Requires pages_manage_metadata permission to manage the object. fb-secret' };
+    const [avatar, about, channelText] = chosen, all = chosen.map((i) => i.id);
+    const requests = () => [net.writes.length, net.fb.refused, net.fb.photos];
+    // The kit, the review and the audit must describe the same profile.
+    const account = async (outcomes) => {
+      const [open, full, audit, stored] = [await steps.kit(review), await steps.kit(review, true), await steps.inspect(false), await steps.get(review.id)];
+      const items = full.accounts.flatMap((a) => a.items), listed = open.accounts.flatMap((a) => a.items);
+      assert.deepEqual(items.map((i) => i.itemId).sort(), review.items.map((i) => i.id).sort());
+      assert.equal(Object.values(open.remaining).reduce((n, v) => n + v), open.total);
+      assert.equal(open.total, review.items.length);
+      for (const [state, count] of Object.entries(open.remaining)) assert.equal(items.filter((i) => i.state === state).length, count, state);
+      assert.deepEqual(listed.map((i) => i.itemId).sort(), items.filter((i) => i.state === 'manual').map((i) => i.itemId).sort());
+      assert.deepEqual(open.blocked.map((i) => i.itemId).sort(), items.filter((i) => i.state === 'blocked').map((i) => i.itemId).sort());
+      for (const { reasons } of open.blocked) assert.equal(new Set(reasons.map((r) => r.code)).size, reasons.length, 'Each reason is stated once');
+      for (const i of review.items) {
+        const { readiness, fields } = audit.accounts.find((a) => a.channelId === i.channelId);
+        if (!fields.find((f) => f.field === i.field).required) continue;
+        const settled = ![...readiness.gaps, ...readiness.unknown].includes(i.field);
+        assert.equal(['done', 'excepted'].includes(items.find((x) => x.itemId === i.id).state), settled, i.platform + ' ' + i.field);
+      }
+      for (const [item, state] of outcomes) assert.equal(items.find((i) => i.itemId === item.id).state, state, item.field);
+      return { open, listed, audit, stored };
+    };
+    net.fb.fail = { upload: { code: 283, message: '(#283) The request was refused. fb-secret' }, about: named };
+    const partial = await steps.apply(review, all);
     await save(`partial-${transport}.json`, partial);
-    const denied = partial.results.find((r) => r.field === 'bio');
-    assert.deepEqual([partial.status, partial.verified, denied.outcome, denied.error.providerCode, denied.fallback], ['partial', 2, 'failed', '283', 'manual']);
-    const verdict = await access('facebook', 'bio');
-    await save(`permission-283-${transport}.json`, verdict);
-    assert.deepEqual([verdict.write.cause, verdict.write.nominal.method, verdict.write.runtime.providerCode], ['app_review', 'api', '283']);
-    assert.deepEqual(verdict.write.missing, [{ name: 'pages_manage_metadata', type: 'permission', requested: false }]);
+    const result = (answer, item) => answer.results.find((r) => r.itemId === item.id);
+    assert.deepEqual([partial.status, partial.verified, partial.total], ['partial', 1, 3]);
+    for (const item of [avatar, about]) assert.deepEqual([result(partial, item).outcome, result(partial, item).error.providerCode, result(partial, item).fallback, result(partial, item).attempts], ['failed', '283', 'manual', 1]);
+    assert.deepEqual([result(partial, avatar).error.required, result(partial, about).error.required], [undefined, ['pages_manage_metadata']]);
+    const brief = ({ write }) => [write.cause, write.action, write.appReview, write.missing?.map((m) => [m.name, m.granted, m.requested, m.source]).join()];
+    const generic = await access('facebook', 'avatar'), verdict = await access('facebook', 'bio');
+    await save(`permission-283-${transport}.json`, { avatar: generic, bio: verdict });
+    assert.deepEqual(brief(generic), ['unknown', 'check_app_access', 'not_established', undefined]);
+    assert.deepEqual(brief(verdict), ['not_requested', 'check_app_access', 'not_established', 'pages_manage_metadata,false,false,provider']);
+    assert.deepEqual([verdict.write.nominal.method, verdict.write.runtime.providerCode], ['api', '283']);
     assert.equal(find(await steps.plan({ channelIds: [ids.facebook], fields: ['bio'] }), 'facebook', 'bio').methodReason, 'permission_denied');
 
-    // The kit keeps only what a person still has to do.
-    const kit = await steps.kit(review), everything = await steps.kit(review, true);
-    await save(`kit-${transport}.json`, kit);
-    const manual = kit.accounts.flatMap((a) => a.items.map((i) => a.platform + '.' + i.field));
-    assert.ok(manual.includes('facebook.bio') && !manual.includes('facebook.avatar') && !manual.includes('youtube.description'));
-    assert.equal(kit.accounts.flatMap((a) => a.items).find((i) => i.field === 'bio').rollback.copy, 'Vecchio testo');
-    assert.equal(everything.accounts.flatMap((a) => a.items).length, review.items.length);
+    let books = await account([[avatar, 'manual'], [about, 'manual'], [channelText, 'done']]);
+    await save(`kit-${transport}.json`, books.open);
+    for (const item of [avatar, about]) {
+      const [entry, ...more] = books.listed.filter((i) => i.itemId === item.id);
+      assert.deepEqual([more.length, entry.method, entry.methodReason, entry.refusal.providerCode, entry.refusal.next.code, entry.manual.steps.length > 0], [0, 'manual', 'permission_denied', '283', 'check_app_access', true]);
+    }
+    const short = books.listed.find((i) => i.itemId === about.id);
+    assert.equal(short.rollback.copy, 'Vecchio testo');
+    assert.match(short.manual.steps.join(' '), /testo breve.*Informazioni aggiuntive sono un campo separato/);
+    assert.deepEqual(['avatar', 'bio'].map((key) => seen(books.audit, 'facebook', key).status), ['different', 'different'], 'A refusal is not progress');
+
+    // Repeating the call sends nothing: neither refused nor verified fields.
+    const quiet = requests();
+    const again = await steps.apply(review, all, false);
+    assert.deepEqual(chosen.map((i) => [result(again, i).outcome, result(again, i).attempts, result(again, i).error?.code]), [['failed', 1, 'permission_denied'], ['failed', 1, 'permission_denied'], ['verified', 1, undefined]]);
+    assert.deepEqual((await steps.apply(review, all, true)).results.map((r) => r.outcome), ['manual_required', 'manual_required', 'already_applied']);
+    assert.deepEqual(requests(), quiet, 'No silent retry');
+    await save(`repeat-${transport}.json`, { afterFirstApply: quiet[1], afterRepeatedApply: net.fb.refused });
+    await account([[avatar, 'manual'], [about, 'manual'], [channelText, 'done']]);
+
+    // An explicit retry is sent once and stays visible as a second attempt.
+    const retried = await rpc(key, 'brandProfileApply', { brandId: id, planId: review.id, items: refs(review, [about.id]), retry: true, confirm: true });
+    assert.deepEqual([retried.results[0].outcome, retried.results[0].attempts, net.fb.refused], ['failed', 2, quiet[1] + 1]);
+
+    // The same picture refused at the second step, this time with a named permission.
+    await settle({ channelId: ids.facebook, retryWrites: ['avatar'] });
+    await account([[avatar, 'api'], [about, 'manual'], [channelText, 'done']]);
+    net.fb.fail = { photo: named, about: named };
+    assert.deepEqual(result(await steps.apply(review, [avatar.id]), avatar).error.required, ['pages_manage_metadata']);
+    assert.deepEqual(brief(await access('facebook', 'avatar')), brief(verdict));
+    await save(`permission-283-avatar-named-${transport}.json`, await access('facebook', 'avatar'));
+    // A statement by Meta is the only thing that turns into a request for review.
+    await settle({ channelId: ids.facebook, retryWrites: ['avatar'] });
+    net.fb.fail.photo = { code: 10, message: '(#10) Your use of this endpoint must be reviewed and approved by Facebook. fb-secret' };
+    await steps.apply(review, [avatar.id]);
+    assert.deepEqual(brief(await access('facebook', 'avatar')).slice(0, 3), ['app_review', 'request_review', 'required']);
+
+    // A changed text invalidates the approval of the refused field too.
+    const wanted = about.after.value;
+    await settle({ channelId: ids.facebook, fields: { bio: 'Un altro testo.' } });
+    await assert.rejects(steps.apply(review, [about.id]), /409 stale_approval/);
+    await account([[about, 'blocked'], [channelText, 'done']]);
+    await settle({ channelId: ids.facebook, fields: { bio: wanted }, exceptions: { bio: 'Testo deciso con la redazione' } });
+    await account([[about, 'excepted']]);
+    await settle({ channelId: ids.facebook, exceptions: { bio: null } });
+
+    // Once its cause is fixed, the approved picture goes through and leaves the kit.
+    await settle({ channelId: ids.facebook, retryWrites: ['avatar'] });
+    net.fb.fail = { about: named };
+    assert.equal((await steps.apply(review, [avatar.id])).status, 'complete');
+    books = await account([[avatar, 'done'], [about, 'manual'], [channelText, 'done']]);
+    assert.ok(!books.listed.some((i) => [avatar.id, channelText.id].includes(i.itemId)));
     // A renewed connection or an explicit retry clears the refusal.
     const connection = { where: { id: ids.facebook } };
     await db.integration.update({ ...connection, data: { refreshToken: 'fb-secret-renewed' } });
     assert.equal((await access('facebook', 'bio')).write.cause, 'available');
     await db.integration.update({ ...connection, data: { refreshToken: 'fb-secret' } });
-    assert.equal((await access('facebook', 'bio')).write.cause, 'app_review');
+    assert.equal((await access('facebook', 'bio')).write.cause, 'not_requested');
+    // The owner updates the short text by hand: the next reading settles it.
+    net.fb.about = wanted;
+    await steps.inspect();
+    await account([[about, 'done']]);
+    // Someone changes it later: an old success does not hide the difference.
+    net.fb.picture = 'fb-avatar';
+    await steps.inspect();
+    books = await account([[avatar, 'blocked']]);
+    assert.deepEqual(books.open.blocked.find((i) => i.itemId === avatar.id).reasons.map((r) => r.code), ['changed_after_write']);
+    net.fb.about = 'Vecchio testo';
+    await steps.inspect();
+    await account([[about, 'manual']]);
     await settle({ channelId: ids.facebook, retryWrites: ['bio'] });
     assert.equal((await access('facebook', 'bio')).write.cause, 'available');
     net.fb.fail = {};
@@ -356,12 +443,40 @@ async function dashboard({ origin, brandId, net, save }) {
   assert.equal(window.document.querySelectorAll('#review-form > section').length, 5, 'One review shows the five accounts');
   clean();
   await save('dashboard-review.html', window.document.documentElement.outerHTML);
-  const box = [...window.document.querySelectorAll('.profile-change')].find((e) => /YouTube/.test(e.closest('section').textContent) && /^\s*Descrizione/.test(e.textContent)).querySelector('[name=item]');
+  const change = (network, label) => [...window.document.querySelectorAll('.profile-change')].find((e) => e.closest('section').querySelector('h2').textContent.startsWith(network) && e.querySelector('strong').textContent === label);
+  const box = change('YouTube', 'Descrizione').querySelector('[name=item]');
   box.checked = $('#review-confirm').checked = true;
   submit('#review-form');
   assert.match((await open('#rehearse-profile', 'Prova senza applicare')).textContent, /1 di 1 campi possono essere applicati/);
   clean();
   assert.deepEqual([net.writes.length, net.xRequests], [writes, spent]);
+  // Meta refuses two approved fields: both stay in the list as manual, once.
+  $('#dialog').close();
+  net.fb.fail = { photo: 283, about: { code: 283, message: '(#283) Requires pages_manage_metadata permission to manage the object. fb-secret' } };
+  for (const label of ['Immagine profilo', 'Bio breve']) change('Facebook', label).querySelector('[name=item]').checked = true;
+  $('#review-confirm').checked = true;
+  submit('#review-form');
+  await until(() => /3 campi approvati/.test($('#view').textContent), 'approvals');
+  $('#apply-confirm').checked = true;
+  $('#apply-profile').click();
+  await until(() => /Il social ha rifiutato questa modifica \(errore 283\)/.test($('#view').textContent), 'refusal');
+  for (const label of ['Immagine profilo', 'Bio breve']) {
+    assert.match(change('Facebook', label).textContent, /Non applicato.*errore 283.*Come aggiornarlo a mano/s);
+    assert.equal(change('Facebook', label).querySelectorAll('.note').length, 1);
+  }
+  assert.match(change('YouTube', 'Descrizione').textContent, /Applicato e verificato/);
+  assert.equal($('#apply-profile'), null, 'Nothing refused is offered again');
+  clean();
+  await save('dashboard-refused.html', window.document.documentElement.outerHTML);
+  window.location.hash = '#' + brandId + '/profiles';
+  const rights = await open('#rights-' + facebook, 'Accesso da controllare');
+  assert.match(rights.textContent, /pages_manage_metadata.*Come controllare l’accesso dell’app/s);
+  assert.doesNotMatch(rights.textContent, /Revisione richiesta|Serve l’approvazione/);
+  clean();
+  await save('dashboard-permissions-refused.html', window.document.documentElement.outerHTML);
+  $('#allow-bio').click();
+  await until(() => /tentativo richiede comunque/.test($('#toast').textContent), 'retry');
+  assert.equal([...(await open('#rights-' + facebook, 'Permessi di')).querySelectorAll('[id^="allow-"]')].map((e) => e.id).join(), 'allow-avatar');
   assert.deepEqual(problems, []);
   window.close();
   console.log('Dashboard prepares, explains and rehearses one review of five accounts');

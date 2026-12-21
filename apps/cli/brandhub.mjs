@@ -563,6 +563,15 @@ async function main(argv) {
             ...account.items.flatMap((item) => [
               `\n### ${item.label}${item.approved ? '' : ' (da approvare)'}`,
               item.manual.url,
+              ...(item.refusal
+                ? [
+                    `Rifiutato dal social${
+                      item.refusal.providerCode
+                        ? ` (errore ${item.refusal.providerCode})`
+                        : ''
+                    }. ${item.refusal.next.message}`,
+                  ]
+                : []),
               ...item.manual.steps.map((step) => `- [ ] ${step}`),
               item.copy === undefined
                 ? `\nFile: ${account.platform}-${account.channelId}/clean/${item.file}`

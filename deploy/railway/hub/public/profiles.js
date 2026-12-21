@@ -10,16 +10,16 @@ const profileOutcome = {
   conflict: 'Profilo cambiato nel frattempo', failed: 'Non applicato', manual_required: 'Da aggiornare a mano', skipped: 'Saltato: richiesta a pagamento', in_progress: 'In corso',
 };
 const profileCoverage = {
-  apiVerified: 'verificati dal social', manualEvidence: 'confermati a mano', presentUnverified: 'presenti ma da verificare',
-  different: 'diversi', missing: 'vuoti', unreadable: 'non leggibili',
+  apiVerified: ['verificato dal social', 'verificati dal social'], manualEvidence: ['confermato a mano', 'confermati a mano'], presentUnverified: ['presente ma da verificare', 'presenti ma da verificare'],
+  different: ['diverso', 'diversi'], missing: ['vuoto', 'vuoti'], unreadable: ['non leggibile', 'non leggibili'],
 };
 const profileCause = {
   available: ['Disponibile', 'ok'], unsupported: ['Solo a mano', 'manual'], paid_consent: ['A pagamento', 'manual'], reconnect: ['Da ricollegare', 'gap'],
-  missing_grant: ['Permesso mancante', 'gap'], account_role: ['Ruolo mancante', 'gap'], app_review: ['Da approvare dal social', 'gap'], unknown: ['Causa non nota', 'unknown'],
+  missing_grant: ['Permesso mancante', 'gap'], account_role: ['Ruolo mancante', 'gap'], not_requested: ['Accesso da controllare', 'unknown'], app_review: ['Revisione richiesta', 'gap'], unknown: ['Causa non nota', 'unknown'],
 };
 const profileFit = { safe: 'Tieni visibile il contenuto', cover: 'Riempi e ritaglia', contain: 'Mostra tutta l’immagine' };
 const campaignLabels = { utm_source: 'Sorgente', utm_medium: 'Mezzo', utm_campaign: 'Campagna', utm_term: 'Termine', utm_content: 'Contenuto' };
-const coverageText = (c) => Object.entries(profileCoverage).filter(([key]) => c[key]).map(([key, label]) => `${c[key]} ${label}`).join(' · ');
+const coverageText = (c) => Object.entries(profileCoverage).filter(([key]) => c[key]).map(([key, [one, many]]) => `${c[key]} ${c[key] === 1 ? one : many}`).join(' · ');
 const profileCall = (operation, body = {}) =>
   api('/profiles/' + operation, { method: 'POST', body: JSON.stringify({ brandId: brand.id, ...body }) });
 const profileFile = (ref, name) =>
@@ -92,7 +92,7 @@ function profileAudit(report, plans) {
     bind('edit-' + account.channelId, () => profileEdit(account, report));
     bind('art-' + account.channelId, () => profileArtwork(account));
     bind('versions-' + account.channelId, () => profileVersions(account));
-    bind('rights-' + account.channelId, () => profileRights(account));
+    bind('rights-' + account.channelId, () => profileRights(account, report.kitVersion));
     bind('paid-' + account.channelId, () => profilePaid(account));
   }
 }
@@ -162,12 +162,19 @@ async function profileVersions(account) {
       toast('Versione scelta. Prepara un nuovo confronto per approvarla.');
     });
 }
-async function profileRights(account) {
+async function profileRights(account, version) {
   const { accounts: [report] } = await profileCall('brandProfilePermissions', { channelIds: [account.channelId] });
   const chip = (side) => `<span class="badge profile-${profileCause[side.cause][1]}">${profileCause[side.cause][0]}</span>`;
-  const detail = (f) => [...new Set([f.read, f.write].filter((side) => side.cause !== 'available').map((side) => side.message + (side.missing ? ' ' + side.missing.map((m) => m.name).join(', ') : '') + (side.runtime?.providerCode ? ` (errore ${side.runtime.providerCode})` : '')))];
+  const detail = (f) => [...new Set([f.read, f.write].filter((side) => side.cause !== 'available' || side.message !== 'Disponibile.').map((side) => side.message + (side.missing ? ` Permesso: ${side.missing.map((m) => m.name).join(', ')}.` : '') + (side.runtime?.providerCode ? ` Codice ricevuto: ${side.runtime.providerCode}.` : '')))];
   dialog('Permessi di ' + esc(account.label), `<p>${report.cost.charged ? `Le richieste possono essere addebitate. Lettura: ${esc(report.cost.read)}. Modifica: prezzo non pubblicato.` : 'Nessun addebito documentato per richiesta.'} <a class="text-link" href="${esc(report.cost.source)}" target="_blank" rel="noopener">Fonte</a></p>
- ${report.fields.map((f) => `<article class="profile-change"><div class="section-top"><strong>${esc(f.label)}</strong><span>Lettura ${chip(f.read)} Modifica ${chip(f.write)}</span></div>${detail(f).map((m) => `<p class="small">${esc(m)}</p>`).join('')}<p class="small">${f.sources.map((url, i) => `<a class="text-link" href="${esc(url)}" target="_blank" rel="noopener">Fonte ${i + 1}</a>`).join(' ')}</p></article>`).join('')}`);
+ ${report.fields.map((f) => `<article class="profile-change"><div class="section-top"><strong>${esc(f.label)}</strong><div class="profile-rights"><span>Lettura ${chip(f.read)}</span><span>Modifica ${chip(f.write)}</span></div></div>${detail(f).map((m) => `<p class="small">${esc(m)}</p>`).join('')}${f.read.check || f.write.check ? `<p class="small"><a class="text-link" href="${esc(f.read.check || f.write.check)}" target="_blank" rel="noopener">Come controllare l’accesso dell’app</a></p>` : ''}<p class="small">${f.sources.map((url, i) => `<a class="text-link" href="${esc(url)}" target="_blank" rel="noopener">Fonte ${i + 1}</a>`).join(' ')}</p>${f.write.runtime ? `<div class="actions"><button type="button" class="btn secondary" id="allow-${f.field}">Ho risolto, permetti un nuovo tentativo</button></div>` : ''}</article>`).join('')}`);
+  for (const f of report.fields)
+    bind('allow-' + f.field, async () => {
+      await profileCall('brandProfileSave', { version, channelId: account.channelId, retryWrites: [f.field] });
+      $('#dialog').close();
+      await renderProfiles();
+      toast('Il prossimo tentativo richiede comunque un campo approvato.');
+    });
 }
 function profilePaid(account) {
   dialog('Lettura a pagamento', `<form id="paid-form"><p>${esc(account.label)} può addebitare questa lettura sul credito dell’app. L’autorizzazione vale una volta e solo per ${esc(account.account)}.</p><label class="check"><input type="checkbox" id="paid-confirm">Autorizzo una lettura a pagamento.</label><button class="btn" type="submit">Leggi adesso</button></form>`);
@@ -263,9 +270,10 @@ async function profileReview(planId, current) {
   if (brand?.id !== current) return;
   const outcomes = new Map(plan.writes.map((w) => [w.itemId, w]));
   const usable = (i) => !i.blocked && !i.invalid.length;
-  const ready = plan.items.filter((i) => i.approval && usable(i) && i.method === 'api' && outcomes.get(i.id)?.outcome !== 'verified');
+  const states = new Map(kit.accounts.flatMap((a) => a.items).map((i) => [i.itemId, i.state]));
+  const ready = plan.items.filter((i) => i.approval && states.get(i.id) === 'api');
   $('#view').innerHTML = `${heading('Confronto', `Preparato: ${profileDate(plan.createdAt)}. Nessuna modifica è pubblica finché non la applichi.`)}
- ${plan.items.length ? `<p class="note">${esc([[kit.remaining.manual, 'da fare a mano'], [kit.remaining.api, 'applicabili da qui'], [kit.remaining.blocked, 'da correggere'], [kit.remaining.done, 'completati']].filter(([n]) => n).map(([n, label]) => `${n} ${label}`).join(' · '))}</p>` : ''}
+ ${plan.items.length ? `<p class="note">${esc([[kit.remaining.manual, 'da fare a mano'], [kit.remaining.api, 'applicabili da qui'], [kit.remaining.blocked, 'da correggere'], [kit.remaining.excepted, 'con eccezione'], [kit.remaining.done, 'completati']].filter(([n]) => n).map(([n, label]) => `${n} ${label}`).join(' · '))}</p>` : ''}
  ${plan.items.length ? '' : '<div class="empty"><h2>Nessuna modifica da valutare.</h2><p>I campi con un valore desiderato sono già allineati.</p></div>'}
  <form id="review-form">${kit.accounts.map((account) => `<section class="card profile-account"><h2>${esc(names[plan.items.find((i) => i.channelId === account.channelId)?.platform] || account.platform)} · ${esc(account.account)}</h2>${plan.items.filter((i) => i.channelId === account.channelId).map((i) => profileChange(i, account, outcomes.get(i.id), planId)).join('')}
  ${account.files.length ? `<details class="fold"><summary>File da scaricare</summary><ul class="profile-files">${account.files.map((f) => `<li><a class="text-link" href="${profileFile(f.ref, f.name)}?download=1">${esc(f.role === 'proof' ? 'Prova · ' + f.name : f.name)}</a>${f.note ? `<small>${esc(f.note)}</small>` : ''}</li>`).join('')}</ul></details>` : ''}</section>`).join('')}
@@ -285,7 +293,7 @@ async function profileReview(planId, current) {
   bind('rehearse-profile', async () => {
     const { results, wouldApply, total } = await profileCall('brandProfileApply', { planId, items: refs(ready), dryRun: true });
     const outcome = { would_apply: 'pronto', already_applied: 'già aggiornato', conflict: 'cambiato nel frattempo', blocked: 'non applicabile', skipped: 'richiede una spesa', manual_required: 'da fare a mano' };
-    dialog('Prova senza applicare', `<p>${wouldApply} di ${total} campi possono essere applicati. Nessun profilo è stato modificato.</p><ul>${results.map((r) => `<li>${esc(names[r.platform])} · ${esc(plan.items.find((i) => i.id === r.itemId).label)}: ${outcome[r.outcome]}${r.error ? `. ${esc(r.error.message)}` : r.risk ? '. Il social ha già rifiutato questa modifica.' : ''}</li>`).join('')}</ul>`);
+    dialog('Prova senza applicare', `<p>${wouldApply} di ${total} campi possono essere applicati. Nessun profilo è stato modificato.</p><ul>${results.map((r) => `<li>${esc(names[r.platform])} · ${esc(plan.items.find((i) => i.id === r.itemId).label)}: ${outcome[r.outcome]}${r.error ? `. ${esc(r.error.message)}` : ''}</li>`).join('')}</ul>`);
   });
   bind('apply-profile', async () => {
     if (!$('#apply-confirm').checked) throw Error('Conferma la pubblicazione prima di applicare.');
@@ -302,10 +310,10 @@ async function profileReview(planId, current) {
 function profileChange(item, account, outcome, planId) {
   const kitItem = account.items.find((i) => i.itemId === item.id);
   const selectable = !item.blocked && !item.invalid.length && outcome?.outcome !== 'verified';
-  return `<article class="profile-change"><div class="section-top"><label class="check">${selectable ? `<input type="checkbox" name="item" value="${item.id}">` : ''}<strong>${esc(item.label)}</strong></label><span class="badge ${outcome?.outcome === 'verified' ? 'profile-ok' : 'muted'}">${esc(outcome ? profileOutcome[outcome.outcome] || 'In corso' : item.approval ? 'Approvato' : item.method === 'api' ? 'Applicabile da qui' : 'Da fare a mano')}</span></div>
+  return `<article class="profile-change"><div class="section-top"><label class="check">${selectable ? `<input type="checkbox" name="item" value="${item.id}">` : ''}<strong>${esc(item.label)}</strong></label><span class="badge ${outcome?.outcome === 'verified' ? 'profile-ok' : 'muted'}">${esc(outcome ? profileOutcome[outcome.outcome] || 'In corso' : kitItem.state === 'excepted' ? 'Eccezione' : item.approval ? 'Approvato' : kitItem.state === 'api' ? 'Applicabile da qui' : 'Da fare a mano')}</span></div>
  <div class="comparison"><div><h3>${outcome?.outcome === 'verified' ? 'Prima' : 'Adesso'}</h3>${profileValue(item.before.state === 'read' ? item.before.value ?? '' : item.before.value, planId, 'before-' + item.id)}</div><div><h3>Dopo</h3>${item.after.value !== undefined ? profileValue(item.after.value) : `<img class="profile-image" src="${profileFile(item.after.artworkId || planId, item.after.artworkId ? item.after.name : item.id)}" alt="Nuova immagine">`}</div></div>
- ${item.website?.finalUrl ? `<p class="small">Destinazione: ${esc(item.website.finalUrl)}</p>` : ''}${profileIssues([...item.invalid, ...item.checks])}${outcome?.error ? `<p class="note warning">${esc(outcome.error.message)}</p>` : ''}
- ${item.method === 'manual' || outcome?.fallback ? `<details class="fold"><summary>Come aggiornarlo a mano</summary><ol>${kitItem.manual.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol><div class="actions"><a class="btn secondary" href="${esc(kitItem.manual.url)}" target="_blank" rel="noopener">Apri ${esc(names[item.platform] || item.platform)}</a>${item.after.value !== undefined ? `<button type="button" class="btn secondary" data-copy="${item.id}">Copia testo</button>` : ''}<button type="button" class="btn ghost" data-evidence="${item.id}">Segna come aggiornato</button></div></details>` : ''}</article>`;
+ ${item.website?.finalUrl ? `<p class="small">Destinazione: ${esc(item.website.finalUrl)}</p>` : ''}${profileIssues([...item.invalid, ...item.checks])}${kitItem.refusal ? `<p class="note warning">Il social ha rifiutato questa modifica${kitItem.refusal.providerCode ? ` (errore ${esc(kitItem.refusal.providerCode)})` : ''}. ${esc(kitItem.refusal.next.message)}</p>` : outcome?.error ? `<p class="note warning">${esc(outcome.error.message)}</p>` : ''}
+ ${kitItem.state === 'manual' || (item.method === 'manual' && kitItem.state !== 'done') ? `<details class="fold"><summary>Come aggiornarlo a mano</summary><ol>${kitItem.manual.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol><div class="actions"><a class="btn secondary" href="${esc(kitItem.manual.url)}" target="_blank" rel="noopener">Apri ${esc(names[item.platform] || item.platform)}</a>${item.after.value !== undefined ? `<button type="button" class="btn secondary" data-copy="${item.id}">Copia testo</button>` : ''}<button type="button" class="btn ghost" data-evidence="${item.id}">Segna come aggiornato</button></div></details>` : ''}</article>`;
 }
 function profileEvidence(plan, item) {
   const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
