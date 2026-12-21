@@ -2,13 +2,17 @@
 // approvals are bound to it and older previews stop being applicable.
 // kind: requirement (documented limit), recommendation (documented advice) or
 // assumption (measured or estimated here, always shown as provisional).
-const version = '2026-12-21.1';
+const version = '2026-12-21.2';
 const checkedAt = '2026-12-21';
 const maxAgeDays = 120;
 const docs = {
   facebookPage: 'https://developers.facebook.com/docs/graph-api/reference/page/',
   facebookPicture:
     'https://developers.facebook.com/docs/graph-api/reference/page/picture/',
+  facebookPhotos:
+    'https://developers.facebook.com/docs/graph-api/reference/page/photos/',
+  facebookManage:
+    'https://developers.facebook.com/documentation/pages-api/manage-pages',
   facebookImages: 'https://www.facebook.com/help/125379114252045',
   instagramUser:
     'https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user',
@@ -17,10 +21,12 @@ const docs = {
     'https://help.x.com/en/managing-your-account/how-to-customize-your-profile',
   xImages:
     'https://help.x.com/en/managing-your-account/common-issues-when-uploading-profile-photo',
+  xPricing: 'https://docs.x.com/x-api/getting-started/pricing',
   xCounting: 'https://docs.x.com/fundamentals/counting-characters',
-  tiktokScopes: 'https://developers.tiktok.com/doc/tiktok-api-v2-get-user-info',
+  // Two separate APIs. A scope granted for one does not apply to the other.
+  tiktokDisplay: 'https://developers.tiktok.com/docs/en/tiktok-api-scopes',
   tiktokBusiness:
-    'https://business-api.tiktok.com/portal/docs/permission-scope/v1.3',
+    'https://business-api.tiktok.com/portal/docs/get-profile-data-of-a-tiktok-account/v1.3',
   tiktokLinks:
     'https://ads.tiktok.com/help/article/about-tiktok-account-entitlements',
   youtubeUpdate:
@@ -35,6 +41,10 @@ const recommendation = (source) => ({ kind: 'recommendation', source, confidence
 const assumption = (note, confidence = 'low', source) => ({
   kind: 'assumption', note, confidence, ...(source ? { source } : {}),
 });
+// How far the documentation supports an API write. An unverified write stays
+// manual until the workspace enables its switch for a supervised trial.
+const documented = (...sources) => ({ status: 'documented', sources });
+const unverified = (note, ...sources) => ({ status: 'unverified', note, sources });
 const text = (max, count, basis) => ({ max, count, ...basis });
 // 320 px is a quality floor kept here even where the provider accepts less.
 const square = (canvas, basis) => ({
@@ -103,6 +113,16 @@ const tiktokSteps = (step) =>
   manual('https://www.tiktok.com/', 'Apri il profilo nell’app TikTok.', 'Tocca Modifica profilo.', step);
 const studioSteps = (step) => manual(studio.url, ...studio.profile, step, 'Seleziona Pubblica.');
 
+// Uppercase entries are Page tasks. A photo is uploaded before it is selected.
+const facebookPhoto = ['MANAGE', 'CREATE_CONTENT', 'pages_manage_posts', 'pages_read_engagement', 'pages_show_list'];
+const facebookDetails = {
+  write: 'api', switch: 'META_PROFILE_WRITES', access: ['MANAGE'],
+  evidence: unverified('Meta documents the parameter and the MANAGE task, but not the login permission for this field.', docs.facebookPage, docs.facebookManage),
+};
+const xWrite = {
+  write: 'api', switch: 'X_PROFILE_WRITES',
+  evidence: unverified('X does not document profile updates in the current API reference. The v1.1 methods depend on the plan.', docs.xPricing),
+};
 const field = (label, options) => ({ label, required: false, read: 'api', write: 'manual', ...options });
 const platforms = {
   facebook: {
@@ -118,26 +138,27 @@ const platforms = {
       }),
       url: field('Indirizzo della Pagina', { required: true, targetOptional: true, derived: true }),
       avatar: field('Immagine profilo', {
-        required: true, image: true, write: 'api',
-        access: ['pages_manage_metadata', 'pages_manage_posts'], basis: requirement(docs.facebookPicture),
+        required: true, image: true, write: 'api', access: facebookPhoto,
+        evidence: documented(docs.facebookPicture, docs.facebookPhotos), basis: requirement(docs.facebookPicture),
         manual: facebookSteps('Sostituisci l’immagine del profilo con il file avatar.png.'),
       }),
       cover: field('Copertina', {
-        required: true, image: true, write: 'api',
-        access: ['pages_manage_metadata', 'pages_manage_posts', 'business_management'], basis: requirement(docs.facebookPage),
+        required: true, image: true, write: 'api', switch: 'META_PROFILE_WRITES', access: [...facebookPhoto, 'business_management'],
+        evidence: unverified('Meta asks for EDIT_PROFILE and business_management. EDIT_PROFILE is missing from its current list of Page tasks.', docs.facebookPage, docs.facebookPhotos),
+        basis: requirement(docs.facebookPage),
         manual: facebookSteps('Sostituisci la copertina con il file fornito e controllala su desktop e telefono.'),
       }),
       bio: field('Informazioni brevi', {
-        required: true, write: 'api', provider: 'about', access: ['pages_manage_metadata'],
+        ...facebookDetails, required: true, provider: 'about',
         limit: text(100, 'characters', requirement(docs.facebookPage)),
         manual: facebookSteps('Incolla il testo in Informazioni, nel campo Descrizione.'),
       }),
       description: field('Informazioni aggiuntive', {
-        write: 'api', provider: 'description', access: ['pages_manage_metadata'], basis: requirement(docs.facebookPage),
+        ...facebookDetails, provider: 'description', basis: requirement(docs.facebookPage),
         manual: facebookSteps('Incolla il testo nelle informazioni aggiuntive.'),
       }),
       website: field('Sito web', {
-        required: true, link: true, write: 'api', provider: 'website', access: ['pages_manage_metadata'], basis: requirement(docs.facebookPage),
+        ...facebookDetails, required: true, link: true, provider: 'website', basis: requirement(docs.facebookPage),
         manual: facebookSteps('Inserisci l’indirizzo nel campo Sito web e aprilo da telefono.'),
       }),
       category: field('Categoria', {
@@ -184,9 +205,11 @@ const platforms = {
   },
   x: {
     label: 'X', accountType: 'profile', providers: ['x'],
+    // Every API request can be charged, so none is sent without paidChannelIds.
+    paid: { source: docs.xPricing, note: 'X charges each profile read and each write request.' },
     fields: {
       name: field('Nome', {
-        required: true, write: 'optional', limit: text(50, 'x-weighted', assumption('Limite dell’interfaccia di X.', 'medium')),
+        ...xWrite, required: true, limit: text(50, 'x-weighted', assumption('Limite dell’interfaccia di X.', 'medium')),
         manual: xSteps('Aggiorna il nome.'),
       }),
       handle: field('Nome utente', {
@@ -194,16 +217,16 @@ const platforms = {
         manual: manual('https://x.com/settings/screen_name', 'Aggiorna il nome utente solo dopo una decisione separata: i link esistenti possono interrompersi.'),
       }),
       url: field('Indirizzo del profilo', { required: true, targetOptional: true, derived: true }),
-      avatar: field('Immagine profilo', { required: true, image: true, write: 'optional', manual: xSteps('Sostituisci la foto profilo con avatar.png.') }),
+      avatar: field('Immagine profilo', { ...xWrite, required: true, image: true, manual: xSteps('Sostituisci la foto profilo con avatar.png.') }),
       cover: field('Immagine di copertina', {
-        required: true, image: true, write: 'optional',
+        ...xWrite, required: true, image: true,
         manual: xSteps('Sostituisci la copertina con cover.png senza modificare il ritaglio.'),
       }),
       bio: field('Bio', {
-        required: true, write: 'optional', limit: text(160, 'x-weighted', requirement(docs.xProfile)),
+        ...xWrite, required: true, limit: text(160, 'x-weighted', requirement(docs.xProfile)),
         manual: xSteps('Incolla la bio.'),
       }),
-      website: field('Sito web', { required: true, link: true, write: 'optional', manual: xSteps('Inserisci l’indirizzo nel campo Sito web.') }),
+      website: field('Sito web', { ...xWrite, required: true, link: true, manual: xSteps('Inserisci l’indirizzo nel campo Sito web.') }),
     },
     avatar: square(400, recommendation(docs.xProfile)),
     cover: {
@@ -223,6 +246,7 @@ const platforms = {
       avatar: field('Immagine profilo', { required: true, image: true, manual: tiktokSteps('Sostituisci la foto con avatar.png.') }),
       bio: field('Bio', {
         required: true, preview: { width: 40, lines: 2 },
+        evidence: documented(docs.tiktokBusiness, docs.tiktokDisplay),
         limit: text(80, 'utf16', assumption('Limite indicato dall’interfaccia di TikTok.', 'medium')),
         manual: tiktokSteps('Incolla la bio e verifica che resti su due righe.'),
       }),
@@ -247,11 +271,11 @@ const platforms = {
         manual: studioSteps('In Immagine, scegli Cambia e carica avatar.png.'),
       }),
       cover: field('Banner', {
-        required: true, image: true, write: 'api', basis: requirement(docs.youtubeBanner),
+        required: true, image: true, write: 'api', evidence: documented(docs.youtubeBanner), basis: requirement(docs.youtubeBanner),
         manual: studioSteps('In Immagine banner, scegli Cambia e carica cover.png.'),
       }),
       description: field('Descrizione', {
-        required: true, write: 'api', limit: text(1000, 'utf16', requirement(docs.youtubeUpdate)),
+        required: true, write: 'api', evidence: documented(docs.youtubeUpdate), limit: text(1000, 'utf16', requirement(docs.youtubeUpdate)),
         manual: studioSteps('Incolla la descrizione.'),
       }),
       website: field('Link del canale', {
@@ -279,4 +303,4 @@ function registry(platform) {
     platforms: platform ? { [platform]: platforms[platform] } : platforms,
   };
 }
-module.exports = { version, platforms, platformFor, age, registry };
+module.exports = { version, maxAgeDays, platforms, platformFor, age, registry };

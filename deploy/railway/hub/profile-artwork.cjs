@@ -362,8 +362,7 @@ function createArtwork(sharp) {
 function inputsHash(platform, slot, inputs) {
   return sha256(JSON.stringify([ruleVersion, platforms[platform][slot], inputs]));
 }
-function brief(platform, slot, { style, copy }) {
-  const rule = platforms[platform][slot];
+function brief(platform, slot, { style, copy }, rule = platforms[platform][slot]) {
   return {
     platform, slot, canvas: rule.canvas, minimum: rule.min,
     safeAreas: (rule.views || []).map(({ id, crop, margin, exclusions, kind, confidence }) => ({ id, crop, margin, exclusions, kind, confidence })),

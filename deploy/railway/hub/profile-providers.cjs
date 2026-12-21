@@ -14,6 +14,9 @@ const messages = {
   access_denied: 'L’app non ha accesso a questa funzione del provider.',
   account_mismatch: 'Il collegamento apre un account diverso. Ricollega quello corretto.',
   not_configured: 'Le credenziali dell’app per questo provider non sono configurate.',
+  paid_access_required: 'Questo social può addebitare ogni richiesta. Nessuna lettura senza un’autorizzazione esplicita per questo account.',
+  permission_unverified: 'Non è stato possibile verificare il permesso necessario.',
+  not_returned: 'Il provider non ha restituito il campo.',
   uncertain: 'Il provider non ha confermato la richiesta. Verifica prima di riprovare.',
 };
 class ProviderError extends Error {
@@ -99,8 +102,12 @@ const facebook = {
     }
     let scopes = null;
     try {
-      const { data } = await graph('me/permissions', refreshToken || token);
-      scopes = data.filter((p) => p.status === 'granted').map((p) => p.permission);
+      // Page tasks and login permissions are separate requirements for each field.
+      const [{ data: granted }, { data: pages }] = await Promise.all([
+        graph('me/permissions', refreshToken || token),
+        graph('me/accounts', refreshToken || token, { params: { fields: 'id,tasks', limit: 100 } }),
+      ]);
+      scopes = [...granted.filter((p) => p.status === 'granted').map((p) => p.permission), ...(pages.find((p) => p.id === internalId)?.tasks || [])];
     } catch {}
     return { fields, scopes, url: fields.url?.value || 'https://www.facebook.com/' + internalId };
   },
@@ -190,7 +197,20 @@ const x = {
     }
   },
 };
+// TikTok API for Business and the Display API have separate hosts, tokens and grants.
 const tiktok = {
+  // The grant is checked first: a bio left out of the response is not an empty bio.
+  async granted({ token }) {
+    if (!process.env.TIKTOK_BUSINESS_CLIENT_ID) throw new ProviderError('not_configured');
+    const { body } = await request('https://business-api.tiktok.com/open_api/v1.3/tt_user/token_info/get/', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ app_id: process.env.TIKTOK_BUSINESS_CLIENT_ID, access_token: token }),
+    }).catch(() => {
+      throw new ProviderError('permission_unverified');
+    });
+    if (body.code !== 0 || typeof body.data?.scope !== 'string') throw new ProviderError('permission_unverified', body.code);
+    return body.data.scope.split(',').map((s) => s.trim());
+  },
   async business({ token, internalId }, fields) {
     const url = new URL('https://business-api.tiktok.com/open_api/v1.3/business/get/');
     url.searchParams.set('business_id', internalId);
@@ -218,9 +238,15 @@ const tiktok = {
     const load = (fields) => (business ? tiktok.business : tiktok.display)(channel, fields);
     const user = await load(business ? ['username', 'display_name', 'profile_image'] : ['open_id', 'display_name', 'avatar_large_url']);
     // Bio needs an extra grant. Its absence must not hide the rest of the profile.
-    const extra = await load(business ? ['bio_description'] : ['username', 'bio_description']).catch((e) => {
+    const extra = await (async () => {
+      if (business && !(await tiktok.granted(channel)).includes('user.info.profile'))
+        throw new ProviderError('permission_required', 'user.info.profile');
+      const data = await load(business ? ['bio_description'] : ['username', 'bio_description']);
+      if (typeof data.bio_description !== 'string') throw new ProviderError('not_returned');
+      return data;
+    })().catch((e) => {
       if (e.code === 'reconnect_required') throw e;
-      return e;
+      return e instanceof ProviderError ? e : new ProviderError('provider_unavailable');
     });
     const denied = extra instanceof ProviderError;
     const username = business ? user.username : extra.username || channel.profile;
@@ -307,21 +333,25 @@ function createProviders({ db, dep, service }) {
   // Say how a field can be changed now, before anyone approves it.
   function capability(platform, key, scopes) {
     const rule = platforms[platform].fields[key];
-    if (rule.write === 'api') {
-      const missing = scopes ? (rule.access || []).filter((s) => !scopes.includes(s)) : [];
-      return missing.length
-        ? { method: 'manual', code: 'permission_required', missing }
-        : { method: 'api', verified: !rule.access || !!scopes };
-    }
-    if (rule.write === 'optional')
-      return process.env.X_PROFILE_WRITES === 'true'
-        ? { method: 'api', verified: false }
-        : { method: 'manual', code: 'write_disabled' };
-    return { method: 'manual', code: 'not_supported' };
+    if (rule.write !== 'api') return { method: 'manual', code: 'not_supported' };
+    if (rule.switch && process.env[rule.switch] !== 'true') return { method: 'manual', code: 'write_unverified', switch: rule.switch };
+    if (rule.access && !scopes) return { method: 'manual', code: 'permission_unverified' };
+    const missing = (rule.access || []).filter((s) => !scopes.includes(s));
+    return missing.length
+      ? { method: 'manual', code: 'permission_required', missing }
+      : { method: 'api', verified: rule.evidence.status === 'documented' };
   }
-  async function inspect(org, channel) {
+  // The only way to a provider. A paid network is refused here, before any client
+  // exists, unless this request names the account.
+  function charge(channel, paid) {
+    if (!platforms[platformFor(channel.providerIdentifier)].paid) return;
+    if (!paid?.channelIds.includes(channel.id)) throw new ProviderError('paid_access_required');
+    paid.requests++;
+  }
+  async function inspect(org, channel, paid) {
     const platform = platformFor(channel.providerIdentifier);
     try {
+      charge(channel, paid);
       const secrets = await load(org, channel.id);
       const result = await adapters[platform].read(secrets, dep);
       if (result.account && result.account !== secrets.internalId) throw new ProviderError('account_mismatch');
@@ -331,8 +361,9 @@ function createProviders({ db, dep, service }) {
       return { ok: false, error: problem(error), reconnect: ['reconnect_required', 'account_mismatch'].includes(error.code) };
     }
   }
-  async function write(org, channel, key, value) {
+  async function write(org, channel, key, value, paid) {
     try {
+      charge(channel, paid);
       await adapters[platformFor(channel.providerIdentifier)].write(await load(org, channel.id), key, value, dep);
       return { accepted: true };
     } catch (error) {
@@ -342,4 +373,4 @@ function createProviders({ db, dep, service }) {
   }
   return { inspect, write, capability };
 }
-module.exports = { createProviders, messages };
+module.exports = { createProviders, messages, problem, ProviderError };

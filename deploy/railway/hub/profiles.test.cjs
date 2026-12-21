@@ -29,6 +29,25 @@ test('every rule states its source or that it is an assumption', () => {
   assert.equal(rules.platforms.tiktok.cover, undefined);
 });
 
+test('undocumented writes stay manual and paid networks need consent for each call', async () => {
+  const { createProviders } = require('./profile-providers.cjs');
+  const reached = [];
+  const providers = createProviders({ dep: (name) => reached.push(name), db: { integration: { findFirst: () => reached.push('db') } }, service: () => {} });
+  const all = Object.values(rules.platforms).flatMap((p) => Object.values(p.fields)).filter((f) => f.write === 'api');
+  for (const f of all) {
+    assert.ok(['documented', 'unverified'].includes(f.evidence.status) && f.evidence.sources.length, f.label);
+    assert.equal(!!f.switch, f.evidence.status === 'unverified', f.label + ' needs a switch when its permission is not documented');
+  }
+  assert.equal(providers.capability('facebook', 'avatar', null).code, 'permission_unverified');
+  assert.equal(providers.capability('facebook', 'bio', ['MANAGE']).code, 'write_unverified');
+  const channel = { id: 'x-1', providerIdentifier: 'x' };
+  for (const paid of [undefined, { channelIds: [], requests: 0 }, { channelIds: ['x-2'], requests: 0 }]) {
+    assert.equal((await providers.inspect('org', channel, paid)).error.code, 'paid_access_required');
+    assert.equal((await providers.write('org', channel, 'bio', 'Testo', paid)).error.code, 'paid_access_required');
+  }
+  assert.deepEqual(reached, [], 'The refusal comes before credentials or a client are loaded');
+});
+
 test('copy uses the counting method of each network', () => {
   assert.equal(count('Vai su https://trail.example.org/percorsi/facili/lunghi', 'x-weighted', dep), 30);
   assert.equal(count('🥾🥾', 'utf16'), 4);

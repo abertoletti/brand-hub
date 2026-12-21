@@ -39,18 +39,20 @@ brandhub posts update --brand ID --file change.json --confirm
 brandhub calendar --brand ID [--from ISO --to ISO]
 brandhub analytics --brand ID [--channel ID] [--post ID] [--days 30]
 brandhub profiles rules [--platform x]
-brandhub profiles inspect --brand ID [--channels ID,ID] [--cached]
+brandhub profiles inspect --brand ID [--channels ID,ID] [--cached] [--allow-paid ID,ID]
 brandhub profiles compose --brand ID [--channels ID,ID]
 brandhub profiles save --brand ID --file settings.json
 brandhub profiles artwork --brand ID --channel ID --slot avatar|cover [--headline TEXT] [--message TEXT] [--background ASSET --focal 0.5,0.4] [--position X,Y]
+brandhub profiles calibrate --brand ID --channel ID --view desktop|mobile (--screenshot ASSET --observed ISO --cover X,Y,W,H [--avatar CX,CY,R] [--overlays X,Y,W,H;X,Y,W,H] | --reset)
 brandhub profiles image REF NAME --brand ID --output FILE
-brandhub profiles plan --brand ID [--channels ID,ID] [--fields bio,cover] [--restore WRITE_ID]
+brandhub profiles plan --brand ID [--channels ID,ID] [--fields bio,cover] [--restore WRITE_ID] [--allow-paid ID,ID]
 brandhub profiles plans [PLAN] --brand ID
 brandhub profiles review PLAN --brand ID (--approve ITEM,ITEM|ready | --reject ITEM,ITEM --feedback TEXT) --confirm
-brandhub profiles apply PLAN --brand ID --items ITEM,ITEM|approved [--retry] --confirm
+brandhub profiles apply PLAN --brand ID --items ITEM,ITEM|approved [--retry] [--allow-paid ID,ID] --confirm
 brandhub profiles evidence PLAN --brand ID --item ITEM --observed ISO --note TEXT [--screenshot ASSET] --confirm
 brandhub profiles kit PLAN --brand ID [--output DIR]
-brandhub profiles drift --brand ID [--channels ID,ID] [--cached]
+brandhub profiles drift --brand ID [--channels ID,ID] [--cached] [--allow-paid ID,ID]
+ --allow-paid authorizes charged X requests for the listed accounts, for that command only.
 Use --file - for JSON on stdin. Check the schema with brandhub tools TOOL.
 Preparing a post never saves it. Keep editionId and editionVersion for an episode.
 BRANDHUB_URL and BRANDHUB_KEY_FILE or BRANDHUB_API_KEY override the saved profile.`;
@@ -204,7 +206,7 @@ async function main(argv) {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (!arg.startsWith('--')) args.push(arg);
-    else if (['--confirm', '--cached', '--retry'].includes(arg))
+    else if (['--confirm', '--cached', '--retry', '--reset'].includes(arg))
       opts[arg.slice(2)] = true;
     else if (arg === '--help') return help;
     else {
@@ -315,18 +317,29 @@ async function main(argv) {
     const csv = (s) => s?.split(',').map((part) => part.trim());
     const channelIds = csv(opts.channels);
     const live = opts.cached ? false : undefined;
+    const paidChannelIds = csv(opts['allow-paid']);
     const pair = (s) => {
       if (s === undefined) return undefined;
       const [x, y] = s.split(',').map(Number);
       return { x, y };
     };
     if (action === 'inspect')
-      return call('brandProfileInspect', { brandId, channelIds, live });
+      return call('brandProfileInspect', {
+        brandId,
+        channelIds,
+        live,
+        paidChannelIds,
+      });
     if (action === 'compose')
       return call('brandProfileCompose', { brandId, channelIds });
     if (action === 'save') return call('brandProfileSave', await scopedInput());
     if (action === 'drift')
-      return call('brandProfileDrift', { brandId, channelIds, live });
+      return call('brandProfileDrift', {
+        brandId,
+        channelIds,
+        live,
+        paidChannelIds,
+      });
     if (action === 'artwork') {
       if (!['avatar', 'cover'].includes(opts.slot))
         throw Error('Use --slot avatar or --slot cover');
@@ -347,6 +360,24 @@ async function main(argv) {
         surface: opts.surface,
       });
     }
+    if (action === 'calibrate') {
+      const box = (s) => {
+        const [x, y, w, h] = s.split(',').map(Number);
+        return { x, y, w, h };
+      };
+      const [cx, cy, r] = opts.avatar?.split(',').map(Number) || [];
+      return call('brandProfileCalibrate', {
+        brandId,
+        channelId: opts.channel,
+        view: opts.view,
+        reset: opts.reset,
+        screenshotAssetId: opts.screenshot,
+        observedAt: opts.observed && new Date(opts.observed).toISOString(),
+        cover: opts.cover && box(opts.cover),
+        avatar: opts.avatar && { cx, cy, r },
+        overlays: opts.overlays?.split(';').map(box),
+      });
+    }
     if (action === 'image') {
       if (!opts.output) throw Error('Specify --output FILE');
       const file = await download(brandId, value, args[3]);
@@ -359,6 +390,7 @@ async function main(argv) {
         channelIds,
         fields: csv(opts.fields),
         restoreWriteId: opts.restore,
+        paidChannelIds,
       });
     if (action === 'plans')
       return call('brandProfilePlanGet', { brandId, planId: value });
@@ -410,6 +442,7 @@ async function main(argv) {
         planId: value,
         items,
         retry: opts.retry,
+        paidChannelIds,
         confirm: true,
       });
       // Scripts can tell a partial update from a complete one.

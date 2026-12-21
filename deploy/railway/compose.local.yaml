@@ -34,8 +34,8 @@ services:
       FACEBOOK_APP_ID: ${BRAND_HUB_LOCAL_FACEBOOK_APP_ID:-}
       FACEBOOK_APP_SECRET: ${BRAND_HUB_LOCAL_FACEBOOK_APP_SECRET:-}
       META_INCLUDE_BUSINESS_PORTFOLIOS: 'false'
-      # Optional profile access. Enable each one after the provider approves it.
-      META_INCLUDE_PROFILE_MANAGEMENT: ${BRAND_HUB_LOCAL_META_PROFILE_MANAGEMENT:-false}
+      # Optional profile access. See skills/brand-hub/references/profiles.md first.
+      META_PROFILE_WRITES: ${BRAND_HUB_LOCAL_META_PROFILE_WRITES:-false}
       TIKTOK_BUSINESS_INCLUDE_PROFILE: ${BRAND_HUB_LOCAL_TIKTOK_PROFILE:-false}
       X_PROFILE_WRITES: ${BRAND_HUB_LOCAL_X_PROFILE_WRITES:-false}
     volumes:

@@ -12,16 +12,13 @@ test('TikTok Business requests profile insights and preserves the registered cal
   assert.equal(params.get('redirect_uri'), 'https://hub.example.org/integrations/social/tiktok-business/');
 });
 
-test('profile grants stay out of the consent request until they are enabled', () => {
-  const { FacebookProvider } = require('/app/apps/backend/dist/libraries/nestjs-libraries/src/integrations/social/facebook.provider');
-  const scopes = () => [...new FacebookProvider().scopes, ...new TiktokBusinessProvider().scopes];
-  const optional = ['pages_manage_metadata', 'user.info.profile'];
-  assert.deepEqual(scopes().filter((s) => optional.includes(s)), []);
-  Object.assign(process.env, { META_INCLUDE_PROFILE_MANAGEMENT: 'true', TIKTOK_BUSINESS_INCLUDE_PROFILE: 'true' });
+test('TikTok bio access stays out of the consent request until it is enabled', () => {
+  const requested = () => new TiktokBusinessProvider().scopes.includes('user.info.profile');
+  assert.equal(requested(), false);
+  process.env.TIKTOK_BUSINESS_INCLUDE_PROFILE = 'true';
   try {
-    assert.deepEqual(scopes().filter((s) => optional.includes(s)), optional);
+    assert.equal(requested(), true);
   } finally {
-    delete process.env.META_INCLUDE_PROFILE_MANAGEMENT;
     delete process.env.TIKTOK_BUSINESS_INCLUDE_PROFILE;
   }
 });

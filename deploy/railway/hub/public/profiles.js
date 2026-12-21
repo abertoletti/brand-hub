@@ -3,11 +3,11 @@ const profileStatus = {
   matching: ['Allineato', 'ok'], observed: ['Letto', 'ok'], owner_evidence: ['Confermato a mano', 'manual'],
   missing: ['Vuoto', 'gap'], different: ['Diverso', 'gap'], needs_review: ['Da guardare', 'gap'], no_target: ['Da definire', 'gap'],
   unreadable: ['Non leggibile', 'unknown'], unsupported: ['Non esposto dal social', 'unknown'], stale: ['Da rileggere', 'unknown'],
-  reconnect_required: ['Da ricollegare', 'unknown'], exception: ['Eccezione', 'manual'], not_checked: ['Mai letto', 'unknown'],
+  reconnect_required: ['Da ricollegare', 'unknown'], skipped: ['Non letto', 'manual'], exception: ['Eccezione', 'manual'], not_checked: ['Mai letto', 'unknown'],
 };
 const profileOutcome = {
   verified: 'Applicato e verificato', unverified: 'Inviato, non ancora visibile', needs_review: 'Da confermare a occhio',
-  conflict: 'Profilo cambiato nel frattempo', failed: 'Non applicato', manual_required: 'Da aggiornare a mano', in_progress: 'In corso',
+  conflict: 'Profilo cambiato nel frattempo', failed: 'Non applicato', manual_required: 'Da aggiornare a mano', skipped: 'Saltato: richiesta a pagamento', in_progress: 'In corso',
 };
 const profileCall = (operation, body = {}) =>
   api('/profiles/' + operation, { method: 'POST', body: JSON.stringify({ brandId: brand.id, ...body }) });
@@ -79,6 +79,7 @@ function profileAudit(report, plans) {
   for (const account of accounts) {
     bind('edit-' + account.channelId, () => profileEdit(account, report));
     bind('art-' + account.channelId, () => profileArtwork(account));
+    bind('paid-' + account.channelId, () => profilePaid(account));
   }
 }
 function profileAccount(account) {
@@ -89,12 +90,24 @@ function profileAccount(account) {
  <div class="section-top"><div class="channel-name">${platform(channel)}<div><h2 id="account-${esc(account.channelId)}">${esc(account.account)}</h2><small>${esc(account.label)} · letto: ${profileDate(account.readAt)}</small></div></div>
  <span class="badge ${r.ready ? 'profile-ok' : 'muted'}">${r.ready ? 'Pronto' : `${done} di ${r.required}`}</span></div>
  ${c.error ? `<p class="note warning">${esc(c.error.message)}${c.action ? ` <a class="text-link" href="${esc(c.action.url)}">Ricollega</a>` : ''}</p>` : ''}
+ ${c.skipped ? `<p class="note">${esc(c.skipped.message)} Puoi usare il confronto e il kit manuale. <button class="btn ghost" id="paid-${esc(account.channelId)}">Leggi a pagamento</button></p>` : ''}
  <div class="profile-table" role="table" aria-label="Campi di ${esc(account.label)}"><div role="row" class="profile-row profile-head"><span role="columnheader">Campo</span><span role="columnheader">Sul profilo</span><span role="columnheader">Desiderato</span><span role="columnheader">Stato</span></div>
  ${account.fields.map((f) => `<div role="row" class="profile-row"><strong role="cell">${esc(f.label)}${f.required ? '' : '<small>Facoltativo</small>'}</strong>
  <div role="cell" data-label="Sul profilo">${profileValue(f.current?.value ?? (f.current ? '' : null), account.channelId, f.field)}</div>
  <div role="cell" data-label="Desiderato">${f.status === 'observed' ? '' : profileTarget(f.desired)}</div>
- <div role="cell">${profileBadge(f.exception && f.status !== 'matching' ? 'exception' : c.liveStatus === 'not_checked' && f.status === 'unreadable' ? 'not_checked' : f.status)}${f.exception ? `<small>Eccezione: ${esc(f.exception.reason)}</small>` : f.evidence && f.status === 'owner_evidence' ? `<small>${esc(f.evidence.note)} · ${profileDate(f.evidence.observedAt)}</small>` : f.reason ? `<small>${esc(f.reason.message)}</small>` : f.action && f.action.code !== 'reconnect' ? `<small>${esc(f.action.message)}</small>` : ''}</div></div>`).join('')}</div>
+ <div role="cell">${profileBadge(f.exception && f.status !== 'matching' ? 'exception' : c.liveStatus === 'not_checked' && f.status === 'unreadable' ? 'not_checked' : f.status)}${f.exception ? `<small>Eccezione: ${esc(f.exception.reason)}</small>` : f.evidence && f.status === 'owner_evidence' ? `<small>${esc(f.evidence.note)} · ${profileDate(f.evidence.observedAt)}</small>` : f.reason && f.status !== 'skipped' ? `<small>${esc(f.reason.message)}</small>` : f.action && !['reconnect', 'allow_paid_read'].includes(f.action.code) ? `<small>${esc(f.action.message)}</small>` : ''}</div></div>`).join('')}</div>
  <div class="actions"><button class="btn secondary" id="edit-${esc(account.channelId)}">Modifica testi</button><button class="btn secondary" id="art-${esc(account.channelId)}">Prepara un’immagine</button></div></section>`;
+}
+function profilePaid(account) {
+  dialog('Lettura a pagamento', `<form id="paid-form"><p>${esc(account.label)} può addebitare questa lettura sul credito dell’app. L’autorizzazione vale una volta e solo per ${esc(account.account)}.</p><label class="check"><input type="checkbox" id="paid-confirm">Autorizzo una lettura a pagamento.</label><button class="btn" type="submit">Leggi adesso</button></form>`);
+  submitForm('#paid-form', async () => {
+    if (!$('#paid-confirm').checked) throw Error('Conferma la lettura a pagamento.');
+    const channelIds = [account.channelId];
+    await profileCall('brandProfileInspect', { channelIds, paidChannelIds: channelIds });
+    $('#dialog').close();
+    await renderProfiles();
+    toast('Lettura completata.');
+  });
 }
 function profileEdit(account, report) {
   const settings = report.settings.channels[account.channelId];

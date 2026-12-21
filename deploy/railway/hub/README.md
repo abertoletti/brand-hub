@@ -115,12 +115,18 @@ since the review, and reads it again afterwards. The rules in `profile-rules.cjs
 carry a version, a source or an explicit assumption, and a review date. Bump the
 version with every change: existing approvals then need a new review.
 
-Three environment variables are off by default. `META_INCLUDE_PROFILE_MANAGEMENT`
-adds `pages_manage_metadata` to the Facebook consent.
-`TIKTOK_BUSINESS_INCLUDE_PROFILE` adds `user.info.profile` to read the TikTok bio.
-Enable each after the provider approves it, then reconnect the account.
-`X_PROFILE_WRITES` attempts approved changes on X through its v1.1 API, whose
-availability depends on the plan. X bills profile reads.
+Three environment variables are off by default. `META_PROFILE_WRITES`
+tries approved changes to the Facebook Page text, website and cover, whose exact
+permission Meta does not document. It requests no additional scope.
+`TIKTOK_BUSINESS_INCLUDE_PROFILE` adds `user.info.profile` to read the TikTok bio
+through the API for Business. Enable it after TikTok approves the scope, then
+reconnect the account. `X_PROFILE_WRITES` tries approved changes on X through its
+v1.1 API, whose availability depends on the plan.
+
+Requests to X can be charged. `charge()` in `profile-providers.cjs` refuses them
+unless the current call names the account in `paidChannelIds`. No setting turns
+paid access on permanently. The Analytics screen and `brandAnalytics` predate this
+rule and also load X metrics. Set `DISABLE_X_ANALYTICS=true` to stop them.
 
 Connections use existing registered Facebook/YouTube redirect URLs. Nginx routes
 only `hub_` state callbacks to Hub; ordinary Postiz callbacks keep their original
@@ -184,7 +190,7 @@ manage all its brands. The remote self-hosted relay is unchanged.
 | Templates | `brandArtworkCreate` | Save an `avatar` or `banner` in the library using the current brand version. With `channelId`, prepare a private image, proofs and clean files for that account. |
 | Channels | `brandChannelList`, `brandChannelAssign`, `brandChannelLookup` | Manage assignments and look up provider options from `integrationSchema`. |
 | Existing grants | `brandConnectionList`, `brandConnectionRefresh`, `brandConnectionAssign` | Inspect authorized Meta and Google connections, refresh their inventory and import resources. |
-| Social profiles | `brandProfileRules`, `brandProfileInspect`, `brandProfileCompose`, `brandProfileSave`, `brandProfileImage`, `brandProfilePlan`, `brandProfilePlanGet`, `brandProfileReview`, `brandProfileApply`, `brandProfileEvidence`, `brandProfileKit`, `brandProfileDrift` | Follow the [profiles guide](../../../skills/brand-hub/references/profiles.md). |
+| Social profiles | `brandProfileRules`, `brandProfileInspect`, `brandProfileCompose`, `brandProfileSave`, `brandProfileCalibrate`, `brandProfileImage`, `brandProfilePlan`, `brandProfilePlanGet`, `brandProfileReview`, `brandProfileApply`, `brandProfileEvidence`, `brandProfileKit`, `brandProfileDrift` | Follow the [profiles guide](../../../skills/brand-hub/references/profiles.md). |
 | YouTube | `brandYouTubePreview`, `brandYouTubeApply` | Review and apply explicitly confirmed channel branding. |
 | Editorial | `brandEditorialList`, `brandEditorialTasks`, `brandSeriesSave`, `brandEpisodeGet`, `brandEpisodeSave`, `brandEditionSave`, `brandEditorialReview` | Read the plan, tasks and available formats. Create a series with one draft per idea, review decisions and prepare editions by account and format. |
 | Legacy drafts | `brandContentList`, `brandContentGet`, `brandContentCreate`, `brandContentUpdate` | Read earlier proposals and maintain standalone drafts. |

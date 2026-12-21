@@ -8,18 +8,20 @@ async function startProviders(png) {
   const state = {
     dispatched: new Set(),
     writes: [],
+    // Every request to X counts, whatever its answer.
+    xRequests: 0,
     images: new Map(),
     fb: {
       id: '9001', name: 'Trail Notes', username: 'trailnotes', about: 'Vecchio testo', website: 'https://trail.example.org/',
       link: 'https://www.facebook.com/trailnotes', category: 'Blog', cover: 'fb-cover', picture: 'fb-avatar',
-      scopes: ['pages_show_list', 'pages_manage_posts', 'business_management'], fail: {}, photos: 0,
+      scopes: ['pages_show_list', 'pages_manage_posts', 'pages_read_engagement', 'business_management'], tasks: ['CREATE_CONTENT', 'MANAGE'], fail: {}, photos: 0,
     },
     ig: { id: '9002', username: 'trailnotes', name: 'Trail Notes', biography: 'Sentieri facili.', profile_picture_url: 'https://img.example.net/ig-avatar' },
     x: {
       id: '9003', username: 'trailnotes', name: 'Trail Notes', description: 'Vecchia bio https://t.co/a1', url: 'https://t.co/b2',
       avatar: 'x-avatar', banner: null, mode: 'ok',
     },
-    tt: { id: '9004', username: 'trailnotes', display_name: 'Trail Notes', bio_description: 'Sentieri', scope: false },
+    tt: { id: '9004', username: 'trailnotes', display_name: 'Trail Notes', bio_description: 'Sentieri', scopes: 'user.info.basic,user.info.username', omit: false },
     yt: { id: 'UC9005', title: 'Trail Notes', customUrl: '@trailnotes', revoked: true, settings: { channel: { description: 'Descrizione precedente', keywords: 'sentieri', defaultLanguage: 'it' } }, avatar: 'yt-avatar' },
     x2: { id: '9103', username: 'other' },
   };
@@ -42,6 +44,7 @@ async function startProviders(png) {
       const { fb, ig } = state;
       const id = path.split('/')[2];
       if (path.endsWith('/me/permissions')) return { json: { data: fb.scopes.map((permission) => ({ permission, status: 'granted' })) } };
+      if (path.endsWith('/me/accounts')) return { json: { data: [{ id: fb.id, tasks: fb.tasks }] } };
       if (id === ig.id) return { json: ig };
       if (method === 'GET') {
         if (path.endsWith('/call_to_actions')) return oauthError(10);
@@ -67,6 +70,7 @@ async function startProviders(png) {
       return { json: { success: true } };
     },
     'api.x.com'({ method, path, body, type, headers }) {
+      state.xRequests++;
       const other = /oauth_token="other"/.test(headers.authorization);
       const x = other ? state.x2 : state.x;
       if (x.mode === 'revoked') return { status: 401, json: { errors: [{ code: 89 }] } };
@@ -88,10 +92,13 @@ async function startProviders(png) {
       if (x.mode === 'lost') return { status: 503, json: {} };
       return { json: {} };
     },
-    'business-api.tiktok.com'({ query }) {
+    'business-api.tiktok.com'({ path, query, body }) {
       const { tt } = state;
-      if (JSON.parse(query.get('fields')).includes('bio_description') && !tt.scope) return { json: { code: 40130, message: 'fixture', data: {} } };
-      return { json: { code: 0, data: { username: tt.username, display_name: tt.display_name, profile_image: url('tt-avatar'), bio_description: tt.bio_description } } };
+      if (path.endsWith('/tt_user/token_info/get/'))
+        return { json: JSON.parse(body).app_id === 'tt-app' ? { code: 0, data: { scope: tt.scopes } } : { code: 40002, message: 'fixture' } };
+      const bio = JSON.parse(query.get('fields')).includes('bio_description');
+      if (bio && !tt.scopes.includes('user.info.profile')) throw Error('Bio requested without its grant');
+      return { json: { code: 0, data: { username: tt.username, display_name: tt.display_name, profile_image: url('tt-avatar'), ...(bio && !tt.omit ? { bio_description: tt.bio_description } : {}) } } };
     },
     'youtube.googleapis.com'({ method, path, body }) {
       const { yt } = state;

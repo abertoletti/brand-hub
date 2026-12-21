@@ -15,8 +15,9 @@ const mark = (size, color = '#c2410c') => sharp(Buffer.from(`<svg xmlns="http://
 
 async function test() {
   assert.equal(process.env.BRAND_HUB_TEST_DB, 'disposable');
-  Object.assign(process.env, { X_API_KEY: 'k', X_API_SECRET: 's', YOUTUBE_CLIENT_ID: 'c', YOUTUBE_CLIENT_SECRET: 's' });
+  Object.assign(process.env, { X_API_KEY: 'k', X_API_SECRET: 's', YOUTUBE_CLIENT_ID: 'c', YOUTUBE_CLIENT_SECRET: 's', TIKTOK_BUSINESS_CLIENT_ID: 'tt-app' });
   delete process.env.X_PROFILE_WRITES;
+  delete process.env.META_PROFILE_WRITES;
   const net = await startProviders(png);
   const db = new (dep('@prisma/client').PrismaClient)();
   const app = dep('express')();
@@ -96,11 +97,13 @@ async function test() {
   const save = async (data) => send({ version: (await mine('inspect', '--cached')).kitVersion, ...data }, 'profiles', 'save', '--brand', brand.id);
   const item = (plan, platform, key) => plan.items.find((i) => i.platform === platform && i.field === key);
 
+  const pay = ['--allow-paid', ids.x];
+
   // P0: live audit.
   const rules = await cli('profiles', 'rules', '--platform', 'youtube');
   assert.deepEqual(rules.platforms.youtube.cover.canvas, [2560, 1440]);
   const cold = await mine('inspect', '--cached');
-  assert.ok(cold.accounts.every((a) => a.connection.liveStatus === 'not_checked' && a.readiness.verified === 0));
+  assert.ok(cold.accounts.every((a) => a.connection.liveStatus === (a.platform === 'x' ? 'skipped' : 'not_checked') && a.readiness.verified === 0));
   let report = await mine('inspect');
   assert.equal(report.accounts.length, 5);
   assert.equal(new Set(report.accounts.map((a) => a.channelId)).size, 5);
@@ -115,17 +118,29 @@ async function test() {
   assert.equal(youtube.readiness.ready, false);
   assert.equal(field(report, 'facebook', 'bio').current.value, 'Vecchio testo');
   assert.equal(field(report, 'facebook', 'website').status, 'matching', 'A trailing slash is not a difference');
-  assert.deepEqual(field(report, 'facebook', 'bio').write.missing, ['pages_manage_metadata']);
+  // Only the write documented with its permissions is available by default.
+  assert.equal(field(report, 'facebook', 'avatar').write.method, 'api');
+  for (const key of ['cover', 'bio', 'description', 'website'])
+    assert.deepEqual(field(report, 'facebook', key).write, { method: 'manual', code: 'write_unverified', switch: 'META_PROFILE_WRITES' });
   assert.equal(field(report, 'facebook', 'action').status, 'unreadable');
   assert.equal(field(report, 'instagram', 'website').status, 'missing');
-  assert.equal(field(report, 'x', 'website').status, 'matching', 'The short link is expanded');
-  assert.equal(field(report, 'x', 'bio').current.value, 'Vecchia bio https://old.example.org');
-  assert.equal(field(report, 'x', 'cover').status, 'missing');
   assert.equal(field(report, 'tiktok', 'bio').reason.code, 'permission_required');
   assert.equal(field(report, 'tiktok', 'website').status, 'unsupported');
   assert.equal(field(report, 'tiktok', 'cover'), undefined);
   assert.equal(field(report, 'instagram', 'cover'), undefined);
   assert.ok(net.dispatched.has('img.example.net'), 'Remote images use the SSRF-safe dispatcher');
+  // Instagram and Facebook data must not depend on X, and X must explain itself.
+  const quiet = report.accounts.find((a) => a.platform === 'x');
+  assert.equal(quiet.connection.liveStatus, 'skipped');
+  assert.equal(quiet.connection.skipped.code, 'paid_access_required');
+  for (const f of quiet.fields) {
+    assert.equal(f.status, 'skipped');
+    assert.equal(f.current, null, 'A skipped read has no value, not an empty one');
+    assert.equal(f.reason.code, 'paid_access_required');
+    assert.equal(f.action.parameter, 'paidChannelIds');
+  }
+  assert.deepEqual(quiet.readiness.gaps, []);
+  assert.equal(quiet.readiness.unknown.length, quiet.readiness.required);
   // One restricted field must not hide the others.
   net.fb.fail.read = 'category';
   report = await mine('inspect', '--channels', ids.facebook);
@@ -137,6 +152,19 @@ async function test() {
   await assert.rejects(cli('call', 'brandYouTubePreview', JSON.stringify({ brandId: brand.id, channelId: ids.youtube })), /409 reconnect_required/);
   console.log('Live audit, expired grant and partial permissions passed');
 
+  // Page tasks count as much as login permissions.
+  net.fb.tasks = ['CREATE_CONTENT'];
+  assert.deepEqual(field(await mine('inspect', '--channels', ids.facebook), 'facebook', 'avatar').write.missing, ['MANAGE']);
+  net.fb.tasks = ['CREATE_CONTENT', 'MANAGE'];
+  // The Business API bio needs its own grant, and a missing value is not an empty bio.
+  net.tt.scopes += ',user.info.profile';
+  assert.equal(field(await mine('inspect', '--channels', ids.tiktok), 'tiktok', 'bio').current.value, 'Sentieri');
+  net.tt.omit = true;
+  const omitted = field(await mine('inspect', '--channels', ids.tiktok), 'tiktok', 'bio');
+  assert.deepEqual([omitted.status, omitted.reason.code], ['unreadable', 'not_returned']);
+  net.tt.omit = false;
+  net.tt.scopes = 'user.info.basic,user.info.username';
+
   // Permissions and brand isolation.
   const reader = await issue({ brandIds: [brand.id] });
   const writer = await issue({ brandIds: [brand.id], write: true });
@@ -146,6 +174,50 @@ async function test() {
   await assert.rejects(cli('profiles', 'inspect', '--brand', brand.id, '--channels', ids.other), /403 channel_not_assigned/);
   await assert.rejects(cliAs(outsider, 'call', 'brandProfileInspect', JSON.stringify({ brandId: brand.id })), /403/);
   await assert.rejects(cliAs(outsider, 'call', 'brandProfileImage', JSON.stringify({ brandId: rival.id, ref: ids.x, name: 'avatar' })), /404/);
+
+  // No request that can be charged leaves without consent, even with X writes on.
+  process.env.X_PROFILE_WRITES = 'true';
+  await save({ channelId: ids.x, fields: { bio: 'Una bio per X.' } });
+  await mine('compose');
+  await mine('drift');
+  const free = await mine('plan');
+  const draft = item(free, 'x', 'bio');
+  assert.deepEqual([draft.method, draft.methodReason, draft.before.state, draft.before.value, draft.blocked], ['manual', 'paid_access_required', 'skipped', null, false]);
+  assert.ok(draft.checks.some((c) => c.code === 'paid_read_skipped'));
+  const guideX = (await mine('kit', free.id)).accounts.find((a) => a.platform === 'x');
+  assert.equal(guideX.items.find((i) => i.field === 'bio').copy, 'Una bio per X.');
+  assert.ok(guideX.items.every((i) => i.manual.steps.length));
+  await mine('review', free.id, '--approve', draft.id, '--confirm');
+  for (const more of [[], ['--retry']]) {
+    const attempt = JSON.parse((await run(all, '', ['profiles', 'apply', free.id, '--brand', brand.id, '--items', draft.id, '--confirm', ...more])).stdout);
+    assert.deepEqual([attempt.results[0].outcome, attempt.paidRequests], ['manual_required', 0]);
+  }
+  // The owner can finish by hand and record it without a paid read.
+  await mine('evidence', free.id, '--item', draft.id, '--observed', new Date().toISOString(), '--note', 'Aggiornata nell’app', '--confirm');
+  assert.equal(field(await mine('inspect'), 'x', 'bio').status, 'owner_evidence');
+  const dashboard = (operation, body = {}) => fetch(origin + '/hub/api/profiles/' + operation, {
+    method: 'POST', headers: { origin: process.env.FRONTEND_URL, 'content-type': 'application/json' }, body: JSON.stringify({ brandId: brand.id, ...body }),
+  });
+  for (const [operation, body] of [['brandProfileInspect', { live: false }], ['brandProfileInspect'], ['brandProfileCompose'], ['brandProfilePlan'], ['brandProfileDrift']])
+    assert.equal((await dashboard(operation, body)).status, 200);
+  // Consent is limited to a paid account of this brand and to keys that can write.
+  await assert.rejects(cliAs(reader, 'profiles', 'inspect', '--brand', brand.id, ...pay), /403 paid_access_denied/);
+  await assert.rejects(cli('profiles', 'inspect', '--brand', brand.id, '--allow-paid', ids.other), /403 channel_not_assigned/);
+  await assert.rejects(mine('inspect', '--allow-paid', ids.facebook), /400 paid_access_not_needed/);
+  await assert.rejects(mine('inspect', '--channels', ids.facebook, ...pay), /403 channel_not_assigned/);
+  assert.equal((await mine('inspect', '--cached', ...pay)).paidRequests, 0);
+  assert.equal(net.xRequests, 0, 'No default path reaches X');
+  // With consent, exactly one read and nothing that lasts beyond the call.
+  report = await mine('inspect', ...pay);
+  assert.deepEqual([report.paidRequests, net.xRequests], [1, 1]);
+  assert.equal(field(report, 'x', 'website').status, 'matching', 'The short link is expanded');
+  assert.equal(field(report, 'x', 'bio').current.value, 'Vecchia bio https://old.example.org');
+  assert.equal(field(report, 'x', 'cover').status, 'missing');
+  report = await mine('inspect');
+  assert.equal(field(report, 'x', 'website').status, 'matching', 'A recent reading stays available');
+  assert.equal(net.xRequests, 1);
+  delete process.env.X_PROFILE_WRITES;
+  console.log('No paid request without consent, manual kit and scoped consent passed');
 
   // Copy.
   const composed = await mine('compose');
@@ -186,6 +258,31 @@ async function test() {
   const wordy = await make('x', 'cover', '--headline', 'Un titolo decisamente troppo lungo per stare leggibile dentro la copertina X', '--message', 'parole lunghe '.repeat(8));
   assert.equal(wordy.data.violations[0].code, 'layout_does_not_fit');
   assert.ok(wordy.data.brief.safeAreas.length === 2, 'A blocked layout still returns a production brief');
+  // Dated screenshots replace the estimated masks of one account.
+  const calibrate = (view, ...more) => mine('calibrate', '--channel', ids.x, '--view', view, ...more);
+  const shot = await upload('screenshot.png', await png('#445566', 1200));
+  const today = new Date().toISOString();
+  const measured = ['--screenshot', shot, '--observed', today, '--cover', '0,100,1200,400', '--avatar', '150,500,100'];
+  assert.ok(covers.x.data.warnings.some((w) => w.code === 'provisional_mask'));
+  const mask = await calibrate('mobile', ...measured);
+  assert.deepEqual(mask.mask.crop, [0, 0, 1500, 500]);
+  assert.deepEqual(mask.mask.exclusions, [{ shape: 'circle', cx: 188, cy: 500, r: 125, label: 'avatar' }]);
+  assert.ok((await mine('drift', '--cached')).invalidated.some((i) => i.channelId === ids.x && i.slot === 'cover'), 'The earlier cover used another mask');
+  assert.ok((await make('x', 'cover')).data.warnings.some((w) => w.code === 'provisional_mask'), 'The desktop view is still an estimate');
+  await calibrate('desktop', ...measured, '--overlays', '1000,100,200,60');
+  const sure = await make('x', 'cover', '--message', 'Percorsi a piedi vicino a te.');
+  assert.ok(sure.data.passed && !sure.data.warnings.some((w) => w.code === 'provisional_mask'));
+  const near = await make('x', 'cover', '--headline', 'Sentieri', '--position', '200,350');
+  assert.ok(near.data.violations.some((v) => v.code === 'overlay_overlap'), 'The measured avatar is enforced');
+  await assert.rejects(calibrate('mobile', '--screenshot', shot, '--observed', '2020-01-01', '--cover', '0,0,1200,400'), /invalid_evidence_date/);
+  await assert.rejects(calibrate('mobile', '--screenshot', shot, '--observed', today, '--cover', '0,900,1200,400'), /outside_screenshot/);
+  await assert.rejects(mine('calibrate', '--channel', ids.youtube, '--view', 'mobile', ...measured), /view_not_calibratable/);
+  await assert.rejects(cliAs(outsider, 'call', 'brandProfileCalibrate', JSON.stringify({ brandId: rival.id, channelId: ids.other, view: 'mobile', screenshotAssetId: shot, observedAt: today, cover: { x: 0, y: 0, w: 1200, h: 400 } })), /404/);
+  for (const view of ['mobile', 'desktop']) assert.equal((await calibrate(view, '--reset')).calibrated, false);
+  covers.x = await make('x', 'cover', '--message', 'Percorsi a piedi vicino a te.');
+  assert.ok(covers.x.data.warnings.some((w) => w.code === 'provisional_mask'));
+  assert.equal(net.xRequests, 1, 'Artwork and calibration never reach X');
+  console.log('Mask calibration and reset passed');
   const out = await fs.mkdtemp('/tmp/profile-');
   const clean = path.join(out, 'cover.png'), proof = path.join(out, 'proof.png');
   await mine('image', covers.x.id, 'cover.png', '--output', clean);
@@ -223,31 +320,39 @@ async function test() {
   await save({ channelId: ids.facebook, fields: { website: null, bio: 'Sentieri facili, passo dopo passo.' } });
   await save({ channelId: ids.tiktok, fields: { bio: 'Sentieri facili per tutti.' }, linkAvailable: true });
   await assert.rejects(send({ version: 0, copy: { headline: 'Altro' } }, 'profiles', 'save', '--brand', brand.id), /409 version_conflict/);
-  assert.equal(item(await mine('plan', '--fields', 'bio'), 'x', 'bio').method, 'manual', 'X writes stay off until enabled');
+  assert.equal(item(await mine('plan', '--fields', 'bio', ...pay), 'x', 'bio').methodReason, 'write_unverified', 'X writes stay off until enabled');
   console.log('Copy, link and eligibility checks passed');
 
   // P1: approvals and writes.
   process.env.X_PROFILE_WRITES = 'true';
-  net.fb.scopes.push('pages_manage_metadata');
+  process.env.META_PROFILE_WRITES = 'true';
   net.yt.revoked = false;
-  plan = await mine('plan');
+  plan = await mine('plan', ...pay);
   const xBio = item(plan, 'x', 'bio'), xCover = item(plan, 'x', 'cover');
   assert.equal(xBio.method, 'api');
   let reviewed = await mine('review', plan.id, '--approve', xBio.id, '--confirm');
   assert.equal(item(reviewed, 'x', 'bio').approval.digest, xBio.digest);
   assert.equal(item(reviewed, 'x', 'cover').approval, null);
-  await assert.rejects(mine('apply', plan.id, '--items', [xBio.id, xCover.id].join(), '--confirm'), /409 approval_missing/);
+  await assert.rejects(mine('apply', plan.id, '--items', [xBio.id, xCover.id].join(), '--confirm', ...pay), /409 approval_missing/);
   await assert.rejects(cliAs(writer, 'profiles', 'apply', plan.id, '--brand', brand.id, '--items', xBio.id, '--confirm'));
   await assert.rejects(cli('call', 'brandProfileApply', JSON.stringify({ brandId: brand.id, planId: plan.id, items: [{ id: xBio.id, digest: '0'.repeat(64) }], confirm: true })), /409 digest_mismatch/);
   assert.equal(net.writes.length, 0, 'A rejected request writes nothing');
+  // An approval is not consent to spend.
+  const idle = net.xRequests;
+  for (const more of [[], ['--retry']]) {
+    const refused = JSON.parse((await run(all, '', ['profiles', 'apply', plan.id, '--brand', brand.id, '--items', 'approved', '--confirm', ...more])).stdout);
+    assert.deepEqual([refused.results[0].outcome, refused.results[0].error.code, refused.status], ['skipped', 'paid_access_required', 'incomplete']);
+  }
+  assert.equal(net.xRequests, idle);
   // Two identical requests at once, then a repeat.
-  const twins = await Promise.all([1, 2].map(() => run(all, '', ['profiles', 'apply', plan.id, '--brand', brand.id, '--items', 'approved', '--confirm'])));
+  const twins = await Promise.all([1, 2].map(() => run(all, '', ['profiles', 'apply', plan.id, '--brand', brand.id, '--items', 'approved', '--confirm', ...pay])));
   assert.ok(twins.some((t) => t.code === 0));
   assert.deepEqual(net.writes, [['x', { description: 'Sentieri facili, passo dopo passo.' }]]);
   const repeat = await mine('apply', plan.id, '--items', xBio.id, '--confirm');
   assert.equal(repeat.status, 'complete');
   assert.equal(repeat.results[0].duplicate, true);
   assert.equal(net.writes.length, 1);
+  assert.equal(net.xRequests, idle + 3, 'One read, one write and one readback. The repeat costs nothing');
   assert.equal(net.x.banner, null, 'Approving the bio cannot change the cover');
   console.log('Per-field approval, scoped keys and duplicate submissions passed');
 
@@ -266,10 +371,10 @@ async function test() {
   assert.equal((await mine('apply', plan.id, '--items', 'approved', '--confirm')).status, 'complete');
   assert.equal(net.writes.length, count + 1, 'Only the failed field is sent again');
   // Images upload without a story and survive a visual readback.
-  plan = await mine('plan', '--channels', [ids.facebook, ids.x, ids.youtube].join(), '--fields', 'avatar,cover,description');
+  plan = await mine('plan', '--channels', [ids.facebook, ids.x, ids.youtube].join(), '--fields', 'avatar,cover,description', ...pay);
   assert.equal(item(plan, 'youtube', 'avatar').method, 'manual');
   await mine('review', plan.id, '--approve', 'ready', '--confirm');
-  const media = JSON.parse((await run(all, '', ['profiles', 'apply', plan.id, '--brand', brand.id, '--items', 'approved', '--confirm'])).stdout);
+  const media = JSON.parse((await run(all, '', ['profiles', 'apply', plan.id, '--brand', brand.id, '--items', 'approved', '--confirm', ...pay])).stdout);
   assert.deepEqual(media.results.filter((r) => r.outcome !== 'verified').map((r) => [r.platform, r.field, r.outcome]), [['youtube', 'avatar', 'manual_required']], JSON.stringify(media.results));
   // After a write the review still shows the image it was approved against.
   const replaced = item(plan, 'facebook', 'cover');
@@ -287,11 +392,12 @@ async function test() {
   // Stale snapshot, lost response and slow propagation.
   const change = async (bio) => {
     await save({ channelId: ids.x, fields: { bio } });
-    const next = await mine('plan', '--channels', ids.x, '--fields', 'bio');
+    const next = await mine('plan', '--channels', ids.x, '--fields', 'bio', ...pay);
     await mine('review', next.id, '--approve', 'ready', '--confirm');
     return next;
   };
-  const applyX = async (p, ...more) => (JSON.parse((await run(all, '', ['profiles', 'apply', p.id, '--brand', brand.id, '--items', 'approved', '--confirm', ...more])).stdout)).results[0];
+  const applyFree = async (p, ...more) => (JSON.parse((await run(all, '', ['profiles', 'apply', p.id, '--brand', brand.id, '--items', 'approved', '--confirm', ...more])).stdout)).results[0];
+  const applyX = (p, ...more) => applyFree(p, ...pay, ...more);
   const sent = () => net.writes.length;
   plan = await change('Prima versione.');
   net.x.description = 'Changed by the owner elsewhere';
@@ -307,6 +413,10 @@ async function test() {
   assert.equal((await applyX(plan)).outcome, 'unverified');
   assert.equal((await applyX(plan)).outcome, 'unverified');
   assert.equal(sent(), before + 1, 'An accepted change is not repeated without --retry');
+  const waiting = net.xRequests;
+  assert.equal((await applyFree(plan)).outcome, 'skipped');
+  assert.equal((await applyFree(plan, '--retry')).outcome, 'skipped');
+  assert.equal(net.xRequests, waiting, 'Checking or retrying an uncertain write needs consent again');
   net.x.mode = 'ok';
   assert.equal((await applyX(plan, '--retry')).outcome, 'verified');
   assert.equal(sent(), before + 2);
@@ -318,7 +428,8 @@ async function test() {
   // Rollback uses a new review.
   const history = await mine('plans', plan.id);
   assert.equal(history.writes[0].restorable, true);
-  const back = await mine('plan', '--restore', history.writes[0].writeId);
+  const back = await mine('plan', '--restore', history.writes[0].writeId, ...pay);
+  assert.equal((await mine('plan', '--restore', history.writes[0].writeId)).items[0].method, 'manual', 'A rollback has a manual path too');
   assert.equal(back.items[0].after.value, 'Terza versione.');
   await mine('review', back.id, '--approve', 'ready', '--confirm');
   assert.equal((await applyX(back)).outcome, 'verified');
@@ -364,11 +475,15 @@ async function test() {
   console.log('Manual kit, evidence, exceptions and readiness passed');
 
   // P2: drift and invalidation.
-  let drift = await mine('drift');
+  let drift = await mine('drift', ...pay);
   assert.equal(drift.invalidated.length, 0);
   net.x.description = 'Tampered';
   await save({ channelId: ids.instagram, fields: { bio: 'Nuova bio approvata.' } });
+  const unpaid = net.xRequests;
   drift = await mine('drift');
+  assert.equal(net.xRequests, unpaid);
+  assert.equal(drift.accounts.find((a) => a.platform === 'x').connection.liveStatus, 'skipped');
+  drift = await mine('drift', ...pay);
   const cause = (platform, key) => drift.accounts.find((a) => a.platform === platform).changes.find((c) => c.field === key)?.cause;
   assert.equal(cause('x', 'bio'), 'changed_on_provider');
   assert.equal(cause('instagram', 'bio'), 'changed_in_brand');

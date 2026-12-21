@@ -44,6 +44,8 @@ brandhub profiles inspect --brand ID
 brandhub profiles plan --brand ID
 ```
 
+Profile commands never send a request to X by default, because X can charge for it. Add `--allow-paid CHANNEL` to one command after the owner agrees. It needs write access and is not stored.
+
 ## Editorial operations
 
 Start with `brandStatus`. `brandhub tools TOOL` returns the exact installed schema. Every allowed MCP tool can also be called with `brandhub call TOOL @-` and a JSON object on standard input. For several brands, repeat the operation per selected brand and keep the returned IDs scoped to their brand. The [series and episodes guide](../../skills/brand-hub/references/editorial.md) includes complete sample payloads.
@@ -62,7 +64,7 @@ Start with `brandStatus`. `brandhub tools TOOL` returns the exact installed sche
 | Edit an existing post, reschedule, withdraw, remove or recover a missing link | `brandPublicationGet`, `brandPublicationUpdate` | `posts get ID`, `posts update --file - --confirm` |
 | Calendar, recurring posts, drafts and history | `brandCalendar`, `brandPostList` | `calendar`, `posts list --view recurring` |
 | Metrics per occurrence | `brandAnalytics` | `analytics --channel CHANNEL --post POST --days 30` |
-| Audit profiles, prepare artwork and copy, review, apply approved fields, export the manual kit | `brandProfileInspect`, `brandArtworkCreate`, `brandProfilePlan`, `brandProfileReview`, `brandProfileApply`, `brandProfileKit` | `profiles inspect`, `profiles artwork`, `profiles plan`, `profiles review`, `profiles apply`, `profiles kit` |
+| Audit profiles, prepare artwork and copy, review, apply approved fields, export the manual kit | `brandProfileInspect`, `brandArtworkCreate`, `brandProfilePlan`, `brandProfileReview`, `brandProfileApply`, `brandProfileKit`, `brandProfileCalibrate` | `profiles inspect`, `profiles artwork`, `profiles plan`, `profiles review`, `profiles apply`, `profiles kit`, `profiles calibrate` |
 
 Use `--brand ID` on each named command. Keep the approved edition ID and version when scheduling. The [publishing guide](../../skills/brand-hub/references/publishing.md) explains how to preserve the post ID during changes and how to reconcile an uncertain result. The [social profiles guide](../../skills/brand-hub/references/profiles.md) lists every profile operation with its command, statuses and provider limits. See the [connection guide](../../skills/brand-hub/references/connection.md) for existing grants and YouTube channel settings. Interactive consent and initial key issuance remain owner actions.
 

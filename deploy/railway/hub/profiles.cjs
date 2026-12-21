@@ -5,10 +5,11 @@ const { fail, youtubeDescription } = require('./domain.cjs');
 const rules = require('./profile-rules.cjs');
 const { block, warn, checkText, checkUrl, compose, normalizeUrl } = require('./profile-copy.cjs');
 const { createArtwork, inputsHash, brief, contrast, rgb, sha256 } = require('./profile-artwork.cjs');
-const { createProviders } = require('./profile-providers.cjs');
+const { createProviders, problem, ProviderError } = require('./profile-providers.cjs');
 const DAY = 86400000;
 const verified = ['matching', 'observed'];
-const unknown = ['unreadable', 'unsupported', 'stale', 'reconnect_required'];
+const unknown = ['skipped', 'unreadable', 'unsupported', 'stale', 'reconnect_required'];
+const paidRequired = problem(new ProviderError('paid_access_required'));
 const applying = new Set();
 const stop = (code, message, status = 409) => fail(code + ' · ' + message, status);
 const kitId = (brandId) => 'profile-kit:' + brandId;
@@ -36,6 +37,16 @@ function createProfiles({ db, store, dep, app, base }) {
     const [row] = await store.list(org, 'profile-kit', brandId);
     return { style: {}, copy: {}, channels: {}, ...row?.data, version: row?.version ?? 0 };
   }
+  // Paid access lasts for one request and only for the accounts it names.
+  function payment(channels, channelIds = []) {
+    for (const id of channelIds) {
+      const channel = channels.find((c) => c.id === id);
+      if (!channel) stop('channel_not_assigned', 'L’account da leggere a pagamento non fa parte di questa richiesta.', 403);
+      if (!rules.platforms[channel.platform].paid) stop('paid_access_not_needed', rules.platforms[channel.platform].label + ' non addebita queste richieste.', 400);
+    }
+    return { channelIds, requests: 0 };
+  }
+  const withheld = (channel, paid) => !!rules.platforms[channel.platform].paid && !paid.channelIds.includes(channel.id);
   async function scope(org, brandId, channelIds) {
     const brand = await store.get(org, brandId, 'brand');
     const linked = (await store.channels(org)).filter((c) => brand.data.channelIds.includes(c.id));
@@ -67,9 +78,16 @@ function createProfiles({ db, store, dep, app, base }) {
     await fs.writeFile(filePath('observed', hash), buffer);
     return { sha256: hash, width, height, mime: 'image/' + format, bytes: buffer.length };
   }
-  async function observe(org, brandId, channel) {
+  // What is known without a request. A withheld read never looks like an empty one.
+  async function recall(org, brandId, channel, paid) {
     const previous = await snapshot(org, brandId, channel);
-    const result = await providers.inspect(org, channel);
+    if (!withheld(channel, paid)) return previous;
+    return { ok: false, checkedAt: null, readAt: null, error: null, scopes: null, cautions: {}, url: null, fields: {}, ...previous, reconnect: false, withheld: true };
+  }
+  async function observe(org, brandId, channel, paid) {
+    if (withheld(channel, paid)) return recall(org, brandId, channel, paid);
+    const previous = await snapshot(org, brandId, channel);
+    const result = await providers.inspect(org, channel, paid);
     const at = new Date().toISOString();
     const fields = { ...previous?.fields };
     if (result.ok)
@@ -108,7 +126,7 @@ function createProfiles({ db, store, dep, app, base }) {
     };
   }
   // Resolve the exact inputs so that a later change can be compared with this preview.
-  async function artworkInputs(org, brand, kit, platform, slot, options) {
+  async function artworkInputs(org, brand, kit, channelId, platform, slot, options) {
     const style = resolveStyle(brand, kit);
     const files = {}, sources = {};
     const load = async (key, id) => {
@@ -136,13 +154,15 @@ function createProfiles({ db, store, dep, app, base }) {
     const inputs = {
       sources, style: cover, copy, template: options.template || 'brand',
       focal: options.focalPoint || { x: 0.5, y: 0.5 }, placement: options.placement || null,
+      // Present only after a calibration, so other previews keep their hash.
+      ...(Object.keys(channelKit(kit, channelId).masks).length ? { masks: channelKit(kit, channelId).masks } : {}),
     };
     return { style, files, copy, sources, inputs };
   }
   async function artworkCurrent(org, brand, kit, row) {
     try {
-      const { platform, slot, options, inputsHash: hash } = row.data;
-      const { inputs } = await artworkInputs(org, brand, kit, platform, slot, options);
+      const { channelId, platform, slot, options, inputsHash: hash } = row.data;
+      const { inputs } = await artworkInputs(org, brand, kit, channelId, platform, slot, options);
       return inputsHash(platform, slot, inputs) === hash;
     } catch (error) {
       if (error.status || error.code === 'ENOENT') return false;
@@ -157,7 +177,7 @@ function createProfiles({ db, store, dep, app, base }) {
     if (!created) stop('version_conflict', 'Le impostazioni del profilo sono cambiate. Rileggile prima di salvare.');
     return created;
   }
-  const channelKit = (kit, id) => ({ fields: {}, artwork: {}, exceptions: {}, evidence: {}, linkAvailable: null, ...kit.channels[id] });
+  const channelKit = (kit, id) => ({ fields: {}, artwork: {}, exceptions: {}, evidence: {}, masks: {}, linkAvailable: null, ...kit.channels[id] });
 
   // Independent additions to one account can merge with a concurrent edit.
   async function editChannel(org, brandId, channelId, change) {
@@ -180,12 +200,13 @@ function createProfiles({ db, store, dep, app, base }) {
     if (brand.version !== a.version) fail('Brand modificato. Rileggi il brand.', 409);
     if (a.ruleVersion && a.ruleVersion !== rules.version) stop('rules_changed', 'Le regole del profilo sono cambiate. Rileggile.');
     const slot = a.kind === 'avatar' ? 'avatar' : 'cover';
-    const rule = rules.platforms[platform][slot];
-    if (!rule) stop('slot_not_applicable', rules.platforms[platform].label + ' non usa una copertina.', 400);
+    const base = rules.platforms[platform][slot];
+    if (!base) stop('slot_not_applicable', rules.platforms[platform].label + ' non usa una copertina.', 400);
     const options = {};
     for (const key of ['template', 'headline', 'message', 'backgroundAssetId', 'focalPoint', 'placement', 'includeLogo', 'surface'])
       if (a[key] !== undefined) options[key] = a[key];
-    const { style, files, copy, sources, inputs } = await artworkInputs(org, brand, kit, platform, slot, options);
+    const { style, files, copy, sources, inputs } = await artworkInputs(org, brand, kit, channelId, platform, slot, options);
+    const rule = inputs.masks ? { ...base, views: maskedViews(base, inputs.masks) } : base;
     const made = slot === 'avatar'
       ? await artwork.avatar(rule, { logo: files.logo, surface: inputs.surface })
       : await artwork.cover(rule, { ...inputs, copy, style, logo: files.logo, photo: files.photo, previews: a.previews });
@@ -201,7 +222,7 @@ function createProfiles({ db, store, dep, app, base }) {
       brandId: a.brandId, channelId, platform, slot, name: a.name, folder, options, sources,
       ruleVersion: rules.version, sourceVersion: brand.version, inputsHash: inputsHash(platform, slot, inputs),
       passed, violations: made.violations, warnings: made.warnings, layers: made.layers, files: saved,
-      brief: brief(platform, slot, { style, copy }), createdAt: new Date().toISOString(),
+      brief: brief(platform, slot, { style, copy }, rule), createdAt: new Date().toISOString(),
     });
     let selected = false;
     if (passed && a.select !== false) {
@@ -212,6 +233,59 @@ function createProfiles({ db, store, dep, app, base }) {
     }
     const { folder: hidden, ...data } = row.data;
     return { id: row.id, version: row.version, selected, data };
+  }
+
+  // A calibration replaces the estimated geometry of one view for one account.
+  function maskedViews(rule, masks) {
+    return rule.views.map((view) => {
+      const mask = masks[view.id];
+      if (!mask) return view;
+      const old = Date.now() - Date.parse(mask.observedAt) > rules.maxAgeDays * DAY;
+      return { ...view, crop: mask.crop, exclusions: mask.exclusions, kind: old ? 'assumption' : 'calibrated', observedAt: mask.observedAt };
+    });
+  }
+  // Measurements arrive in screenshot pixels and are stored in cover pixels.
+  async function calibrate(org, a, actor) {
+    const { channels } = await scope(org, a.brandId, [a.channelId]);
+    const rule = channels.length && rules.platforms[channels[0].platform].cover;
+    if (!rule) stop('slot_not_applicable', 'Questo social non usa una copertina.', 400);
+    const view = rule.views.find((v) => v.id === a.view);
+    if (!view || view.kind !== 'assumption') stop('view_not_calibratable', 'Questa vista non esiste o usa un’area documentata dal social.', 400);
+    let mask = null;
+    if (!a.reset) {
+      if (!a.screenshotAssetId || !a.observedAt || !a.cover) stop('calibration_incomplete', 'Indica screenshot, data e area della copertina.', 400);
+      const shot = await store.get(org, a.screenshotAssetId, 'asset');
+      if (shot.data.brandId !== a.brandId) fail('Elemento non trovato.', 404);
+      const observed = Date.parse(a.observedAt);
+      if (observed > Date.now() + 60000 || Date.now() - observed > rules.maxAgeDays * DAY) stop('invalid_evidence_date', `Usa uno screenshot degli ultimi ${rules.maxAgeDays} giorni.`, 400);
+      const { cover } = a;
+      if (cover.x + cover.w > shot.data.width || cover.y + cover.h > shot.data.height) stop('outside_screenshot', `Le misure superano lo screenshot (${shot.data.width} × ${shot.data.height}).`, 400);
+      // The networks fill the visible frame with the cover and crop it from the center.
+      const [width, height] = rule.canvas;
+      const scale = Math.max(cover.w / width, cover.h / height);
+      const w = Math.min(width, Math.round(cover.w / scale)), h = Math.min(height, Math.round(cover.h / scale));
+      const crop = [Math.round((width - w) / 2), Math.round((height - h) / 2), w, h];
+      const x = (v) => Math.round(crop[0] + (v - cover.x) / scale), y = (v) => Math.round(crop[1] + (v - cover.y) / scale);
+      const length = (v) => Math.ceil(v / scale);
+      if (w < 2 * view.margin + 100 || h < 2 * view.margin + 100) stop('invalid_calibration', 'L’area della copertina è troppo piccola: controlla le misure.', 400);
+      mask = {
+        crop, exclusions: [
+          ...(a.avatar ? [{ shape: 'circle', cx: x(a.avatar.cx), cy: y(a.avatar.cy), r: length(a.avatar.r), label: 'avatar' }] : []),
+          ...(a.overlays || []).map((o) => ({ shape: 'rect', x: x(o.x), y: y(o.y), w: length(o.w), h: length(o.h), label: o.label || 'app controls' })),
+        ],
+        screenshotAssetId: a.screenshotAssetId, observedAt: new Date(observed).toISOString(), recordedAt: new Date().toISOString(), by: actor,
+      };
+    }
+    const saved = await editChannel(org, a.brandId, a.channelId, (own) => {
+      own.masks = { ...own.masks };
+      if (mask) own.masks[a.view] = mask;
+      else delete own.masks[a.view];
+    });
+    return {
+      channelId: a.channelId, view: a.view, kitVersion: saved.version, calibrated: !!mask,
+      estimated: { crop: view.crop, exclusions: view.exclusions }, ...(mask ? { mask } : {}),
+      next: { code: 'create_artwork', tool: 'brandArtworkCreate', message: 'Prepara di nuovo la copertina: quella precedente usa un’altra sagoma.' },
+    };
   }
 
   async function target(org, brand, kit, channel, key) {
@@ -244,6 +318,9 @@ function createProfiles({ db, store, dep, app, base }) {
     if (!state) return 'unreadable';
     if (state.reconnect) return 'reconnect_required';
     const documented = evidence && (!wanted || evidence.target === targetHash(wanted));
+    // Without a paid read, a newer owner confirmation outweighs an older reading.
+    if (state.withheld && documented && !(Date.parse(seen?.readAt) >= Date.parse(evidence.observedAt))) return 'owner_evidence';
+    if (state.withheld && !seen) return 'skipped';
     if (rule.read === 'unsupported') return documented ? 'owner_evidence' : 'unsupported';
     if (!seen || seen.state !== 'read') return documented ? 'owner_evidence' : 'unreadable';
     if (!state.ok || Date.now() - Date.parse(seen.readAt) > DAY) return 'stale';
@@ -252,6 +329,7 @@ function createProfiles({ db, store, dep, app, base }) {
     return compare(rule, seen.value, wanted);
   }
   function capability(channel, key, state) {
+    if (state?.withheld) return { method: 'manual', code: 'paid_access_required' };
     const result = providers.capability(channel.platform, key, state?.scopes);
     // Without a reliable read there is no before value to protect or confirm.
     if (result.method === 'api' && state?.ok && state.fields[key]?.state !== 'read') return { method: 'manual', code: 'cannot_verify' };
@@ -260,6 +338,8 @@ function createProfiles({ db, store, dep, app, base }) {
   function nextStep(status, channel, key, how, wanted) {
     if (status === 'reconnect_required') return reconnectAction();
     if (['matching', 'observed', 'owner_evidence'].includes(status)) return null;
+    if (how.code === 'paid_access_required' && ['skipped', 'stale'].includes(status))
+      return { code: 'allow_paid_read', tool: 'brandProfileInspect', parameter: 'paidChannelIds', humanRequired: true, message: 'Usa il kit manuale oppure autorizza la lettura a pagamento.' };
     if (status === 'stale' || (status === 'unreadable' && !how.missing)) return { code: 'inspect_again', message: 'Ripeti la lettura prima di decidere.' };
     if (!wanted)
       return rules.platforms[channel.platform].fields[key].image
@@ -269,8 +349,8 @@ function createProfiles({ db, store, dep, app, base }) {
       ? { code: 'review_and_apply', tool: 'brandProfilePlan', message: 'Confronta la modifica e approvala.' }
       : { code: 'manual_update', humanRequired: true, reason: how.code, message: 'Il proprietario aggiorna il campo a mano con il kit.' };
   }
-  async function audit(org, brand, kit, channel, live) {
-    const state = live ? await observe(org, brand.id, channel) : await snapshot(org, brand.id, channel);
+  async function audit(org, brand, kit, channel, live, paid) {
+    const state = live ? await observe(org, brand.id, channel, paid) : await recall(org, brand.id, channel, paid);
     const own = channelKit(kit, channel.id);
     const definition = rules.platforms[channel.platform];
     const fields = [];
@@ -279,7 +359,7 @@ function createProfiles({ db, store, dep, app, base }) {
       const seen = state?.fields[key];
       const wanted = await target(org, brand, kit, channel, key);
       const status = await evaluate(rule, seen, state, wanted, own.evidence[key]);
-      if (status === 'matching' && state.fields[key].readAt === state.readAt && live) {
+      if (status === 'matching' && state.fields[key].readAt === state.readAt && live && !state.withheld) {
         state.fields[key].lastMatch = { target: targetHash(wanted), at: state.readAt };
         matched = true;
       }
@@ -289,6 +369,7 @@ function createProfiles({ db, store, dep, app, base }) {
       fields.push({
         field: key, label: rule.label, required: rule.required, status,
         current: last ? { value: last.value, readAt: last.readAt, ageHours: Math.round((Date.now() - Date.parse(last.readAt)) / 360000) / 10 } : null,
+        ...(status === 'skipped' ? { reason: paidRequired } : {}),
         ...(seen?.state === 'unreadable' ? { reason: { code: seen.code, message: seen.message, providerCode: seen.providerCode } } : {}),
         desired: publicTarget(wanted), write: how, action: exception ? null : nextStep(status, channel, key, how, wanted),
         ...(own.evidence[key] ? { evidence: own.evidence[key] } : {}), ...(exception ? { exception } : {}),
@@ -308,9 +389,10 @@ function createProfiles({ db, store, dep, app, base }) {
       connection: {
         // The stored flag can lag behind a revoked grant, so both are shown.
         storedStatus: channel.refreshNeeded ? 'reconnect_required' : 'ok',
-        liveStatus: !state ? 'not_checked' : state.reconnect ? 'reconnect_required' : state.ok ? 'ok' : state.error.code,
+        liveStatus: !state ? 'not_checked' : state.reconnect ? 'reconnect_required' : state.withheld ? 'skipped' : state.ok ? 'ok' : state.error.code,
         checkedAt: state?.checkedAt ?? null, error: state?.error ?? null,
         action: state?.reconnect ? reconnectAction() : null,
+        ...(state?.withheld ? { skipped: paidRequired } : {}),
       },
       readAt: state?.readAt ?? null, fields,
       readiness: {
@@ -321,17 +403,18 @@ function createProfiles({ db, store, dep, app, base }) {
       },
     };
   }
-  async function inspect(org, { brandId, channelIds, live = true }) {
+  async function inspect(org, { brandId, channelIds, live = true, paidChannelIds }) {
     const { brand, kit, channels, skipped } = await scope(org, brandId, channelIds);
-    const accounts = await Promise.all(channels.map((c) => audit(org, brand, kit, c, live)));
+    const paid = payment(channels, live ? paidChannelIds : []);
+    const accounts = await Promise.all(channels.map((c) => audit(org, brand, kit, c, live, paid)));
     const sum = (key) => accounts.reduce((n, a) => n + a.readiness[key], 0);
     return {
       brandId, brandVersion: brand.version, kitVersion: kit.version, live, rules: { version: rules.version, ...rules.age() },
       ready: accounts.length > 0 && accounts.every((a) => a.readiness.ready),
-      required: sum('required'), verified: sum('verified'), accounts, skipped,
+      required: sum('required'), verified: sum('verified'), paidRequests: paid.requests, accounts, skipped,
       settings: { style: resolveStyle(brand, kit), copy: kit.copy, channels: Object.fromEntries(channels.map((c) => {
-        const { fields, linkAvailable, artwork: selected } = channelKit(kit, c.id);
-        return [c.id, { fields, linkAvailable, artwork: selected }];
+        const { fields, linkAvailable, artwork: selected, masks } = channelKit(kit, c.id);
+        return [c.id, { fields, linkAvailable, artwork: selected, masks }];
       })) },
     };
   }
@@ -400,6 +483,7 @@ function createProfiles({ db, store, dep, app, base }) {
   ]));
   async function plan(org, a, actor) {
     const { brand, kit, channels, skipped } = await scope(org, a.brandId, a.channelIds);
+    const paid = payment(channels, a.paidChannelIds);
     let restore;
     if (a.restoreWriteId) {
       const row = await store.get(org, a.restoreWriteId, 'profile-write');
@@ -410,7 +494,7 @@ function createProfiles({ db, store, dep, app, base }) {
     }
     const planKey = randomUUID(), items = [], unchanged = [], notes = [], urls = new Map();
     for (const channel of channels.filter((c) => !restore || c.id === restore.channelId)) {
-      const state = await observe(org, a.brandId, channel);
+      const state = await observe(org, a.brandId, channel, paid);
       const own = channelKit(kit, channel.id);
       for (const [key, rule] of Object.entries(rules.platforms[channel.platform].fields)) {
         if (rule.derived || (a.fields && !a.fields.includes(key)) || (restore && restore.field !== key)) continue;
@@ -431,9 +515,10 @@ function createProfiles({ db, store, dep, app, base }) {
         const checks = [];
         const how = capability(channel, key, state);
         if (state.reconnect) checks.push(block('reconnect_required', 'Ricollega l’account prima di applicare. Il kit manuale resta disponibile.'));
+        else if (state.withheld) checks.push(warn('paid_read_skipped', paidRequired.message + ' Controlla il valore attuale sul profilo.'));
         else if (!state.ok) checks.push(block('provider_unavailable', state.error.message));
         else if (state.fields[key]?.state !== 'read') checks.push(warn('current_unknown', 'Il valore attuale non è leggibile: controllalo sul profilo prima di cambiarlo.'));
-        if (how.method === 'api' && !how.verified) checks.push(warn('permission_unverified', 'Il permesso di scrittura non è verificabile in anticipo.'));
+        if (how.method === 'api' && !how.verified) checks.push(warn('write_unverified', 'Il social non documenta il permesso esatto: prova un campo alla volta e controlla il risultato.'));
         checks.push(...(state.cautions[key] || []).map((c) => warn(c.code, c.message)));
         if (rules.age().stale) checks.push(warn('rules_stale', 'Le regole di questo social vanno ricontrollate.'));
         if (key === 'handle') checks.push(warn('handle_change', 'Cambiare il nome utente può interrompere i link esistenti.'));
@@ -464,7 +549,7 @@ function createProfiles({ db, store, dep, app, base }) {
           account: channel.customName || channel.name, handle: state.fields.handle?.value || null, url: state.url,
           field: key, label: rule.label, status, method: how.method, methodReason: how.code ?? null,
           ...(how.missing ? { missingPermissions: how.missing } : {}),
-          before: { state: seen?.state ?? 'unreadable', value: (seen?.state === 'read' ? seen : seen?.last)?.value ?? null, readAt: (seen?.state === 'read' ? seen : seen?.last)?.readAt ?? null },
+          before: { state: seen?.state ?? (state.withheld ? 'skipped' : 'unreadable'), value: (seen?.state === 'read' ? seen : seen?.last)?.value ?? null, readAt: (seen?.state === 'read' ? seen : seen?.last)?.readAt ?? null },
           after: wanted.value !== undefined ? { origin: wanted.origin, value: wanted.value }
             : { origin: wanted.origin, artworkId: wanted.artworkId, name: wanted.name, sha256: wanted.sha256, mime: wanted.mime, folder: wanted.folder },
           ...(text ? { text } : {}), ...(website ? { website } : {}),
@@ -479,7 +564,7 @@ function createProfiles({ db, store, dep, app, base }) {
       createdAt: new Date().toISOString(), createdBy: actor, expiresAt: new Date(Date.now() + 7 * DAY).toISOString(),
       items, unchanged, notes, skipped,
     });
-    return publicPlan(row);
+    return { ...publicPlan(row), paidRequests: paid.requests };
   }
   async function invalidity(org, brand, kit, linked, data) {
     const reasons = {};
@@ -549,8 +634,13 @@ function createProfiles({ db, store, dep, app, base }) {
     at: data.finishedAt ?? data.startedAt, attempts: data.attempts, alreadyApplied: !!data.alreadyApplied, error: data.error ?? null,
     restorable: data.before !== undefined && data.status !== 'failed' && data.status !== 'conflict',
   });
-  async function applyItem(org, brandId, planId, item, channel, retry) {
+  async function applyItem(org, brandId, planId, item, channel, retry, paid) {
     const id = 'profile-write:' + item.digest;
+    if (withheld(channel, paid)) {
+      const done = (await store.list(org, 'profile-write', brandId)).find((w) => w.id === id && w.data.status === 'verified');
+      return done ? { ...publicWrite(done), duplicate: true }
+        : { outcome: 'skipped', error: paidRequired, manual: rules.platforms[item.platform].fields[item.field].manual };
+    }
     const rule = rules.platforms[item.platform].fields[item.field];
     const start = { brandId, planId, itemId: item.id, channelId: item.channelId, field: item.field, status: 'started', startedAt: new Date().toISOString(), attempts: 1, after: item.after };
     // The approval digest is the primary key, so one approval can hold one write.
@@ -569,7 +659,7 @@ function createProfiles({ db, store, dep, app, base }) {
       return publicWrite(await store.save(org, id, 'profile-write', data, row.version));
     };
     const read = async () => {
-      const state = await observe(org, brandId, channel);
+      const state = await observe(org, brandId, channel, paid);
       const seen = state.fields[item.field];
       const readable = state.ok && seen?.state === 'read';
       const result = !readable ? null
@@ -591,10 +681,11 @@ function createProfiles({ db, store, dep, app, base }) {
     if (item.after.sha256 && sha256(value.data) !== item.after.sha256) return finish('failed', { error: { code: 'file_changed', message: 'Il file approvato non corrisponde più.' } });
     // Recorded before the request, so a crash cannot look like an unsent change.
     row = await store.save(org, id, 'profile-write', { ...row.data, before: now.seen.value, sent: true }, row.version);
-    const result = await providers.write(org, channel, item.field, value);
+    const result = await providers.write(org, channel, item.field, value, paid);
     if (!result.accepted && !result.uncertain) return finish('failed', { sent: false, before: undefined, error: result.error });
     let after;
-    for (const wait of [0, 1500, 4000]) {
+    // One readback where each read is charged.
+    for (const wait of rules.platforms[item.platform].paid ? [1500] : [0, 1500, 4000]) {
       if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
       after = await read();
       if (after.result === 'matching') return finish('verified');
@@ -606,6 +697,7 @@ function createProfiles({ db, store, dep, app, base }) {
   async function apply(org, a) {
     const { row, invalid, channels } = await openPlan(org, a.brandId, a.planId);
     const chosen = pick(row, a.items);
+    const paid = payment(channels, a.paidChannelIds);
     // Validate the entire request first: one missing approval stops every write.
     for (const item of chosen) {
       if (item.approval?.digest !== item.digest) stop('approval_missing', `${item.label} (${item.account}): manca l’approvazione.`);
@@ -627,7 +719,7 @@ function createProfiles({ db, store, dep, app, base }) {
           results.push({ ...ref, outcome: 'failed', error: { code: 'channel_disabled', message: 'Il canale è disattivato.' } });
           continue;
         }
-        const outcome = await applyItem(org, a.brandId, row.id, item, channel, a.retry).catch((error) => {
+        const outcome = await applyItem(org, a.brandId, row.id, item, channel, a.retry, paid).catch((error) => {
           console.error('[Brand Hub] profile write', error.status || error.code || error.name);
           return { outcome: 'unverified', error: { code: 'uncertain', message: 'Esito non confermato. Verifica lo stato prima di riprovare.' } };
         });
@@ -637,7 +729,7 @@ function createProfiles({ db, store, dep, app, base }) {
       locks.forEach((l) => applying.delete(l));
     }
     const done = results.filter((r) => r.outcome === 'verified').length;
-    return { planId: row.id, status: done === results.length ? 'complete' : done ? 'partial' : 'incomplete', verified: done, total: results.length, results };
+    return { planId: row.id, status: done === results.length ? 'complete' : done ? 'partial' : 'incomplete', verified: done, total: results.length, paidRequests: paid.requests, results };
   }
   async function evidence(org, a, actor) {
     const { row } = await openPlan(org, a.brandId, a.planId);
@@ -656,7 +748,7 @@ function createProfiles({ db, store, dep, app, base }) {
         screenshotAssetId: a.screenshotAssetId ?? null, recordedAt: new Date().toISOString(), by: actor, planId: row.id, itemId: item.id,
       } };
     });
-    const readable = rules.platforms[item.platform].fields[item.field].read !== 'unsupported';
+    const readable = !rules.platforms[item.platform].paid && rules.platforms[item.platform].fields[item.field].read !== 'unsupported';
     return { ok: true, channelId: item.channelId, field: item.field, verifiedByProvider: false,
       ...(readable ? { next: { code: 'inspect_again', tool: 'brandProfileInspect', message: 'Questo campo è leggibile: conferma con una nuova lettura.' } } : {}) };
   }
@@ -747,10 +839,10 @@ function createProfiles({ db, store, dep, app, base }) {
       for (const item of row.data.items) if (item.approval && invalid[item.id].length) approvals.push({ planId: row.id, itemId: item.id, field: item.field, reasons: invalid[item.id] });
     }
     return {
-      checkedAt: new Date().toISOString(), live: report.live, aligned: !invalidated.length && accounts.every((x) => !x.changes.length),
+      checkedAt: new Date().toISOString(), live: report.live, paidRequests: report.paidRequests, aligned: !invalidated.length && accounts.every((x) => !x.changes.length),
       accounts, invalidated, approvals, automation: 'none',
     };
   }
-  return { inspect, compose: composeAll, save: saveSettings, createArtwork: createProfileArtwork, plan, planGet, review, apply, evidence, kit: kitExport, drift, file, preview };
+  return { inspect, calibrate, compose: composeAll, save: saveSettings, createArtwork: createProfileArtwork, plan, planGet, review, apply, evidence, kit: kitExport, drift, file, preview };
 }
 module.exports = { createProfiles };

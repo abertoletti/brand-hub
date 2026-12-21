@@ -74,6 +74,9 @@ function authorize(auth, id, args) {
     !allowed(auth, args.brandId)
   )
     fail('Brand non autorizzato.', 403);
+  // Spending the owner's credits is more than reading.
+  if (args.paidChannelIds?.length && !auth.write)
+    fail('paid_access_denied · Le richieste a pagamento richiedono il permesso di modifica.', 403);
 }
 async function initialize(db) {
   await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS brand_hub.agent_keys(
