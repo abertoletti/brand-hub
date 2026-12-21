@@ -256,9 +256,10 @@ function renderBrand() {
      .join('') || '<p>Nessun canale collegato.</p>'
  }
  <button id="manage" class="text-link">Gestisci associazioni</button></section>
- <div class="card shortcuts"><a href="#${
-   brand.id
- }/assets">Materiali privati ${uiIcon('next')}</a>
+ <div class="card shortcuts"><a href="#${brand.id}/profiles">Profili social ${uiIcon(
+    'next'
+  )}</a>
+ <a href="#${brand.id}/assets">Materiali privati ${uiIcon('next')}</a>
  <button id="view-calendar">Calendario del brand ${uiIcon('next')}</button>
  <button id="view-contents">Contenuti del brand ${uiIcon(
    'next'

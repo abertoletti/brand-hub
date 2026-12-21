@@ -28,4 +28,4 @@ function mergeBranding(channel,description,bannerUrl) {
   if(bannerUrl) settings.image={...settings.image,bannerExternalUrl:bannerUrl};
   return {id:channel.id,brandingSettings:settings};
 }
-module.exports={platforms,fail,text,cleanBrand,youtubeDescription,bannerSvg,snapshot,mergeBranding};
+module.exports={platforms,fail,text,cleanBrand,youtubeDescription,bannerSvg,snapshot,mergeBranding,escapeXml};

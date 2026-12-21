@@ -50,6 +50,10 @@ export class TiktokBusinessProvider
     'video.list',
     'video.upload',
     'video.publish',
+    // Reading the public bio needs an extra grant approved for the TikTok app.
+    ...(process.env.TIKTOK_BUSINESS_INCLUDE_PROFILE === 'true'
+      ? ['user.info.profile']
+      : []),
   ];
   override maxConcurrentJob = 10000;
   dto = TikTokDto;

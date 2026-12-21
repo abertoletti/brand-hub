@@ -12,6 +12,17 @@ test('TikTok Business requests profile insights and preserves the registered cal
   assert.equal(params.get('redirect_uri'), 'https://hub.example.org/integrations/social/tiktok-business/');
 });
 
+test('TikTok bio access stays out of the consent request until it is enabled', () => {
+  const requested = () => new TiktokBusinessProvider().scopes.includes('user.info.profile');
+  assert.equal(requested(), false);
+  process.env.TIKTOK_BUSINESS_INCLUDE_PROFILE = 'true';
+  try {
+    assert.equal(requested(), true);
+  } finally {
+    delete process.env.TIKTOK_BUSINESS_INCLUDE_PROFILE;
+  }
+});
+
 test('native fetch reaches the social dispatcher and rejects loopback DNS', async () => {
   const dispatcher = getSsrfSafeDispatcher();
   assert.ok(dispatcher);

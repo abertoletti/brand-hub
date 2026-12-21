@@ -8,11 +8,11 @@ Under **Chiavi e permessi**, a workspace administrator can issue a key, select i
 
 | Grant | Capabilities |
 | --- | --- |
-| Read | Inspect permitted brands, channels, assets, editorial plans, tasks, calendar and metrics. Prepare approved editions without submitting |
-| Write | Edit identity, series, episodes and channel editions. Record reviews, look up channel options, manage images and upload media |
+| Read | Inspect permitted brands, channels, assets, editorial plans, tasks, calendar and metrics. Audit social profiles, view private profile images and download the manual kit. Prepare approved editions without submitting |
+| Write | Edit identity, series, episodes and channel editions. Record reviews, look up channel options, manage images and upload media. Set desired profile values, prepare profile reviews and record the owner's decisions |
 | Write on all brands | Also create brands, manage existing connections and assign channels and unowned media |
 | Publish | Create, edit, schedule, withdraw or remove calendar items on assigned channels with explicit confirmation |
-| Write and publish | Also apply reviewed YouTube channel branding |
+| Write and publish | Also apply reviewed YouTube channel branding and approved social profile fields |
 
 All brands includes future brands. Read access includes content on channels assigned to each selected brand. Moving a channel changes the visibility of its history. A restricted agent cannot move channels. Review channel ownership before making a change.
 
@@ -40,7 +40,11 @@ brandhub episodes list --brand ID --series SERIES
 brandhub episodes get EPISODE --brand ID --providers instagram,youtube
 brandhub calendar --brand ID
 brandhub analytics --brand ID --days 30
+brandhub profiles inspect --brand ID
+brandhub profiles plan --brand ID
 ```
+
+Profile commands never send a request to X by default, because X can charge for it. Add `--allow-paid CHANNEL` to one command after the owner agrees. It needs write access and is not stored.
 
 ## Editorial operations
 
@@ -60,8 +64,9 @@ Start with `brandStatus`. `brandhub tools TOOL` returns the exact installed sche
 | Edit an existing post, reschedule, withdraw, remove or recover a missing link | `brandPublicationGet`, `brandPublicationUpdate` | `posts get ID`, `posts update --file - --confirm` |
 | Calendar, recurring posts, drafts and history | `brandCalendar`, `brandPostList` | `calendar`, `posts list --view recurring` |
 | Metrics per occurrence | `brandAnalytics` | `analytics --channel CHANNEL --post POST --days 30` |
+| Audit profiles, prepare artwork and copy, review, apply approved fields, export the manual kit | `brandProfileInspect`, `brandArtworkCreate`, `brandProfilePlan`, `brandProfileReview`, `brandProfileApply`, `brandProfileKit`, `brandProfileCalibrate` | `profiles inspect`, `profiles artwork`, `profiles plan`, `profiles review`, `profiles apply`, `profiles kit`, `profiles calibrate` |
 
-Use `--brand ID` on each named command. Keep the approved edition ID and version when scheduling. The [publishing guide](../../skills/brand-hub/references/publishing.md) explains how to preserve the post ID during changes and how to reconcile an uncertain result. See the [connection guide](../../skills/brand-hub/references/connection.md) for existing grants and YouTube channel settings. Interactive consent and initial key issuance remain owner actions.
+Use `--brand ID` on each named command. Keep the approved edition ID and version when scheduling. The [publishing guide](../../skills/brand-hub/references/publishing.md) explains how to preserve the post ID during changes and how to reconcile an uncertain result. The [social profiles guide](../../skills/brand-hub/references/profiles.md) lists every profile operation with its command, statuses and provider limits. See the [connection guide](../../skills/brand-hub/references/connection.md) for existing grants and YouTube channel settings. Interactive consent and initial key issuance remain owner actions.
 
 ## JavaScript SDK
 

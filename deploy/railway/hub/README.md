@@ -84,6 +84,8 @@ including separate TikTok daily and lifetime results.
   channel's description and/or banner. Ownership is checked using `mine=true`.
 - Independent editorial decisions and calendar history. A new review never
   changes an existing scheduled or published post.
+- Social profile audit, review and kit at `#<brandId>/profiles` for Facebook Pages,
+  Instagram, X, TikTok and YouTube. Fields without a write API stay manual.
 - Avatar/name/handle are completed in YouTube Studio. Campaigns, website SEO,
   Search Console and website analytics are outside this release.
 
@@ -104,6 +106,27 @@ Publishing files use the configured storage provider. An edition references
 media by ID. To avoid staging files on the server, pipe binary data into
 `brandhub media upload - --name clip.mp4 --brand ID` over SSH. Keep private
 sources and renders awaiting review outside any public delivery bucket.
+
+Profile images, proofs and the images last read from each provider live under
+`/uploads/.brand-hub/profiles`. Reviews, snapshots and write records are brand
+documents. The approval digest is the ID of its write record, so one approval
+cannot produce two writes. A write reads the account first, stops when it changed
+since the review, and reads it again afterwards. The rules in `profile-rules.cjs`
+carry a version, a source or an explicit assumption, and a review date. Bump the
+version with every change: existing approvals then need a new review.
+
+Three environment variables are off by default. `META_PROFILE_WRITES`
+tries approved changes to the Facebook Page text, website and cover, whose exact
+permission Meta does not document. It requests no additional scope.
+`TIKTOK_BUSINESS_INCLUDE_PROFILE` adds `user.info.profile` to read the TikTok bio
+through the API for Business. Enable it after TikTok approves the scope, then
+reconnect the account. `X_PROFILE_WRITES` tries approved changes on X through its
+v1.1 API, whose availability depends on the plan.
+
+Requests to X can be charged. `charge()` in `profile-providers.cjs` refuses them
+unless the current call names the account in `paidChannelIds`. No setting turns
+paid access on permanently. The Analytics screen and `brandAnalytics` predate this
+rule and also load X metrics. Set `DISABLE_X_ANALYTICS=true` to stop them.
 
 Connections use existing registered Facebook/YouTube redirect URLs. Nginx routes
 only `hub_` state callbacks to Hub; ordinary Postiz callbacks keep their original
@@ -164,9 +187,10 @@ manage all its brands. The remote self-hosted relay is unchanged.
 | Publishing files | `brandMediaList`, `brandMediaSearch`, `brandMediaAssign` | Upload with `brandhub media upload`, reuse by ID, search the library and assign unowned files. |
 | Identity | `brandList`, `brandGet`, `brandCreate`, `brandUpdate` | Find a brand before creating it. Patch only the desired identity fields. |
 | Materials | `brandAssetList`, `brandAssetPreview`, `brandAssetUpload`, `brandAssetUpdate` | Upload raw standard Base64 PNG, JPEG or WebP up to 3,000,000 bytes before encoding. Rename or change the role to `logo`, `photo` or `cover`. |
-| Templates | `brandArtworkCreate` | Save an `avatar` or `banner` in the library using the current brand version. |
+| Templates | `brandArtworkCreate` | Save an `avatar` or `banner` in the library using the current brand version. With `channelId`, prepare a private image, proofs and clean files for that account. |
 | Channels | `brandChannelList`, `brandChannelAssign`, `brandChannelLookup` | Manage assignments and look up provider options from `integrationSchema`. |
 | Existing grants | `brandConnectionList`, `brandConnectionRefresh`, `brandConnectionAssign` | Inspect authorized Meta and Google connections, refresh their inventory and import resources. |
+| Social profiles | `brandProfileRules`, `brandProfileInspect`, `brandProfileCompose`, `brandProfileSave`, `brandProfileCalibrate`, `brandProfileImage`, `brandProfilePlan`, `brandProfilePlanGet`, `brandProfileReview`, `brandProfileApply`, `brandProfileEvidence`, `brandProfileKit`, `brandProfileDrift` | Follow the [profiles guide](../../../skills/brand-hub/references/profiles.md). |
 | YouTube | `brandYouTubePreview`, `brandYouTubeApply` | Review and apply explicitly confirmed channel branding. |
 | Editorial | `brandEditorialList`, `brandEditorialTasks`, `brandSeriesSave`, `brandEpisodeGet`, `brandEpisodeSave`, `brandEditionSave`, `brandEditorialReview` | Read the plan, tasks and available formats. Create a series with one draft per idea, review decisions and prepare editions by account and format. |
 | Legacy drafts | `brandContentList`, `brandContentGet`, `brandContentCreate`, `brandContentUpdate` | Read earlier proposals and maintain standalone drafts. |
@@ -195,4 +219,5 @@ uploads. Set the normal Compose environment, run the Compose Prisma db push
 step, then run `BRAND_HUB_TEST_DB=disposable node /opt/postiz-railway/hub/mcp.integration.cjs`.
 The test uses synthetic authentication and channel fixtures, the compiled MCP
 transport, real Prisma queries and private image storage. Discard the test
-container and database afterwards.
+container and database afterwards. Run `profiles.integration.cjs` the same way for
+social profiles. It answers every provider request with synthetic accounts.

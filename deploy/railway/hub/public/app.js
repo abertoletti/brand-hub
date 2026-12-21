@@ -567,10 +567,14 @@ function render() {
   app.replaceChildren();
   if (brand) {
     if (tab === 'contents') return renderDraftsForBrand(brand);
-    if (['assets', 'youtube'].includes(tab)) {
-      app.innerHTML = `<a class="return-link" href="#${
-        brand.id
-      }/overview">← ${esc(brand.data.name)}</a><div id="view"></div>`;
+    if (['assets', 'youtube', 'profiles'].includes(tab)) {
+      const review = tab === 'profiles' && parts[2];
+      app.innerHTML = `<a class="return-link" href="#${brand.id}/${
+        review ? 'profiles' : 'overview'
+      }">← ${
+        review ? 'Profili social' : esc(brand.data.name)
+      }</a><div id="view"></div>`;
+      if (tab === 'profiles') return renderProfiles(parts[2]);
       return tab === 'assets' ? assets() : youtube();
     }
     return renderBrand();

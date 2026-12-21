@@ -1,7 +1,7 @@
 const { randomBytes, randomUUID, createHash } = require('node:crypto');
 const { fail } = require('./domain.cjs');
 const digest = (key) => createHash('sha256').update(key).digest('hex');
-const version = '1.1.0';
+const version = '1.2.0';
 const authId = (key) => /^bh_[a-f0-9]{64}$/.test(key);
 const admin = (req) =>
   ['ADMIN', 'SUPERADMIN'].includes(req.org?.users?.[0]?.role) &&
@@ -20,12 +20,13 @@ function available(auth, id) {
       'brandChannelList',
       'brandStatus',
       'integrationSchema',
+      'brandProfileRules',
     ].includes(id)
   )
     return true;
   if (workspaceOperations.includes(id))
     return auth.write && auth.brandIds === null;
-  if (id === 'brandYouTubeApply') return auth.write && auth.publish;
+  if (['brandYouTubeApply', 'brandProfileApply'].includes(id)) return auth.write && auth.publish;
   if (['brandPublish', 'brandPublicationUpdate'].includes(id)) return auth.publish;
   return (
     id.startsWith('brand') &&
@@ -47,6 +48,12 @@ function available(auth, id) {
         'brandCalendar',
         'brandAnalytics',
         'brandMediaList',
+        'brandProfileInspect',
+        'brandProfileCompose',
+        'brandProfileImage',
+        'brandProfilePlanGet',
+        'brandProfileKit',
+        'brandProfileDrift',
       ].includes(id))
   );
 }
@@ -62,10 +69,14 @@ function authorize(auth, id, args) {
       'brandStatus',
       'brandCreate',
       'brandChannelAssign',
+      'brandProfileRules',
     ].includes(id) &&
     !allowed(auth, args.brandId)
   )
     fail('Brand non autorizzato.', 403);
+  // Spending the owner's credits is more than reading.
+  if (args.paidChannelIds?.length && !auth.write)
+    fail('paid_access_denied · Le richieste a pagamento richiedono il permesso di modifica.', 403);
 }
 async function initialize(db) {
   await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS brand_hub.agent_keys(

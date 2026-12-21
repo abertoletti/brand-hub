@@ -4,10 +4,10 @@ import { readFile, mkdir, writeFile, rename, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { basename, dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { text as readText } from 'node:stream/consumers';
 
-export const version = '1.1.0';
+export const version = '1.2.0';
 const help = `Brand Hub CLI ${version} · Node 22.12+
 brandhub auth login --url https://HOST --key-file PATH
 brandhub status | tools [TOOL] | call TOOL [JSON | @file.json | @-]
@@ -38,6 +38,21 @@ brandhub posts get ID --brand ID
 brandhub posts update --brand ID --file change.json --confirm
 brandhub calendar --brand ID [--from ISO --to ISO]
 brandhub analytics --brand ID [--channel ID] [--post ID] [--days 30]
+brandhub profiles rules [--platform x]
+brandhub profiles inspect --brand ID [--channels ID,ID] [--cached] [--allow-paid ID,ID]
+brandhub profiles compose --brand ID [--channels ID,ID]
+brandhub profiles save --brand ID --file settings.json
+brandhub profiles artwork --brand ID --channel ID --slot avatar|cover [--headline TEXT] [--message TEXT] [--background ASSET --focal 0.5,0.4] [--position X,Y]
+brandhub profiles calibrate --brand ID --channel ID --view desktop|mobile (--screenshot ASSET --observed ISO --cover X,Y,W,H [--avatar CX,CY,R] [--overlays X,Y,W,H;X,Y,W,H] | --reset)
+brandhub profiles image REF NAME --brand ID --output FILE
+brandhub profiles plan --brand ID [--channels ID,ID] [--fields bio,cover] [--restore WRITE_ID] [--allow-paid ID,ID]
+brandhub profiles plans [PLAN] --brand ID
+brandhub profiles review PLAN --brand ID (--approve ITEM,ITEM|ready | --reject ITEM,ITEM --feedback TEXT) --confirm
+brandhub profiles apply PLAN --brand ID --items ITEM,ITEM|approved [--retry] [--allow-paid ID,ID] --confirm
+brandhub profiles evidence PLAN --brand ID --item ITEM --observed ISO --note TEXT [--screenshot ASSET] --confirm
+brandhub profiles kit PLAN --brand ID [--output DIR]
+brandhub profiles drift --brand ID [--channels ID,ID] [--cached] [--allow-paid ID,ID]
+ --allow-paid authorizes charged X requests for the listed accounts, for that command only.
 Use --file - for JSON on stdin. Check the schema with brandhub tools TOOL.
 Preparing a post never saves it. Keep editionId and editionVersion for an episode.
 BRANDHUB_URL and BRANDHUB_KEY_FILE or BRANDHUB_API_KEY override the saved profile.`;
@@ -152,9 +167,29 @@ export function client(url, key) {
       await send('/api/brand-api/v1/brands/' + brandId + '/' + kind, form)
     ).json();
   }
+  // Private profile files keep their checksum from the server to the disk.
+  async function download(brandId, ref, name) {
+    const res = await fetch(
+      [base + '/api/brand-api/v1/brands', brandId, 'profile-files', ref, name]
+        .map((part, i) => (i ? encodeURIComponent(part) : part))
+        .join('/'),
+      {
+        headers: { Authorization: 'Bearer ' + key.trim() },
+        redirect: 'error',
+        signal: AbortSignal.timeout(600000),
+      },
+    );
+    if (!res.ok) throw Error('Brand Hub HTTP ' + res.status + ' · ' + name);
+    const data = Buffer.from(await res.arrayBuffer());
+    const sha256 = createHash('sha256').update(data).digest('hex');
+    if (sha256 !== res.headers.get('x-content-sha256'))
+      throw Error('Checksum mismatch · ' + name);
+    return { data, sha256 };
+  }
   return {
     call,
     upload,
+    download,
     tools: async () => (await rpc('tools/list', {})).tools,
   };
 }
@@ -171,7 +206,8 @@ async function main(argv) {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (!arg.startsWith('--')) args.push(arg);
-    else if (arg === '--confirm') opts.confirm = true;
+    else if (['--confirm', '--cached', '--retry', '--reset'].includes(arg))
+      opts[arg.slice(2)] = true;
     else if (arg === '--help') return help;
     else {
       if (!argv[i + 1] || argv[i + 1].startsWith('--'))
@@ -207,7 +243,7 @@ async function main(argv) {
     env.BRANDHUB_KEY_FILE ||
     (!env.BRANDHUB_URL || origin(url) === cfg.url ? cfg.keyFile : null);
   const key = env.BRANDHUB_API_KEY || (file && (await load(file)));
-  const { call, upload, tools } = client(url, key);
+  const { call, upload, download, tools } = client(url, key);
   if (group === 'status') return call('brandStatus');
   if (group === 'tools') {
     const list = await tools();
@@ -258,6 +294,8 @@ async function main(argv) {
           opts.from === 'null' ? null : (await brand(opts.from)).id,
       });
   }
+  if (group === 'profiles' && action === 'rules')
+    return call('brandProfileRules', { platform: opts.platform });
   const page = opts.page === undefined ? undefined : Number(opts.page);
   if (group === 'media' && action === 'search' && opts.brand === 'unassigned')
     return call('brandMediaSearch', {
@@ -274,6 +312,186 @@ async function main(argv) {
   }
   function confirm() {
     if (opts.confirm !== true) throw Error('Explicit --confirm required.');
+  }
+  if (group === 'profiles') {
+    const csv = (s) => s?.split(',').map((part) => part.trim());
+    const channelIds = csv(opts.channels);
+    const live = opts.cached ? false : undefined;
+    const paidChannelIds = csv(opts['allow-paid']);
+    const pair = (s) => {
+      if (s === undefined) return undefined;
+      const [x, y] = s.split(',').map(Number);
+      return { x, y };
+    };
+    if (action === 'inspect')
+      return call('brandProfileInspect', {
+        brandId,
+        channelIds,
+        live,
+        paidChannelIds,
+      });
+    if (action === 'compose')
+      return call('brandProfileCompose', { brandId, channelIds });
+    if (action === 'save') return call('brandProfileSave', await scopedInput());
+    if (action === 'drift')
+      return call('brandProfileDrift', {
+        brandId,
+        channelIds,
+        live,
+        paidChannelIds,
+      });
+    if (action === 'artwork') {
+      if (!['avatar', 'cover'].includes(opts.slot))
+        throw Error('Use --slot avatar or --slot cover');
+      return call('brandArtworkCreate', {
+        brandId,
+        channelId: opts.channel,
+        kind: opts.slot === 'cover' ? 'banner' : 'avatar',
+        name: opts.name || opts.slot,
+        version: Number(
+          opts.version ?? (await call('brandGet', { brandId })).version,
+        ),
+        template: opts.background ? 'photo' : opts.template,
+        headline: opts.headline,
+        message: opts.message,
+        backgroundAssetId: opts.background,
+        focalPoint: pair(opts.focal),
+        placement: pair(opts.position),
+        surface: opts.surface,
+      });
+    }
+    if (action === 'calibrate') {
+      const box = (s) => {
+        const [x, y, w, h] = s.split(',').map(Number);
+        return { x, y, w, h };
+      };
+      const [cx, cy, r] = opts.avatar?.split(',').map(Number) || [];
+      return call('brandProfileCalibrate', {
+        brandId,
+        channelId: opts.channel,
+        view: opts.view,
+        reset: opts.reset,
+        screenshotAssetId: opts.screenshot,
+        observedAt: opts.observed && new Date(opts.observed).toISOString(),
+        cover: opts.cover && box(opts.cover),
+        avatar: opts.avatar && { cx, cy, r },
+        overlays: opts.overlays?.split(';').map(box),
+      });
+    }
+    if (action === 'image') {
+      if (!opts.output) throw Error('Specify --output FILE');
+      const file = await download(brandId, value, args[3]);
+      await writeFile(opts.output, file.data, { mode: 0o600 });
+      return { file: resolve(opts.output), sha256: file.sha256 };
+    }
+    if (action === 'plan')
+      return call('brandProfilePlan', {
+        brandId,
+        channelIds,
+        fields: csv(opts.fields),
+        restoreWriteId: opts.restore,
+        paidChannelIds,
+      });
+    if (action === 'plans')
+      return call('brandProfilePlanGet', { brandId, planId: value });
+    // Digests come from the stored review. The server rejects a changed one.
+    const select = async (list, keyword, matches) => {
+      if (!list) throw Error('Specify the field item IDs.');
+      const plan = await call('brandProfilePlanGet', {
+        brandId,
+        planId: value,
+      });
+      const ids = csv(list);
+      const chosen = plan.items.filter((item) =>
+        list === keyword ? matches(item) : ids.includes(item.id),
+      );
+      if (!chosen.length || (list !== keyword && chosen.length !== ids.length))
+        throw Error('No matching item in this review.');
+      return {
+        version: plan.version,
+        items: chosen.map(({ id, digest }) => ({ id, digest })),
+      };
+    };
+    if (action === 'review') {
+      confirm();
+      if (Boolean(opts.approve) === Boolean(opts.reject))
+        throw Error('Use either --approve or --reject.');
+      const chosen = await select(
+        opts.approve || opts.reject,
+        opts.approve ? 'ready' : undefined,
+        (item) => !item.blocked && !item.invalid.length,
+      );
+      return call('brandProfileReview', {
+        brandId,
+        planId: value,
+        ...chosen,
+        approved: Boolean(opts.approve),
+        feedback: opts.feedback,
+        confirm: true,
+      });
+    }
+    if (action === 'apply') {
+      confirm();
+      const { items } = await select(
+        opts.items,
+        'approved',
+        (item) => item.approval,
+      );
+      const result = await call('brandProfileApply', {
+        brandId,
+        planId: value,
+        items,
+        retry: opts.retry,
+        paidChannelIds,
+        confirm: true,
+      });
+      // Scripts can tell a partial update from a complete one.
+      if (result.status !== 'complete') process.exitCode = 2;
+      return result;
+    }
+    if (action === 'evidence') {
+      confirm();
+      const { items } = await select(opts.item);
+      return call('brandProfileEvidence', {
+        brandId,
+        planId: value,
+        itemId: items[0].id,
+        digest: items[0].digest,
+        observedAt: new Date(opts.observed).toISOString(),
+        note: opts.note,
+        screenshotAssetId: opts.screenshot,
+        confirm: true,
+      });
+    }
+    if (action === 'kit') {
+      const kit = await call('brandProfileKit', { brandId, planId: value });
+      if (!opts.output) return kit;
+      const folder = resolve(opts.output);
+      const files = [];
+      for (const account of kit.accounts) {
+        const dir = join(folder, `${account.platform}-${account.channelId}`);
+        for (const item of account.files) {
+          const target = join(dir, item.role, basename(item.name));
+          const { data, sha256 } = await download(brandId, item.ref, item.name);
+          if (sha256 !== item.sha256)
+            throw Error('Checksum mismatch · ' + item.name);
+          await mkdir(dirname(target), { recursive: true, mode: 0o700 });
+          await writeFile(target, data, { mode: 0o600 });
+          files.push(target);
+        }
+        for (const item of account.items)
+          if (item.copy !== undefined) {
+            await mkdir(join(dir, 'copy'), { recursive: true, mode: 0o700 });
+            await writeFile(join(dir, 'copy', item.field + '.txt'), item.copy, {
+              mode: 0o600,
+            });
+          }
+      }
+      await mkdir(folder, { recursive: true, mode: 0o700 });
+      const manifest = join(folder, 'manifest.json');
+      await writeFile(manifest, JSON.stringify(kit, null, 2), { mode: 0o600 });
+      return { folder, manifest, files };
+    }
   }
   if (group === 'editorial') {
     if (action === 'list') return call('brandEditorialList', { brandId });

@@ -1,7 +1,7 @@
 const access = require('./access.cjs');
 const { roles, maxBytes } = require('./store.cjs');
 
-function install({ app, db, store, dep, base, agentTools, wrap }, tools) {
+function install({ app, db, store, dep, base, agentTools, wrap, profiles }, tools) {
   const root = base + '/libraries/nestjs-libraries/src';
   const { runWithContext } = require(root + '/chat/async.storage.js');
   const { MCPServer } = dep('@mastra/mcp');
@@ -70,10 +70,19 @@ function install({ app, db, store, dep, base, agentTools, wrap }, tools) {
     '/brands/:id',
     wrap(async (req, res, next) => {
       const auth = req.brandAuth;
-      if (auth.agent && (!auth.write || !access.allowed(auth, req.params.id)))
+      // Reading private profile files needs brand access. Uploads also need write.
+      const write = req.method !== 'GET';
+      if (auth.agent && ((write && !auth.write) || !access.allowed(auth, req.params.id)))
         return res.sendStatus(403);
       await store.get(auth.id, req.params.id, 'brand');
       next();
+    })
+  );
+  router.get(
+    '/brands/:id/profile-files/:ref/:name',
+    wrap(async (req, res) => {
+      const { id, ref, name } = req.params;
+      require('./agent-profiles.cjs').sendFile(res, await profiles.file(req.brandAuth.id, id, ref, name));
     })
   );
   router.post(
