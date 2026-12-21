@@ -23,6 +23,9 @@ function profileOperations(z, profiles) {
   const paidChannelIds = channelIds.describe('Accounts whose paid provider requests the owner has authorized for this call. Without it, no request that can be charged is sent. Only X charges.');
   const pixels = z.number().min(0).max(4096);
   const size = z.number().positive().max(4096);
+  const fit = z.enum(['safe', 'cover', 'contain']).describe('safe keeps the declared regions, or the entire picture, visible on every device. cover fills the image and cuts from the focal point. contain shows the entire picture without device checks. Default safe.');
+  const regions = z.array(z.object({ x: pixels, y: pixels, w: size, h: size }).strict()).min(1).max(12).describe('Areas of the original picture that must stay visible, such as words and logos, in its own pixels. Without them the text position is only estimated.');
+  const campaign = z.string().trim().max(100).regex(/^[\p{L}\p{N} _.~{}-]*$/u);
   return {
     artwork: {
       channelId: channelId.optional(),
@@ -43,14 +46,27 @@ function profileOperations(z, profiles) {
         { platform: platform.optional() }, 'read', (org, a) => rules.registry(a.platform)],
       ['brandProfileInspect', 'Audit public profile fields per account against the brand. live defaults to true and reads the providers. X is skipped unless paidChannelIds names the account. Returns field status, evidence, write method, reconnect actions and readiness. Never changes a profile.',
         { ...brand, channelIds, live: z.boolean().optional(), paidChannelIds }, 'read', profiles.inspect],
+      ['brandProfilePermissions', 'Explain what can be read and written for each field today: available, missing_grant, reconnect, account_role, not_requested, app_review, unsupported, paid_consent or unknown. app_review appears only when the provider states it. With action check_app_access, verify the access of the app before anything else: a permission that is not requested, not granted or named in a refusal does not prove that a review is needed. Uses the grants the provider returns now and any refusal it gave to a write, which overrides the nominal permission. Includes official sources, cost and manual steps. Changes nothing.',
+        { ...brand, channelIds, live: z.boolean().optional(), paidChannelIds }, 'read', profiles.permissions],
+      ['brandProfilePrepare', 'Start here for a new brand. From the logo, identity, description, website and optional private artwork, prepare the missing images and bios for every account and return one before and after review in review. Keeps text already chosen. setup.problems lists what needs a decision. Nothing is published.',
+        { ...brand, version: version.optional(), channelIds, paidChannelIds, avatarAssetId: uuid.optional(), avatarFit: fit.optional(), coverAssetId: uuid.optional(), coverFit: fit.optional(), coverRegions: regions.optional(),
+          background: color.optional(), headline: headline.optional(), message: message.optional(), addressInBio: z.boolean().optional().describe('Write the site address as plain text in bios of accounts without a confirmed clickable link. It never counts as the website field.') },
+        'create', profiles.prepare],
+      ['brandProfileArtworkSelect', 'Use one private library image as the desired avatar or cover of several accounts, or select an earlier version with artworkId. Adapts size and format to each network, keeps the original, and returns device proofs, warnings and the previous version. Images that fail a check are saved but not selected. Does not publish.',
+        { ...brand, assetId: uuid.optional(), artworkId: uuid.optional(), slot: slot.optional(), channelIds, name: z.string().trim().min(1).max(150).optional(), fit: fit.optional(), focalPoint: point(1).optional(), background: color.optional(), regions: regions.optional(), select: z.boolean().optional() },
+        'create', profiles.selectArtwork],
+      ['brandProfileArtworkHistory', 'List every prepared avatar and cover version per account, newest first, with source checksum, transform, checks and whether it can be selected again.',
+        { ...brand, channelIds, slot: slot.optional() }, 'read', profiles.artworkHistory],
       ['brandProfileCompose', 'Propose long and short bios from the approved brand fields, counted with each network rule. Does not save.',
         { ...brand, channelIds }, 'read', profiles.compose],
-      ['brandProfileSave', 'Save desired profile values for one account, or shared cover style and copy. Use kitVersion from brandProfileInspect as version (0 initially). null removes an override. Exceptions need the owner’s reason. Does not change a profile.',
+      ['brandProfileSave', 'Save desired profile values for one account, or shared cover style and copy. Use kitVersion from brandProfileInspect as version (0 initially). null removes an override. Exceptions need the owner’s reason. attribution adds utm values to the website address without replacing the ones it has, shared or per account, and {platform} becomes the network name. retryWrites forgets a refusal by the provider, for use after its cause is fixed. Does not change a profile.',
         { ...brand, version: z.number().int().min(0), channelId: channelId.optional(),
           fields: partial(field.options.filter((f) => !['avatar', 'cover', 'url'].includes(f)), z.string().trim().min(1).max(5000)).optional(),
           artwork: partial(slot.options, uuid).optional(),
           exceptions: partial(field.options, z.string().trim().min(3).max(500)).optional(),
           linkAvailable: z.boolean().nullable().optional(),
+          attribution: partial(rules.campaignKeys, campaign).optional(),
+          retryWrites: z.array(field).min(1).max(20).optional(),
           style: z.object({ background: color.nullable().optional(), textColor: color.nullable().optional(), messageColor: color.nullable().optional(), surface: color.nullable().optional(),
             headingFont: z.enum(fonts).nullable().optional(), bodyFont: z.enum(fonts).nullable().optional() }).strict().optional(),
           copy: z.object({ headline: headline.nullable().optional(), message: message.nullable().optional() }).strict().optional() },
@@ -69,12 +85,12 @@ function profileOperations(z, profiles) {
         { ...brand, planId: uuid.optional() }, 'read', profiles.planGet],
       ['brandProfileReview', 'Record the owner’s explicit decision for exact fields using item id and digest. Blocked or outdated fields cannot be approved. Does not change a profile.',
         { ...brand, planId: uuid, version, items: z.array(ref).min(1).max(200), approved: z.boolean(), feedback: z.string().max(1500).optional(), confirm: z.literal(true) }, 'update', profiles.review],
-      ['brandProfileApply', 'Write approved fields to the providers after a fresh read, then read them back. Requires write and publish. Returns an outcome per field. Repeating the call never repeats a verified write. X fields are skipped unless paidChannelIds names the account in this call, also for a retry. Use retry only after checking an unverified field.',
-        { ...brand, planId: uuid, items: z.array(ref).min(1).max(200), paidChannelIds, retry: z.boolean().optional(), confirm: z.literal(true) }, 'update', profiles.apply],
+      ['brandProfileApply', 'Write approved fields to the providers after a fresh read, then read them back. Requires write and publish. Returns an outcome per field. Repeating the call never repeats a verified write and never resends one refused for a permission unless retry is true. X fields are skipped unless paidChannelIds names the account in this call, also for a retry. Use retry only after checking an unverified field or fixing the cause of a refusal, and name only those fields. dryRun repeats every check and read without writing. Any other call needs confirm true.',
+        { ...brand, planId: uuid, items: z.array(ref).min(1).max(200), paidChannelIds, retry: z.boolean().optional(), dryRun: z.boolean().optional(), confirm: z.literal(true).optional() }, 'update', profiles.apply],
       ['brandProfileEvidence', 'Record dated owner evidence for a field updated by hand that the provider does not expose. Reported separately from verification.',
         { ...brand, planId: uuid, itemId: uuid, digest, observedAt: z.string().datetime({ offset: true }), note: z.string().trim().min(3).max(500), screenshotAssetId: uuid.optional(), confirm: z.literal(true) }, 'update', profiles.evidence],
-      ['brandProfileKit', 'Read the manual kit of a review: exact copy, clean files, proofs, checksums, production briefs and steps per field. Download files with the CLI.',
-        { ...brand, planId: uuid }, 'read', profiles.kit],
+      ['brandProfileKit', 'Read the manual steps still outstanding in a review: exact copy, clean files, proofs, checksums, the value to restore and steps per field. A field refused by the provider is listed once, with refusal. Fields already verified, confirmed, excepted, blocked or ready for the API are only counted, and the counts add up to total. all returns every field. Download files with the CLI.',
+        { ...brand, planId: uuid, all: z.boolean().optional() }, 'read', profiles.kit],
       ['brandProfileDrift', 'On-demand report of profile changes, outdated images and approvals. live defaults to true. X is skipped unless paidChannelIds names the account. Never schedules, overwrites or posts.',
         { ...brand, channelIds, live: z.boolean().optional(), paidChannelIds }, 'read', profiles.drift],
     ],

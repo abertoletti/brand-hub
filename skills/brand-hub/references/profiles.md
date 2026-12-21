@@ -10,24 +10,28 @@ Each row works from MCP or from the CLI after `brandhub`. Add `--brand ID` to ev
 | --- | --- | --- |
 | Read rules, limits, masks and their age | `brandProfileRules` | `profiles rules` |
 | Audit live fields, gaps, permissions and readiness | `brandProfileInspect` | `profiles inspect` |
+| Explain read and write access per field, with cause, sources and cost | `brandProfilePermissions` | `profiles permissions` |
+| Prepare missing images and bios for every account and open one review | `brandProfilePrepare` | `profiles prepare` |
+| Use a library image on several accounts, or select an earlier version | `brandProfileArtworkSelect` | `profiles select` |
+| List every prepared avatar and cover version | `brandProfileArtworkHistory` | `profiles versions` |
 | Propose bios from approved brand fields | `brandProfileCompose` | `profiles compose` |
-| Save desired values, cover style, link availability and exceptions | `brandProfileSave` | `profiles save` |
+| Save desired values, cover style, campaign values, link availability and exceptions | `brandProfileSave` | `profiles save` |
 | Prepare an avatar or cover for one account with device proofs | `brandArtworkCreate` | `profiles artwork` |
 | Replace an estimated cover mask with a dated screenshot, or reset it | `brandProfileCalibrate` | `profiles calibrate` |
 | View or download a private image | `brandProfileImage` | `profiles image` |
 | Prepare one before and after review, or a rollback | `brandProfilePlan` | `profiles plan` |
 | List reviews or read one with its outcomes | `brandProfilePlanGet` | `profiles plans` |
 | Record the owner's decision per field | `brandProfileReview` | `profiles review` |
-| Apply approved fields and read them back | `brandProfileApply` | `profiles apply` |
+| Rehearse or apply approved fields and read them back | `brandProfileApply` | `profiles apply` |
 | Record dated owner evidence for a manual update | `brandProfileEvidence` | `profiles evidence` |
-| Export the manual kit with checksums and steps | `brandProfileKit` | `profiles kit` |
+| Export the outstanding manual steps with files and checksums | `brandProfileKit` | `profiles kit` |
 | Report drift and outdated approvals on demand | `brandProfileDrift` | `profiles drift` |
 
-Reading needs access to the brand. Saving, calibrating, planning, reviewing and evidence need write. Applying needs write and publish. Paid access needs write as well.
+Reading needs access to the brand. Preparing, selecting images, saving, calibrating, planning, reviewing and evidence need write. Applying needs write and publish. Paid access needs write as well.
 
 ## Paid requests
 
-X can charge for each profile read and each write request. No command contacts X unless that call names the account in `paidChannelIds` (`--allow-paid CHANNEL` in the CLI). This covers inspect, plan, drift, apply, readback, retry and rollback. The dashboard follows the same rule.
+X can charge for each profile read and each write request. No command contacts X unless that call names the account in `paidChannelIds` (`--allow-paid CHANNEL` in the CLI). This covers inspect, permissions, prepare, plan, drift, apply, readback, retry and rollback. The dashboard follows the same rule.
 
 - Ask the owner before each use. Approving a field, enabling `X_PROFILE_WRITES` or an earlier paid call is not consent.
 - Consent covers one call and is never stored. Only an X account of the same brand is accepted.
@@ -35,17 +39,28 @@ X can charge for each profile read and each write request. No command contacts X
 - A value read less than one day earlier remains available without a new request.
 - `paidRequests` in each result counts the requests sent. An inspection sends one per account. Applying one field sends up to three: a read, the write and one readback.
 
-Current prices are in the [X pricing page](https://docs.x.com/x-api/getting-started/pricing). Brand Hub does not estimate the cost.
+`brandProfilePermissions` returns the published price and its source. On 2026-12-21 the [X pricing page](https://docs.x.com/x-api/getting-started/pricing) listed $0.010 per user read and no price for profile updates. The other networks document no charge per request. YouTube uses its daily quota.
+
+## New brand
+
+One brand logo, identity, description and website become one review of all accounts. Set them with `brandUpdate` first. Custom artwork is optional.
+
+1. `brandhub assets upload cover.png --brand ID --role cover`, only for custom artwork.
+2. `brandhub profiles prepare --brand ID --cover ASSET --regions "590,150,862,180"`. Without `--cover`, Brand Hub builds the cover from the brand template. Without `--avatar`, it uses the official logo.
+3. Read `setup.problems`. Each one names the account, the field and the fix.
+4. Show the owner every item in `review.items`, then continue from step 5 of the workflow below.
+
+`prepare` never replaces text chosen for an account and never publishes. Text it wrote itself follows later changes to the brand until someone edits it. Repeating it adds nothing when nothing changed. A network that cannot be prepared does not stop the others.
 
 ## Workflow
 
 1. `brandhub profiles inspect --brand ID`. Work through `accounts[].fields[].action`. X is skipped by default.
 2. `brandhub profiles compose --brand ID`, then save the text chosen by the owner.
-3. `brandhub profiles artwork --brand ID --channel CHANNEL --slot cover --headline "Short message"`. Fix every entry in `violations`. Look at the proofs with `brandProfileImage`.
+3. Prepare the images with `profiles prepare`, `profiles select` or `profiles artwork --brand ID --channel CHANNEL --slot cover --headline "Short message"`. Fix every entry in `violations`. Look at the proofs with `brandProfileImage`.
 4. `brandhub profiles plan --brand ID`. Show the owner every item: account, current value, new value, checks and destination.
 5. `brandhub profiles review PLAN --brand ID --approve ITEM,ITEM --confirm`, only for fields the owner explicitly approved. `--approve ready` selects every unblocked item, so use it only when the owner approved the entire review.
-6. `brandhub profiles apply PLAN --brand ID --items approved --confirm`.
-7. `brandhub profiles kit PLAN --brand ID --output DIR` for fields the provider does not let you change. The owner follows `manual.steps`. Record the result with `profiles evidence` only when the owner confirms it and the field cannot be read.
+6. `brandhub profiles apply PLAN --brand ID --items approved --dry-run` repeats every check without writing. Then use `--confirm` instead.
+7. `brandhub profiles kit PLAN --brand ID --output DIR` for what is left to do by hand. It contains only outstanding manual fields, including once each API field refused by the provider, with `refusal`. `steps.md` is the checklist and `rollback` keeps the earlier value. `remaining` puts every field in one group (`manual`, `api`, `blocked`, `excepted`, `done`) and adds up to `total`. Use `--all` for every field. The owner acts only on approved items. Record the result with `profiles evidence` only when the owner confirms it and the field cannot be read.
 
 Example for `profiles save --file -`. Take `version` from `kitVersion` in the audit. `null` removes an override.
 
@@ -56,10 +71,71 @@ Example for `profiles save --file -`. Take `version` from `kitVersion` in the au
   "fields": { "bio": "Percorsi facili per tutti.", "website": "https://example.org" },
   "linkAvailable": true,
   "exceptions": { "category": "Verified by the owner in the app" },
+  "attribution": { "utm_campaign": "profile" },
   "copy": { "headline": "Sentieri senza fretta", "message": "Percorsi a piedi vicino a te." },
   "style": { "background": "#1f3a5f", "headingFont": "Sora", "bodyFont": "Manrope" }
 }
 ```
+
+## Custom artwork
+
+`profiles select ASSET --slot avatar|cover` adapts one private library image to every account that uses that slot, or to `--channels`. Instagram and TikTok have no cover and are reported in `skipped`.
+
+- The library image is never changed. Each preparation is a new version with the checksum of its source, the transform and the output size.
+- `--fit safe` is the default. It keeps the declared regions, or the whole image, inside the area visible on every device. `cover` fills the image and cuts from `--focal`. `contain` shows the whole image and does not avoid the avatar.
+- `--regions "X,Y,W,H;X,Y,W,H"` marks words and logos in pixels of the original. Declared regions block a layout that cuts or covers them, and the message says by how many pixels.
+- A flat image has no text layer. Without regions, `transform.bounds` is `estimated` or `unknown` and the result has warnings instead of blocks. Look at the proofs before asking for approval. With `safe`, the whole image is visible and `bounds` is `contained`.
+- Images are never enlarged. The output uses fewer pixels when the network accepts them, or fails with `source_too_small`. A PNG above the size limit becomes a JPEG.
+
+`profiles versions` lists versions with `selectable`. `profiles select --version ARTWORK` returns to an earlier one. Selecting another version, changing the logo or calibrating a mask cancels the approval of the earlier image. This changes only the desired image. To undo a published one, see Rollback.
+
+## Website address
+
+- `https://example.org` and `https://example.org/` are the same address. `http://` counts as the same only when the brand's own host redirects to the same page on `https://`. Brand Hub contacts no other host for this check. A cached report shows `needs_review` until a live read checks it.
+- Any other host, path or query is different.
+- When a field holds several addresses, the desired one can be in any position. The others stay. Instagram returns only its first link and YouTube returns none, so ask the owner about the rest.
+- Extra `utm_*` and click values on the profile do not count as a difference, and a proposal keeps them.
+- `attribution` in `profiles save` adds `utm_source`, `utm_medium`, `utm_campaign`, `utm_term` and `utm_content` to the desired website. Without `channelId` it applies to all accounts. `{platform}` becomes the network name. With `channelId` it applies to one account, where an empty string turns off a shared value. It never replaces a value already in the address or on the profile. To replace one, write the full address in `fields.website`. The review then shows `tracking_replaced`.
+- An address in the bio is text. `links.bio.countsAsWebsite` is always false, and `clickable` is null where the network does not document it. Use `--address-in-bio` in `prepare` for accounts without a confirmed clickable link.
+
+## Permissions
+
+`profiles permissions` answers for reading and writing each field. `runtime` holds the last answer from the provider and wins over `nominal`, which is what the granted permissions suggest.
+
+| Cause | Who can fix it |
+| --- | --- |
+| `available` | Nothing to fix |
+| `missing_grant` | The owner reconnects and accepts every permission. Brand Hub already asks for it |
+| `reconnect` | The owner reconnects an expired or revoked account |
+| `account_role` | A Page administrator assigns the missing task |
+| `not_requested` | Brand Hub does not ask for this permission. Check first which access the app already has. Reconnecting does not help |
+| `app_review` | The provider states that the app must pass a review. Used only with that statement |
+| `unsupported` | Nobody. The API does not offer it. Follow `manual` |
+| `paid_consent` | The owner allows a paid request for one call |
+| `unknown` | The cause is not proven. With `check_app_access`, check the access of the app and the role on the account first. With `inspect_again`, repeat the read |
+
+Four facts are separate. `missing[]` states three: `source` says who names the permission (`provider` or `documentation`), `granted` whether the connection has it (null when unknown) and `requested` whether Brand Hub asks for it. The fourth, `appReview`, is `not_established` unless the provider says that a review is required. Never tell the owner to request a review from the first three. An app used only by people with a role on it can work without one ([Meta access levels](https://developers.facebook.com/docs/graph-api/overview/access-levels)). `check` links to the official page to start from.
+
+Meta can refuse a write with error 283 even when the documented permissions are granted. The code is not in the official [Page error list](https://developers.facebook.com/documentation/pages-api/error-codes). `missing` contains a name only when Meta states it. The field becomes manual, and repeating `apply` does not send it again. This ends when the connection is renewed or when `retryWrites` in `profiles save` clears the refusal. After the cause is fixed, `apply` with `--retry` and only that field tries once more.
+
+On Facebook, `bio` is the text under About > Intro > Bio > Edit bio (`about` in the API) and `description` is Additional Information. Labels change with the language. They are separate fields with separate steps, so never paste one into the other. Recognise the bio by its current text, which the kit gives in `manual.currentText`, never by a character counter.
+
+Meta documents 100 characters for `about` in the API. `limit.scope` `api` marks a limit that applies only there: the Page editor can accept a different length. Proposals stay within it so that the API can apply them. A longer text approved by the owner is never cut. Its item becomes manual, with `methodReason` `api_text_limit` and a `text_too_long` warning whose `scope` is `api`. Without that scope, `text_too_long` still blocks.
+
+## Coverage
+
+`fields[].verification` puts each field in one group. `coverage` counts required fields per account and in total, and `coverage.all` includes optional ones. `applicable` is the sum of the first six groups. Fields that could not be read stay in it.
+
+| Verification | Meaning |
+| --- | --- |
+| `api_verified` | Read from the provider within a day, and correct |
+| `manual_evidence` | Confirmed by the owner for this exact value within 90 days |
+| `present_unverified` | A value was seen, but the proof is old, invalid or inconclusive |
+| `unreadable` | No value is known. See `status` for the reason |
+| `missing`, `different` | Read from the provider, and empty or not the desired value |
+| `not_applicable` | The network has no such field, or the owner declared the account not eligible. Listed in `coverage.notApplicable` and not counted |
+
+Evidence stops counting after 90 days, when the desired value changes, after a newer read or write, or for another account. `evidence.invalid` states the reason.
 
 ## Field status
 
@@ -69,7 +145,8 @@ Example for `profiles save --file -`. Take `version` from `kitVersion` in the au
 | `observed` | Read from the provider, no target needed, such as a handle |
 | `missing` | A successful read returned an empty field |
 | `different` | Read from the provider and different from the target |
-| `needs_review` | The image is similar but not certain. Look at both |
+| `needs_review` | The image is similar but not certain, or the redirect of an `http://` address was not checked yet |
+| `not_applicable` | TikTok website on an account without a link |
 | `no_target` | Read from the provider, but the brand has no desired value yet |
 | `skipped` | Not read, because the request can be charged. Not an empty value |
 | `unreadable` | This read failed or lacks a permission. See `reason` |
@@ -88,12 +165,14 @@ An account is ready when every required field is verified, documented or has an 
 | `unverified` | The request was accepted or its response was lost. Repeat the command later to check. Add `--retry` only when the profile still shows the old value |
 | `needs_review` | The image looks similar after recompression. Ask the owner to look |
 | `conflict` | The profile changed after the review. Prepare a new plan |
-| `failed` | Nothing was accepted. Read `error.code`, fix the cause and repeat |
+| `failed` | Nothing was accepted. Read `error.code`. With `fallback` `manual`, follow the kit. `permission_denied` means that an earlier refusal still applies and no request was sent. After fixing the cause, repeat only that field with `--retry` |
 | `skipped` | An approved X write without paid access. Use the kit, or repeat with `--allow-paid` after the owner agrees |
 | `manual_required` | Use the kit |
 | `in_progress` | Another request is running |
 
-The CLI exits with 2 when at least one field is not verified and 1 when the request is rejected. Rejections start with an HTTP status and a stable code, such as `409 approval_missing`, `409 stale_approval` or `409 digest_mismatch`. A repeated request never repeats a verified write.
+A dry run returns `would_apply`, `already_applied`, `conflict`, `blocked`, `skipped` or `manual_required` per field. A field the provider refused before is `manual_required`, with `reason` `permission_denied`.
+
+The CLI exits with 2 when at least one field is not verified, or would not be applied in a dry run, and 1 when the request is rejected. Rejections start with an HTTP status and a stable code, such as `409 approval_missing`, `409 stale_approval` or `409 digest_mismatch`. A repeated request never repeats a verified write.
 
 ## Provider limits
 
@@ -131,11 +210,11 @@ Brand Hub does not request `pages_manage_metadata`. Meta describes it as access 
 
 ## Mask calibration
 
-X and Facebook cover masks are estimates until calibrated for an account. YouTube uses a documented safe area.
+X and Facebook cover masks are estimates until calibrated for an account. YouTube uses a documented safe area. On X, a desktop profile observed on 2026-12-21 showed only a centered 2.5:1 area of the 1500 × 500 cover, so 125 px on each side are treated as cut.
 
 1. The owner takes a screenshot of the profile on the device. Upload it with `brandhub assets upload FILE --brand ID --role photo`. Large images are reduced to 4096 px, so measure the stored image.
 2. Measure in screenshot pixels: the visible cover as `X,Y,WIDTH,HEIGHT`, the avatar with its border as `CENTER_X,CENTER_Y,RADIUS`, and any buttons over the cover.
 3. `brandhub profiles calibrate --brand ID --channel CHANNEL --view mobile --screenshot ASSET --observed 2026-12-21T10:00:00Z --cover 0,100,1200,400 --avatar 150,500,100 --overlays "1000,100,200,60"`
 4. Repeat for `--view desktop`, then prepare the cover again. Earlier covers and their approvals for that account stop being valid.
 
-The conversion assumes the network fills the visible frame and crops the cover from the center. Check the new proof against the screenshot. A calibration older than 120 days counts as an estimate again. Use `--reset` to return to the estimate.
+The conversion assumes the network fills the visible frame and crops the cover from the center. Check the new proof against the screenshot. A calibration older than 120 days counts as an estimate again and adds `mask_expired`. Each image lists the masks it used and their dates in `masks`. Use `--reset` to return to the estimate.

@@ -5,6 +5,8 @@ const { block, warn, perishable } = require('./profile-copy.cjs');
 const fonts = ['Sora', 'Manrope', 'DejaVu Sans'];
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 const LINE = 1.2;
+// Bump when the same options would produce another picture.
+const transformVersion = 1;
 
 function luminance(rgb) {
   const [r, g, b] = rgb.map((v) => {
@@ -95,6 +97,33 @@ function createArtwork(sharp) {
           }
     return { area, free };
   }
+  // Compare one measured box with every view. Each issue says how far to move it.
+  const sides = { left: 'a sinistra', right: 'a destra', top: 'in alto', bottom: 'in basso' };
+  function inspectBox(id, name, box, rule) {
+    const issues = [];
+    const over = (area) => Object.fromEntries(Object.entries({
+      left: Math.ceil(area.x - box.x), right: Math.ceil(box.x + box.w - area.x - area.w),
+      top: Math.ceil(area.y - box.y), bottom: Math.ceil(box.y + box.h - area.y - area.h),
+    }).filter(([, px]) => px > 0));
+    const amounts = (cut) => Object.entries(cut).map(([side, px]) => `${px} px ${sides[side]}`).join(', ');
+    for (const view of rule.views) {
+      const [x, y, w, h] = view.crop, m = view.margin;
+      const cut = over({ x: x + m, y: y + m, w: w - 2 * m, h: h - 2 * m });
+      if (Object.keys(cut).length)
+        issues.push({ ...block('outside_safe_area', `${name}: esce dall’area visibile (${view.id}) di ${amounts(cut)}. Riduci o sposta il contenuto.`), layer: id, view: view.id, cut });
+      for (const e of view.exclusions)
+        if (overlaps(box, e)) {
+          const b = bounds(e);
+          const move = { right: Math.ceil(b.x + b.w - box.x), up: Math.ceil(box.y + box.h - b.y) };
+          issues.push({ ...block('overlay_overlap', `${name}: è coperto da ${e.label} (${view.id}). Spostalo di ${move.right} px a destra o ${move.up} px in alto.`), layer: id, view: view.id, overlay: e.label, move });
+        }
+    }
+    return issues;
+  }
+  const maskWarnings = (rule) => [
+    ...(rule.views.some((v) => v.expired) ? [warn('mask_expired', 'La calibrazione è troppo vecchia: usa uno screenshot recente.')] : []),
+    ...(rule.views.some((v) => v.kind === 'assumption' && !v.expired) ? [warn('provisional_mask', 'Le sagome dei dispositivi sono stimate: confrontale con uno screenshot recente.')] : []),
+  ];
   async function layout(rule, copy, style, hasLogo, placement) {
     const { free } = safeAreas(rule);
     // Smallest message size that stays near 11 px on the narrowest view.
@@ -160,10 +189,15 @@ function createArtwork(sharp) {
       body: `<rect id="background" width="${w}" height="${h}" fill="${style.background}"/><g id="decoration"><circle cx="${w * 0.95}" cy="${h * 0.08}" r="${h * 0.45}" ${accent} opacity=".12"/><circle cx="${w * 0.03}" cy="${h}" r="${h * 0.4}" ${accent} opacity=".1"/></g>`,
     };
   }
+  // A photo can exceed the limit as PNG. The same picture then travels as JPEG.
   async function encode(input, spec, canvas) {
     const width = spec.width || canvas[0], height = spec.height || canvas[1];
     const image = sharp(input).resize(width, height).flatten({ background: '#ffffff' }).toColourspace('srgb');
-    if (spec.format !== 'jpeg') return { width, height, mime: 'image/png', data: await image.png({ compressionLevel: 9 }).toBuffer() };
+    if (spec.format !== 'jpeg') {
+      const png = await image.clone().png({ compressionLevel: 9 }).toBuffer();
+      if (!spec.maxBytes || png.length <= spec.maxBytes) return { width, height, mime: 'image/png', data: png };
+      return { ...(await encode(input, { ...spec, format: 'jpeg' }, canvas)), name: spec.name.replace(/\.png$/, '.jpg') };
+    }
     let data;
     for (let quality = 92; quality >= 40; quality -= 8) {
       data = await image.clone().jpeg({ quality, chromaSubsampling: '4:4:4' }).toBuffer();
@@ -175,10 +209,12 @@ function createArtwork(sharp) {
     e.shape === 'circle'
       ? `<circle cx="${e.cx}" cy="${e.cy}" r="${e.r}" fill="#ff7a1a" fill-opacity=".45" stroke="#c2410c" stroke-width="4"/>`
       : `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" fill="#ff7a1a" fill-opacity=".35" stroke="#c2410c" stroke-width="4"/>`;
-  async function proof(clean, rule, view) {
+  const outline = ({ x, y, w, h, bad }) =>
+    `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="${bad ? '#dc2626' : '#16a34a'}" stroke-width="5"/>`;
+  async function proof(clean, rule, view, boxes = []) {
     const [x, y, w, h] = view.crop, m = view.margin;
     const overlay = svg(...rule.canvas,
-      `<rect x="${x + m}" y="${y + m}" width="${w - 2 * m}" height="${h - 2 * m}" fill="none" stroke="#1d4ed8" stroke-width="4" stroke-dasharray="18 12"/>${view.exclusions.map(guide).join('')}`);
+      `<rect x="${x + m}" y="${y + m}" width="${w - 2 * m}" height="${h - 2 * m}" fill="none" stroke="#1d4ed8" stroke-width="4" stroke-dasharray="18 12"/>${view.exclusions.map(guide).join('')}${boxes.map(outline).join('')}`);
     const guided = await sharp(clean).composite([{ input: overlay }]).png().toBuffer();
     const width = Math.min(1600, view.display * 2);
     return sharp(guided).extract({ left: x, top: y, width: w, height: h }).resize(width).png().toBuffer({ resolveWithObject: true });
@@ -207,14 +243,7 @@ function createArtwork(sharp) {
         violations.push({ ...block('outside_canvas', `${layer.id}: esce dal file.`), layer: layer.id });
         continue;
       }
-      for (const view of rule.views) {
-        const [x, y, w, h] = view.crop, m = view.margin;
-        if (box.x < x + m || box.y < y + m || box.x + box.w > x + w - m || box.y + box.h > y + h - m)
-          violations.push({ ...block('outside_safe_area', `${layer.id}: esce dall’area visibile (${view.id}).`), layer: layer.id, view: view.id });
-        for (const e of view.exclusions)
-          if (overlaps(box, e))
-            violations.push({ ...block('overlay_overlap', `${layer.id}: è coperto da ${e.label} (${view.id}).`), layer: layer.id, view: view.id, overlay: e.label });
-      }
+      violations.push(...inspectBox(layer.id, layer.id, box, rule));
       if (layer.text) {
         const left = Math.max(0, box.x), top = Math.max(0, box.y);
         const sample = await sharp(backdrop)
@@ -231,8 +260,7 @@ function createArtwork(sharp) {
     }
     if (perishable.test(copy.headline + ' ' + copy.message))
       warnings.push(warn('perishable_claim', 'Un prezzo nella copertina può diventare vecchio.'));
-    if (rule.views.some((v) => v.kind === 'assumption'))
-      warnings.push(warn('provisional_mask', 'Le sagome dei dispositivi sono stimate: confrontale con uno screenshot recente.'));
+    warnings.push(...maskWarnings(rule));
     const clean = await sharp(backdrop)
       .composite([{ input: svg(...rule.canvas, words.map(textTag).join('')) }, ...(markLayer ? [{ input: markLayer }] : [])])
       .png().toBuffer();
@@ -255,6 +283,17 @@ function createArtwork(sharp) {
       files.push({ name: `proof-${view.id}.png`, role: 'proof', view: view.id, mime: 'image/png', width: info.width, height: info.height, data });
     }
     return { files, violations, warnings, layers: composed.layers };
+  }
+  async function avatarSheet(clean) {
+    const tile = async (px, round) => {
+      const image = await sharp(clean).resize(px, px).ensureAlpha().png().toBuffer();
+      return round ? sharp(image).composite([{ input: svg(px, px, `<circle cx="${px / 2}" cy="${px / 2}" r="${px / 2}"/>`), blend: 'dest-in' }]).png().toBuffer() : image;
+    };
+    const composites = [];
+    for (const [row, y] of [[0, 20], [1, 240]])
+      for (const [px, round, x] of [[180, true, 20], [180, false, 220], [48, true, 430], [32, true, 500]])
+        composites.push({ input: await tile(px, round), left: x, top: y + (px < 100 ? 66 : 0) });
+    return sharp(svg(560, 440, '<rect width="560" height="220" fill="#ffffff"/><rect y="220" width="560" height="220" fill="#15181c"/>')).composite(composites).png().toBuffer();
   }
   async function avatar(rule, { logo, surface }) {
     const violations = [], warnings = [];
@@ -316,21 +355,183 @@ function createArtwork(sharp) {
       warnings.push(warn('corners_cropped', 'Il logo riempie tutto il quadrato: il cerchio taglierà gli angoli.'));
       clean = await sharp(logo).resize(size, size, { fit: 'cover' }).removeAlpha().png().toBuffer();
     }
-    const tile = async (px, round) => {
-      const image = await sharp(clean).resize(px, px).ensureAlpha().png().toBuffer();
-      return round ? sharp(image).composite([{ input: svg(px, px, `<circle cx="${px / 2}" cy="${px / 2}" r="${px / 2}"/>`), blend: 'dest-in' }]).png().toBuffer() : image;
-    };
-    const composites = [];
-    for (const [row, y] of [[0, 20], [1, 240]])
-      for (const [px, round, x] of [[180, true, 20], [180, false, 220], [48, true, 430], [32, true, 500]])
-        composites.push({ input: await tile(px, round), left: x, top: y + (px < 100 ? 66 : 0) });
-    const sheet = await sharp(svg(560, 440, '<rect width="560" height="220" fill="#ffffff"/><rect y="220" width="560" height="220" fill="#15181c"/>')).composite(composites).png().toBuffer();
     return {
       violations, warnings, layers: [{ id: 'logo', scale: Number(scale.toFixed(3)), background: plate }],
       files: [
         { name: 'avatar.png', role: 'clean', mime: 'image/png', width: size, height: size, data: clean },
-        { name: 'proof-avatar.png', role: 'proof', view: 'avatar', mime: 'image/png', width: 560, height: 440, data: sheet },
+        { name: 'proof-avatar.png', role: 'proof', view: 'avatar', mime: 'image/png', width: 560, height: 440, data: await avatarSheet(clean) },
       ],
+    };
+  }
+  // Find dense detail, such as words or a mark, in an imported picture. A flat file
+  // has no text layer, so this is an estimate. null means it cannot be separated.
+  async function detail(file, width) {
+    const scale = Math.min(1, 750 / width), cell = 10;
+    const { data, info } = await sharp(file).flatten({ background: '#ffffff' }).resize(Math.max(8, Math.round(width * scale))).greyscale().raw().toBuffer({ resolveWithObject: true });
+    const step = info.channels, W = info.width, H = info.height, cols = Math.ceil(W / cell), rows = Math.ceil(H / cell);
+    const edge = new Uint8Array(W * H), density = new Uint16Array(cols * rows);
+    for (let y = 0; y < H - 1; y++)
+      for (let x = 0; x < W - 1; x++) {
+        const i = y * W + x, v = data[i * step];
+        if (Math.abs(v - data[(i + 1) * step]) + Math.abs(v - data[(i + W) * step]) < 40) continue;
+        edge[i] = 1;
+        density[Math.floor(y / cell) * cols + Math.floor(x / cell)]++;
+      }
+    const dense = density.map((n) => (n >= cell * cell * 0.12 ? 1 : 0));
+    const share = dense.reduce((n, v) => n + v, 0) / dense.length;
+    if (share > 0.45) return null;
+    // Words on one line are a few cells apart, lines of the same block closer.
+    const seen = new Uint8Array(dense.length), boxes = [];
+    for (let start = 0; start < dense.length; start++) {
+      if (!dense[start] || seen[start]) continue;
+      const queue = [start], group = [];
+      seen[start] = 1;
+      while (queue.length) {
+        const at = queue.pop(), cx = at % cols, cy = Math.floor(at / cols);
+        group.push(at);
+        for (let dy = -2; dy <= 2; dy++)
+          for (let dx = -3; dx <= 3; dx++) {
+            const nx = cx + dx, ny = cy + dy, next = ny * cols + nx;
+            if (nx < 0 || ny < 0 || nx >= cols || ny >= rows || !dense[next] || seen[next]) continue;
+            seen[next] = 1;
+            queue.push(next);
+          }
+      }
+      if (group.length < 3) continue;
+      const xs = group.map((g) => g % cols), ys = group.map((g) => Math.floor(g / cols));
+      const from = [Math.max(0, Math.min(...xs) - 1) * cell, Math.max(0, Math.min(...ys) - 1) * cell];
+      const to = [Math.min(W, (Math.max(...xs) + 2) * cell), Math.min(H, (Math.max(...ys) + 2) * cell)];
+      let left = W, top = H, right = 0, bottom = 0;
+      for (let y = from[1]; y < to[1]; y++)
+        for (let x = from[0]; x < to[0]; x++)
+          if (edge[y * W + x]) {
+            left = Math.min(left, x); right = Math.max(right, x + 1);
+            top = Math.min(top, y); bottom = Math.max(bottom, y + 1);
+          }
+      boxes.push({ x: left / scale, y: top / scale, w: (right - left + 1) / scale, h: (bottom - top + 1) / scale });
+    }
+    return boxes;
+  }
+  const union = (boxes) => {
+    const x = Math.min(...boxes.map((b) => b.x)), y = Math.min(...boxes.map((b) => b.y));
+    return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y };
+  };
+  const between = (value, low, high) => Math.max(low, Math.min(high, value));
+  // Place the untouched artwork on the canvas of one account. cover fills it and cuts
+  // from the focal point, contain shows everything, safe keeps the content visible in
+  // every view and moves it as little as possible.
+  function placement(rule, round, { width, height }, fit, focal, content) {
+    const [W, H] = rule.canvas;
+    const fill = Math.max(W / width, H / height);
+    const at = (size, length, f) => between(size / 2 - f * length, size - length, 0);
+    const base = { left: at(W, width * fill, focal.x), top: at(H, height * fill, focal.y) };
+    if (fit === 'cover') return { scale: fill, ...base };
+    if (fit === 'contain') {
+      const scale = Math.min(W / width, H / height);
+      return { scale, left: (W - width * scale) / 2, top: (H - height * scale) / 2 };
+    }
+    if (round) {
+      const scale = Math.min(fill, (W * (0.5 - rule.margin)) / (Math.hypot(content.w, content.h) / 2));
+      return { scale, left: W / 2 - (content.x + content.w / 2) * scale, top: H / 2 - (content.y + content.h / 2) * scale };
+    }
+    // One pixel on each side absorbs the rounding to whole pixels.
+    const options = safeAreas(rule).free.map(({ x, y, w, h }) => ({ x: x + 1, y: y + 1, w: w - 2, h: h - 2 })).filter((box) => box.w > 0 && box.h > 0).map((box) => {
+      const scale = Math.min(fill, box.w / content.w, box.h / content.h);
+      const wanted = { x: base.left + content.x * fill, y: base.top + content.y * fill };
+      const x = between(wanted.x, box.x, box.x + box.w - content.w * scale), y = between(wanted.y, box.y, box.y + box.h - content.h * scale);
+      return { scale, left: x - content.x * scale, top: y - content.y * scale, moved: Math.hypot(x - wanted.x, y - wanted.y) };
+    });
+    return options.sort((a, b) => b.scale - a.scale || a.moved - b.moved)[0];
+  }
+  // Adapt an uploaded picture to one account. The original file is only read.
+  async function custom(rule, slot, { file, fit, focal, background, regions, previews }) {
+    const violations = [], warnings = [], round = slot === 'avatar';
+    const [W, H] = rule.canvas;
+    const { width, height, hasAlpha } = await sharp(file).metadata();
+    if ((regions || []).some((r) => r.x + r.w > width || r.y + r.h > height))
+      fail(`regions_outside_artwork · Le aree indicate superano l’immagine (${width} × ${height}).`);
+    const found = regions ? null : await detail(file, width);
+    const boxes = regions || found || [];
+    // The safe placement shows the entire picture, so nothing inside it can be cut.
+    const bounds = regions ? 'declared' : fit === 'safe' ? 'contained' : found?.length ? 'estimated' : 'unknown';
+    const whole = { x: 0, y: 0, w: width, h: height };
+    const place = (way) => placement(rule, round, { width, height }, way, focal, regions?.length ? union(regions) : whole);
+    const spot = place(fit);
+    if (!spot) violations.push(block('no_safe_area', 'Le sagome di questo account non lasciano spazio libero. Controlla la calibrazione.'));
+    const { scale, left, top } = spot ?? place('contain');
+    // The frame around a reduced picture continues its own border color.
+    const strip = (area) => sharp(file).flatten({ background: background || '#ffffff' }).toColourspace('srgb').extract(area).raw().toBuffer();
+    const border = Buffer.concat(await Promise.all([
+      strip({ left: 0, top: 0, width, height: 1 }), strip({ left: 0, top: height - 1, width, height: 1 }),
+      strip({ left: 0, top: 0, width: 1, height }), strip({ left: width - 1, top: 0, width: 1, height }),
+    ]));
+    const median = [0, 1, 2].map((c) => border.filter((_, i) => i % 3 === c).sort()[Math.floor(border.length / 6)]);
+    const even = border.every((v, i) => Math.abs(v - median[i % 3]) < 10);
+    const color = background || hex(median);
+    const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
+    const x = Math.round(left), y = Math.round(top);
+    const framed = x > 0 || y > 0 || x + w < W || y + h < H;
+    if (framed && !even && !background)
+      warnings.push(warn('visible_frame', 'Attorno all’immagine resta una cornice di colore uniforme: scegli il colore o un altro adattamento.'));
+    if (hasAlpha && !background && !(await sharp(file).stats()).isOpaque)
+      warnings.push(warn('transparency_filled', 'Le parti trasparenti vengono riempite: indica il colore se non va bene.'));
+    const visible = { left: Math.max(0, -x), top: Math.max(0, -y) };
+    const picture = await sharp(await sharp(file).flatten({ background: background || '#ffffff' }).resize(w, h, { fit: 'fill' }).png().toBuffer())
+      .extract({ ...visible, width: Math.min(w, W - x) - visible.left, height: Math.min(h, H - y) - visible.top }).png().toBuffer();
+    const clean = await sharp({ create: { width: W, height: H, channels: 3, background: color } })
+      .composite([{ input: picture, left: Math.max(0, x), top: Math.max(0, y) }]).png().toBuffer();
+    // Never enlarge the original: deliver fewer pixels while the network accepts them.
+    const shrink = Math.min(1, 1 / scale);
+    let output = [Math.floor(W * shrink), Math.floor(H * shrink)];
+    if (output[0] < rule.min[0] || output[1] < rule.min[1]) {
+      if (scale > 1.02) violations.push(block('source_too_small', `L’immagine è troppo piccola: servono almeno ${Math.ceil(width * scale * Math.max(rule.min[0] / W, rule.min[1] / H))} px di larghezza con questo adattamento.`));
+      output = output.map((v, i) => Math.max(v, rule.min[i]));
+    }
+    // Declared areas are certain and block. Estimated detail only asks for a look.
+    const placed = boxes.map((b) => ({ x: x + b.x * scale, y: y + b.y * scale, w: b.w * scale, h: b.h * scale }));
+    placed.forEach((box, i) => {
+      const id = `content-${i + 1}`, name = `Contenuto ${i + 1}`;
+      let issues;
+      if (round) {
+        const reach = Math.max(...[box.x, box.x + box.w].flatMap((px) => [box.y, box.y + box.h].map((py) => Math.hypot(px - W / 2, py - H / 2))));
+        issues = reach > W / 2 ? [{ ...block('outside_circle', `${name}: il cerchio lo taglia di ${Math.ceil(reach - W / 2)} px. Usa l’adattamento sicuro o un’immagine con più margine.`), layer: id, view: 'avatar' }] : [];
+      } else {
+        const outside = box.x < 0 || box.y < 0 || box.x + box.w > W || box.y + box.h > H;
+        issues = [...(outside ? [{ ...block('outside_canvas', `${name}: esce dal file. Cambia adattamento o punto focale.`), layer: id }] : []), ...inspectBox(id, name, box, rule)];
+      }
+      box.bad = issues.length > 0;
+      if (regions) violations.push(...issues);
+      else warnings.push(...issues.map((v) => ({ ...v, severity: 'warning', code: 'possible_' + v.code, message: 'Possibile testo o dettaglio. ' + v.message })));
+    });
+    if (scale < 0.6 * Math.max(W / width, H / height) && !round)
+      warnings.push(warn('artwork_reduced', `L’immagine viene ridotta al ${Math.round((100 * scale) / Math.max(W / width, H / height))}%: controlla che il testo si legga su telefono.`));
+    if (bounds === 'estimated') warnings.push(warn('text_bounds_estimated', 'I limiti del testo sono stimati dall’immagine. Guarda le prove o indica le aree importanti.'));
+    if (bounds === 'unknown') warnings.push(warn('text_bounds_unknown', 'Non è possibile riconoscere dove si trova il testo in questa immagine. Guarda le prove o indica le aree importanti.'));
+    const files = [];
+    if (round) {
+      const data = await sharp(clean).resize(output[0], output[1]).png().toBuffer();
+      warnings.push(...(!regions?.length && fit !== 'safe' ? [warn('corners_cropped', 'Il cerchio taglia gli angoli dell’immagine.')] : []));
+      files.push({ name: 'avatar.png', role: 'clean', mime: 'image/png', width: output[0], height: output[1], data },
+        { name: 'proof-avatar.png', role: 'proof', view: 'avatar', mime: 'image/png', width: 560, height: 440, data: await avatarSheet(clean) });
+    } else {
+      warnings.push(...maskWarnings(rule));
+      for (const spec of rule.exports) {
+        const out = await encode(clean, spec.width ? spec : { ...spec, width: output[0], height: output[1] }, rule.canvas);
+        if (spec.maxBytes && out.data.length > spec.maxBytes)
+          (spec === rule.exports[0] ? violations : warnings).push(
+            (spec === rule.exports[0] ? block : warn)('file_too_large', `${spec.name}: supera ${Math.floor(spec.maxBytes / 1000)} KB.`));
+        files.push({ name: spec.name, role: 'clean', ...out, ...(spec.note ? { note: spec.note } : {}) });
+      }
+      for (const view of rule.views.filter((v) => !previews || previews.includes(v.id))) {
+        const { data, info } = await proof(clean, rule, view, placed);
+        files.push({ name: `proof-${view.id}.png`, role: 'proof', view: view.id, mime: 'image/png', width: info.width, height: info.height, data });
+      }
+    }
+    const rounded = (box) => ({ x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h) });
+    return {
+      files, violations, warnings,
+      layers: [{ id: 'artwork', x, y, w, h, scale: Number(scale.toFixed(4)) }, ...placed.map((box, i) => ({ id: `content-${i + 1}`, bounds, box: rounded(box) }))],
+      transform: { version: transformVersion, fit, focal, background: framed || background ? color : null, original: [width, height], scale: Number(scale.toFixed(4)), canvas: rule.canvas, output, bounds },
     };
   }
   // Compare appearance after a provider recompresses or resizes the file. The
@@ -356,7 +557,7 @@ function createArtwork(sharp) {
     if (worst > 0.12) return 'different';
     return worst < 0.05 && !cropped ? 'matching' : 'needs_review';
   }
-  return { cover, avatar, similarity };
+  return { cover, avatar, custom, similarity };
 }
 // Only inputs that change the picture belong here, so unrelated brand edits keep previews valid.
 function inputsHash(platform, slot, inputs) {
@@ -373,4 +574,4 @@ function brief(platform, slot, { style, copy }, rule = platforms[platform][slot]
     avoid: ['prezzi o dati che cambiano', 'guide, cornici o foto profilo simulate nel file finale'],
   };
 }
-module.exports = { createArtwork, inputsHash, brief, contrast, rgb, sha256, fonts };
+module.exports = { createArtwork, transformVersion, inputsHash, brief, contrast, rgb, sha256, fonts };

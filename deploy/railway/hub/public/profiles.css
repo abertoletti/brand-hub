@@ -103,6 +103,14 @@
 .profile-block {
   color: var(--color-danger);
 }
+.profile-rights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.profile-rights span {
+  white-space: nowrap;
+}
 .profile-files {
   padding-left: 20px;
 }
