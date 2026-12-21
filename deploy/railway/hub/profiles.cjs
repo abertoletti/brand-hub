@@ -1127,10 +1127,12 @@ function createProfiles({ db, store, dep, app, base }) {
     }
     if (sent) return { state: 'done' };
     if (item.blocked || invalid[item.id].length) return { state: 'blocked' };
-    if (item.method !== 'api') return { state: 'manual' };
+    // A field planned as manual because of a refusal still says which refusal.
+    if (item.method !== 'api' && item.methodReason !== 'permission_denied') return { state: 'manual' };
     const how = capability(channel, item.field, state, await denials(org, brand.id, channel));
     if (how.code === 'permission_denied')
       return { state: 'manual', refusal: { providerCode: how.providerCode, at: how.deniedAt, ...(how.required ? { required: how.required } : {}), source: how.refusal.source, connection: how.refusal.connection, automaticRetry: false, next: { code: 'check_app_access', tool: 'brandProfilePermissions', message: 'Aggiorna il campo a mano. Prima di riprovare dalla API controlla l’accesso dell’app.' } } };
+    if (item.method !== 'api') return { state: 'manual' };
     // Once a refusal is cleared, the approved field can go through the API again.
     return { state: write?.data.fallback === 'manual' && !denialCodes.includes(write.data.error?.code) ? 'manual' : 'api' };
   }
