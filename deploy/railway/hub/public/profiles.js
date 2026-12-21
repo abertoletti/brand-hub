@@ -26,6 +26,17 @@ const profileFile = (ref, name) =>
   `/hub/api/profiles/${brand.id}/files/${encodeURIComponent(ref)}/${encodeURIComponent(name)}`;
 const profileDate = (value) =>
   value ? new Date(value).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' }) : 'mai';
+const refusalEnd = { owner_reset: 'nuovo tentativo consentito dal proprietario', write_accepted: 'una modifica successiva è stata accettata', connection_renewed: 'l’account è stato ricollegato', access_added: 'il permesso indicato è stato concesso' };
+// Active and past refusals read differently, and a matching profile is never a permission.
+function profileRefusal(r) {
+  if (!r) return [];
+  const origin = r.source === 'legacy_write' ? ' Registrato da una versione precedente di Brand Hub.' : '';
+  return [r.status === 'active'
+    ? `Rifiuto attivo dal ${profileDate(r.at)}${r.providerCode ? ` (errore ${r.providerCode})` : ''}.${origin} Nessun nuovo tentativo automatico.`
+    : `Rifiuto del ${profileDate(r.at)}${r.providerCode ? ` (errore ${r.providerCode})` : ''} non più attivo: ${refusalEnd[r.resolution.code]}.${origin}`,
+  ...(r.uncertainty ? [(r.boundAt ? `Collegamento associato il ${profileDate(r.boundAt)}. ` : '') + r.uncertainty] : []),
+  ...(r.status === 'active' && r.profile?.status === 'matching' ? ['Il profilo mostra già il valore desiderato, impostato senza questa modifica: non dimostra che l’app possa modificarlo.'] : [])];
+}
 function profileBadge(status) {
   const [label, tone] = profileStatus[status] || [status, 'unknown'];
   return `<span class="badge profile-${tone}">${esc(label)}</span>`;
@@ -165,7 +176,7 @@ async function profileVersions(account) {
 async function profileRights(account, version) {
   const { accounts: [report] } = await profileCall('brandProfilePermissions', { channelIds: [account.channelId] });
   const chip = (side) => `<span class="badge profile-${profileCause[side.cause][1]}">${profileCause[side.cause][0]}</span>`;
-  const detail = (f) => [...new Set([f.read, f.write].filter((side) => side.cause !== 'available' || side.message !== 'Disponibile.').map((side) => side.message + (side.missing ? ` Permesso: ${side.missing.map((m) => m.name).join(', ')}.` : '') + (side.runtime?.providerCode ? ` Codice ricevuto: ${side.runtime.providerCode}.` : '')))];
+  const detail = (f) => [...new Set([f.read, f.write].filter((side) => side.cause !== 'available' || side.message !== 'Disponibile.').map((side) => side.message + (side.missing ? ` Permesso: ${side.missing.map((m) => m.name).join(', ')}.` : '') + (side.runtime?.providerCode ? ` Codice ricevuto: ${side.runtime.providerCode}.` : ''))), ...profileRefusal(f.write.refusal)];
   dialog('Permessi di ' + esc(account.label), `<p>${report.cost.charged ? `Le richieste possono essere addebitate. Lettura: ${esc(report.cost.read)}. Modifica: prezzo non pubblicato.` : 'Nessun addebito documentato per richiesta.'} <a class="text-link" href="${esc(report.cost.source)}" target="_blank" rel="noopener">Fonte</a></p>
  ${report.fields.map((f) => `<article class="profile-change"><div class="section-top"><strong>${esc(f.label)}</strong><div class="profile-rights"><span>Lettura ${chip(f.read)}</span><span>Modifica ${chip(f.write)}</span></div></div>${detail(f).map((m) => `<p class="small">${esc(m)}</p>`).join('')}${f.read.check || f.write.check ? `<p class="small"><a class="text-link" href="${esc(f.read.check || f.write.check)}" target="_blank" rel="noopener">Come controllare l’accesso dell’app</a></p>` : ''}<p class="small">${f.sources.map((url, i) => `<a class="text-link" href="${esc(url)}" target="_blank" rel="noopener">Fonte ${i + 1}</a>`).join(' ')}</p>${f.write.runtime ? `<div class="actions"><button type="button" class="btn secondary" id="allow-${f.field}">Ho risolto, permetti un nuovo tentativo</button></div>` : ''}</article>`).join('')}`);
   for (const f of report.fields)
