@@ -173,7 +173,10 @@ function createProfiles({ db, store, dep, app, base }) {
       };
       const later = writes.find((x) => x.data.field === key && accepted(x) && Date.parse(x.data.finishedAt) > Date.parse(at));
       if (later) record.resolved[key] = { ...entry, resolution: { code: 'write_accepted', at: later.data.finishedAt } };
-      else (record.fields[key] = entry), delete record.resolved[key];
+      else {
+        record.fields[key] = entry;
+        delete record.resolved[key];
+      }
     }
     // The connection used for the refusal is unknown: bind it to the first one seen
     // afterwards, so a later renewal still ends it. The binding is reported as assumed.
@@ -203,7 +206,7 @@ function createProfiles({ db, store, dep, app, base }) {
       status: resolution ? 'resolved' : 'active', source: entry.source ?? 'write', at: entry.at, providerCode: entry.providerCode ?? null,
       ...(entry.required?.length ? { required: entry.required } : {}), ...(entry.writeId ? { writeId: entry.writeId } : {}),
       connection, ...(entry.boundAt ? { boundAt: entry.boundAt } : {}), ...(resolution ? { resolution } : {}), automaticRetry: false,
-      ...(!resolution && connection !== 'recorded' ? { uncertainty: 'Il rifiuto è anteriore al riconoscimento del collegamento. Se l’account è stato ricollegato prima di ' + (entry.boundAt ? 'questa data' : 'oggi') + ', la causa potrebbe essere già risolta: controlla l’accesso dell’app, poi consenti un nuovo tentativo.' } : {}),
+      ...(!resolution && connection !== 'recorded' ? { uncertainty: (entry.boundAt ? 'Il collegamento usato per il rifiuto non è noto: Brand Hub lo ha associato a quello letto per primo dopo l’aggiornamento.' : 'Il collegamento usato per il rifiuto non è noto e non è ancora stato letto.') + ' Se l’account era già stato ricollegato prima, la causa potrebbe essere risolta: controlla l’accesso dell’app, poi consenti un nuovo tentativo.' } : {}),
     };
   }
   // The permissions that Brand Hub asks for when an account is connected.

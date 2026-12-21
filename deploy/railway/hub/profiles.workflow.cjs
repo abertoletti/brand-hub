@@ -568,6 +568,7 @@ async function dashboard({ origin, brandId, net, save, db, org, ids }) {
   $('#dialog').close();
   const legacy = await open('#rights-' + facebook, 'Rifiuto attivo dal');
   assert.match(legacy.textContent, /Rifiuto attivo dal .*errore 283.*versione precedente di Brand Hub.*Nessun nuovo tentativo automatico/s);
+  assert.match(legacy.textContent, /Collegamento associato il .*Se l’account era già stato ricollegato prima/s);
   assert.match(legacy.textContent, /non dimostra che l’app possa modificarlo/);
   assert.doesNotMatch(legacy.textContent, /Revisione richiesta|Serve l’approvazione/);
   clean();

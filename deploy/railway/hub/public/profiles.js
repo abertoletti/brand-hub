@@ -34,7 +34,7 @@ function profileRefusal(r) {
   return [r.status === 'active'
     ? `Rifiuto attivo dal ${profileDate(r.at)}${r.providerCode ? ` (errore ${r.providerCode})` : ''}.${origin} Nessun nuovo tentativo automatico.`
     : `Rifiuto del ${profileDate(r.at)}${r.providerCode ? ` (errore ${r.providerCode})` : ''} non più attivo: ${refusalEnd[r.resolution.code]}.${origin}`,
-  ...(r.uncertainty ? [r.uncertainty] : []),
+  ...(r.uncertainty ? [(r.boundAt ? `Collegamento associato il ${profileDate(r.boundAt)}. ` : '') + r.uncertainty] : []),
   ...(r.status === 'active' && r.profile?.status === 'matching' ? ['Il profilo mostra già il valore desiderato, impostato senza questa modifica: non dimostra che l’app possa modificarlo.'] : [])];
 }
 function profileBadge(status) {
