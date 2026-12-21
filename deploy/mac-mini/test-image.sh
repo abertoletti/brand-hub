@@ -31,4 +31,5 @@ docker run --name "$name-app" --network "$name" --pull never \
     cd /opt/postiz-railway/hub
     node --test *.test.cjs
     node mcp.integration.cjs
+    node profiles.integration.cjs
   '

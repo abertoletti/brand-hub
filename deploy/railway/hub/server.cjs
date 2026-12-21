@@ -54,6 +54,7 @@ async function mountHub(app) {
   const branding=require('./youtube.cjs').youtubeBranding({db,store,dep});
   router.get('/api/brands/:id/youtube',wrap(async(req,res)=>res.json(await branding.preview(req.org.id,{brandId:req.params.id,channelId:req.query.channelId}))));
   require('./connections.cjs').mountConnections({router,db,list,save,wrap,dep});
+  require('./agent-profiles.cjs').profileRoutes({router,store,dep,wrap,profiles:require('./profiles.cjs').createProfiles({db,store,dep,app,base})});
   router.post('/api/brands/:id/youtube/apply',wrap(async(req,res)=>res.json(await branding.apply(req.org.id,{...req.body,brandId:req.params.id}))));
   router.use((error,req,res,next)=>{if(res.headersSent)return next(error);const googleStatus=error.response?.status;const message=error.status?error.message:error.code==='LIMIT_FILE_SIZE'?'Immagine troppo grande: massimo 10 MB.':googleStatus===403?'YouTube non autorizza questa modifica. Controlla i permessi e ricollega il canale.':googleStatus===401?'Autorizzazione YouTube scaduta. Ricollega il canale.':'Operazione non riuscita. Riprova; i dati già salvati restano disponibili.';console.error('[Brand Hub]',error.status||googleStatus||500,error.code||error.name);res.status(error.status||([401,403].includes(googleStatus)?422:500)).json({error:message});});
   app.use('/hub',router);

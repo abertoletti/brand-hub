@@ -41,6 +41,7 @@ COPY deploy/railway/cookie-domains.test.cjs deploy/railway/internal-ai.test.cjs 
 COPY deploy/railway/meta-analytics.test.cjs /opt/postiz-railway/
 COPY deploy/railway/ecosystem.config.cjs deploy/railway/reduce-process-overhead.cjs /opt/postiz-railway/
 COPY deploy/railway/hub /opt/postiz-railway/hub
+COPY deploy/railway/hub/fonts /usr/local/share/fonts/brand-hub
 COPY skills/brand-hub /app/skills/brand-hub
 COPY apps/cli/brandhub.mjs /opt/postiz-railway/hub/public/brandhub.mjs
 COPY deploy/railway/package-agents.py /opt/postiz-railway/
@@ -59,6 +60,8 @@ RUN python3 /opt/postiz-railway/package-agents.py \
  && node --check /opt/postiz-railway/hub/connections.cjs \
  && node --check /opt/postiz-railway/hub/public/connections.js \
  && node /opt/postiz-railway/hub/artwork.test.cjs \
+ && node --test /opt/postiz-railway/hub/profiles.test.cjs \
+ && node --check /opt/postiz-railway/hub/public/profiles.js \
  && node --check /opt/postiz-railway/hub/server.cjs \
  && node --check /opt/postiz-railway/hub/public/app.js \
  && nginx -t

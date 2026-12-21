@@ -23,7 +23,8 @@ function buildTools(store, getAuth, dep, runtime) {
           destructiveHint: mode === 'update',
           idempotentHint: read,
           openWorldHint: ['brandPublish', 'brandPublicationUpdate', 'brandChannelLookup',
-            'brandConnectionRefresh','brandYouTubePreview','brandYouTubeApply','brandAnalytics'].includes(id),
+            'brandConnectionRefresh','brandYouTubePreview','brandYouTubeApply','brandAnalytics',
+            'brandProfileInspect','brandProfilePlan','brandProfileApply','brandProfileDrift'].includes(id),
         },
       },
       execute: async (input) => {
@@ -33,7 +34,7 @@ function buildTools(store, getAuth, dep, runtime) {
         try {
           const auth = getAuth();
           access.authorize(auth, id, args);
-          let result = await run(org, args);
+          let result = await run(org, args, auth.agent ? 'agent:' + auth.agent : 'workspace');
           if (auth.agent && auth.brandIds !== null) {
             if (id === 'brandList')
               result = result.filter((b) => access.allowed(auth, b.id));
@@ -195,10 +196,19 @@ function buildTools(store, getAuth, dep, runtime) {
   );
   tool(
     'brandArtworkCreate',
-    'Save an avatar from the official logo or a YouTube banner from the brand template in the private library. Does not publish.',
-    { ...scope, version, kind: z.enum(['avatar', 'banner']), name: title },
+    'Save an avatar from the official logo or a YouTube banner from the brand template in the private library. With channelId, prepare an image for that account: safe layout, device proofs, clean files and checks. version is the brand version. Does not publish.',
+    {
+      ...scope,
+      version,
+      kind: z.enum(['avatar', 'banner']),
+      name: title,
+      ...require('./agent-profiles.cjs').profileOperations(z, {}).artwork,
+    },
     'create',
     async (org, a) => {
+      if (a.channelId) return runtime.profiles.createArtwork(org, a);
+      if (Object.keys(a).some((k) => !['brandId', 'version', 'kind', 'name'].includes(k)))
+        fail('Indica channelId per usare le opzioni del profilo.');
       const brand = await store.get(org, a.brandId, 'brand');
       if (brand.version !== a.version)
         fail('Brand modificato. Rileggi il brand.', 409);
@@ -313,6 +323,7 @@ function buildTools(store, getAuth, dep, runtime) {
       });
     }
   );
+  if (runtime) runtime.profiles = require('./profiles.cjs').createProfiles(runtime);
   if (runtime) require('./operations.cjs').register(runtime, tool, z, tools);
   return tools;
 }

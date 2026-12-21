@@ -50,6 +50,10 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     'pages_manage_engagement',
     'pages_read_engagement',
     'read_insights',
+    // Editing Page details needs an extra grant approved for the Meta app.
+    ...(process.env.META_INCLUDE_PROFILE_MANAGEMENT === 'true'
+      ? ['pages_manage_metadata']
+      : []),
   ];
   override maxConcurrentJob = 500; // Facebook has reasonable rate limits
   editor = 'normal' as const;

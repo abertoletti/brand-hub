@@ -5,6 +5,54 @@ const {
   fail,
 } = require('./domain.cjs');
 const applying = new Set();
+const reconnect = (error) =>
+  error.message === 'invalid_grant' ||
+  error.response?.data?.error === 'invalid_grant' ||
+  error.response?.status === 401;
+async function youtubeAccess(integration, dep) {
+  const { google } = dep('googleapis');
+  const auth = new google.auth.OAuth2(
+    process.env.YOUTUBE_CLIENT_ID,
+    process.env.YOUTUBE_CLIENT_SECRET,
+  );
+  auth.setCredentials({
+    access_token: integration.token,
+    refresh_token: integration.refreshToken || undefined,
+    expiry_date: integration.tokenExpiration?.getTime(),
+  });
+  const api = google.youtube({ version: 'v3', auth });
+  const response = await api.channels.list({
+    part: ['snippet', 'brandingSettings'],
+    mine: true,
+  });
+  const channel = response.data.items?.find(
+    (item) => item.id === integration.internalId,
+  );
+  if (!channel)
+    fail(
+      'Il canale autorizzato non corrisponde a quello selezionato. Ricollega YouTube.',
+      409,
+    );
+  return { api, channel };
+}
+// The upload sets the banner. Older API behavior only returned a URL to select,
+// so select it when a fresh read still shows the previous banner.
+async function youtubeSetBanner({ api, channel }, buffer, mimeType) {
+  const uploaded = await api.channelBanners.insert({
+    media: { mimeType, body: require('node:stream').Readable.from(buffer) },
+  });
+  const { data } = await api.channels.list({
+    part: ['brandingSettings'],
+    mine: true,
+  });
+  const current = data.items?.find((item) => item.id === channel.id);
+  const banner = (item) => item?.brandingSettings?.image?.bannerExternalUrl;
+  if (uploaded.data.url && current && banner(current) === banner(channel))
+    await api.channels.update({
+      part: ['brandingSettings'],
+      requestBody: mergeBranding(current, undefined, uploaded.data.url),
+    });
+}
 function youtubeBranding({ db, store: { get, artwork, save }, dep }) {
   async function youtube(org, brandId, channelId) {
     const brand = await get(org, brandId, 'brand');
@@ -21,29 +69,18 @@ function youtubeBranding({ db, store: { get, artwork, save }, dep }) {
       },
     });
     if (!integration) fail('Canale YouTube non disponibile.');
-    const { google } = dep('googleapis');
-    const auth = new google.auth.OAuth2(
-      process.env.YOUTUBE_CLIENT_ID,
-      process.env.YOUTUBE_CLIENT_SECRET,
-    );
-    auth.setCredentials({
-      access_token: integration.token,
-      refresh_token: integration.refreshToken || undefined,
-      expiry_date: integration.tokenExpiration?.getTime(),
-    });
-    const api = google.youtube({ version: 'v3', auth });
-    const response = await api.channels.list({
-      part: ['snippet', 'brandingSettings'],
-      mine: true,
-    });
-    const channel = response.data.items?.find(
-      (item) => item.id === integration.internalId,
-    );
-    if (!channel)
-      fail(
-        'Il canale autorizzato non corrisponde a quello selezionato. Ricollega YouTube.',
-        409,
-      );
+    let access;
+    try {
+      access = await youtubeAccess(integration, dep);
+    } catch (error) {
+      if (reconnect(error))
+        fail(
+          'reconnect_required · Autorizzazione YouTube scaduta o revocata. Ricollega il canale.',
+          409,
+        );
+      throw error;
+    }
+    const { api, channel } = access;
     return { brand, api, channel, integration };
   }
   async function preview(org, { brandId, channelId }) {
@@ -114,4 +151,4 @@ function youtubeBranding({ db, store: { get, artwork, save }, dep }) {
   }
   return { preview, apply };
 }
-module.exports = { youtubeBranding };
+module.exports = { youtubeBranding, youtubeAccess, youtubeSetBanner };

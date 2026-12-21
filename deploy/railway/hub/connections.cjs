@@ -25,7 +25,7 @@ function mountConnections({router,db,list,save,wrap,dep}){
  const {sources,encrypt,decrypt,google,configured,safeError}=connectionContext({db,list,dep});
  const origin=new URL(process.env.FRONTEND_URL).origin;
  const callback=p=>origin+'/integrations/social/'+(p==='meta'?'facebook':'youtube');
- const metaScopes=process.env.META_INCLUDE_BUSINESS_PORTFOLIOS==='false'?META_SCOPES:[...META_SCOPES,'business_management'];
+ const metaScopes=[...META_SCOPES,...(process.env.META_INCLUDE_BUSINESS_PORTFOLIOS==='false'?[]:['business_management']),...(process.env.META_INCLUDE_PROFILE_MANAGEMENT==='true'?['pages_manage_metadata']:[])];
  const googleClient=()=>new google.auth.OAuth2(process.env.YOUTUBE_CLIENT_ID,process.env.YOUTUBE_CLIENT_SECRET,callback('google'));
  require('./credentials.cjs').mountCredentialRoutes({router,db,list,sources,encrypt,decrypt,wrap,google,configured,safeError});
  router.get('/api/connections',wrap(async(req,res)=>{const {all}=await sources(req.org.id);res.json({connections:all.map(s=>({id:s.id,provider:s.provider,name:s.name,existing:!!s.existing})),configured:{meta:configured('meta'),google:configured('google')}});}));

@@ -2,7 +2,7 @@ const { fail } = require('./domain.cjs');
 const { version: apiVersion, available } = require('./access.cjs');
 const { postList, library, assignMedia } = require('./editorial.cjs');
 function register(
-  { db, app, base, agentTools, getAuth, store, dep },
+  { db, app, base, agentTools, getAuth, store, dep, profiles },
   tool,
   z,
   tools,
@@ -157,6 +157,7 @@ function register(
     tool,
     z,
   );
+  require('./agent-profiles.cjs').registerProfiles(profiles, tool, z);
   const page = z.number().int().min(1).max(100000).optional();
   tool(
     'brandPostList',

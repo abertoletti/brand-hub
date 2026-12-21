@@ -1,0 +1,207 @@
+// Social profile audit and review. Every request uses an operation shared with agents.
+const profileStatus = {
+  matching: ['Allineato', 'ok'], observed: ['Letto', 'ok'], owner_evidence: ['Confermato a mano', 'manual'],
+  missing: ['Vuoto', 'gap'], different: ['Diverso', 'gap'], needs_review: ['Da guardare', 'gap'], no_target: ['Da definire', 'gap'],
+  unreadable: ['Non leggibile', 'unknown'], unsupported: ['Non esposto dal social', 'unknown'], stale: ['Da rileggere', 'unknown'],
+  reconnect_required: ['Da ricollegare', 'unknown'], exception: ['Eccezione', 'manual'], not_checked: ['Mai letto', 'unknown'],
+};
+const profileOutcome = {
+  verified: 'Applicato e verificato', unverified: 'Inviato, non ancora visibile', needs_review: 'Da confermare a occhio',
+  conflict: 'Profilo cambiato nel frattempo', failed: 'Non applicato', manual_required: 'Da aggiornare a mano', in_progress: 'In corso',
+};
+const profileCall = (operation, body = {}) =>
+  api('/profiles/' + operation, { method: 'POST', body: JSON.stringify({ brandId: brand.id, ...body }) });
+const profileFile = (ref, name) =>
+  `/hub/api/profiles/${brand.id}/files/${encodeURIComponent(ref)}/${encodeURIComponent(name)}`;
+const profileDate = (value) =>
+  value ? new Date(value).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' }) : 'mai';
+function profileBadge(status) {
+  const [label, tone] = profileStatus[status] || [status, 'unknown'];
+  return `<span class="badge profile-${tone}">${esc(label)}</span>`;
+}
+function profileValue(value, ref, name) {
+  if (value === null || value === undefined) return '<span class="muted">Non disponibile</span>';
+  if (typeof value === 'object') return `<img class="profile-image" src="${profileFile(ref, name)}?v=${value.sha256}" alt="Immagine attuale" loading="lazy">`;
+  return value ? `<span class="profile-text">${esc(value)}</span>` : '<span class="muted">Vuoto</span>';
+}
+function profileTarget(target, ref) {
+  if (!target) return '<span class="muted">Nessun valore</span>';
+  return target.value !== undefined
+    ? profileValue(target.value)
+    : `<img class="profile-image" src="${profileFile(target.artworkId || ref, target.file || target.name)}" alt="Nuova immagine" loading="lazy">`;
+}
+const profileIssues = (list) =>
+  list.length ? `<ul class="profile-checks">${list.map((c) => `<li${c.severity === 'warn' || c.severity === 'warning' ? '' : ' class="profile-block"'}>${esc(c.message)}</li>`).join('')}</ul>` : '';
+
+async function renderProfiles(planId) {
+  const current = brand.id;
+  $('#view').innerHTML = '<p class="loading">Caricamento dei profili…</p>';
+  try {
+    if (planId) return await profileReview(planId, current);
+    const [report, plans] = await Promise.all([profileCall('brandProfileInspect', { live: false }), profileCall('brandProfilePlanGet')]);
+    if (brand?.id === current && location.hash.endsWith('/profiles')) profileAudit(report, plans);
+  } catch (error) {
+    $('#view').innerHTML = `<div class="empty"><h2>Non riusciamo ad aprire i profili.</h2><p>${esc(error.message)}</p><button class="btn" id="retry-profiles">Riprova</button></div>`;
+    bind('retry-profiles', () => renderProfiles(planId));
+  }
+}
+function profileAudit(report, plans) {
+  const { accounts } = report;
+  $('#view').innerHTML =
+    heading('Profili social', accounts.length ? `${report.verified} di ${report.required} campi obbligatori verificati` : 'Associa un account per iniziare.',
+      accounts.length ? '<div class="actions"><button class="btn ghost" id="drift-profiles">Cosa è cambiato</button><button class="btn secondary" id="read-profiles">Leggi dagli account</button><button class="btn" id="plan-profiles">Confronta le modifiche</button></div>' : '') +
+    (report.rules.stale ? '<p class="note warning">Le regole dei social vanno ricontrollate prima di applicare modifiche.</p>' : '') +
+    accounts.map(profileAccount).join('') +
+    (report.skipped.length ? `<p class="small">${report.skipped.length === 1 ? 'Un account non ha' : report.skipped.length + ' account non hanno'} regole per il profilo.</p>` : '') +
+    (plans.length ? `<section class="card"><h2>Confronti recenti</h2>${plans.slice(0, 10).map((p) =>
+      `<a class="line-item profile-plan" href="#${brand.id}/profiles/${p.id}"><span>${profileDate(p.createdAt)}</span><span class="small">${p.items} campi · ${p.approved} approvati</span>${uiIcon('next')}</a>`).join('')}</section>` : '');
+  bind('read-profiles', async () => {
+    const next = await profileCall('brandProfileInspect');
+    profileAudit(next, plans);
+    toast('Lettura completata.');
+  });
+  bind('drift-profiles', async () => {
+    const drift = await profileCall('brandProfileDrift');
+    const causes = { changed_on_provider: 'cambiato sul social', changed_in_brand: 'cambiato nel brand', never_aligned: 'mai allineato', not_verifiable: 'non verificabile' };
+    const rows = drift.accounts.flatMap((a) => a.changes.map((c) => {
+      const account = accounts.find((x) => x.channelId === a.channelId);
+      return `<li>${esc(account.label)} · ${esc(account.fields.find((f) => f.field === c.field).label)}: ${causes[c.cause]}</li>`;
+    }));
+    dialog('Cosa è cambiato', `${rows.length ? `<ul>${rows.join('')}</ul>` : '<p>Nessuna differenza trovata.</p>'}
+ ${drift.invalidated.length ? `<p class="note warning">Immagini da rifare: ${drift.invalidated.length}. Logo, stile o testo sono cambiati.</p>` : ''}
+ ${drift.approvals.length ? `<p class="note warning">Approvazioni non più valide: ${drift.approvals.length}.</p>` : ''}
+ <p class="small">Il controllo parte solo quando lo chiedi e non modifica i profili.</p>`);
+  });
+  bind('plan-profiles', async () => {
+    const plan = await profileCall('brandProfilePlan');
+    navigate(`${brand.id}/profiles/${plan.id}`);
+  });
+  for (const account of accounts) {
+    bind('edit-' + account.channelId, () => profileEdit(account, report));
+    bind('art-' + account.channelId, () => profileArtwork(account));
+  }
+}
+function profileAccount(account) {
+  const { readiness: r, connection: c } = account;
+  const done = r.verified + r.documented.length + r.exceptions.length;
+  const channel = state.channels.find((x) => x.id === account.channelId);
+  return `<section class="card profile-account" aria-labelledby="account-${esc(account.channelId)}">
+ <div class="section-top"><div class="channel-name">${platform(channel)}<div><h2 id="account-${esc(account.channelId)}">${esc(account.account)}</h2><small>${esc(account.label)} · letto: ${profileDate(account.readAt)}</small></div></div>
+ <span class="badge ${r.ready ? 'profile-ok' : 'muted'}">${r.ready ? 'Pronto' : `${done} di ${r.required}`}</span></div>
+ ${c.error ? `<p class="note warning">${esc(c.error.message)}${c.action ? ` <a class="text-link" href="${esc(c.action.url)}">Ricollega</a>` : ''}</p>` : ''}
+ <div class="profile-table" role="table" aria-label="Campi di ${esc(account.label)}"><div role="row" class="profile-row profile-head"><span role="columnheader">Campo</span><span role="columnheader">Sul profilo</span><span role="columnheader">Desiderato</span><span role="columnheader">Stato</span></div>
+ ${account.fields.map((f) => `<div role="row" class="profile-row"><strong role="cell">${esc(f.label)}${f.required ? '' : '<small>Facoltativo</small>'}</strong>
+ <div role="cell" data-label="Sul profilo">${profileValue(f.current?.value ?? (f.current ? '' : null), account.channelId, f.field)}</div>
+ <div role="cell" data-label="Desiderato">${f.status === 'observed' ? '' : profileTarget(f.desired)}</div>
+ <div role="cell">${profileBadge(f.exception && f.status !== 'matching' ? 'exception' : c.liveStatus === 'not_checked' && f.status === 'unreadable' ? 'not_checked' : f.status)}${f.exception ? `<small>Eccezione: ${esc(f.exception.reason)}</small>` : f.evidence && f.status === 'owner_evidence' ? `<small>${esc(f.evidence.note)} · ${profileDate(f.evidence.observedAt)}</small>` : f.reason ? `<small>${esc(f.reason.message)}</small>` : f.action && f.action.code !== 'reconnect' ? `<small>${esc(f.action.message)}</small>` : ''}</div></div>`).join('')}</div>
+ <div class="actions"><button class="btn secondary" id="edit-${esc(account.channelId)}">Modifica testi</button><button class="btn secondary" id="art-${esc(account.channelId)}">Prepara un’immagine</button></div></section>`;
+}
+function profileEdit(account, report) {
+  const settings = report.settings.channels[account.channelId];
+  const editable = account.fields.filter((f) => !['avatar', 'cover', 'url', 'handle', 'category', 'action'].includes(f.field));
+  const link = settings.linkAvailable === null ? '' : String(settings.linkAvailable);
+  dialog('Testi per ' + esc(account.label), `<form id="profile-form">${editable.map((f) =>
+    field('profile-' + f.field, esc(f.label), settings.fields[f.field] ?? '', ['bio', 'description'].includes(f.field) ? 'textarea' : 'text',
+      f.desired?.origin === 'brand' ? 'Vuoto: usa il valore del brand.' : 'Vuoto: nessun valore specifico per questo account.')).join('')}
+ <button type="button" class="btn ghost" id="suggest-bio">Proponi dai dati del brand</button>
+ <div class="field"><label for="profile-link">Link cliccabile sul profilo</label><select id="profile-link"><option value="">Da verificare</option><option value="true">Disponibile</option><option value="false">Non disponibile</option></select></div>
+ <details class="fold"><summary>Eccezione motivata</summary><div class="field"><label for="exception-field">Campo</label><select id="exception-field"><option value="">Nessuna modifica</option>${account.fields.filter((f) => f.required).map((f) => `<option value="${f.field}">${esc(f.label)}</option>`).join('')}</select></div>${field('exception-reason', 'Motivo', '', 'text', 'Vuoto: rimuove l’eccezione. Un’eccezione non vale come verifica.')}</details>
+ <button class="btn" type="submit">Salva testi</button></form>`);
+  $('#exception-field').onchange = () => {
+    $('#exception-reason').value = account.fields.find((f) => f.field === $('#exception-field').value)?.exception?.reason || '';
+  };
+  $('#profile-link').value = link;
+  bind('suggest-bio', async () => {
+    const { accounts } = await profileCall('brandProfileCompose', { channelIds: [account.channelId] });
+    for (const p of accounts[0].proposals.filter((x) => x.variant === 'long')) {
+      const input = $('#profile-' + p.field);
+      if (input && !input.value) input.value = p.value;
+    }
+  });
+  submitForm('#profile-form', async () => {
+    const { checks } = await profileCall('brandProfileSave', {
+      version: report.kitVersion, channelId: account.channelId,
+      fields: Object.fromEntries(editable.map((f) => [f.field, $('#profile-' + f.field).value.trim() || null])),
+      ...($('#exception-field').value ? { exceptions: { [$('#exception-field').value]: $('#exception-reason').value.trim() || null } } : {}),
+      linkAvailable: $('#profile-link').value ? $('#profile-link').value === 'true' : null,
+    });
+    $('#dialog').close();
+    await renderProfiles();
+    const issue = Object.values(checks).flatMap((c) => c.issues).find((c) => c.severity === 'block');
+    toast(issue ? 'Salvato. ' + issue.message : 'Testi salvati.', !!issue);
+  });
+}
+function profileArtwork(account) {
+  const cover = account.fields.some((f) => f.field === 'cover');
+  const photos = brandAssets().filter((a) => a.data.role !== 'logo');
+  dialog('Immagine per ' + esc(account.label), `<form id="artwork-form"><div class="field"><label for="art-kind">Immagine</label><select id="art-kind"><option value="avatar">Immagine profilo dal logo</option>${cover ? '<option value="banner">Copertina</option>' : ''}</select></div>
+ <div id="cover-options" hidden>${field('art-headline', 'Titolo', brand.data.tagline.slice(0, 80))}${field('art-message', 'Messaggio')}<div class="field"><label for="art-photo">Sfondo</label><select id="art-photo"><option value="">Colori del brand</option>${photos.map((a) => `<option value="${a.id}">${esc(a.data.name)}</option>`).join('')}</select></div></div>
+ <button class="btn" type="submit">Prepara anteprima</button></form><div id="art-result" aria-live="polite"></div>`);
+  $('#art-kind').onchange = () => ($('#cover-options').hidden = $('#art-kind').value !== 'banner');
+  submitForm('#artwork-form', async () => {
+    const kind = $('#art-kind').value, photo = $('#art-photo').value;
+    const made = await profileCall('brandArtworkCreate', {
+      channelId: account.channelId, version: brand.version, kind, name: `${account.label} ${kind === 'avatar' ? 'avatar' : 'copertina'}`,
+      ...(kind === 'banner' ? { headline: $('#art-headline').value || undefined, message: $('#art-message').value, ...(photo ? { template: 'photo', backgroundAssetId: photo } : {}) } : {}),
+    });
+    $('#art-result').innerHTML = `<h3>${made.selected ? 'Anteprima pronta' : 'Da correggere'}</h3>${profileIssues([...made.data.violations, ...made.data.warnings])}
+ ${made.data.files.filter((f) => f.role === 'proof').map((f) => `<figure><img class="profile-proof" src="${profileFile(made.id, f.name)}" alt="Prova ${esc(f.view)}"><figcaption>${esc({ desktop: 'Computer', mobile: 'Telefono', tv: 'TV', avatar: 'Cerchio, quadrato e dimensioni piccole' }[f.view])}</figcaption></figure>`).join('')}
+ <p class="small">Le guide sono solo nelle prove. I file da pubblicare restano puliti.</p>${made.selected ? '<button class="btn" id="art-done">Usa nel confronto</button>' : ''}`;
+    bind('art-done', async () => { $('#dialog').close(); await renderProfiles(); });
+  });
+}
+async function profileReview(planId, current) {
+  const [plan, kit] = await Promise.all([profileCall('brandProfilePlanGet', { planId }), profileCall('brandProfileKit', { planId })]);
+  if (brand?.id !== current) return;
+  const outcomes = new Map(plan.writes.map((w) => [w.itemId, w]));
+  const usable = (i) => !i.blocked && !i.invalid.length;
+  const ready = plan.items.filter((i) => i.approval && usable(i) && i.method === 'api' && outcomes.get(i.id)?.outcome !== 'verified');
+  $('#view').innerHTML = `${heading('Confronto', `Preparato: ${profileDate(plan.createdAt)}. Nessuna modifica è pubblica finché non la applichi.`)}
+ ${plan.items.length ? '' : '<div class="empty"><h2>Nessuna modifica da valutare.</h2><p>I campi con un valore desiderato sono già allineati.</p></div>'}
+ <form id="review-form">${kit.accounts.map((account) => `<section class="card profile-account"><h2>${esc(names[plan.items.find((i) => i.channelId === account.channelId)?.platform] || account.platform)} · ${esc(account.account)}</h2>${plan.items.filter((i) => i.channelId === account.channelId).map((i) => profileChange(i, account, outcomes.get(i.id), planId)).join('')}
+ ${account.files.length ? `<details class="fold"><summary>File da scaricare</summary><ul class="profile-files">${account.files.map((f) => `<li><a class="text-link" href="${profileFile(f.ref, f.name)}?download=1">${esc(f.role === 'proof' ? 'Prova · ' + f.name : f.name)}</a>${f.note ? `<small>${esc(f.note)}</small>` : ''}</li>`).join('')}</ul></details>` : ''}</section>`).join('')}
+ ${plan.items.some(usable) ? '<div class="card profile-decision"><label class="check"><input type="checkbox" id="review-confirm">Ho controllato account, testo, immagine e destinazione dei campi selezionati.</label><div class="actions"><button class="btn" type="submit">Approva i selezionati</button><button class="btn secondary" type="button" id="reject-items">Togli approvazione</button></div></div>' : ''}</form>
+ ${ready.length ? `<section class="card"><h2>${ready.length === 1 ? 'Un campo approvato' : ready.length + ' campi approvati'} da applicare</h2><p>La modifica sarà visibile pubblicamente. Prima di scrivere il profilo viene riletto.</p><label class="check"><input type="checkbox" id="apply-confirm">Confermo la pubblicazione di questi campi.</label><button class="btn" id="apply-profile">Applica ai profili</button></section>` : ''}`;
+  const refs = (items) => items.map(({ id, digest }) => ({ id, digest }));
+  const decide = async (approved) => {
+    if (approved && !$('#review-confirm').checked) throw Error('Conferma di avere controllato i campi selezionati.');
+    const chosen = plan.items.filter((i) => document.querySelector(`[name="item"][value="${i.id}"]`)?.checked);
+    if (!chosen.length) throw Error('Seleziona almeno un campo.');
+    await profileCall('brandProfileReview', { planId, version: plan.version, items: refs(chosen), approved, confirm: true });
+    await renderProfiles(planId);
+    toast(approved ? 'Campi approvati.' : 'Approvazione tolta.');
+  };
+  submitForm('#review-form', () => decide(true));
+  bind('reject-items', () => decide(false));
+  bind('apply-profile', async () => {
+    if (!$('#apply-confirm').checked) throw Error('Conferma la pubblicazione prima di applicare.');
+    const result = await profileCall('brandProfileApply', { planId, items: refs(ready), confirm: true });
+    await renderProfiles(planId);
+    toast(result.status === 'complete' ? 'Profili aggiornati e verificati.' : `${result.verified} di ${result.total} campi verificati. Controlla gli altri.`, result.status !== 'complete');
+  });
+  document.querySelectorAll('[data-copy]').forEach((el) => (el.onclick = async () => {
+    await navigator.clipboard.writeText(plan.items.find((i) => i.id === el.dataset.copy).after.value);
+    toast('Testo copiato.');
+  }));
+  document.querySelectorAll('[data-evidence]').forEach((el) => (el.onclick = () => profileEvidence(plan, plan.items.find((i) => i.id === el.dataset.evidence))));
+}
+function profileChange(item, account, outcome, planId) {
+  const kitItem = account.items.find((i) => i.itemId === item.id);
+  const selectable = !item.blocked && !item.invalid.length && outcome?.outcome !== 'verified';
+  return `<article class="profile-change"><div class="section-top"><label class="check">${selectable ? `<input type="checkbox" name="item" value="${item.id}">` : ''}<strong>${esc(item.label)}</strong></label><span class="badge ${outcome?.outcome === 'verified' ? 'profile-ok' : 'muted'}">${esc(outcome ? profileOutcome[outcome.outcome] || 'In corso' : item.approval ? 'Approvato' : item.method === 'api' ? 'Applicabile da qui' : 'Da fare a mano')}</span></div>
+ <div class="comparison"><div><h3>${outcome?.outcome === 'verified' ? 'Prima' : 'Adesso'}</h3>${profileValue(item.before.state === 'read' ? item.before.value ?? '' : item.before.value, planId, 'before-' + item.id)}</div><div><h3>Dopo</h3>${item.after.value !== undefined ? profileValue(item.after.value) : `<img class="profile-image" src="${profileFile(item.after.artworkId || planId, item.after.artworkId ? item.after.name : item.id)}" alt="Nuova immagine">`}</div></div>
+ ${item.website?.finalUrl ? `<p class="small">Destinazione: ${esc(item.website.finalUrl)}</p>` : ''}${profileIssues([...item.invalid, ...item.checks])}${outcome?.error ? `<p class="note warning">${esc(outcome.error.message)}</p>` : ''}
+ ${item.method === 'manual' ? `<details class="fold"><summary>Come aggiornarlo a mano</summary><ol>${kitItem.manual.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol><div class="actions"><a class="btn secondary" href="${esc(kitItem.manual.url)}" target="_blank" rel="noopener">Apri ${esc(names[item.platform] || item.platform)}</a>${item.after.value !== undefined ? `<button type="button" class="btn secondary" data-copy="${item.id}">Copia testo</button>` : ''}<button type="button" class="btn ghost" data-evidence="${item.id}">Segna come aggiornato</button></div></details>` : ''}</article>`;
+}
+function profileEvidence(plan, item) {
+  const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  dialog('Conferma aggiornamento', `<form id="evidence-form"><p>${esc(item.label)} su ${esc(names[item.platform] || item.platform)}. La conferma resta distinta da una verifica del social.</p>${field('evidence-date', 'Visto sul profilo il', now, 'datetime-local')}${field('evidence-note', 'Cosa hai controllato')}<button class="btn" type="submit">Salva conferma</button></form>`);
+  $('#evidence-note').required = $('#evidence-date').required = true;
+  submitForm('#evidence-form', async () => {
+    const observed = Math.min(Date.now(), new Date($('#evidence-date').value).getTime() + 59999);
+    await profileCall('brandProfileEvidence', { planId: plan.id, itemId: item.id, digest: item.digest, observedAt: new Date(observed).toISOString(), note: $('#evidence-note').value, confirm: true });
+    $('#dialog').close();
+    await renderProfiles(plan.id);
+    toast('Conferma salvata.');
+  });
+}
