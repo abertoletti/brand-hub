@@ -5,7 +5,7 @@ const path = require('node:path');
 const dep = require('node:module').createRequire('/app/package.json');
 const sharp = dep('sharp');
 const rules = require('./profile-rules.cjs');
-const { checkText, compose, count, normalizeUrl } = require('./profile-copy.cjs');
+const { checkText, compose, count, normalizeUrl, addTracking, compareLink, linkList, mergeLink, upgrades, checkUrl } = require('./profile-copy.cjs');
 const { createArtwork } = require('./profile-artwork.cjs');
 const artwork = createArtwork(sharp);
 const style = { background: '#1f3a5f', textColor: '#ffffff', messageColor: '#f2c14e', accent: '#f2c14e', headingFont: 'Sora', bodyFont: 'Manrope' };
@@ -68,6 +68,108 @@ test('proposals join whole sentences and stay inside each limit', () => {
       assert.equal(p.issues.filter((i) => i.severity === 'block').length, 0, platform);
       assert.ok(!/link/.test(p.value), 'A link invitation needs an available link');
     }
+});
+
+test('addresses are compared by destination and existing values survive', async () => {
+  const site = 'https://trail.example.org';
+  const result = (seen, wanted = site, configured) => compareLink(seen, wanted, configured).result;
+  assert.equal(result('https://TRAIL.example.org/'), 'matching');
+  assert.equal(result('https://trail.example.org/?utm_source=old&fbclid=1'), 'matching', 'Extra measurement is not another page');
+  assert.equal(result('http://trail.example.org'), 'scheme', 'http needs proof of the redirect');
+  for (const other of ['https://trail.example.org/en', 'https://trail.example.org/?page=2', 'https://www.trail.example.org', 'https://trail.example.org.evil.example', 'https://evil.example/?u=https://trail.example.org'])
+    assert.equal(result(other), 'different', other);
+  assert.equal(result('Shop https://b.example.org, https://trail.example.org/'), 'matching');
+  assert.deepEqual(linkList('https://a.example/x,y; b.example | javascript:alert(1)'), ['https://a.example/x,y', 'b.example']);
+  assert.equal(result(site, site + '?utm_source=bio'), 'different', 'A value written in the address is requested');
+  assert.deepEqual(compareLink(site + '?utm_source=a', site + '?utm_source=b').replaced, ['utm_source']);
+  assert.equal(result(site + '?utm_source=a', site + '?utm_source=b', ['utm_source']), 'matching', 'A configured value yields to the existing one');
+  assert.equal(addTracking(site + '/p?a=%20b&utm_source=own#top', { utm_source: 'x', utm_medium: 'social' }), site + '/p?a=%20b&utm_source=own&utm_medium=social#top');
+  assert.equal(mergeLink(site + '/?utm_source=a, https://b.example', site + '?utm_source=b&utm_medium=m', ['utm_source', 'utm_medium'], true), site + '?utm_source=a&utm_medium=m, https://b.example');
+  // Nothing outside the brand's own host is contacted, and never with credentials.
+  const native = globalThis.fetch, asked = [];
+  globalThis.fetch = async (url) => { asked.push(String(url)); return new Response(null, { status: 301, headers: { location: 'https://trail.example.org/' } }); };
+  try {
+    assert.equal((await upgrades('http://trail.example.org/', site)).ok, true);
+    assert.equal((await upgrades('http://evil.example/', site)).ok, false);
+    assert.equal((await upgrades('http://user:pass@trail.example.org/', site)).ok, false);
+    assert.equal((await upgrades('http://trail.example.org:8080/', site)).ok, false);
+    for (const unsafe of ['https://user:pass@trail.example.org', 'https://trail.example.org:8443', 'file:///etc/passwd', 'http://trail.example.org'])
+      assert.deepEqual(codes((await checkUrl(unsafe)).issues), ['invalid_url'], unsafe);
+    assert.deepEqual(asked, ['http://trail.example.org/']);
+  } finally {
+    globalThis.fetch = native;
+  }
+});
+
+test('an address in the bio is offered as text only without a clickable link', () => {
+  const brand = { tagline: 'Sentieri senza fretta', description: 'Percorsi a piedi vicino a te.', website: 'https://trail.example.org/' };
+  const found = (linkAvailable) => compose('tiktok', brand, { linkAvailable, dep }).find((p) => p.variant === 'with_address');
+  assert.equal(found(true), undefined);
+  assert.ok(found(false).value.endsWith('\ntrail.example.org') && found(false).length <= 80);
+  assert.equal(found(null).address.clickable, false);
+});
+
+test('imported pictures show what a device cuts, and say when that is a guess', async () => {
+  const { coverSource, words } = require('./profiles.workflow.cjs');
+  const file = await coverSource(sharp), rule = rules.platforms.x.cover, focal = { x: 0.5, y: 0.5 };
+  const adapt = (options) => artwork.custom(rule, 'cover', { file, focal, ...options });
+  const declared = await adapt({ fit: 'cover', regions: [words] });
+  assert.deepEqual(declared.violations.map((v) => [v.code, v.view, v.cut]), [['outside_safe_area', 'desktop', { right: 107 }]]);
+  const guessed = await adapt({ fit: 'cover' });
+  assert.deepEqual([guessed.violations.length, guessed.transform.bounds], [0, 'estimated']);
+  const [found] = guessed.warnings.filter((w) => w.code === 'possible_outside_safe_area');
+  assert.ok(Math.abs(found.cut.right - 105) <= 6, 'The estimate finds the real edge of the words');
+  for (const options of [{ fit: 'safe', regions: [words] }, { fit: 'safe' }]) {
+    const safe = await adapt(options);
+    assert.deepEqual(safe.violations, []);
+    assert.ok(!codes(safe.warnings).some((c) => c.startsWith('possible_') || c.startsWith('text_bounds')));
+  }
+  // Noise has no recognizable words: the answer is unknown, not fine.
+  const noise = await sharp(require('node:crypto').randomBytes(1500 * 500 * 3), { raw: { width: 1500, height: 500, channels: 3 } }).png().toBuffer();
+  const unclear = await artwork.custom(rule, 'cover', { file: noise, focal, fit: 'cover' });
+  assert.equal(unclear.transform.bounds, 'unknown');
+  assert.ok(codes(unclear.warnings).includes('text_bounds_unknown'));
+  await assert.rejects(adapt({ fit: 'safe', regions: [{ x: 1400, y: 0, w: 200, h: 50 }] }), /regions_outside_artwork/);
+  const full = { ...rule, views: [{ ...rule.views[0], exclusions: [{ shape: 'rect', x: 0, y: 0, w: 1500, h: 500, label: 'app controls' }] }] };
+  assert.ok(codes((await artwork.custom(full, 'cover', { file, focal, fit: 'safe' })).violations).includes('no_safe_area'));
+  // A calibrated avatar blocks the words under it.
+  const covered = { ...rule, views: [{ ...rule.views[0], crop: [0, 0, 1500, 500], exclusions: [{ shape: 'circle', cx: 1200, cy: 240, r: 150, label: 'avatar' }], kind: 'calibrated' }] };
+  assert.ok(codes((await artwork.custom(covered, 'cover', { file, focal, fit: 'cover', regions: [words] })).violations).includes('overlay_overlap'));
+});
+
+test('imported pictures adapt size and format without being enlarged', async () => {
+  const focal = { x: 0.5, y: 0.5 };
+  const noise = (w, h) => sharp(require('node:crypto').randomBytes(w * h * 3), { raw: { width: w, height: h, channels: 3 } }).png().toBuffer();
+  const heavy = await artwork.custom(rules.platforms.youtube.cover, 'cover', { file: await noise(2560, 1440), focal, fit: 'cover' });
+  const [banner] = heavy.files;
+  assert.deepEqual([banner.name, banner.mime, banner.data.length <= rules.platforms.youtube.cover.exports[0].maxBytes], ['cover.jpg', 'image/jpeg', true]);
+  const small = await artwork.custom(rules.platforms.youtube.cover, 'cover', { file: await noise(2048, 1152), focal, fit: 'cover' });
+  assert.deepEqual([small.violations.length, small.files[0].width, small.files[0].height], [0, 2048, 1152]);
+  const portrait = await artwork.custom(rules.platforms.instagram.avatar, 'avatar', { file: await noise(500, 700), focal, fit: 'cover' });
+  assert.deepEqual([portrait.files[0].width, portrait.files[0].height, portrait.violations.length], [500, 500, 0]);
+  const tiny = await artwork.custom(rules.platforms.instagram.avatar, 'avatar', { file: await noise(200, 200), focal, fit: 'cover' });
+  assert.deepEqual(codes(tiny.violations), ['source_too_small']);
+});
+
+test('a refusal at runtime outweighs the nominal permission and names its cause', () => {
+  const { createProviders } = require('./profile-providers.cjs');
+  const providers = createProviders({ dep: () => {}, db: {}, service: () => {} });
+  const consent = ['pages_show_list', 'pages_manage_posts', 'pages_read_engagement', 'business_management'];
+  const state = (scopes = ['MANAGE', 'CREATE_CONTENT', ...consent]) => ({ ok: true, scopes, fields: { avatar: { state: 'read', value: null }, bio: { state: 'read', value: '' } } });
+  const explain = (platform, key, how, more = state()) => providers.diagnose(platform, key, { state: more, how, requested: consent }).write;
+  const refusal = (required) => ({ method: 'manual', code: 'permission_denied', providerCode: '283', deniedAt: '2026-12-21T10:00:00Z', required, nominal: { method: 'api', verified: true } });
+  assert.equal(explain('facebook', 'avatar', { method: 'api', verified: true }).cause, 'available');
+  assert.equal(explain('facebook', 'avatar', refusal(['pages_manage_metadata'])).cause, 'app_review');
+  assert.equal(explain('facebook', 'avatar', refusal(['pages_manage_posts'])).cause, 'unknown', 'Granted and still refused');
+  assert.equal(explain('facebook', 'avatar', refusal(undefined)).cause, 'unknown', 'A code alone does not name a permission');
+  assert.equal(explain('facebook', 'avatar', { method: 'manual', code: 'permission_required', missing: ['pages_manage_posts'] }, state(['MANAGE'])).cause, 'missing_grant');
+  assert.equal(explain('facebook', 'avatar', { method: 'manual', code: 'permission_required', missing: ['MANAGE'] }, state(consent)).cause, 'account_role');
+  assert.equal(explain('facebook', 'avatar', { method: 'api', verified: true }, { reconnect: true, fields: {} }).cause, 'reconnect');
+  assert.equal(explain('instagram', 'bio', { method: 'manual', code: 'not_supported' }).cause, 'unsupported');
+  for (const [name, platform] of Object.entries(rules.platforms)) {
+    assert.ok(platform.cost.source.startsWith('https://') && typeof platform.cost.charged === 'boolean', name);
+    for (const key of Object.keys(platform.fields)) assert.ok(rules.sources(name, key).every((url) => url.startsWith('https://')), name + '.' + key);
+  }
 });
 
 test('covers keep every word clear of the avatar and inside the safe area', async () => {

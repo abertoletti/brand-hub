@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { text as readText } from 'node:stream/consumers';
 
-export const version = '1.2.0';
+export const version = '1.3.0';
 const help = `Brand Hub CLI ${version} · Node 22.12+
 brandhub auth login --url https://HOST --key-file PATH
 brandhub status | tools [TOOL] | call TOOL [JSON | @file.json | @-]
@@ -40,6 +40,11 @@ brandhub calendar --brand ID [--from ISO --to ISO]
 brandhub analytics --brand ID [--channel ID] [--post ID] [--days 30]
 brandhub profiles rules [--platform x]
 brandhub profiles inspect --brand ID [--channels ID,ID] [--cached] [--allow-paid ID,ID]
+brandhub profiles permissions --brand ID [--channels ID,ID] [--cached] [--allow-paid ID,ID]
+brandhub profiles prepare --brand ID [--avatar ASSET] [--cover ASSET --fit safe|cover|contain --regions "X,Y,W,H;X,Y,W,H"] [--headline TEXT] [--message TEXT] [--address-in-bio] [--channels ID,ID] [--allow-paid ID,ID]
+brandhub profiles select ASSET --brand ID --slot avatar|cover [--channels ID,ID] [--fit safe|cover|contain] [--focal 0.5,0.4] [--background #RRGGBB] [--regions "X,Y,W,H;X,Y,W,H"]
+brandhub profiles select --version ARTWORK --brand ID
+brandhub profiles versions --brand ID [--channels ID,ID] [--slot avatar|cover]
 brandhub profiles compose --brand ID [--channels ID,ID]
 brandhub profiles save --brand ID --file settings.json
 brandhub profiles artwork --brand ID --channel ID --slot avatar|cover [--headline TEXT] [--message TEXT] [--background ASSET --focal 0.5,0.4] [--position X,Y]
@@ -48,9 +53,9 @@ brandhub profiles image REF NAME --brand ID --output FILE
 brandhub profiles plan --brand ID [--channels ID,ID] [--fields bio,cover] [--restore WRITE_ID] [--allow-paid ID,ID]
 brandhub profiles plans [PLAN] --brand ID
 brandhub profiles review PLAN --brand ID (--approve ITEM,ITEM|ready | --reject ITEM,ITEM --feedback TEXT) --confirm
-brandhub profiles apply PLAN --brand ID --items ITEM,ITEM|approved [--retry] [--allow-paid ID,ID] --confirm
+brandhub profiles apply PLAN --brand ID --items ITEM,ITEM|approved [--retry] [--allow-paid ID,ID] (--confirm | --dry-run)
 brandhub profiles evidence PLAN --brand ID --item ITEM --observed ISO --note TEXT [--screenshot ASSET] --confirm
-brandhub profiles kit PLAN --brand ID [--output DIR]
+brandhub profiles kit PLAN --brand ID [--all] [--output DIR]
 brandhub profiles drift --brand ID [--channels ID,ID] [--cached] [--allow-paid ID,ID]
  --allow-paid authorizes charged X requests for the listed accounts, for that command only.
 Use --file - for JSON on stdin. Check the schema with brandhub tools TOOL.
@@ -60,7 +65,7 @@ BRANDHUB_URL and BRANDHUB_KEY_FILE or BRANDHUB_API_KEY override the saved profil
 async function jsonFile(file) {
   if (!file) throw Error('Specify --file PATH or --file - for stdin');
   const data = JSON.parse(
-    file === '-' ? await readText(process.stdin) : await readFile(file, 'utf8'),
+    file === '-' ? await readText(process.stdin) : await readFile(file, 'utf8')
   );
   if (!data || typeof data !== 'object' || Array.isArray(data))
     throw Error('Expected one JSON object.');
@@ -101,7 +106,7 @@ export function client(url, key) {
       throw Error(
         'Brand Hub HTTP ' +
           res.status +
-          ' · check permissions, input and instance URL',
+          ' · check permissions, input and instance URL'
       );
     return res;
   }
@@ -112,7 +117,7 @@ export function client(url, key) {
       {
         'Content-Type': 'application/json',
         Accept: 'application/json, text/event-stream',
-      },
+      }
     );
     const raw = await res.text();
     const response = JSON.parse(raw.match(/^data: *(.*)$/m)?.[1] || raw);
@@ -145,7 +150,7 @@ export function client(url, key) {
       const boundary = 'BrandHub-' + randomUUID();
       async function* multipart() {
         yield Buffer.from(
-          `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: application/octet-stream\r\n\r\n`,
+          `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: application/octet-stream\r\n\r\n`
         );
         for await (const chunk of process.stdin) yield chunk;
         yield Buffer.from(`\r\n--${boundary}--\r\n`);
@@ -156,7 +161,7 @@ export function client(url, key) {
           multipart(),
           {
             'Content-Type': 'multipart/form-data; boundary=' + boundary,
-          },
+          }
         )
       ).json();
     }
@@ -177,7 +182,7 @@ export function client(url, key) {
         headers: { Authorization: 'Bearer ' + key.trim() },
         redirect: 'error',
         signal: AbortSignal.timeout(600000),
-      },
+      }
     );
     if (!res.ok) throw Error('Brand Hub HTTP ' + res.status + ' · ' + name);
     const data = Buffer.from(await res.arrayBuffer());
@@ -206,7 +211,17 @@ async function main(argv) {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (!arg.startsWith('--')) args.push(arg);
-    else if (['--confirm', '--cached', '--retry', '--reset'].includes(arg))
+    else if (
+      [
+        '--confirm',
+        '--cached',
+        '--retry',
+        '--reset',
+        '--dry-run',
+        '--all',
+        '--address-in-bio',
+      ].includes(arg)
+    )
       opts[arg.slice(2)] = true;
     else if (arg === '--help') return help;
     else {
@@ -257,13 +272,13 @@ async function main(argv) {
       action,
       value?.startsWith('@')
         ? await jsonFile(value.slice(1))
-        : JSON.parse(value || '{}'),
+        : JSON.parse(value || '{}')
     );
   async function brand(ref) {
     if (!ref) throw Error('Specify --brand');
     const rows = await call('brandList');
     const matches = rows.filter(
-      (b) => b.id === ref || b.name.toLowerCase() === ref.toLowerCase(),
+      (b) => b.id === ref || b.name.toLowerCase() === ref.toLowerCase()
     );
     if (matches.length !== 1)
       throw Error('Brand missing or ambiguous. Use an exact brand ID.');
@@ -323,6 +338,51 @@ async function main(argv) {
       const [x, y] = s.split(',').map(Number);
       return { x, y };
     };
+    const box = (s) => {
+      const [x, y, w, h] = s.split(',').map(Number);
+      return { x, y, w, h };
+    };
+    const regions = opts.regions?.split(';').map(box);
+    if (action === 'permissions')
+      return call('brandProfilePermissions', {
+        brandId,
+        channelIds,
+        live,
+        paidChannelIds,
+      });
+    if (action === 'prepare')
+      return call('brandProfilePrepare', {
+        brandId,
+        channelIds,
+        paidChannelIds,
+        avatarAssetId: opts.avatar,
+        coverAssetId: opts.cover,
+        coverFit: opts.fit,
+        coverRegions: regions,
+        background: opts.background,
+        headline: opts.headline,
+        message: opts.message,
+        addressInBio: opts['address-in-bio'],
+      });
+    if (action === 'select')
+      return call('brandProfileArtworkSelect', {
+        brandId,
+        channelIds,
+        assetId: value,
+        artworkId: opts.version,
+        slot: opts.slot,
+        name: opts.name,
+        fit: opts.fit,
+        focalPoint: pair(opts.focal),
+        background: opts.background,
+        regions,
+      });
+    if (action === 'versions')
+      return call('brandProfileArtworkHistory', {
+        brandId,
+        channelIds,
+        slot: opts.slot,
+      });
     if (action === 'inspect')
       return call('brandProfileInspect', {
         brandId,
@@ -349,7 +409,7 @@ async function main(argv) {
         kind: opts.slot === 'cover' ? 'banner' : 'avatar',
         name: opts.name || opts.slot,
         version: Number(
-          opts.version ?? (await call('brandGet', { brandId })).version,
+          opts.version ?? (await call('brandGet', { brandId })).version
         ),
         template: opts.background ? 'photo' : opts.template,
         headline: opts.headline,
@@ -361,10 +421,6 @@ async function main(argv) {
       });
     }
     if (action === 'calibrate') {
-      const box = (s) => {
-        const [x, y, w, h] = s.split(',').map(Number);
-        return { x, y, w, h };
-      };
       const [cx, cy, r] = opts.avatar?.split(',').map(Number) || [];
       return call('brandProfileCalibrate', {
         brandId,
@@ -403,7 +459,7 @@ async function main(argv) {
       });
       const ids = csv(list);
       const chosen = plan.items.filter((item) =>
-        list === keyword ? matches(item) : ids.includes(item.id),
+        list === keyword ? matches(item) : ids.includes(item.id)
       );
       if (!chosen.length || (list !== keyword && chosen.length !== ids.length))
         throw Error('No matching item in this review.');
@@ -419,7 +475,7 @@ async function main(argv) {
       const chosen = await select(
         opts.approve || opts.reject,
         opts.approve ? 'ready' : undefined,
-        (item) => !item.blocked && !item.invalid.length,
+        (item) => !item.blocked && !item.invalid.length
       );
       return call('brandProfileReview', {
         brandId,
@@ -431,11 +487,12 @@ async function main(argv) {
       });
     }
     if (action === 'apply') {
-      confirm();
+      const dryRun = opts['dry-run'];
+      if (!dryRun) confirm();
       const { items } = await select(
         opts.items,
         'approved',
-        (item) => item.approval,
+        (item) => item.approval
       );
       const result = await call('brandProfileApply', {
         brandId,
@@ -443,10 +500,13 @@ async function main(argv) {
         items,
         retry: opts.retry,
         paidChannelIds,
-        confirm: true,
+        ...(dryRun ? { dryRun } : { confirm: true }),
       });
       // Scripts can tell a partial update from a complete one.
-      if (result.status !== 'complete') process.exitCode = 2;
+      if (
+        dryRun ? result.wouldApply < result.total : result.status !== 'complete'
+      )
+        process.exitCode = 2;
       return result;
     }
     if (action === 'evidence') {
@@ -464,7 +524,11 @@ async function main(argv) {
       });
     }
     if (action === 'kit') {
-      const kit = await call('brandProfileKit', { brandId, planId: value });
+      const kit = await call('brandProfileKit', {
+        brandId,
+        planId: value,
+        all: opts.all,
+      });
       if (!opts.output) return kit;
       const folder = resolve(opts.output);
       const files = [];
@@ -488,9 +552,29 @@ async function main(argv) {
           }
       }
       await mkdir(folder, { recursive: true, mode: 0o700 });
+      // A checklist for the owner. Unapproved fields say so.
+      const steps = join(folder, 'steps.md');
+      await writeFile(
+        steps,
+        [
+          `# ${kit.brand}`,
+          ...kit.accounts.flatMap((account) => [
+            `\n## ${account.platform} · ${account.account}`,
+            ...account.items.flatMap((item) => [
+              `\n### ${item.label}${item.approved ? '' : ' (da approvare)'}`,
+              item.manual.url,
+              ...item.manual.steps.map((step) => `- [ ] ${step}`),
+              item.copy === undefined
+                ? `\nFile: ${account.platform}-${account.channelId}/clean/${item.file}`
+                : '\n' + item.copy.replace(/^/gm, '> '),
+            ]),
+          ]),
+        ].join('\n') + '\n',
+        { mode: 0o600 }
+      );
       const manifest = join(folder, 'manifest.json');
       await writeFile(manifest, JSON.stringify(kit, null, 2), { mode: 0o600 });
-      return { folder, manifest, files };
+      return { folder, manifest, steps, remaining: kit.remaining, files };
     }
   }
   if (group === 'editorial') {
@@ -517,7 +601,7 @@ async function main(argv) {
       if (group === 'series') return series;
       return contents.filter(
         ({ data }) =>
-          data.seriesId && (!opts.series || opts.series === data.seriesId),
+          data.seriesId && (!opts.series || opts.series === data.seriesId)
       );
     }
     if (
@@ -550,7 +634,7 @@ async function main(argv) {
       for (const path of args.slice(2)) {
         try {
           completed.push(
-            await upload(group, brandId, path, opts.role, opts.name),
+            await upload(group, brandId, path, opts.role, opts.name)
           );
         } catch (error) {
           console.error(JSON.stringify({ completed, failed: path }));
@@ -563,7 +647,7 @@ async function main(argv) {
   if (group === 'analytics') {
     if (opts.post && !opts.channel) throw Error('--post requires --channel');
     const channels = (await call('brandChannelList')).filter(
-      (c) => c.brandId === brandId && (!opts.channel || opts.channel === c.id),
+      (c) => c.brandId === brandId && (!opts.channel || opts.channel === c.id)
     );
     if (!channels.length) throw Error('No matching channel');
     const results = [];
@@ -583,7 +667,7 @@ async function main(argv) {
     return call('brandPostList', { brandId, view: opts.view, page });
   if (group === 'calendar' || (group === 'posts' && action === 'list')) {
     const from = new Date(
-      opts.from || Date.now() - 30 * 86400000,
+      opts.from || Date.now() - 30 * 86400000
     ).toISOString();
     const to = new Date(opts.to || Date.now() + 30 * 86400000).toISOString();
     const results = [];
@@ -620,14 +704,14 @@ async function main(argv) {
       confirm();
       const unknown = Object.keys(opts).find(
         (key) =>
-          !['brand', 'file', 'edition', 'version', 'confirm'].includes(key),
+          !['brand', 'file', 'edition', 'version', 'confirm'].includes(key)
       );
       if (unknown) throw Error('Unsupported publishing option --' + unknown);
       const data = await scopedInput();
       const { brandId: target, ...post } = data;
       if (!data.post && ('editionId' in post || 'editionVersion' in post))
         throw Error(
-          'Place editionId and editionVersion alongside the post object.',
+          'Place editionId and editionVersion alongside the post object.'
         );
       const payload = data.post ? data : { brandId: target, post };
       if (opts.edition !== undefined || opts.version !== undefined) {
@@ -655,7 +739,7 @@ if (
 ) {
   main(process.argv.slice(2))
     .then((r) =>
-      console.log(typeof r === 'string' ? r : JSON.stringify(r, null, 2)),
+      console.log(typeof r === 'string' ? r : JSON.stringify(r, null, 2))
     )
     .catch((e) => {
       console.error(e.message);

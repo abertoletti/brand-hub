@@ -115,6 +115,16 @@ since the review, and reads it again afterwards. The rules in `profile-rules.cjs
 carry a version, a source or an explicit assumption, and a review date. Bump the
 version with every change: existing approvals then need a new review.
 
+Library images used on a profile are read, never rewritten. Every adaptation is a
+separate `profile-artwork` document with the source checksum and transform.
+A write refused for a missing permission is stored in `profile-denial:<channel>`
+with a one-way fingerprint of the connection, so a renewed connection clears it.
+Permission names come from a fixed pattern. Provider messages are not stored.
+
+The website check opens public `https://` addresses on the default port, without
+credentials, and follows at most five redirects through the SSRF-safe dispatcher.
+The `http://` equivalence check sends one request to the brand's own host.
+
 Three environment variables are off by default. `META_PROFILE_WRITES`
 tries approved changes to the Facebook Page text, website and cover, whose exact
 permission Meta does not document. It requests no additional scope.
@@ -190,7 +200,7 @@ manage all its brands. The remote self-hosted relay is unchanged.
 | Templates | `brandArtworkCreate` | Save an `avatar` or `banner` in the library using the current brand version. With `channelId`, prepare a private image, proofs and clean files for that account. |
 | Channels | `brandChannelList`, `brandChannelAssign`, `brandChannelLookup` | Manage assignments and look up provider options from `integrationSchema`. |
 | Existing grants | `brandConnectionList`, `brandConnectionRefresh`, `brandConnectionAssign` | Inspect authorized Meta and Google connections, refresh their inventory and import resources. |
-| Social profiles | `brandProfileRules`, `brandProfileInspect`, `brandProfileCompose`, `brandProfileSave`, `brandProfileCalibrate`, `brandProfileImage`, `brandProfilePlan`, `brandProfilePlanGet`, `brandProfileReview`, `brandProfileApply`, `brandProfileEvidence`, `brandProfileKit`, `brandProfileDrift` | Follow the [profiles guide](../../../skills/brand-hub/references/profiles.md). |
+| Social profiles | `brandProfileRules`, `brandProfileInspect`, `brandProfilePermissions`, `brandProfilePrepare`, `brandProfileArtworkSelect`, `brandProfileArtworkHistory`, `brandProfileCompose`, `brandProfileSave`, `brandProfileCalibrate`, `brandProfileImage`, `brandProfilePlan`, `brandProfilePlanGet`, `brandProfileReview`, `brandProfileApply`, `brandProfileEvidence`, `brandProfileKit`, `brandProfileDrift` | Follow the [profiles guide](../../../skills/brand-hub/references/profiles.md). |
 | YouTube | `brandYouTubePreview`, `brandYouTubeApply` | Review and apply explicitly confirmed channel branding. |
 | Editorial | `brandEditorialList`, `brandEditorialTasks`, `brandSeriesSave`, `brandEpisodeGet`, `brandEpisodeSave`, `brandEditionSave`, `brandEditorialReview` | Read the plan, tasks and available formats. Create a series with one draft per idea, review decisions and prepare editions by account and format. |
 | Legacy drafts | `brandContentList`, `brandContentGet`, `brandContentCreate`, `brandContentUpdate` | Read earlier proposals and maintain standalone drafts. |
@@ -220,4 +230,7 @@ step, then run `BRAND_HUB_TEST_DB=disposable node /opt/postiz-railway/hub/mcp.in
 The test uses synthetic authentication and channel fixtures, the compiled MCP
 transport, real Prisma queries and private image storage. Discard the test
 container and database afterwards. Run `profiles.integration.cjs` the same way for
-social profiles. It answers every provider request with synthetic accounts.
+social profiles. It answers every provider request with synthetic accounts. It also
+runs `profiles.workflow.cjs`: a new brand from setup to rollback, once through the CLI
+and once through plain MCP requests, then the dashboard page in jsdom. Set
+`PROFILE_OUTPUT` to a writable folder to keep the proofs and example outputs.

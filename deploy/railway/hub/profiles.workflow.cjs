@@ -1,0 +1,369 @@
+// The complete path of a new brand, run by profiles.integration.cjs. Every step
+// goes first through the packaged CLI, then through plain MCP requests.
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+
+// A 3:1 picture whose title and subtitle end 50 px from the right edge.
+const words = { x: 590, y: 150, w: 862, h: 180 };
+const coverSource = (sharp) => sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="500"><rect width="1500" height="500" fill="#1f3a5f"/><circle cx="420" cy="80" r="190" fill="#2c4d78"/><text x="1450" y="230" text-anchor="end" font-family="Sora" font-weight="700" font-size="72" fill="#ffffff">Sentieri senza fretta</text><text x="1450" y="308" text-anchor="end" font-family="Manrope" font-weight="600" font-size="42" fill="#f2c14e">Percorsi a piedi vicino a te</text></svg>')).png().toBuffer();
+const list = (value) => value?.join(',');
+const areas = (regions) => regions?.map(({ x, y, w, h }) => [x, y, w, h].join(',')).join(';');
+const flags = (options) => Object.entries(options).flatMap(([key, value]) => value === undefined || value === false ? [] : value === true ? ['--' + key] : ['--' + key, String(value)]);
+
+async function workflow({ net, db, org, ids, rival, origin, key, outsider, run, cli, upload, sharp, mark, outputs }) {
+  const five = ['facebook', 'instagram', 'x', 'tiktok', 'youtube'];
+  const failed = (text) => Object.assign(Error(text), { text });
+  async function rpc(token, name, args) {
+    const response = await fetch(origin + '/mcp', {
+      method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    });
+    const raw = await response.text();
+    outputs.push(raw);
+    const { result, error } = JSON.parse(raw.match(/^data: *(.*)$/m)?.[1] || raw);
+    if (error || result.isError) throw failed(error?.message || result.content[0].text);
+    return JSON.parse(result.content[0].text).output;
+  }
+  const command = async (brandId, args, input = '') => {
+    const { code, stdout, stderr } = await run(key, input, ['profiles', ...args, '--brand', brandId]);
+    if (code === 1) throw failed(stderr);
+    return JSON.parse(stdout);
+  };
+  const refs = (plan, wanted) => plan.items.filter((i) => wanted.includes(i.id)).map(({ id, digest }) => ({ id, digest }));
+  const transports = {
+    cli: (b) => ({
+      prepare: (o = {}) => command(b, ['prepare', ...flags({ cover: o.coverAssetId, fit: o.coverFit, regions: areas(o.coverRegions), avatar: o.avatarAssetId, 'address-in-bio': o.addressInBio, channels: list(o.channelIds) })]),
+      permissions: () => command(b, ['permissions']),
+      inspect: (live = true) => command(b, ['inspect', ...flags({ cached: !live })]),
+      select: (o) => command(b, ['select', ...(o.assetId ? [o.assetId] : []), ...flags({ version: o.artworkId, slot: o.slot, channels: list(o.channelIds), fit: o.fit, regions: areas(o.regions) })]),
+      versions: (slot) => command(b, ['versions', ...flags({ slot })]),
+      save: (o) => command(b, ['save', '--file', '-'], JSON.stringify(o)),
+      plan: (o = {}) => command(b, ['plan', ...flags({ channels: list(o.channelIds), fields: list(o.fields), restore: o.restoreWriteId })]),
+      get: (id) => command(b, ['plans', id]),
+      review: (plan, items) => command(b, ['review', plan.id, '--approve', items.join(), '--confirm']),
+      apply: (plan, items, dryRun) => command(b, ['apply', plan.id, '--items', items.join(), dryRun ? '--dry-run' : '--confirm']),
+      kit: (plan, all) => command(b, ['kit', plan.id, ...flags({ all })]),
+      evidence: (plan, item, note) => command(b, ['evidence', plan.id, '--item', item.id, '--observed', new Date().toISOString(), '--note', note, '--confirm']),
+    }),
+    mcp: (brandId) => {
+      const call = (name, args = {}) => rpc(key, name, { brandId, ...args });
+      return {
+        prepare: (o) => call('brandProfilePrepare', o),
+        permissions: () => call('brandProfilePermissions'),
+        inspect: (live = true) => call('brandProfileInspect', { live }),
+        select: (o) => call('brandProfileArtworkSelect', o),
+        versions: (slot) => call('brandProfileArtworkHistory', { slot }),
+        save: (o) => call('brandProfileSave', o),
+        plan: (o) => call('brandProfilePlan', o),
+        get: (planId) => call('brandProfilePlanGet', { planId }),
+        review: async (plan, items) => call('brandProfileReview', { planId: plan.id, version: plan.version, items: refs(plan, items), approved: true, confirm: true }),
+        apply: (plan, items, dryRun) => call('brandProfileApply', { planId: plan.id, items: refs(plan, items), ...(dryRun ? { dryRun } : { confirm: true }) }),
+        kit: (plan, all) => call('brandProfileKit', { planId: plan.id, ...(all ? { all } : {}) }),
+        evidence: (plan, item, note) => call('brandProfileEvidence', { planId: plan.id, itemId: item.id, digest: item.digest, observedAt: new Date().toISOString(), note, confirm: true }),
+      };
+    },
+  };
+  const save = async (name, data) => {
+    if (process.env.PROFILE_OUTPUT) await fs.writeFile(path.join(process.env.PROFILE_OUTPUT, name), Buffer.isBuffer(data) || typeof data === 'string' ? data : JSON.stringify(data, null, 2) + '\n');
+  };
+  const picture = async (brandId, ref, name) => {
+    const response = await fetch(`${origin}/brand-api/v1/brands/${brandId}/profile-files/${ref}/${name}`, { headers: { authorization: 'Bearer ' + key } });
+    assert.equal(response.status, 200);
+    return Buffer.from(await response.arrayBuffer());
+  };
+  const cover = await coverSource(sharp), logo = await mark(1024), summaries = {};
+  const spent = net.xRequests;
+  const home = (await cli('channels', 'list')).find((c) => c.id === ids.facebook).brandId;
+  let owner = home;
+
+  for (const [transport, connect] of Object.entries(transports)) {
+    // Every account starts with somebody else's public profile.
+    Object.assign(net.fb, { name: 'Trail Notes', about: 'Vecchio testo', description: undefined, website: 'https://old.example.org, https://shop.example.org', cover: 'fb-cover', picture: 'fb-avatar', fail: {} });
+    Object.assign(net.ig, { biography: 'Sentieri facili.', website: 'http://trail.example.org/', profile_picture_url: 'https://img.example.net/ig-avatar' });
+    Object.assign(net.yt, { revoked: false, avatar: 'yt-avatar', settings: { channel: { description: 'Descrizione precedente', keywords: 'sentieri', defaultLanguage: 'it' } } });
+    Object.assign(net, { upgrade: true, plainRequests: [] });
+    delete process.env.META_PROFILE_WRITES;
+    const { id } = await cli('brands', 'create', 'Fresh ' + transport, '--tagline', 'Sentieri senza fretta', '--description', 'Percorsi a piedi vicino a te. Mappe semplici per camminare con calma.', '--website', 'https://trail.example.org', '--color', '#1f3a5f', '--accent', '#f2c14e');
+    for (const name of five) await cli('channels', 'assign', ids[name], '--from', owner, '--brand', id);
+    owner = id;
+    const steps = connect(id);
+    const find = (plan, platform, field) => plan.items.find((i) => i.platform === platform && i.field === field);
+    const seen = (report, platform, field) => report.accounts.find((a) => a.platform === platform).fields.find((f) => f.field === field);
+    const settle = async (data) => steps.save({ version: (await steps.inspect(false)).kitVersion, ...data });
+    const writes = net.writes.length;
+
+    // Without a logo the problems are listed and the rest of the review is still there.
+    const early = await steps.prepare({});
+    assert.equal(early.setup.problems.filter((p) => p.code === 'logo_missing').length, 5);
+    assert.ok(find(early.review, 'instagram', 'bio'));
+    const { version } = await cli('brands', 'get', id);
+    await cli('call', 'brandUpdate', JSON.stringify({ brandId: id, version, changes: { logoId: await upload('logo.png', logo, id) } }));
+    const asset = await upload('cover.png', cover, id);
+
+    // The reported defect: X shows a centered 2.5:1 area and cuts the right side.
+    const cut = await steps.select({ assetId: asset, slot: 'cover', channelIds: [ids.x], fit: 'cover', regions: [words] });
+    const [wrong] = cut.accounts;
+    assert.deepEqual([wrong.passed, wrong.selected], [false, false]);
+    const [issue] = wrong.violations;
+    assert.deepEqual([issue.code, issue.view, issue.cut], ['outside_safe_area', 'desktop', { right: 107 }]);
+    const guessed = (await steps.select({ assetId: asset, slot: 'cover', channelIds: [ids.x], fit: 'cover' })).accounts[0];
+    assert.equal(guessed.transform.bounds, 'estimated');
+    assert.ok(guessed.warnings.some((w) => w.code === 'possible_outside_safe_area' && w.view === 'desktop'), 'An imported picture gets a warning, not a false certainty');
+    const right = await steps.select({ assetId: asset, slot: 'cover', regions: [words] });
+    assert.deepEqual(right.accounts.map((a) => [a.platform, a.passed, a.selected]).sort(), [['facebook', true, true], ['x', true, true], ['youtube', false, false]]);
+    assert.equal(right.accounts.find((a) => a.platform === 'youtube').violations[0].code, 'source_too_small');
+    assert.deepEqual(right.skipped.filter((s) => s.code === 'slot_not_applicable').map((s) => s.platform).sort(), ['instagram', 'tiktok']);
+    const fixed = right.accounts.find((a) => a.platform === 'x');
+    await save('x-desktop-before.png', await picture(id, wrong.artworkId, 'proof-desktop.png'));
+    await save('x-desktop-after.png', await picture(id, fixed.artworkId, 'proof-desktop.png'));
+    await save('x-mobile-after.png', await picture(id, fixed.artworkId, 'proof-mobile.png'));
+    assert.deepEqual((await sharp(await picture(id, fixed.artworkId, 'cover.png')).metadata()).width, 1500);
+    // The file in the library is still the uploaded picture.
+    const [before, after] = await Promise.all([cover, (await db.$queryRawUnsafe('SELECT id FROM brand_hub.documents WHERE org_id=$1 AND id=$2', org.id, asset)).map((r) => fs.readFile('/uploads/.brand-hub/' + r.id + '.png'))[0]].map(async (data) => sharp(await data).removeAlpha().raw().toBuffer()));
+    assert.ok(before.equals(after), 'The original is never rewritten');
+
+    // Another brand cannot use the image, the version or the accounts.
+    await assert.rejects(rpc(outsider, 'brandProfileArtworkSelect', { brandId: rival.id, assetId: asset, slot: 'avatar' }), /404/);
+    await assert.rejects(rpc(outsider, 'brandProfileArtworkSelect', { brandId: rival.id, artworkId: fixed.artworkId }), /404/);
+    await assert.rejects(rpc(outsider, 'brandProfileArtworkSelect', { brandId: id, assetId: asset, slot: 'avatar' }), /403/);
+    await assert.rejects(steps.select({ slot: 'cover' }), /400 choose_one_source/);
+
+    // One call builds the review for the five accounts.
+    const options = { coverAssetId: asset, coverRegions: [words], addressInBio: true, channelIds: five.map((name) => ids[name]) };
+    const ready = await steps.prepare(options);
+    const plan = ready.review;
+    await save(`prepare-${transport}.json`, ready);
+    assert.equal(plan.summary.accounts, 5);
+    assert.deepEqual([...new Set(plan.items.map((i) => i.platform))].sort(), [...five].sort());
+    assert.deepEqual(ready.setup.problems.map((p) => [p.platform, p.field, p.code]), [['youtube', 'cover', 'source_too_small']]);
+    assert.equal(net.writes.length, writes, 'Preparing never writes to a profile');
+    const bio = find(plan, 'instagram', 'bio');
+    assert.equal(bio.before.value, 'Sentieri facili.');
+    assert.ok(bio.after.value.startsWith('Sentieri senza fretta'));
+    assert.equal(find(plan, 'x', 'bio').before.state, 'skipped');
+    const plans = (await steps.versions()).versions.length;
+    assert.equal((await steps.prepare({ ...options, channelIds: [ids.x, ids.facebook] })).setup.artwork.length, 0);
+    assert.equal((await steps.versions()).versions.length, plans, 'Repeating the call adds no version');
+
+    // Links: http that moves to https is the same address, and the bio is not a link.
+    let report = await steps.inspect();
+    assert.equal(seen(report, 'instagram', 'website').status, 'matching');
+    assert.equal(seen(report, 'instagram', 'website').link.redirect.ok, true);
+    assert.deepEqual([...new Set(net.plainRequests)], ['/'], 'Only the host of the brand is contacted');
+    const tiktok = report.accounts.find((a) => a.platform === 'tiktok');
+    assert.equal(tiktok.links.bio.clickable, false);
+    assert.equal(find(plan, 'tiktok', 'bio').after.value.split('\n').at(-1), 'trail.example.org');
+    net.ig.biography = 'Vai su trail.example.org.';
+    const shown = (await steps.inspect()).accounts.find((a) => a.platform === 'instagram').links;
+    assert.deepEqual([shown.bio.shown, shown.bio.countsAsWebsite], [true, false]);
+    assert.equal(tiktok.links.bio.countsAsWebsite, false);
+    net.upgrade = false;
+    await db.$executeRawUnsafe("UPDATE brand_hub.documents SET data=data#-'{fields,website,redirect}' WHERE org_id=$1 AND id=$2", org.id, 'profile-snapshot:' + ids.instagram);
+    assert.equal(seen(await steps.inspect(false), 'instagram', 'website').status, 'needs_review', 'A cached report asks nothing and claims nothing');
+    const kept = seen(await steps.inspect(), 'instagram', 'website');
+    assert.deepEqual([kept.status, kept.link.redirect.code], ['different', 'no_https_redirect']);
+    net.upgrade = true;
+
+    // Coverage: every applicable field has exactly one answer.
+    for (const part of [report.coverage, report.coverage.all, ...report.accounts.map((a) => a.coverage)])
+      assert.equal(part.applicable, part.apiVerified + part.manualEvidence + part.presentUnverified + part.unreadable + part.missing + part.different);
+    assert.equal(report.accounts.find((a) => a.platform === 'x').coverage.unreadable, 7, 'Unread fields stay in the denominator');
+    assert.deepEqual(tiktok.coverage.notApplicable.map((f) => f.field), ['cover']);
+    await save(`coverage-${transport}.json`, { coverage: report.coverage, accounts: report.accounts.map(({ platform, coverage, links }) => ({ platform, coverage, links })) });
+
+    // Permissions, field by field.
+    const access = async (platform, field) => (await steps.permissions()).accounts.find((a) => a.platform === platform).fields.find((f) => f.field === field);
+    const rights = await steps.permissions();
+    const cause = (platform, field, side) => rights.accounts.find((a) => a.platform === platform).fields.find((f) => f.field === field)[side].cause;
+    assert.deepEqual([
+      cause('facebook', 'avatar', 'write'), cause('facebook', 'bio', 'write'), cause('instagram', 'bio', 'write'), cause('tiktok', 'bio', 'read'),
+      cause('x', 'bio', 'read'), cause('youtube', 'description', 'write'), cause('youtube', 'website', 'read'),
+    ], ['available', 'unknown', 'unsupported', 'app_review', 'paid_consent', 'available', 'unsupported']);
+    for (const account of rights.accounts) {
+      assert.ok(account.cost.source.startsWith('https://'));
+      for (const f of account.fields) assert.ok(f.sources.length && f.manual?.steps.length, account.platform + ' ' + f.field);
+    }
+
+    // Campaign values are added per account and never replace the ones in use.
+    await settle({ attribution: { utm_source: '{platform}', utm_medium: 'social' } });
+    await settle({ channelId: ids.youtube, attribution: { utm_medium: 'video' } });
+    net.ig.website = 'https://trail.example.org/?utm_source=newsletter';
+    const tagged = await steps.plan({ fields: ['website'] });
+    assert.equal(find(tagged, 'instagram', 'website').after.value, 'https://trail.example.org?utm_source=newsletter&utm_medium=social');
+    assert.equal(find(tagged, 'youtube', 'website').after.value, 'https://trail.example.org?utm_source=youtube&utm_medium=video');
+    assert.equal(find(tagged, 'facebook', 'website').after.value, 'https://trail.example.org?utm_source=facebook&utm_medium=social, https://shop.example.org', 'Other links stay in the field');
+    // A person applied the merged address: the step is no longer outstanding.
+    const outstanding = async () => (await steps.kit(tagged)).accounts.flatMap((a) => a.items).filter((i) => i.field === 'website').length;
+    const waiting = await outstanding();
+    net.ig.website = find(tagged, 'instagram', 'website').after.value;
+    await steps.inspect();
+    assert.equal(await outstanding(), waiting - 1);
+    net.ig.website += '&utm_id=7';
+    assert.equal(seen(await steps.inspect(), 'instagram', 'website').status, 'matching');
+
+    // Meta refuses one approved field although the granted permissions look right.
+    process.env.META_PROFILE_WRITES = 'true';
+    const review = await steps.plan({ channelIds: [ids.facebook, ids.youtube] });
+    const chosen = [find(review, 'facebook', 'avatar'), find(review, 'facebook', 'bio'), find(review, 'youtube', 'description')];
+    const skipped = find(review, 'facebook', 'cover');
+    assert.ok(chosen.every((i) => i.method === 'api'));
+    const approved = await steps.review(review, chosen.map((i) => i.id));
+    assert.deepEqual(approved.items.filter((i) => i.approval).map((i) => i.id).sort(), chosen.map((i) => i.id).sort());
+    const rehearsal = await steps.apply(review, [...chosen, skipped].map((i) => i.id), true);
+    await save(`dry-run-${transport}.json`, rehearsal);
+    assert.deepEqual([rehearsal.dryRun, rehearsal.wouldApply, rehearsal.results.find((r) => r.field === 'cover').error.code], [true, 3, 'approval_missing']);
+    assert.equal(net.writes.length, writes, 'A dry run writes nothing');
+    assert.equal((await steps.get(review.id)).writes.length, 0);
+    await assert.rejects(rpc(key, 'brandProfileApply', { brandId: id, planId: review.id, items: refs(review, [chosen[0].id]) }), /400 confirmation_missing/);
+    net.fb.fail = { about: 283 };
+    const partial = await steps.apply(review, chosen.map((i) => i.id));
+    await save(`partial-${transport}.json`, partial);
+    const denied = partial.results.find((r) => r.field === 'bio');
+    assert.deepEqual([partial.status, partial.verified, denied.outcome, denied.error.providerCode, denied.fallback], ['partial', 2, 'failed', '283', 'manual']);
+    const verdict = await access('facebook', 'bio');
+    await save(`permission-283-${transport}.json`, verdict);
+    assert.deepEqual([verdict.write.cause, verdict.write.nominal.method, verdict.write.runtime.providerCode], ['app_review', 'api', '283']);
+    assert.deepEqual(verdict.write.missing, [{ name: 'pages_manage_metadata', type: 'permission', requested: false }]);
+    assert.equal(find(await steps.plan({ channelIds: [ids.facebook], fields: ['bio'] }), 'facebook', 'bio').methodReason, 'permission_denied');
+
+    // The kit keeps only what a person still has to do.
+    const kit = await steps.kit(review), everything = await steps.kit(review, true);
+    await save(`kit-${transport}.json`, kit);
+    const manual = kit.accounts.flatMap((a) => a.items.map((i) => a.platform + '.' + i.field));
+    assert.ok(manual.includes('facebook.bio') && !manual.includes('facebook.avatar') && !manual.includes('youtube.description'));
+    assert.equal(kit.accounts.flatMap((a) => a.items).find((i) => i.field === 'bio').rollback.copy, 'Vecchio testo');
+    assert.equal(everything.accounts.flatMap((a) => a.items).length, review.items.length);
+    // A renewed connection or an explicit retry clears the refusal.
+    const connection = { where: { id: ids.facebook } };
+    await db.integration.update({ ...connection, data: { refreshToken: 'fb-secret-renewed' } });
+    assert.equal((await access('facebook', 'bio')).write.cause, 'available');
+    await db.integration.update({ ...connection, data: { refreshToken: 'fb-secret' } });
+    assert.equal((await access('facebook', 'bio')).write.cause, 'app_review');
+    await settle({ channelId: ids.facebook, retryWrites: ['bio'] });
+    assert.equal((await access('facebook', 'bio')).write.cause, 'available');
+    net.fb.fail = {};
+
+    // Dated evidence, and every way it stops counting.
+    const links = await steps.plan({ channelIds: [ids.youtube], fields: ['website'] });
+    await steps.evidence(links, find(links, 'youtube', 'website'), 'Aggiunto in Studio');
+    const state = async () => { const f = seen(await steps.inspect(false), 'youtube', 'website'); return [f.verification, ...(f.evidence.invalid || []).map((i) => i.code)]; };
+    assert.deepEqual(await state(), ['manual_evidence']);
+    await settle({ channelId: ids.youtube, attribution: { utm_medium: 'channel' } });
+    assert.deepEqual(await state(), ['present_unverified', 'target_changed']);
+    await settle({ channelId: ids.youtube, attribution: { utm_medium: 'video' } });
+    assert.deepEqual(await state(), ['manual_evidence']);
+    await db.$executeRawUnsafe("UPDATE brand_hub.documents SET data=jsonb_set(data,ARRAY['channels',$3,'evidence','website','observedAt'],to_jsonb($4::text)) WHERE org_id=$1 AND id=$2", org.id, 'profile-kit:' + id, ids.youtube, new Date(Date.now() - 100 * 86400000).toISOString());
+    assert.deepEqual(await state(), ['present_unverified', 'evidence_expired']);
+
+    // Rollback of a published value.
+    const [written] = (await steps.get(review.id)).writes.filter((w) => w.field === 'description');
+    const back = await steps.plan({ channelIds: [ids.youtube], restoreWriteId: written.writeId });
+    assert.equal(back.items[0].after.value, 'Descrizione precedente');
+    await steps.review(back, [back.items[0].id]);
+    assert.equal((await steps.apply(back, [back.items[0].id])).status, 'complete');
+    assert.equal(net.yt.settings.channel.description, 'Descrizione precedente');
+
+    // Choosing another version cancels the approval of the previous one.
+    const first = (await steps.versions('cover')).versions.find((v) => v.platform === 'facebook' && v.selected);
+    const pending = await steps.plan({ channelIds: [ids.facebook], fields: ['cover'] });
+    const image = find(pending, 'facebook', 'cover');
+    await steps.review(pending, [image.id]);
+    const swap = await steps.select({ assetId: asset, slot: 'cover', channelIds: [ids.facebook], fit: 'contain' });
+    assert.equal(swap.accounts[0].previousArtworkId, first.artworkId);
+    await assert.rejects(steps.apply(pending, [image.id]), /409 stale_approval/);
+    const restored = await steps.select({ artworkId: first.artworkId });
+    assert.equal(restored.restored, true);
+    const history = (await steps.versions('cover')).versions.filter((v) => v.platform === 'facebook');
+    assert.deepEqual(history.map((v) => [v.version, v.selected]), [[3, false], [2, true], [1, false]]);
+    assert.deepEqual(history.map((v) => v.template), ['custom', 'custom', 'brand']);
+    assert.equal(history[0].sources.artwork.sha256, history[1].sources.artwork.sha256, 'Versions share one original');
+    assert.equal((await steps.apply(pending, [image.id])).status, 'complete', 'The same version makes the approval valid again');
+
+    // A dated screenshot confirms the same 2.5:1 area, until it gets old.
+    const shot = await upload('screen.png', await sharp({ create: { width: 1000, height: 700, channels: 3, background: '#334455' } }).png().toBuffer(), id);
+    const mask = await cli('profiles', 'calibrate', '--brand', id, '--channel', ids.x, '--view', 'desktop', '--screenshot', shot, '--observed', new Date().toISOString(), '--cover', '0,60,1000,400', '--avatar', '150,450,110');
+    assert.deepEqual(mask.mask.crop, [125, 0, 1250, 500]);
+    const measured = async () => (await steps.select({ assetId: asset, slot: 'cover', channelIds: [ids.x], regions: [words] })).accounts[0];
+    let screen = await measured();
+    assert.deepEqual([screen.passed, screen.masks.find((m) => m.view === 'desktop').kind], [true, 'calibrated']);
+    await db.$executeRawUnsafe("UPDATE brand_hub.documents SET data=jsonb_set(data,ARRAY['channels',$3,'masks','desktop','observedAt'],to_jsonb($4::text)) WHERE org_id=$1 AND id=$2", org.id, 'profile-kit:' + id, ids.x, new Date(Date.now() - 130 * 86400000).toISOString());
+    screen = await measured();
+    assert.ok(screen.warnings.some((w) => w.code === 'mask_expired'));
+
+    // An account that cannot show a link leaves the denominator, and says so.
+    await settle({ channelId: ids.tiktok, linkAvailable: false });
+    report = await steps.inspect(false);
+    assert.equal(seen(report, 'tiktok', 'website').verification, 'not_applicable');
+    assert.equal(report.accounts.find((a) => a.platform === 'tiktok').coverage.notApplicable.length, 2);
+    assert.equal(net.xRequests, spent, 'The entire path leaves X untouched');
+    summaries[transport] = report.accounts.map((a) => [a.platform, a.fields.map((f) => [f.field, f.status, f.verification])]).sort();
+    console.log('Fresh brand workflow passed through ' + transport);
+  }
+  assert.deepEqual(summaries.cli, summaries.mcp, 'Both transports end in the same state');
+  await dashboard({ origin, brandId: owner, net, save });
+  for (const name of five) await cli('channels', 'assign', ids[name], '--from', owner, '--brand', home);
+}
+// The served page, with its real scripts and requests, in a document without a browser.
+async function dashboard({ origin, brandId, net, save }) {
+  const { JSDOM, VirtualConsole } = require('node:module').createRequire('/app/package.json')('jsdom');
+  const problems = [], virtualConsole = new VirtualConsole();
+  // jsdom cannot parse the newest CSS. Every script error still fails the test.
+  virtualConsole.on('jsdomError', (error) => /CSS stylesheet/.test(error.message) || problems.push(error.message));
+  const { window } = await JSDOM.fromURL(origin + '/hub/#' + brandId + '/profiles', {
+    runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true, virtualConsole,
+    beforeParse(view) {
+      view.fetch = (route, options = {}) => fetch(new URL(route, origin), { ...options, headers: { ...options.headers, origin: process.env.FRONTEND_URL } });
+      Object.assign(view.HTMLDialogElement.prototype, {
+        showModal() { this.open = true; }, close() { this.open = false; this.dispatchEvent(new view.Event('close')); },
+      });
+      view.HTMLElement.prototype.scrollIntoView = () => {};
+      view.scrollTo = () => {};
+      view.matchMedia = () => ({ matches: false, addEventListener() {}, addListener() {} });
+    },
+  });
+  const $ = (selector) => window.document.querySelector(selector);
+  const until = async (test, label) => {
+    for (let i = 0; i < 300; i++) {
+      const value = test();
+      if (value) return value;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw Error(`Dashboard: ${label} · ${$('#toast')?.textContent} · ${problems.join(' | ')} · ${$('#view')?.textContent.slice(0, 300)}`);
+  };
+  const open = async (selector, text) => {
+    (await until(() => $(selector), selector)).click();
+    return until(() => $('#dialog').open && $('#dialog').textContent.includes(text) && $('#dialog'), text);
+  };
+  const submit = (selector) => $(selector).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  const clean = () => assert.doesNotMatch(window.document.body.innerHTML, /undefined|\[object Object\]|NaN/);
+  const writes = net.writes.length, spent = net.xRequests;
+  await until(() => $('#prepare-profiles'), 'audit');
+  assert.match($('.heading p').textContent, /campi obbligatori: .*verificati dal social/);
+  assert.match($('#view').textContent, /TikTok non usa una copertina/);
+  clean();
+  await save('dashboard-audit.html', window.document.documentElement.outerHTML);
+  const facebook = [...window.document.querySelectorAll('[id^="rights-"]')][0].id.slice(7);
+  await open('#rights-' + facebook, 'Solo a mano');
+  await save('dashboard-permissions.html', window.document.documentElement.outerHTML);
+  clean();
+  await open('#versions-' + facebook, 'In uso');
+  clean();
+  await open('#art-' + facebook, 'Origine');
+  await open('#prepare-profiles', 'Prepara tutti i profili');
+  submit('#prepare-form');
+  await until(() => /Confronto/.test($('#view h1')?.textContent) && $('#review-form'), 'review');
+  assert.equal(window.document.querySelectorAll('#review-form > section').length, 5, 'One review shows the five accounts');
+  clean();
+  await save('dashboard-review.html', window.document.documentElement.outerHTML);
+  const box = [...window.document.querySelectorAll('.profile-change')].find((e) => /YouTube/.test(e.closest('section').textContent) && /^\s*Descrizione/.test(e.textContent)).querySelector('[name=item]');
+  box.checked = $('#review-confirm').checked = true;
+  submit('#review-form');
+  assert.match((await open('#rehearse-profile', 'Prova senza applicare')).textContent, /1 di 1 campi possono essere applicati/);
+  clean();
+  assert.deepEqual([net.writes.length, net.xRequests], [writes, spent]);
+  assert.deepEqual(problems, []);
+  window.close();
+  console.log('Dashboard prepares, explains and rehearses one review of five accounts');
+}
+module.exports = { workflow, coverSource, words };

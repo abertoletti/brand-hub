@@ -2,9 +2,13 @@
 // approvals are bound to it and older previews stop being applicable.
 // kind: requirement (documented limit), recommendation (documented advice) or
 // assumption (measured or estimated here, always shown as provisional).
-const version = '2026-12-21.2';
+const version = '2026-12-21.3';
 const checkedAt = '2026-12-21';
 const maxAgeDays = 120;
+// An owner confirmation describes one day. After this age the field is unverified again.
+const evidenceMaxAgeDays = 90;
+// Fixed order, so the same settings always build the same address.
+const campaignKeys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
 const docs = {
   facebookPage: 'https://developers.facebook.com/docs/graph-api/reference/page/',
   facebookPicture:
@@ -13,6 +17,7 @@ const docs = {
     'https://developers.facebook.com/docs/graph-api/reference/page/photos/',
   facebookManage:
     'https://developers.facebook.com/documentation/pages-api/manage-pages',
+  facebookErrors: 'https://developers.facebook.com/documentation/pages-api/error-codes',
   facebookImages: 'https://www.facebook.com/help/125379114252045',
   instagramUser:
     'https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user',
@@ -33,6 +38,7 @@ const docs = {
     'https://developers.google.com/youtube/data/reference/rest/v3/channels/update',
   youtubeBanner:
     'https://developers.google.com/youtube/v3/docs/channelBanners/insert',
+  youtubeQuota: 'https://developers.google.com/youtube/v3/determine_quota_cost',
   youtubeBranding: 'https://support.google.com/youtube/answer/10456525',
   youtubeProfile: 'https://support.google.com/youtube/answer/2972003',
 };
@@ -56,9 +62,10 @@ const square = (canvas, basis) => ({
 const views = {
   x: [
     {
-      id: 'desktop', device: 'desktop', crop: [0, 60, 1500, 380], margin: 30, display: 600,
-      exclusions: [{ shape: 'circle', cx: 188, cy: 462, r: 220, label: 'avatar' }],
-      ...assumption('Avatar position estimated. Confirm it with a dated screenshot of the account.'),
+      // A real cover lost the right edge of its text here, so the sides count as cut.
+      id: 'desktop', device: 'desktop', crop: [125, 0, 1250, 500], margin: 30, display: 600,
+      exclusions: [{ shape: 'circle', cx: 315, cy: 490, r: 200, label: 'avatar' }], observedAt: '2026-12-21',
+      ...assumption('Centered 2.5:1 area observed on a desktop profile. Avatar position estimated. Confirm both with a dated screenshot of the account.', 'medium'),
     },
     {
       id: 'mobile', device: 'mobile', crop: [0, 60, 1500, 380], margin: 30, display: 400,
@@ -126,7 +133,8 @@ const xWrite = {
 const field = (label, options) => ({ label, required: false, read: 'api', write: 'manual', ...options });
 const platforms = {
   facebook: {
-    label: 'Facebook', accountType: 'page', providers: ['facebook'],
+    label: 'Facebook', accountType: 'page', providers: ['facebook'], sources: [docs.facebookPage, docs.facebookManage], errors: docs.facebookErrors,
+    cost: { charged: false, note: 'No charge per request is documented. Rate limits apply.', source: docs.facebookPage },
     fields: {
       name: field('Nome', {
         required: true, basis: requirement(docs.facebookPage),
@@ -158,7 +166,7 @@ const platforms = {
         manual: facebookSteps('Incolla il testo nelle informazioni aggiuntive.'),
       }),
       website: field('Sito web', {
-        ...facebookDetails, required: true, link: true, provider: 'website', basis: requirement(docs.facebookPage),
+        ...facebookDetails, required: true, link: true, links: 'many', provider: 'website', basis: requirement(docs.facebookPage),
         manual: facebookSteps('Inserisci l’indirizzo nel campo Sito web e aprilo da telefono.'),
       }),
       category: field('Categoria', {
@@ -181,7 +189,8 @@ const platforms = {
     },
   },
   instagram: {
-    label: 'Instagram', accountType: 'professional', providers: ['instagram', 'instagram-standalone'],
+    label: 'Instagram', accountType: 'professional', providers: ['instagram', 'instagram-standalone'], sources: [docs.instagramUser],
+    cost: { charged: false, note: 'No charge per request is documented. Rate limits apply.', source: docs.instagramUser },
     fields: {
       name: field('Nome', { required: true, manual: instagramSteps('Aggiorna il nome visualizzato.') }),
       handle: field('Nome utente', {
@@ -191,12 +200,13 @@ const platforms = {
       url: field('Indirizzo del profilo', { required: true, targetOptional: true, derived: true }),
       avatar: field('Immagine profilo', { required: true, image: true, manual: instagramSteps('Sostituisci la foto con il file avatar.png.') }),
       bio: field('Bio', {
-        required: true, preview: { width: 38, collapsed: 4 },
+        required: true, preview: { width: 38, collapsed: 4 }, textLink: false,
         limit: text(150, 'utf16', assumption('Limite indicato dall’interfaccia di Instagram.', 'medium')),
         manual: instagramSteps('Incolla la bio e controlla gli a capo prima di salvare.'),
       }),
       website: field('Primo link', {
-        required: true, link: true, basis: requirement(docs.instagramUser),
+        // The API returns only the first of the links shown on the profile.
+        required: true, link: true, links: 'first', basis: requirement(docs.instagramUser),
         manual: instagramSteps('In Link, imposta questo indirizzo come primo link e verifica il titolo.'),
       }),
       category: field('Visibilità della categoria', { read: 'unsupported', targetOptional: true, manual: instagramSteps('Verifica se la categoria deve essere visibile.') }),
@@ -204,7 +214,10 @@ const platforms = {
     avatar: square(720, assumption('Dimensione prudente per una resa nitida.', 'medium')),
   },
   x: {
-    label: 'X', accountType: 'profile', providers: ['x'],
+    label: 'X', accountType: 'profile', providers: ['x'], sources: [docs.xUser, docs.xProfile],
+    cost: { charged: true, read: '$0.010 per profile returned', write: null, checkedAt, source: docs.xPricing,
+      note: 'X lists a price for user reads and none for profile updates. Check the Developer Console before use.' },
+    refusal: { cause: 'app_review', message: 'X ha rifiutato la modifica: il piano dell’app non include questo metodo.' },
     // Every API request can be charged, so none is sent without paidChannelIds.
     paid: { source: docs.xPricing, note: 'X charges each profile read and each write request.' },
     fields: {
@@ -223,10 +236,10 @@ const platforms = {
         manual: xSteps('Sostituisci la copertina con cover.png senza modificare il ritaglio.'),
       }),
       bio: field('Bio', {
-        ...xWrite, required: true, limit: text(160, 'x-weighted', requirement(docs.xProfile)),
+        ...xWrite, required: true, textLink: true, limit: text(160, 'x-weighted', requirement(docs.xProfile)),
         manual: xSteps('Incolla la bio.'),
       }),
-      website: field('Sito web', { ...xWrite, required: true, link: true, manual: xSteps('Inserisci l’indirizzo nel campo Sito web.') }),
+      website: field('Sito web', { ...xWrite, required: true, link: true, limit: text(100, 'characters', assumption('Limite del metodo v1.1 usato in passato da X.')), manual: xSteps('Inserisci l’indirizzo nel campo Sito web.') }),
     },
     avatar: square(400, recommendation(docs.xProfile)),
     cover: {
@@ -235,7 +248,8 @@ const platforms = {
     },
   },
   tiktok: {
-    label: 'TikTok', accountType: 'business', providers: ['tiktok-business', 'tiktok'],
+    label: 'TikTok', accountType: 'business', providers: ['tiktok-business', 'tiktok'], sources: [docs.tiktokBusiness, docs.tiktokDisplay],
+    cost: { charged: false, note: 'No charge per request is documented. Rate limits apply.', source: docs.tiktokBusiness },
     fields: {
       name: field('Nome', { required: true, manual: tiktokSteps('Aggiorna il nome.') }),
       handle: field('Nome utente', {
@@ -245,7 +259,7 @@ const platforms = {
       url: field('Indirizzo del profilo', { required: true, targetOptional: true, derived: true }),
       avatar: field('Immagine profilo', { required: true, image: true, manual: tiktokSteps('Sostituisci la foto con avatar.png.') }),
       bio: field('Bio', {
-        required: true, preview: { width: 40, lines: 2 },
+        required: true, preview: { width: 40, lines: 2 }, textLink: false,
         evidence: documented(docs.tiktokBusiness, docs.tiktokDisplay),
         limit: text(80, 'utf16', assumption('Limite indicato dall’interfaccia di TikTok.', 'medium')),
         manual: tiktokSteps('Incolla la bio e verifica che resti su due righe.'),
@@ -258,7 +272,9 @@ const platforms = {
     avatar: square(720, assumption('Dimensione prudente per una resa nitida.', 'medium')),
   },
   youtube: {
-    label: 'YouTube', accountType: 'channel', providers: ['youtube'],
+    label: 'YouTube', accountType: 'channel', providers: ['youtube'], sources: [docs.youtubeUpdate, docs.youtubeProfile],
+    cost: { charged: false, quota: { read: 1, description: 50, cover: 50 }, checkedAt, source: docs.youtubeQuota,
+      note: 'Free within the daily quota of the Google project.' },
     fields: {
       name: field('Nome del canale', { required: true, basis: requirement(docs.youtubeUpdate), manual: studioSteps('Aggiorna il nome.') }),
       handle: field('Handle', {
@@ -279,7 +295,7 @@ const platforms = {
         manual: studioSteps('Incolla la descrizione.'),
       }),
       website: field('Link del canale', {
-        required: true, link: true, read: 'unsupported', basis: recommendation(docs.youtubeProfile),
+        required: true, link: true, links: 'first', read: 'unsupported', basis: recommendation(docs.youtubeProfile),
         manual: studioSteps('In Link, aggiungi titolo e indirizzo come primo collegamento.'),
       }),
     },
@@ -299,8 +315,13 @@ function age(now = Date.now()) {
 }
 function registry(platform) {
   return {
-    version, ...age(), maxAgeDays,
+    version, ...age(), maxAgeDays, evidenceMaxAgeDays,
     platforms: platform ? { [platform]: platforms[platform] } : platforms,
   };
 }
-module.exports = { version, maxAgeDays, platforms, platformFor, age, registry };
+// Official pages behind the read or write answer for one field.
+function sources(platform, key) {
+  const { evidence, basis } = platforms[platform].fields[key];
+  return [...new Set([...(evidence?.sources || []), ...(basis?.source ? [basis.source] : []), ...platforms[platform].sources])];
+}
+module.exports = { version, maxAgeDays, evidenceMaxAgeDays, campaignKeys, platforms, sources, docs, platformFor, age, registry };

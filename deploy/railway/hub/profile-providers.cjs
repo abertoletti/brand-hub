@@ -1,7 +1,8 @@
 // Read and write public profile fields with the channel's existing grant. Each
 // adapter reports what the provider returned: a field it could not read is never
 // turned into an empty value, and provider messages never reach the caller.
-const { platformFor, platforms } = require('./profile-rules.cjs');
+const { createHash } = require('node:crypto');
+const { platformFor, platforms, sources } = require('./profile-rules.cjs');
 const { youtubeAccess, youtubeSetBanner } = require('./youtube.cjs');
 const { mergeBranding } = require('./domain.cjs');
 const graphVersion = 'v25.0';
@@ -15,20 +16,22 @@ const messages = {
   account_mismatch: 'Il collegamento apre un account diverso. Ricollega quello corretto.',
   not_configured: 'Le credenziali dell’app per questo provider non sono configurate.',
   paid_access_required: 'Questo social può addebitare ogni richiesta. Nessuna lettura senza un’autorizzazione esplicita per questo account.',
+  permission_denied: 'Il social ha rifiutato questa modifica anche se i permessi risultano concessi.',
   permission_unverified: 'Non è stato possibile verificare il permesso necessario.',
   not_returned: 'Il provider non ha restituito il campo.',
   uncertain: 'Il provider non ha confermato la richiesta. Verifica prima di riprovare.',
 };
 class ProviderError extends Error {
-  constructor(code, detail) {
+  constructor(code, detail, required) {
     super(messages[code]);
     this.code = code;
+    this.required = required;
     // Provider error identifiers only. Raw messages can echo request parameters.
     this.detail = /^[\w.-]{1,60}$/.test(String(detail ?? '')) ? String(detail) : undefined;
   }
 }
 const problem = (error) => ({
-  code: error.code, message: error.message, ...(error.detail ? { providerCode: error.detail } : {}),
+  code: error.code, message: error.message, ...(error.detail ? { providerCode: error.detail } : {}), ...(error.required?.length ? { required: error.required } : {}),
 });
 const read = (value) => ({ state: 'read', value: value ?? '' });
 const image = (url) => ({ state: 'read', value: url ? { url } : null });
@@ -52,11 +55,13 @@ async function graph(route, token, { params = {}, body, host = 'graph.facebook.c
     ...(body ? { method: 'POST', body } : {}), headers: { Authorization: 'Bearer ' + token },
   });
   if (response.ok && !result.error) return result;
-  const { code, error_subcode } = result.error || {};
+  const { code, error_subcode, message } = result.error || {};
+  // Meta names the permission only in the message. Known names are safe to keep.
+  const required = [...new Set(String(message || '').match(/\b(?:pages_[a-z_]+|instagram_[a-z_]+|business_management|publish_video|read_insights)\b/g))];
   const id = [code, error_subcode].filter(Boolean).join('.');
   if (code === 190 || code === 102) throw new ProviderError('reconnect_required', id);
   if ([4, 17, 32, 613].includes(code) || response.status === 429) throw new ProviderError('rate_limited', id);
-  if (code === 10 || code === 3 || (code >= 200 && code < 300)) throw new ProviderError('permission_required', id);
+  if (code === 10 || code === 3 || (code >= 200 && code < 300)) throw new ProviderError('permission_required', id, required);
   if (body && response.status >= 500) throw new ProviderError('uncertain', id);
   throw new ProviderError(response.status >= 500 || [1, 2].includes(code) ? 'provider_unavailable' : 'provider_rejected', id);
 }
@@ -330,6 +335,8 @@ function createProviders({ db, dep, service }) {
     if (!fresh) throw new ProviderError('reconnect_required', 'refresh_failed');
     return { ...channel, token: fresh.accessToken, refreshToken: fresh.refreshToken };
   }
+  // Tells a renewed connection from the one that was refused, without keeping the token.
+  const grantOf = ({ token, refreshToken }) => createHash('sha256').update('profile-grant:' + (refreshToken || token)).digest('hex').slice(0, 16);
   // Say how a field can be changed now, before anyone approves it.
   function capability(platform, key, scopes) {
     const rule = platforms[platform].fields[key];
@@ -355,22 +362,90 @@ function createProviders({ db, dep, service }) {
       const secrets = await load(org, channel.id);
       const result = await adapters[platform].read(secrets, dep);
       if (result.account && result.account !== secrets.internalId) throw new ProviderError('account_mismatch');
-      return { ok: true, ...result };
+      return { ok: true, ...result, grant: grantOf(secrets) };
     } catch (error) {
       if (!(error instanceof ProviderError)) error = new ProviderError('provider_unavailable');
       return { ok: false, error: problem(error), reconnect: ['reconnect_required', 'account_mismatch'].includes(error.code) };
     }
   }
   async function write(org, channel, key, value, paid) {
+    let secrets;
     try {
       charge(channel, paid);
-      await adapters[platformFor(channel.providerIdentifier)].write(await load(org, channel.id), key, value, dep);
+      secrets = await load(org, channel.id);
+      await adapters[platformFor(channel.providerIdentifier)].write(secrets, key, value, dep);
       return { accepted: true };
     } catch (error) {
       if (!(error instanceof ProviderError)) error = new ProviderError('uncertain');
-      return { accepted: false, uncertain: error.code === 'uncertain', error: problem(error) };
+      return { accepted: false, uncertain: error.code === 'uncertain', error: problem(error), ...(secrets ? { grant: grantOf(secrets) } : {}) };
     }
   }
-  return { inspect, write, capability };
+  // Name what blocks one field, and who can remove it. requested is the consent
+  // that Brand Hub asks for today: a permission outside it needs an app change.
+  const isTask = (name) => /^[A-Z_]+$/.test(name);
+  const causes = {
+    available: ['none', 'Disponibile.'],
+    paid_consent: ['allow_paid', 'Ogni richiesta può essere addebitata: serve il consenso per la singola operazione.'],
+    reconnect: ['reconnect', 'Il proprietario deve ricollegare l’account.'],
+    missing_grant: ['reconnect', 'Il collegamento non include un permesso che Brand Hub richiede già. Ricollega l’account e accetta tutti i permessi.'],
+    account_role: ['ask_admin', 'La persona che ha collegato l’account non ha il ruolo necessario. Un amministratore deve assegnarlo.'],
+    app_review: ['app_review', 'L’app non richiede questo permesso o non ha l’accesso necessario. Serve l’approvazione del social.'],
+    unsupported: ['manual_update', 'Il social non offre questa funzione nella sua API.'],
+    unknown: ['manual_update', 'La causa non è documentata o non è stata verificata. Usa la procedura manuale.'],
+  };
+  function lack(names, scopes, requested) {
+    const missing = names.filter((name) => !scopes?.includes(name)).map((name) => ({
+      name, type: isTask(name) ? 'page_task' : 'permission', ...(isTask(name) ? {} : { requested: requested.includes(name) }),
+    }));
+    const cause = !missing.length ? 'unknown'
+      : missing.some((m) => m.requested === false) ? 'app_review'
+      : missing.some((m) => m.type === 'permission') ? 'missing_grant' : 'account_role';
+    return { cause, missing };
+  }
+  function diagnose(platform, key, { state, how, requested }) {
+    const rule = platforms[platform].fields[key], seen = state?.fields[key];
+    const pages = sources(platform, key);
+    const answer = (found, more = {}) => {
+      const [action, message] = causes[found.cause];
+      return { cause: found.cause, message: found.message || message, action, ...(found.missing?.length ? { missing: found.missing } : {}), ...more };
+    };
+    const reading = (() => {
+      if (rule.read === 'unsupported') return { cause: 'unsupported' };
+      if (state?.withheld) return { cause: 'paid_consent' };
+      if (state?.reconnect) return { cause: 'reconnect' };
+      if (seen?.state === 'read' && state.ok) return { cause: 'available' };
+      if (['permission_required', 'access_denied'].includes(seen?.code))
+        return lack(seen.required || (/^[a-z]+[._][a-z_.]+$/.test(seen.providerCode || '') ? [seen.providerCode] : []), state.scopes, requested);
+      return { cause: 'unknown', message: seen?.message || state?.error?.message || 'Questo campo non è ancora stato letto.' };
+    })();
+    const writing = (() => {
+      if (rule.write !== 'api') return { cause: 'unsupported' };
+      if (state?.reconnect) return { cause: 'reconnect' };
+      if (how.method === 'api') return { cause: 'available', ...(how.verified ? {} : { message: 'Il permesso esatto non è documentato: il risultato va controllato dopo ogni modifica.' }) };
+      if (how.code === 'paid_access_required') return { cause: 'paid_consent' };
+      if (how.code === 'permission_required') return lack(how.missing, state?.scopes, requested);
+      if (how.code === 'permission_denied') {
+        if (platforms[platform].refusal) return platforms[platform].refusal;
+        const found = lack(how.required || [], state?.scopes, requested);
+        return found.missing.length ? found : { cause: 'unknown', message: messages.permission_denied + ' Possono mancare l’accesso avanzato dell’app o un ruolo sulla Pagina.' };
+      }
+      if (how.code === 'write_unverified') return { cause: 'unknown', message: 'Il permesso esatto non è documentato. La modifica dalla API resta spenta finché il workspace non la abilita per una prova.' };
+      if (how.code === 'cannot_verify') return { cause: reading.cause === 'available' ? 'unknown' : reading.cause, missing: reading.missing, message: 'Il valore attuale non è leggibile, quindi una modifica non si può verificare.' };
+      return { cause: 'unknown', message: messages[how.code] };
+    })();
+    return {
+      read: answer(reading, seen?.state === 'unreadable' ? { runtime: { code: seen.code, providerCode: seen.providerCode, at: seen.at } } : {}),
+      write: answer(writing, {
+        method: how.method, ...(how.code ? { code: how.code } : {}), ...(how.switch ? { switch: how.switch } : {}),
+        ...(rule.access ? { documented: rule.access } : {}),
+        // The provider's last answer wins over what the granted permissions suggest.
+        ...(how.nominal ? { nominal: how.nominal, runtime: { providerCode: how.providerCode, at: how.deniedAt, ...(how.required ? { required: how.required } : {}) } } : {}),
+      }),
+      sources: how.nominal && platforms[platform].errors ? [...pages, platforms[platform].errors] : pages,
+      ...(rule.evidence?.note ? { note: rule.evidence.note } : {}),
+      manual: rule.manual || null,
+    };
+  }
+  return { inspect, write, capability, diagnose };
 }
 module.exports = { createProviders, messages, problem, ProviderError };

@@ -11,6 +11,8 @@ async function startProviders(png) {
     // Every request to X counts, whatever its answer.
     xRequests: 0,
     images: new Map(),
+    // Whether http:// sends visitors to https:// on the brand's site.
+    upgrade: true, plainRequests: [],
     fb: {
       id: '9001', name: 'Trail Notes', username: 'trailnotes', about: 'Vecchio testo', website: 'https://trail.example.org/',
       link: 'https://www.facebook.com/trailnotes', category: 'Blog', cover: 'fb-cover', picture: 'fb-avatar',
@@ -29,7 +31,7 @@ async function startProviders(png) {
     state.images.set(name, await png(color));
   const url = (name) => 'https://img.example.net/' + name;
   const store = (name, data) => (state.images.set(name, data), name);
-  const oauthError = (code) => ({ status: 400, json: { error: { code, message: 'fixture token fb-secret rejected' } } });
+  const oauthError = (code) => ({ status: 400, json: { error: { code, message: code === 283 ? '(#283) Requires pages_manage_metadata permission to manage the object. fb-secret' : 'fixture token fb-secret rejected' } } });
   // Pull one binary part out of a multipart body.
   function part(body, type) {
     const boundary = Buffer.from('\r\n--' + type.match(/boundary="?([^";]+)/)[1]);
@@ -123,7 +125,11 @@ async function startProviders(png) {
       const data = state.images.get(path.slice(1).replace(/_400x400\.png$/, '').replace(/\/1500x500$/, ''));
       return data ? { data } : { status: 404, json: {} };
     },
-    'trail.example.org': () => ({ status: 200, json: {} }),
+    'trail.example.org'({ path, secure }) {
+      if (secure) return { status: 200, json: {} };
+      state.plainRequests.push(path);
+      return state.upgrade ? { status: 301, location: 'https://trail.example.org' + path, json: {} } : { status: 200, json: {} };
+    },
     'moved.example.org': () => ({ status: 301, location: 'http://insecure.example.org/', json: {} }),
     'broken.example.org': () => ({ status: 404, json: {} }),
   };
@@ -135,7 +141,7 @@ async function startProviders(png) {
     const target = new URL(req.url, 'http://fixture');
     try {
       const reply = handlers[req.headers['x-fixture-host']]({
-        method: req.method, path: target.pathname, query: target.searchParams, body: Buffer.concat(chunks), type: req.headers['content-type'] || '', headers: req.headers,
+        method: req.method, path: target.pathname, query: target.searchParams, body: Buffer.concat(chunks), type: req.headers['content-type'] || '', headers: req.headers, secure: req.headers['x-fixture-protocol'] !== 'http:',
       });
       res.writeHead(reply.status || 200, { 'content-type': reply.data ? 'image/png' : 'application/json', ...(reply.location ? { location: reply.location } : {}) });
       res.end(reply.data || JSON.stringify(reply.json));
@@ -153,7 +159,7 @@ async function startProviders(png) {
     if (!handlers[target.hostname]) throw Error('Unexpected host ' + target.hostname);
     const { dispatcher, ...rest } = options;
     if (dispatcher) state.dispatched.add(target.hostname);
-    return nativeFetch(`http://127.0.0.1:${port}${target.pathname}${target.search}`, { ...rest, headers: { ...Object.fromEntries(new Headers(rest.headers)), 'x-fixture-host': target.hostname } });
+    return nativeFetch(`http://127.0.0.1:${port}${target.pathname}${target.search}`, { ...rest, headers: { ...Object.fromEntries(new Headers(rest.headers)), 'x-fixture-host': target.hostname, 'x-fixture-protocol': target.protocol } });
   };
   // googleapis and twitter-api-v2 use the Node client instead of fetch.
   https.request = (options, callback) => {

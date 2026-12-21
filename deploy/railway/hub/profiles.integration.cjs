@@ -8,6 +8,7 @@ const dep = require('node:module').createRequire('/app/package.json');
 const { startMcp } = require('/app/apps/backend/dist/libraries/nestjs-libraries/src/chat/start.mcp.js');
 const { mountHub } = require('./server.cjs');
 const { startProviders } = require('./profile-providers.fixture.cjs');
+const { workflow } = require('./profiles.workflow.cjs');
 const sharp = dep('sharp');
 const secrets = ['fb-secret', 'ig-secret', 'x-secret', 'tt-secret', 'yt-secret', 'yt-refresh', 'yt-fresh'];
 const png = (color, size = 400) => sharp({ create: { width: size, height: size, channels: 3, background: color } }).png().toBuffer();
@@ -83,10 +84,10 @@ async function test() {
   const rival = await cli('brands', 'create', 'Other Brand');
   for (const [key, id] of Object.entries(ids)) await cli('channels', 'assign', id, '--from', 'null', '--brand', key === 'other' ? rival.id : brand.id);
   const mine = (...args) => cli('profiles', ...args, '--brand', brand.id);
-  const upload = async (name, buffer) => {
+  const upload = async (name, buffer, brandId = brand.id) => {
     const file = '/tmp/' + randomUUID() + '-' + name;
     await fs.writeFile(file, buffer);
-    const [asset] = await cli('assets', 'upload', file, '--brand', brand.id, '--role', 'logo');
+    const [asset] = await cli('assets', 'upload', file, '--brand', brandId, '--role', 'logo');
     return asset.id;
   };
   const setLogo = async (id) => {
@@ -521,6 +522,9 @@ async function test() {
   const direct = (key) => fetch(`${origin}/brand-api/v1/brands/${brand.id}/profile-files/${covers.x.id}/cover.png`, { headers: { authorization: 'Bearer ' + key } });
   assert.equal((await direct(reader)).status, 200);
   assert.equal((await direct(outsider)).status, 403);
+
+  // A brand that starts from nothing, once per transport.
+  await workflow({ net, db, org, ids, rival, origin, key: all, outsider, run, cli, upload, sharp, mark, outputs });
 
   // The published matrix must describe commands and tools that ran above.
   const guide = await fs.readFile(__dirname + '/public/SKILL.md', 'utf8');

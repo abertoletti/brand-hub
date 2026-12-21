@@ -24,7 +24,7 @@ function buildTools(store, getAuth, dep, runtime) {
           idempotentHint: read,
           openWorldHint: ['brandPublish', 'brandPublicationUpdate', 'brandChannelLookup',
             'brandConnectionRefresh','brandYouTubePreview','brandYouTubeApply','brandAnalytics',
-            'brandProfileInspect','brandProfilePlan','brandProfileApply','brandProfileDrift'].includes(id),
+            'brandProfileInspect','brandProfilePermissions','brandProfilePrepare','brandProfilePlan','brandProfileApply','brandProfileDrift'].includes(id),
         },
       },
       execute: async (input) => {
