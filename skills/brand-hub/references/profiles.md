@@ -118,6 +118,20 @@ Four facts are separate. `missing[]` states three: `source` says who names the p
 
 Meta can refuse a write with error 283 even when the documented permissions are granted. The code is not in the official [Page error list](https://developers.facebook.com/documentation/pages-api/error-codes). `missing` contains a name only when Meta states it. The field becomes manual, and repeating `apply` does not send it again. This ends when the connection is renewed or when `retryWrites` in `profiles save` clears the refusal. After the cause is fixed, `apply` with `--retry` and only that field tries once more.
 
+`write.refusal` describes the last refusal of a field, whether it still applies or not. Read it before telling the owner anything about write access:
+
+| Key | Meaning |
+| --- | --- |
+| `status` | `active`: the refusal overrides the nominal permission and the field is manual. `resolved`: history only, the field follows the nominal permission again |
+| `resolution.code` | Why it no longer applies: `connection_renewed`, `access_added` (a permission named in the refusal has been granted since), `owner_reset` (`retryWrites`) or `write_accepted` (a later write went through) |
+| `source` | `write` for a refusal recorded by this version. `legacy_write` for one recorded only in a write record by rules up to 2026-12-21.2, before refusal documents existed |
+| `connection` | `recorded`: the refused connection is known. `assumed`: the refusal predates that record, so Brand Hub bound it to the first connection it read afterwards. `unknown`: no reading yet |
+| `uncertainty` | Present on an active refusal whose connection is not recorded. The account may have been reconnected before the upgrade, so the cause may already be fixed. Check the access of the app before clearing it, never assume it |
+| `profile` | Only in `brandProfilePermissions`. The current state of the field on the profile, with `provesWriteAccess` always false. A matching avatar that the owner set by hand is not an accepted write and does not end the refusal |
+| `automaticRetry` | Always false. Nothing is sent again without `retry` or `retryWrites` |
+
+Time, a new rules version, an expired plan, a restart, another brand for the same channel, a change to the kit and a permission not named in the refusal leave an active refusal in place. Adding or removing an unrelated permission does not end it either. A refusal belongs to one account in one workspace: the same Page in another workspace, or another account that used the same channel record, is not affected. Brand Hub never retries on its own and never reports `app_review` unless the provider says so.
+
 On Facebook, `bio` is the text under About > Intro > Bio > Edit bio (`about` in the API) and `description` is Additional Information. Labels change with the language. They are separate fields with separate steps, so never paste one into the other. Recognise the bio by its current text, which the kit gives in `manual.currentText`, never by a character counter.
 
 Meta documents 100 characters for `about` in the API. `limit.scope` `api` marks a limit that applies only there: the Page editor can accept a different length. Proposals stay within it so that the API can apply them. A longer text approved by the owner is never cut. Its item becomes manual, with `methodReason` `api_text_limit` and a `text_too_long` warning whose `scope` is `api`. Without that scope, `text_too_long` still blocks.

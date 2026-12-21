@@ -457,6 +457,8 @@ function createProviders({ db, dep, service }) {
         ...(rule.access ? { documented: rule.access } : {}),
         // The provider's last answer wins over what the granted permissions suggest.
         ...(how.nominal ? { nominal: how.nominal, runtime: { providerCode: how.providerCode, at: how.deniedAt, ...(how.required ? { required: how.required } : {}) } } : {}),
+        // Active or resolved, with its origin: the history is never mistaken for the present.
+        ...(how.refusal ? { refusal: how.refusal } : {}),
       }),
       sources: how.nominal && platforms[platform].errors ? [...new Set([...pages, platforms[platform].errors])] : pages,
       ...(rule.evidence?.note ? { note: rule.evidence.note } : {}),

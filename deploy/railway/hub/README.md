@@ -119,7 +119,12 @@ Library images used on a profile are read, never rewritten. Every adaptation is 
 separate `profile-artwork` document with the source checksum and transform.
 A write refused for a missing permission is stored in `profile-denial:<channel>`
 with a one-way fingerprint of the connection, so a renewed connection clears it.
-Until then only a call with `retry` repeats that write. The diagnosis reports
+Until then only a call with `retry` repeats that write. The document follows the
+channel, not the brand, and stays bound to the account through its external ID.
+Rules up to 2026-12-21.2 kept a refusal only in its failed write record. The first
+read after the upgrade imports each such record once, binds it to the connection it
+sees and reports that binding as `assumed`. A cleared refusal moves to `resolved`
+with its reason, so the history is never read as a current refusal or lost. The diagnosis reports
 `app_review` only when the provider states it: everything else is a check of the
 app's access, because a missing scope does not prove a missing approval.
 Permission names come from a fixed pattern. Provider messages are not stored.

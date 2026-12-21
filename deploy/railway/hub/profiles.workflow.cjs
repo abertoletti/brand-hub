@@ -3,12 +3,36 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const dep = require('node:module').createRequire('/app/package.json');
+const { createProfiles } = require('./profiles.cjs');
+const { createStore } = require('./store.cjs');
 
 // A 3:1 picture whose title and subtitle end 50 px from the right edge.
 const words = { x: 590, y: 150, w: 862, h: 180 };
 const coverSource = (sharp) => sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="500"><rect width="1500" height="500" fill="#1f3a5f"/><circle cx="420" cy="80" r="190" fill="#2c4d78"/><text x="1450" y="230" text-anchor="end" font-family="Sora" font-weight="700" font-size="72" fill="#ffffff">Sentieri senza fretta</text><text x="1450" y="308" text-anchor="end" font-family="Manrope" font-weight="600" font-size="42" fill="#f2c14e">Percorsi a piedi vicino a te</text></svg>')).png().toBuffer();
 const list = (value) => value?.join(',');
 const areas = (regions) => regions?.map(({ x, y, w, h }) => [x, y, w, h].join(',')).join(';');
+// What rules 2026-12-21.2 left after Meta refused a write: a failed write record with
+// code 283 and no named permission, an expired plan, and no refusal document.
+async function legacyRefusal(db, org, { brandId, channelId, externalId, field, at }) {
+  const planId = randomUUID(), itemId = randomUUID(), writeId = 'profile-write:' + randomUUID().replace(/-/g, '');
+  const insert = (id, kind, data) => db.$executeRawUnsafe('INSERT INTO brand_hub.documents(org_id,id,kind,data) VALUES($1,$2,$3,$4::jsonb)', org.id, id, kind, JSON.stringify(data));
+  const after = { origin: 'kit', artworkId: randomUUID(), name: field + '.png', sha256: '0'.repeat(64), mime: 'image/png', folder: 'artwork' };
+  await insert(planId, 'profile-plan', {
+    brandId, key: randomUUID(), ruleVersion: '2026-12-21.2', sourceVersion: 1, restoreWriteId: null, createdAt: at, createdBy: 'legacy', expiresAt: at, reviewedAt: at,
+    items: [{ id: itemId, channelId, externalId, platform: 'facebook', account: 'Trail Notes', handle: 'trailnotes', url: null, field, label: field, status: 'different', method: 'api', methodReason: null,
+      before: { state: 'read', value: null, readAt: at }, after, checks: [], blocked: false, snapshot: 'legacy', ruleVersion: '2026-12-21.2', sourceVersion: 1, digest: writeId.slice(14), approval: { digest: writeId.slice(14), at, by: 'legacy' } }],
+    unchanged: [], notes: [], skipped: [],
+  });
+  await insert(writeId, 'profile-write', {
+    brandId, planId, itemId, channelId, field, status: 'failed', startedAt: at, attempts: 1, after, sent: false, finishedAt: at,
+    error: { code: 'permission_required', message: 'Il collegamento non include il permesso necessario.', providerCode: '283' },
+  });
+  return writeId;
+}
+// No refusal document at all, as on an installation that predates them.
+const forgetRefusals = (db, org, channelId) => db.$executeRawUnsafe('DELETE FROM brand_hub.documents WHERE org_id=$1 AND id=$2', org.id, 'profile-denial:' + channelId);
 const flags = (options) => Object.entries(options).flatMap(([key, value]) => value === undefined || value === false ? [] : value === true ? ['--' + key] : ['--' + key, String(value)]);
 
 async function workflow({ net, db, org, ids, rival, origin, key, outsider, run, cli, upload, sharp, mark, outputs }) {
@@ -255,6 +279,7 @@ async function workflow({ net, db, org, ids, rival, origin, key, outsider, run, 
     assert.deepEqual(brief(generic), ['unknown', 'check_app_access', 'not_established', undefined]);
     assert.deepEqual(brief(verdict), ['not_requested', 'check_app_access', 'not_established', 'pages_manage_metadata,false,false,provider']);
     assert.deepEqual([verdict.write.nominal.method, verdict.write.runtime.providerCode], ['api', '283']);
+    assert.deepEqual([verdict.write.refusal.status, verdict.write.refusal.source, verdict.write.refusal.connection, verdict.write.refusal.uncertainty, verdict.write.refusal.profile], ['active', 'write', 'recorded', undefined, { status: 'different', provesWriteAccess: false }]);
     assert.equal(find(await steps.plan({ channelIds: [ids.facebook], fields: ['bio'] }), 'facebook', 'bio').methodReason, 'permission_denied');
 
     let books = await account([[avatar, 'manual'], [about, 'manual'], [channelText, 'done']]);
@@ -321,7 +346,8 @@ async function workflow({ net, db, org, ids, rival, origin, key, outsider, run, 
     // A renewed connection or an explicit retry clears the refusal.
     const connection = { where: { id: ids.facebook } };
     await db.integration.update({ ...connection, data: { refreshToken: 'fb-secret-renewed' } });
-    assert.equal((await access('facebook', 'bio')).write.cause, 'available');
+    const renewed = await access('facebook', 'bio');
+    assert.deepEqual([renewed.write.cause, renewed.write.refusal.status, renewed.write.refusal.resolution.code], ['available', 'resolved', 'connection_renewed']);
     await db.integration.update({ ...connection, data: { refreshToken: 'fb-secret' } });
     assert.equal((await access('facebook', 'bio')).write.cause, 'not_requested');
     // The owner updates the short text by hand: the next reading settles it.
@@ -337,7 +363,8 @@ async function workflow({ net, db, org, ids, rival, origin, key, outsider, run, 
     await steps.inspect();
     await account([[about, 'manual']]);
     await settle({ channelId: ids.facebook, retryWrites: ['bio'] });
-    assert.equal((await access('facebook', 'bio')).write.cause, 'available');
+    const reset = await access('facebook', 'bio');
+    assert.deepEqual([reset.write.cause, reset.write.refusal.status, reset.write.refusal.resolution.code], ['available', 'resolved', 'owner_reset']);
     net.fb.fail = {};
     // The owner can approve a longer text. The API does not get it and nothing cuts it.
     const longer = wanted + ' Itinerari per tutte le stagioni, con mappe da stampare.';
@@ -353,6 +380,83 @@ async function workflow({ net, db, org, ids, rival, origin, key, outsider, run, 
     await save(`kit-long-bio-${transport}.json`, guide);
     assert.deepEqual([guide.remaining.manual, guide.accounts[0].items[0].copy, guide.accounts[0].items[0].manual.currentText], [1, longer, 'Vecchio testo']);
     await settle({ channelId: ids.facebook, fields: { bio: wanted } });
+
+    // The reported upgrade. Rules 2026-12-21.2 recorded Meta's refusal of the picture only
+    // in its write record. Later the owner set the same picture by hand in a browser.
+    const avatarItem = find(review, 'facebook', 'avatar');
+    net.images.set('manual-avatar', await picture(id, avatarItem.after.artworkId, avatarItem.after.name));
+    net.fb.picture = 'manual-avatar';
+    await forgetRefusals(db, org, ids.facebook);
+    const older = await legacyRefusal(db, org, { brandId: id, channelId: ids.facebook, externalId: '9001', field: 'avatar', at: new Date(Date.now() - 3 * 86400000).toISOString() });
+    const legacyWrite = await legacyRefusal(db, org, { brandId: id, channelId: ids.facebook, externalId: '9001', field: 'avatar', at: new Date().toISOString() });
+    // Another account once used this channel record: its refusal is not this account's.
+    await legacyRefusal(db, org, { brandId: id, channelId: ids.facebook, externalId: '7777', field: 'cover', at: new Date().toISOString() });
+    const legacySent = requests();
+    const upgraded = await access('facebook', 'avatar');
+    await save(`legacy-283-permissions-${transport}.json`, upgraded);
+    const status = ({ write }) => [write.cause, write.code, write.refusal?.status, write.refusal?.source, write.refusal?.resolution?.code];
+    assert.deepEqual(status(upgraded), ['unknown', 'permission_denied', 'active', 'legacy_write', undefined], 'The legacy refusal overrides the nominal grant');
+    assert.deepEqual([upgraded.write.nominal.method, upgraded.write.runtime.providerCode, upgraded.write.refusal.providerCode, upgraded.write.refusal.writeId], ['api', '283', '283', legacyWrite]);
+    assert.deepEqual([upgraded.write.appReview, upgraded.write.action, upgraded.write.missing, upgraded.write.refusal.required], ['not_established', 'check_app_access', undefined, undefined], 'No permission is invented and no review is claimed');
+    assert.deepEqual([upgraded.write.refusal.connection, upgraded.write.refusal.automaticRetry, typeof upgraded.write.refusal.uncertainty], ['assumed', false, 'string']);
+    assert.deepEqual(upgraded.write.refusal.profile, { status: 'matching', provesWriteAccess: false }, 'A matching picture is not write access');
+    assert.equal((await access('facebook', 'cover')).write.refusal, undefined, 'A refusal of another account stays out');
+    const audit = await steps.inspect();
+    assert.deepEqual([seen(audit, 'facebook', 'avatar').status, seen(audit, 'facebook', 'avatar').write.code], ['matching', 'permission_denied'], 'The profile is done, the write is still refused');
+    assert.equal(seen(audit, 'youtube', 'description').write.method, 'api', 'Other accounts keep their access');
+    // Unrelated changes leave the refusal in place: a text, an unrelated permission, another brand, a restart.
+    await settle({ channelId: ids.facebook, fields: { name: 'Trail Notes' } });
+    net.fb.scopes.push('read_insights');
+    assert.deepEqual(status(await access('facebook', 'avatar')), status(upgraded));
+    net.fb.scopes.pop();
+    const { id: elsewhere } = await cli('brands', 'create', 'Legacy move ' + transport);
+    await cli('channels', 'assign', ids.facebook, '--from', id, '--brand', elsewhere);
+    const restarted = createProfiles({ db, store: createStore(db, sharp, '/uploads/.brand-hub'), dep, app: { get: () => ({}) }, base: '/app/apps/backend/dist' });
+    const moved = (await restarted.permissions(org.id, { brandId: elsewhere })).accounts[0].fields.find((f) => f.field === 'avatar');
+    assert.deepEqual(status(moved).slice(1, 4), ['permission_denied', 'active', 'legacy_write'], 'Another brand and a new process see the same refusal');
+    await cli('channels', 'assign', ids.facebook, '--from', elsewhere, '--brand', id);
+    await assert.rejects(rpc(outsider, 'brandProfilePermissions', { brandId: id, channelIds: [ids.facebook] }), /403/);
+    // The same Page in another workspace inherits nothing.
+    const stranger = await db.organization.create({ data: { name: 'Unrelated ' + transport } });
+    const strangerChannel = (await db.integration.create({ data: { organizationId: stranger.id, name: 'Trail Notes', providerIdentifier: 'facebook', internalId: '9001', token: 'fb-secret', refreshToken: 'fb-secret', type: 'social' } })).id;
+    const strangerStore = createStore(db, sharp, '/uploads/.brand-hub'), strangerBrand = await strangerStore.createBrand(stranger.id, { name: 'Unrelated' });
+    await strangerStore.updateBrand(stranger.id, strangerBrand.id, strangerBrand.version, { channelIds: [strangerChannel] });
+    const unrelated = (await restarted.permissions(stranger.id, { brandId: strangerBrand.id, live: false })).accounts[0].fields.find((f) => f.field === 'avatar');
+    assert.equal(unrelated.write.refusal, undefined);
+    // A difference on the profile again: the review, the dry run and the kit keep it manual.
+    net.fb.picture = 'fb-avatar';
+    const refusedAgain = await steps.plan({ channelIds: [ids.facebook], fields: ['avatar'] }), picked = refusedAgain.items[0];
+    assert.deepEqual([picked.method, picked.methodReason, picked.checks.some((c) => c.code === 'permission_denied')], ['manual', 'permission_denied', true]);
+    await steps.review(refusedAgain, [picked.id]);
+    assert.equal((await steps.apply(refusedAgain, [picked.id], true)).results[0].outcome, 'manual_required');
+    assert.equal((await steps.apply(refusedAgain, [picked.id])).results[0].outcome, 'manual_required');
+    const legacyKit = (await steps.kit(refusedAgain)).accounts[0].items[0];
+    assert.deepEqual([legacyKit.state, legacyKit.refusal.providerCode, legacyKit.refusal.source, legacyKit.refusal.automaticRetry], ['manual', '283', 'legacy_write', false]);
+    assert.deepEqual(requests(), legacySent, 'Nothing is sent, and nothing is retried on its own');
+    // Renewal ends it, the old connection brings it back, as for a current refusal.
+    await db.integration.update({ ...connection, data: { refreshToken: 'fb-secret-renewed' } });
+    assert.deepEqual(status(await access('facebook', 'avatar')), ['available', undefined, 'resolved', 'legacy_write', 'connection_renewed']);
+    await db.integration.update({ ...connection, data: { refreshToken: 'fb-secret' } });
+    assert.equal((await access('facebook', 'avatar')).write.refusal.status, 'active');
+    // The owner clears it explicitly. Later reads and a new process do not bring it back.
+    await settle({ channelId: ids.facebook, retryWrites: ['avatar'] });
+    const cleared = await access('facebook', 'avatar');
+    await save(`legacy-283-cleared-${transport}.json`, cleared);
+    assert.deepEqual(status(cleared), ['available', undefined, 'resolved', 'legacy_write', 'owner_reset']);
+    const reread = (await restarted.permissions(org.id, { brandId: id, live: false })).accounts.find((a) => a.platform === 'facebook').fields.find((f) => f.field === 'avatar');
+    assert.deepEqual(status(reread), status(cleared));
+    // Recovery: one approved write goes through and is verified.
+    const recovery = await steps.plan({ channelIds: [ids.facebook], fields: ['avatar'] });
+    assert.equal(recovery.items[0].method, 'api');
+    await steps.review(recovery, [recovery.items[0].id]);
+    assert.equal((await steps.apply(recovery, [recovery.items[0].id])).results[0].outcome, 'verified');
+    assert.equal(requests()[0], legacySent[0] + 1, 'Exactly one write');
+    assert.deepEqual(status(await access('facebook', 'avatar')), ['available', undefined, 'resolved', 'legacy_write', 'owner_reset']);
+    // Each legacy record was read once: the older one was already followed by an accepted write.
+    const [{ data: legacyRecord }] = await db.$queryRawUnsafe('SELECT data FROM brand_hub.documents WHERE org_id=$1 AND id=$2', org.id, 'profile-denial:' + ids.facebook);
+    assert.ok([older, legacyWrite].every((w) => legacyRecord.considered.includes(w)));
+    assert.equal(legacyRecord.fields.avatar, undefined);
+    net.fb.picture = 'fb-avatar';
 
     // Dated evidence, and every way it stops counting.
     const links = await steps.plan({ channelIds: [ids.youtube], fields: ['website'] });
@@ -411,11 +515,11 @@ async function workflow({ net, db, org, ids, rival, origin, key, outsider, run, 
     console.log('Fresh brand workflow passed through ' + transport);
   }
   assert.deepEqual(summaries.cli, summaries.mcp, 'Both transports end in the same state');
-  await dashboard({ origin, brandId: owner, net, save });
+  await dashboard({ origin, brandId: owner, net, save, db, org, ids });
   for (const name of five) await cli('channels', 'assign', ids[name], '--from', owner, '--brand', home);
 }
 // The served page, with its real scripts and requests, in a document without a browser.
-async function dashboard({ origin, brandId, net, save }) {
+async function dashboard({ origin, brandId, net, save, db, org, ids }) {
   const { JSDOM, VirtualConsole } = require('node:module').createRequire('/app/package.json')('jsdom');
   const problems = [], virtualConsole = new VirtualConsole();
   // jsdom cannot parse the newest CSS. Every script error still fails the test.
@@ -457,6 +561,27 @@ async function dashboard({ origin, brandId, net, save }) {
   await open('#rights-' + facebook, 'Solo a mano');
   await save('dashboard-permissions.html', window.document.documentElement.outerHTML);
   clean();
+  // The upgraded installation: a refusal recorded by rules 2026-12-21.2 and the picture set by hand.
+  await forgetRefusals(db, org, ids.facebook);
+  await legacyRefusal(db, org, { brandId, channelId: ids.facebook, externalId: '9001', field: 'avatar', at: new Date().toISOString() });
+  net.fb.picture = 'manual-avatar';
+  $('#dialog').close();
+  const legacy = await open('#rights-' + facebook, 'Rifiuto attivo dal');
+  assert.match(legacy.textContent, /Rifiuto attivo dal .*errore 283.*versione precedente di Brand Hub.*Nessun nuovo tentativo automatico/s);
+  assert.match(legacy.textContent, /non dimostra che l’app possa modificarlo/);
+  assert.doesNotMatch(legacy.textContent, /Revisione richiesta|Serve l’approvazione/);
+  clean();
+  await save('dashboard-permissions-legacy.html', window.document.documentElement.outerHTML);
+  $('#allow-avatar').click();
+  await until(() => /tentativo richiede comunque/.test($('#toast').textContent), 'legacy reset');
+  const history = await open('#rights-' + facebook, 'non più attivo');
+  assert.match(history.textContent, /nuovo tentativo consentito dal proprietario/);
+  assert.equal(history.querySelector('#allow-avatar'), null);
+  clean();
+  await save('dashboard-permissions-legacy-cleared.html', window.document.documentElement.outerHTML);
+  $('#dialog').close();
+  $('#toast').textContent = '';
+  net.fb.picture = 'fb-avatar';
   await open('#versions-' + facebook, 'In uso');
   clean();
   await open('#art-' + facebook, 'Origine');

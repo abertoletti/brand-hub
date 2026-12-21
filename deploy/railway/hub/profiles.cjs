@@ -130,19 +130,81 @@ function createProfiles({ db, store, dep, app, base }) {
 
   // A refused write outweighs what the granted permissions suggest, until the owner
   // renews the connection, a later write succeeds or a new attempt is requested.
+  // The refusal belongs to the account, so it follows the channel to another brand.
   async function denials(org, brandId, channel) {
-    const row = (await store.list(org, 'profile-denial', brandId)).find((r) => r.id === denialId(channel.id));
-    return row?.data.externalId === channel.internalId ? row.data.fields : {};
+    const row = (await store.list(org, 'profile-denial')).find((r) => r.id === denialId(channel.id));
+    const record = row?.data.externalId === channel.internalId
+      ? { fields: { ...row.data.fields }, resolved: { ...row.data.resolved }, considered: [...(row.data.considered || [])] }
+      : { fields: {}, resolved: {}, considered: [] };
+    if (await adopt(org, brandId, channel, record)) await store.put(org, denialId(channel.id), 'profile-denial', { brandId, channelId: channel.id, externalId: channel.internalId, ...record });
+    return record;
   }
   async function saveDenials(org, brandId, channel, change) {
-    const fields = { ...(await denials(org, brandId, channel)) };
-    change(fields);
-    await store.put(org, denialId(channel.id), 'profile-denial', { brandId, channelId: channel.id, externalId: channel.internalId, fields });
+    const record = await denials(org, brandId, channel);
+    change(record);
+    await store.put(org, denialId(channel.id), 'profile-denial', { brandId, channelId: channel.id, externalId: channel.internalId, ...record });
   }
-  function refused(denial, state) {
-    if (!denial) return false;
-    if (state?.grant && denial.grant && state.grant !== denial.grant) return false;
-    return !(state?.scopes && denial.scopes && [...state.scopes].sort().join() !== [...denial.scopes].sort().join());
+  // A cleared refusal stays as history, so the owner can tell it from one never received.
+  function resolve(record, key, code) {
+    if (!record.fields[key]) return;
+    record.resolved[key] = { ...record.fields[key], resolution: { code, at: new Date().toISOString() } };
+    delete record.fields[key];
+  }
+  // Before rules 2026-12-21.3 a refusal lived only in its write record. Each such
+  // record is read once, so a reset by the owner is never undone by a later read.
+  async function adopt(org, brandId, channel, record) {
+    let changed = false;
+    const writes = (await store.list(org, 'profile-write')).filter((w) => w.data.channelId === channel.id);
+    const accepted = (w) => w.data.sent === true && ['verified', 'unverified', 'needs_review'].includes(w.data.status);
+    const legacy = writes.filter((w) => !record.considered.includes(w.id) && w.data.status === 'failed' && w.data.fallback === undefined && ['permission_required', 'access_denied'].includes(w.data.error?.code));
+    const when = (w) => w.data.finishedAt ?? w.data.startedAt;
+    for (const w of legacy.sort((a, b) => Date.parse(when(a)) - Date.parse(when(b)))) {
+      record.considered.push(w.id);
+      changed = true;
+      // A write record names the channel but not the account behind it: the plan does.
+      const item = (await store.get(org, w.data.planId, 'profile-plan').catch(() => null))?.data.items.find((i) => i.id === w.data.itemId);
+      if (item?.externalId && item.externalId !== channel.internalId) continue;
+      const key = w.data.field, at = when(w);
+      const current = record.fields[key] ?? record.resolved[key];
+      if (current && Date.parse(current.at) >= Date.parse(at)) continue;
+      const entry = {
+        code: w.data.error.code, providerCode: w.data.error.providerCode, required: w.data.error.required, review: w.data.error.review,
+        at, source: 'legacy_write', writeId: w.id, planId: w.data.planId, grant: null, scopes: null,
+      };
+      const later = writes.find((x) => x.data.field === key && accepted(x) && Date.parse(x.data.finishedAt) > Date.parse(at));
+      if (later) record.resolved[key] = { ...entry, resolution: { code: 'write_accepted', at: later.data.finishedAt } };
+      else (record.fields[key] = entry), delete record.resolved[key];
+    }
+    // The connection used for the refusal is unknown: bind it to the first one seen
+    // afterwards, so a later renewal still ends it. The binding is reported as assumed.
+    const seen = await snapshot(org, brandId, channel);
+    for (const entry of Object.values(record.fields))
+      if (entry.source === 'legacy_write' && !entry.grant && seen?.grant) {
+        Object.assign(entry, { grant: seen.grant, scopes: seen.scopes, boundAt: seen.checkedAt });
+        changed = true;
+      }
+    return changed;
+  }
+  // Only a renewed connection, or a named permission granted since, ends a refusal by
+  // itself. Removing or adding an unrelated permission, time, rules and plans do not.
+  function standing(denial, state) {
+    if (!denial) return null;
+    if (state?.grant && denial.grant && state.grant !== denial.grant) return { active: false, code: 'connection_renewed' };
+    const added = state?.scopes && denial.scopes ? (denial.required || []).filter((name) => state.scopes.includes(name) && !denial.scopes.includes(name)) : [];
+    if (added.length) return { active: false, code: 'access_added', added };
+    return { active: true };
+  }
+  // What the owner needs to know about the last refusal of one field.
+  function refusalReport(denial, stands, resolved) {
+    const entry = denial ?? resolved;
+    const resolution = denial ? (stands.active ? null : { code: stands.code, ...(stands.added ? { added: stands.added } : {}) }) : resolved.resolution;
+    const connection = entry.grant ? (entry.boundAt ? 'assumed' : 'recorded') : 'unknown';
+    return {
+      status: resolution ? 'resolved' : 'active', source: entry.source ?? 'write', at: entry.at, providerCode: entry.providerCode ?? null,
+      ...(entry.required?.length ? { required: entry.required } : {}), ...(entry.writeId ? { writeId: entry.writeId } : {}),
+      connection, ...(entry.boundAt ? { boundAt: entry.boundAt } : {}), ...(resolution ? { resolution } : {}), automaticRetry: false,
+      ...(!resolution && connection !== 'recorded' ? { uncertainty: 'Il rifiuto è anteriore al riconoscimento del collegamento. Se l’account è stato ricollegato prima di ' + (entry.boundAt ? 'questa data' : 'oggi') + ', la causa potrebbe essere già risolta: controlla l’accesso dell’app, poi consenti un nuovo tentativo.' } : {}),
+    };
   }
   // The permissions that Brand Hub asks for when an account is connected.
   function requested(provider) {
@@ -493,12 +555,14 @@ function createProfiles({ db, store, dep, app, base }) {
   function capability(channel, key, state, denied) {
     if (state?.withheld) return { method: 'manual', code: 'paid_access_required' };
     const result = providers.capability(channel.platform, key, state?.scopes);
-    const denial = denied?.[key];
-    if (result.method === 'api' && refused(denial, state))
-      return { method: 'manual', code: 'permission_denied', providerCode: denial.providerCode, deniedAt: denial.at, ...(denial.required ? { required: denial.required } : {}), ...(denial.review ? { review: true } : {}), nominal: result };
+    const denial = denied?.fields[key], stands = standing(denial, state), resolved = denied?.resolved[key];
+    const refusal = denial || resolved ? refusalReport(denial, stands, resolved) : null;
+    // A matching value set by hand is not an accepted write, so it never ends a refusal.
+    if (result.method === 'api' && stands?.active)
+      return { method: 'manual', code: 'permission_denied', providerCode: denial.providerCode, deniedAt: denial.at, ...(denial.required ? { required: denial.required } : {}), ...(denial.review ? { review: true } : {}), nominal: result, refusal };
     // Without a reliable read there is no before value to protect or confirm.
-    if (result.method === 'api' && state?.ok && state.fields[key]?.state !== 'read') return { method: 'manual', code: 'cannot_verify' };
-    return result;
+    if (result.method === 'api' && state?.ok && state.fields[key]?.state !== 'read') return { method: 'manual', code: 'cannot_verify', ...(refusal ? { refusal } : {}) };
+    return refusal ? { ...result, refusal } : result;
   }
   function nextStep(status, channel, key, how, wanted) {
     if (status === 'reconnect_required') return reconnectAction();
@@ -602,19 +666,25 @@ function createProfiles({ db, store, dep, app, base }) {
   }
   // Reads what the provider grants today and explains every field, readable or not.
   async function permissions(org, { brandId, channelIds, live = true, paidChannelIds }) {
-    const { channels, skipped } = await scope(org, brandId, channelIds);
+    const { brand, kit, channels, skipped } = await scope(org, brandId, channelIds);
     const paid = payment(channels, live ? paidChannelIds : []);
     const accounts = await Promise.all(channels.map(async (channel) => {
       const state = live ? await observe(org, brandId, channel, paid) : await recall(org, brandId, channel, paid);
       const denied = await denials(org, brandId, channel), definition = rules.platforms[channel.platform], consent = requested(channel.providerIdentifier);
+      const fields = [];
+      for (const [key, rule] of Object.entries(definition.fields).filter(([, r]) => !r.derived)) {
+        const how = capability(channel, key, state, denied);
+        // A profile that already shows the desired value says nothing about who may change it.
+        if (how.refusal) {
+          const { status } = await evaluate(channel, channelKit(kit, channel.id), key, state, await target(org, brand, kit, channel, key), false);
+          how.refusal.profile = { status, provesWriteAccess: false };
+        }
+        fields.push({ field: key, label: rule.label, required: rule.required, ...providers.diagnose(channel.platform, key, { state, how, requested: consent, provider: channel.providerIdentifier }) });
+      }
       return {
         channelId: channel.id, platform: channel.platform, label: definition.label, account: channel.customName || channel.name,
         checkedAt: state?.checkedAt ?? null, granted: state?.scopes ?? null, requested: consent, cost: definition.cost,
-        requests: { charged: definition.cost.charged, inspect: 1, applyField: definition.paid ? 3 : null },
-        fields: Object.entries(definition.fields).filter(([, rule]) => !rule.derived).map(([key, rule]) => ({
-          field: key, label: rule.label, required: rule.required,
-          ...providers.diagnose(channel.platform, key, { state, how: capability(channel, key, state, denied), requested: consent, provider: channel.providerIdentifier }),
-        })),
+        requests: { charged: definition.cost.charged, inspect: 1, applyField: definition.paid ? 3 : null }, fields,
       };
     }));
     return { brandId, live, rules: { version: rules.version, ...rules.age() }, paidRequests: paid.requests, accounts, skipped };
@@ -672,7 +742,7 @@ function createProfiles({ db, store, dep, app, base }) {
         if (!known[key].link) checks[key] = checkText(platform, key, value, { linkAvailable: linkState(platform, own), dep });
     }
     const saved = await saveKit(org, brand.id, next);
-    if (a.retryWrites) await saveDenials(org, brand.id, channels[0], (fields) => a.retryWrites.forEach((key) => delete fields[key]));
+    if (a.retryWrites) await saveDenials(org, brand.id, channels[0], (record) => a.retryWrites.forEach((key) => resolve(record, key, 'owner_reset')));
     return { kitVersion: saved.version, checks };
   }
 
@@ -923,12 +993,13 @@ function createProfiles({ db, store, dep, app, base }) {
     if (!result.accepted && !result.uncertain) {
       // Remembered per field, so the next review starts from what really happened.
       if (denialCodes.includes(result.error.code))
-        await saveDenials(org, brandId, channel, (fields) => {
-          fields[item.field] = { code: result.error.code, providerCode: result.error.providerCode, required: result.error.required, review: result.error.review, at: new Date().toISOString(), grant: result.grant ?? null, scopes: now.state.scopes };
+        await saveDenials(org, brandId, channel, ({ fields, resolved }) => {
+          fields[item.field] = { code: result.error.code, providerCode: result.error.providerCode, required: result.error.required, review: result.error.review, at: new Date().toISOString(), source: 'write', writeId: id, grant: result.grant ?? null, scopes: now.state.scopes };
+          delete resolved[item.field];
         });
       return finish('failed', { sent: false, before: undefined, error: result.error, fallback: 'manual' });
     }
-    if ((await denials(org, brandId, channel))[item.field]) await saveDenials(org, brandId, channel, (fields) => delete fields[item.field]);
+    if ((await denials(org, brandId, channel)).fields[item.field]) await saveDenials(org, brandId, channel, (record) => resolve(record, item.field, 'write_accepted'));
     await supersede(org, brandId, item);
     let after;
     // One readback where each read is charged.
@@ -1059,7 +1130,7 @@ function createProfiles({ db, store, dep, app, base }) {
     if (item.method !== 'api') return { state: 'manual' };
     const how = capability(channel, item.field, state, await denials(org, brand.id, channel));
     if (how.code === 'permission_denied')
-      return { state: 'manual', refusal: { providerCode: how.providerCode, at: how.deniedAt, ...(how.required ? { required: how.required } : {}), automaticRetry: false, next: { code: 'check_app_access', tool: 'brandProfilePermissions', message: 'Aggiorna il campo a mano. Prima di riprovare dalla API controlla l’accesso dell’app.' } } };
+      return { state: 'manual', refusal: { providerCode: how.providerCode, at: how.deniedAt, ...(how.required ? { required: how.required } : {}), source: how.refusal.source, connection: how.refusal.connection, automaticRetry: false, next: { code: 'check_app_access', tool: 'brandProfilePermissions', message: 'Aggiorna il campo a mano. Prima di riprovare dalla API controlla l’accesso dell’app.' } } };
     // Once a refusal is cleared, the approved field can go through the API again.
     return { state: write?.data.fallback === 'manual' && !denialCodes.includes(write.data.error?.code) ? 'manual' : 'api' };
   }
