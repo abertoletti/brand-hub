@@ -88,6 +88,6 @@ The CLI needs either `--dry-run` or `--confirm`, never both. A dry run with bloc
 
 A blocker is an answer, not an obstacle. Do not withdraw an approval, remove a post or change a logo just to delete something. Report it and let the owner decide.
 
-Remaining episodes keep their number, so a series can show 1, 4 and 6, and a new episode never reuses a deleted number. `brandEditorialList` returns the free places in `deletedEpisodes`. Posts, publishing media, related records and approvals never change. The server keeps a private copy of each deleted record and the file of a deleted image. No tool restores them.
+Remaining episodes keep their number, so a series can show 1, 4 and 6, and a new episode never reuses a deleted number. `brandEditorialList` returns the free places in `deletedEpisodes`. Posts, publishing media, related records and approvals never change. Deleted records move to the trash and can be [restored](lifecycle.md#trash) with their position and feedback.
 
-There is no deletion for brands, publishing media, profile reviews, artwork versions or publication history. Ask the owner.
+Publishing media, profile artwork, channels and brands have [their own operations](lifecycle.md). Profile reviews and publication history are never deleted. To reorder a series or move episodes between series use `brandEpisodeArrange`.

@@ -15,6 +15,8 @@ async function mountHub(app) {
   await db.$executeRawUnsafe('CREATE SCHEMA IF NOT EXISTS brand_hub');
   await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS brand_hub.documents (org_id text NOT NULL,id text NOT NULL,kind text NOT NULL,version integer NOT NULL DEFAULT 1,data jsonb NOT NULL,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(org_id,id))`);
   await require('./access.cjs').initialize(db);
+  await require('./usage.cjs').initialize(db);
+  await require('./trash.cjs').initialize(db);
   await fs.mkdir(uploadDir,{recursive:true});
   const store=createStore(db,sharp,uploadDir);
   const {list,get,save,asset,artwork,channels:readChannels,createBrand,updateBrand,uploadAsset,saveContent}=store;
@@ -27,6 +29,7 @@ async function mountHub(app) {
   router.use(express.json({limit:'1mb'}));
   require('./access.cjs').settings({router,db,wrap});
   require('./web.cjs').mountWeb({router,db,store,dep,wrap});
+  require('./lifecycle.cjs').mountLifecycle({router,db,store,app,dep,wrap,connections:()=>require('./agent-connections.cjs').connectionService({db,store,dep})});
   let storageOrigin='';
   if (process.env.STORAGE_PROVIDER==='cloudflare' && process.env.CLOUDFLARE_BUCKET_URL) {
     const url=new URL(process.env.CLOUDFLARE_BUCKET_URL);
@@ -70,4 +73,6 @@ function mcpTools(app,getAuth,agentTools) {
   require('./transport.cjs').install(runtime,tools);
   return tools;
 }
-module.exports={mountHub,mcpTools};
+// The media and posts services of the calendar check their changes with this.
+const usage=require('./usage.cjs');
+module.exports={mountHub,mcpTools,usage};

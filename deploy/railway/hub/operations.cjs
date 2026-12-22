@@ -1,7 +1,9 @@
 const { fail } = require('./domain.cjs');
 const { version: apiVersion, available } = require('./access.cjs');
 const { postList, library, assignMedia } = require('./editorial.cjs');
+const { connectionService } = require('./agent-connections.cjs');
 const { mediaKind } = require('./public/plan-model.js');
+const { revision } = require('./usage.cjs');
 function register(
   { db, app, base, agentTools, getAuth, store, dep, profiles },
   tool,
@@ -40,6 +42,7 @@ function register(
         brandIds: auth.agent ? auth.brandIds : null,
         write: auth.agent ? auth.write : true,
         publish: auth.agent ? auth.publish : true,
+        purge: auth.agent ? auth.purge : true,
         tools: Object.keys(tools)
           .filter((id) => available(auth, id))
           .concat(agentTools.integrationSchema ? ['integrationSchema'] : []),
@@ -156,10 +159,11 @@ function register(
           path: true,
           type: true,
           status: true,
+          updatedAt: true,
         },
         orderBy: { createdAt: 'desc' },
       });
-      return files.map((file) => ({ ...file, kind: mediaKind(file) }));
+      return files.map(({ updatedAt, ...file }) => ({ ...file, version: revision({ updatedAt }), kind: mediaKind(file) }));
     },
   );
   const version = z.number().int().positive();
@@ -169,6 +173,12 @@ function register(
     z,
   );
   require('./agent-profiles.cjs').registerProfiles(profiles, tool, z);
+  const lifecycle = require('./lifecycle.cjs');
+  for (const operation of lifecycle.operations(z, lifecycle.createLifecycle({ db, store, app }), {
+    store,
+    connections: () => connectionService({ db, store, dep }),
+  }))
+    tool(...operation);
   const page = z.number().int().min(1).max(100000).optional();
   tool(
     'brandPostList',
@@ -289,7 +299,7 @@ function register(
   };
   tool(
     'brandEditorialDelete',
-    'Delete unused editorial records of one kind by exact id and version, all or none: episode (unapproved, without editions), edition (unapproved, never in the calendar), series (without episodes or a converted source) or draft (standalone, never converted or in the calendar). Start with dryRun true and show the owner the items and blockers. Then repeat the same items with confirm true after explicit approval. Never deletes related records, posts or media, and the other episodes keep their numbers.',
+    'Delete unused editorial records of one kind by exact id and version, all or none: episode (unapproved, without editions), edition (unapproved, never in the calendar), series (without episodes or a converted source) or draft (standalone, never converted or in the calendar). Start with dryRun true and show the owner the items and blockers. Then repeat the same items with confirm true after explicit approval. Records move to the trash, where brandTrashRestore can bring them back. Never deletes related records, posts or media, and the other episodes keep their numbers.',
     {
       brandId,
       kind: z.enum(['episode', 'edition', 'series', 'draft']),
@@ -300,7 +310,7 @@ function register(
   );
   tool(
     'brandAssetDelete',
-    'Delete unused private images from the brand library by exact id and version, all or none. The official logo and images used by a social profile, its artwork, reviews or evidence are blocked. Start with dryRun true, then repeat with confirm true after explicit approval. Removes the library record and keeps the stored file. Never touches publishing media.',
+    'Delete unused private images from the brand library by exact id and version, all or none. The official logo and images used by a social profile, its artwork, reviews or evidence are blocked. Start with dryRun true, then repeat with confirm true after explicit approval. Moves the record to the trash and keeps the stored file until a purge. Never touches publishing media.',
     { brandId, ...removal },
     'update',
     (org, a, actor) => store.plan.remove(org, { ...a, kind: 'asset' }, actor),

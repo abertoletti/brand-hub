@@ -152,6 +152,45 @@ export const Menu: FC<{
     },
     [show]
   );
+  // Scheduled posts are never dropped with their channel: when there are some,
+  // the server refuses until the user agrees to move them back to drafts
+  const retireChannel = useCallback(
+    async (path: string, method: string) => {
+      const send = (queued: 'block' | 'draft') =>
+        fetch(path, { method, body: JSON.stringify({ id, queued }) });
+
+      let response = await send('block');
+      let result = await response.json();
+      if (response.status === 409 && result.scheduled + result.repeating > 0) {
+        if (
+          !result.publishing &&
+          !(await deleteDialog(
+            t(
+              'channel_has_scheduled_posts',
+              'This channel has {{count}} scheduled or repeating posts. They will be moved to drafts and will not be published.',
+              { count: result.scheduled + result.repeating }
+            ),
+            t('move_posts_to_drafts', 'Move to drafts and continue')
+          ))
+        ) {
+          return false;
+        }
+        response = await send('draft');
+        result = await response.json();
+      }
+      if (!response.ok) {
+        toast.show(
+          result.message ||
+            t('channel_not_changed', 'The channel was not changed'),
+          'warning'
+        );
+        return false;
+      }
+
+      return result;
+    },
+    [id, t, fetch, toast]
+  );
   const disableChannel = useCallback(async () => {
     if (
       !(await deleteDialog(
@@ -161,36 +200,27 @@ export const Menu: FC<{
     ) {
       return;
     }
-    await fetch('/integrations/disable', {
-      method: 'POST',
-      body: JSON.stringify({
-        id,
-      }),
-    });
+    if (!(await retireChannel('/integrations/disable', 'POST'))) {
+      return;
+    }
     toast.show(t('channel_disabled', 'Channel Disabled'), 'success');
     setShow(false);
     onChange(false);
-  }, [t]);
+  }, [t, retireChannel]);
   const deleteChannel = useCallback(async () => {
     if (
       !(await deleteDialog(
-        t('are_you_sure_delete_channel', 'Are you sure you want to delete this channel?'),
+        t(
+          'are_you_sure_disconnect_channel',
+          'The stored login is erased. A channel with posts stays in the list and keeps them, an unused one moves to the trash.'
+        ),
         t('delete_channel_title', 'Delete Channel')
       ))
     ) {
       return;
     }
-    const deleteIntegration = await fetch('/integrations', {
-      method: 'DELETE',
-      body: JSON.stringify({
-        id,
-      }),
-    });
-    if (deleteIntegration.status === 406) {
-      toast.show(
-        t('delete_posts_before_channel', 'You have to delete all the posts associated with this channel before deleting it'),
-        'warning'
-      );
+    const removed = await retireChannel('/integrations', 'DELETE');
+    if (!removed) {
       return;
     }
     // Clean up extension refresh token if applicable
@@ -213,10 +243,18 @@ export const Menu: FC<{
         // Silently ignore
       }
     }
-    toast.show(t('channel_deleted', 'Channel Deleted'), 'success');
+    toast.show(
+      removed.mode === 'trash'
+        ? t('channel_deleted', 'Channel Deleted')
+        : t(
+            'channel_disconnected_posts_kept',
+            'Channel disconnected. Its posts stay in the calendar'
+          ),
+      'success'
+    );
     setShow(false);
     onChange(true);
-  }, [t, extensionId, id]);
+  }, [t, extensionId, id, retireChannel]);
 
   const enableChannel = useCallback(async () => {
     await fetch('/integrations/enable', {

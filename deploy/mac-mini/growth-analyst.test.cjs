@@ -18,6 +18,8 @@ const all = [
   'brandAnalyticsConnect',
   'brandAnalyticsStreams',
   'brandPublish',
+  'brandTrashPurge',
+  'brandArchive',
   'brandContentList',
 ];
 const brandId = '11111111-2222-4333-a444-555555555555';
@@ -75,6 +77,7 @@ test('Growth Analyst exposes only available Web reads across brands', async () =
   for (const patch of [
     { brandIds: [brandId] },
     { publish: true },
+    { purge: true },
     { write: true },
   ])
     await assert.rejects(call('brandStatus', {}, open(patch)), /scope/);

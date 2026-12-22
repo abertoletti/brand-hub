@@ -288,9 +288,15 @@ export class PostsController {
   @Delete('/:group')
   deletePost(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Param('group') group: string
   ) {
-    return this._postsService.deletePost(org.id, group);
+    return this._postsService.deletePost(
+      org.id,
+      group,
+      undefined,
+      'user:' + user.id
+    );
   }
 
   @Put('/:id/date')

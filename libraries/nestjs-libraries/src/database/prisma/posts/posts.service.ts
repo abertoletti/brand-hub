@@ -899,37 +899,69 @@ export class PostsService {
       });
   }
 
-  async deletePost(orgId: string, group: string) {
-    const post = await this._postRepository.deletePost(orgId, group);
+  async deletePost(
+    orgId: string,
+    group: string,
+    updatedAt?: Date,
+    actor?: string
+  ) {
+    const post = await this._postRepository.deletePost(
+      orgId,
+      group,
+      updatedAt,
+      actor
+    );
 
     if (post?.id) {
-      try {
-        const workflows = this._temporalService.client
-          .getRawClient()
-          ?.workflow.list({
-            query: `postId="${post.id}" AND ExecutionStatus="Running"`,
-          });
+      await this.stopWorkflows(post.id);
 
-        for await (const executionInfo of workflows) {
-          try {
-            const workflow =
-              await this._temporalService.client.getWorkflowHandle(
-                executionInfo.workflowId
-              );
-            if (
-              workflow &&
-              (await workflow.describe()).status.name !== 'TERMINATED'
-            ) {
-              await workflow.terminate();
-            }
-          } catch (err) {}
-        }
-      } catch (err) {}
-
-      return { id: post.id };
+      return { id: post.id, ...(post.stopped ? { stopped: true } : {}) };
     }
 
     return { error: true };
+  }
+
+  // One path to archive, disconnect or delete a channel. The posts stay, the
+  // ones that would still go out are handled the way the caller asked for.
+  async retireChannel(
+    orgId: string,
+    id: string,
+    options: Parameters<PostsRepository['retireChannel']>[2]
+  ) {
+    const { stopped, ...result } = await this._postRepository.retireChannel(
+      orgId,
+      id,
+      options
+    );
+    for (const post of stopped) {
+      await this.stopWorkflows(post);
+    }
+
+    return result;
+  }
+
+  private async stopWorkflows(postId: string) {
+    try {
+      const workflows = this._temporalService.client
+        .getRawClient()
+        ?.workflow.list({
+          query: `postId="${postId}" AND ExecutionStatus="Running"`,
+        });
+
+      for await (const executionInfo of workflows) {
+        try {
+          const workflow = await this._temporalService.client.getWorkflowHandle(
+            executionInfo.workflowId
+          );
+          if (
+            workflow &&
+            (await workflow.describe()).status.name !== 'TERMINATED'
+          ) {
+            await workflow.terminate();
+          }
+        } catch (err) {}
+      }
+    } catch (err) {}
   }
 
   async countPostsFromDay(orgId: string, date: Date) {

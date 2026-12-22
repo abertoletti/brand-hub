@@ -94,8 +94,8 @@ export class MediaService {
     private _temporalService: TemporalService
   ) {}
 
-  async deleteMedia(org: string, id: string) {
-    return this._mediaRepository.deleteMedia(org, id);
+  async deleteMedia(org: string, id: string, actor?: string) {
+    return this._mediaRepository.deleteMedia(org, id, actor);
   }
 
   getMediaById(id: string) {

@@ -139,7 +139,7 @@ export class PublicIntegrationsController {
     Sentry.metrics.count('public_api-request', 1);
     const posts = await this._postsService.getPosts(org.id, query);
     return {
-      posts,
+      posts: posts.map(({ updatedAt, ...post }) => post),
       // comments,
     };
   }
@@ -238,7 +238,12 @@ export class PublicIntegrationsController {
   ) {
     Sentry.metrics.count('public_api-request', 1);
     const getPostById = await this._postsService.getPost(org.id, id);
-    return this._postsService.deletePost(org.id, getPostById.group);
+    return this._postsService.deletePost(
+      org.id,
+      getPostById.group,
+      undefined,
+      'api'
+    );
   }
 
   @Delete('/posts/group/:group')
@@ -247,7 +252,7 @@ export class PublicIntegrationsController {
     @Param('group') group: string
   ) {
     Sentry.metrics.count('public_api-request', 1);
-    return this._postsService.deletePost(org.id, group);
+    return this._postsService.deletePost(org.id, group, undefined, 'api');
   }
 
   @Get('/is-connected')
@@ -580,23 +585,19 @@ export class PublicIntegrationsController {
     return this._clippingService.getClipping(org.id, id);
   }
 
+  // With posts still scheduled this answers 409 unless ?queued=draft is passed
   @Delete('/integrations/:id')
-  async deleteChannel(
+  deleteChannel(
     @GetOrgFromRequest() org: Organization,
-    @Param('id') id: string
+    @Param('id') id: string,
+    @Query('queued') queued?: string
   ) {
     Sentry.metrics.count('public_api-request', 1);
-    const isTherePosts = await this._integrationService.getPostsForChannel(
-      org.id,
-      id
-    );
-    if (isTherePosts.length) {
-      for (const post of isTherePosts) {
-        this._postsService.deletePost(org.id, post.group).catch(() => {});
-      }
-    }
-
-    return this._integrationService.deleteChannel(org.id, id);
+    return this._postsService.retireChannel(org.id, id, {
+      mode: 'delete',
+      queued: queued === 'draft' ? 'draft' : 'block',
+      actor: 'api',
+    });
   }
 
   @Get('/integration-settings/:id')

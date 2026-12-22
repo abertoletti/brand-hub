@@ -80,6 +80,9 @@ RUN python3 /opt/postiz-railway/package-agents.py \
  && node --check /opt/postiz-railway/hub/public/profiles.js \
  && node --check /opt/postiz-railway/hub/server.cjs \
  && node --check /opt/postiz-railway/hub/public/app.js \
+ && node --check /opt/postiz-railway/hub/public/trash.js \
+ && node --check /opt/postiz-railway/hub/lifecycle.cjs \
+ && node --check /opt/postiz-railway/hub/trash.cjs \
  && nginx -t
 
 CMD ["sh", "-c", "unset PORT; nginx && pnpm run pm2"]

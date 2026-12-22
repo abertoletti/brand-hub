@@ -53,6 +53,8 @@ management of channels. Each workspace's data and credentials must be isolated.
   individual index inspections. Google Analytics 4 reports website traffic and key
   events separately. The dashboard, MCP and CLI use the same site and brand checks.
   A search query cannot be attributed to an individual GA4 conversion.
+- Trash with restore and a separate permanent purge. Archive for channels and
+  unused brands. Published posts and required evidence are never erased.
 - Calendar, publishing and MCP remain enabled; internal Postiz AI agents/chat disabled.
 
 ## Brand Commitments

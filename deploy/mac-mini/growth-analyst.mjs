@@ -28,6 +28,7 @@ const checked = (s) =>
   s.brandIds === null &&
   s.write === false &&
   s.publish === false &&
+  (s.purge === undefined || s.purge === false) &&
   baseTools.every((t) => s.tools?.includes(t));
 
 const readOnly = Object.freeze([...tools]);

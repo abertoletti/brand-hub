@@ -128,19 +128,19 @@ function registerPublications(
   );
   tool(
     'brandPublicationUpdate',
-    'After explicit authorization, edit or reschedule the full revision from brandPublicationGet (action save). Use withdraw to return to drafts, remove to delete an unpublished calendar item, or link to recover a missing approved edition link without posting again. Always check updatedAt. Published posts are immutable.',
+    'After explicit authorization, edit or reschedule the full revision from brandPublicationGet (action save). Use withdraw to return to drafts, remove to move an unpublished calendar item to the trash, stopRepeat to end the future repetitions of a published repeating post and keep its history, or link to recover a missing approved edition link without posting again. Always check updatedAt. Published posts are immutable.',
     {
       ...ref,
       updatedAt: z.string().datetime(),
       confirm: z.literal(true),
-      action: z.enum(['save', 'withdraw', 'remove', 'link']),
+      action: z.enum(['save', 'withdraw', 'remove', 'stopRepeat', 'link']),
       editionId: brandId.optional(),
       editionVersion: version.optional(),
       intervalInDays: z.number().int().min(1).max(3650).nullable().optional(),
       post: postSchema.optional(),
     },
     'update',
-    async (org, a) => {
+    async (org, a, actor) => {
       const { first, ordered, group, link, revision } = await loadPublication(
         db,
         store,
@@ -172,6 +172,13 @@ function registerPublications(
           postIds: [postId],
         });
       }
+      const posts = service('posts/posts', 'PostsService');
+      if (action === 'stopRepeat') {
+        if (!first.intervalInDays || first.state !== 'PUBLISHED')
+          fail('Il post non è un’uscita ricorrente già pubblicata.', 409);
+        await posts.deletePost(org, group, first.updatedAt, actor);
+        return { postId, repeating: false, published: true };
+      }
       if (
         ordered.some(
           (r) => r.state === 'PUBLISHED' || r.releaseId || r.releaseURL,
@@ -179,15 +186,20 @@ function registerPublications(
         (first.state === 'QUEUE' && first.publishDate.getTime() <= Date.now())
       )
         fail('Il post è già uscito o in fase di pubblicazione.', 409);
-      const posts = service('posts/posts', 'PostsService');
       if (action === 'remove') {
-        const result = await posts.deletePost(org, group);
+        const result = await posts.deletePost(org, group, first.updatedAt, actor);
         if (result?.id !== postId)
           fail('Verifica la rimozione in calendario.', 409);
         return { postId, removed: true };
       }
       if (action === 'withdraw') {
         if (first.state === 'DRAFT') fail('Post già in bozza.', 409);
+        // Claim the exact revision, then let the posts service stop the workflow.
+        const { count } = await db.post.updateMany({
+          where: { id: postId, updatedAt: first.updatedAt, state: first.state, releaseId: null, deletedAt: null },
+          data: { state: 'DRAFT' },
+        });
+        if (!count) fail('Post modificato. Rileggi la pubblicazione.', 409);
         return posts.changePostStatus(org, postId, 'draft');
       }
       if (

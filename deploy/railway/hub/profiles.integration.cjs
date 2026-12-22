@@ -529,6 +529,9 @@ async function test() {
   // The published matrix must describe commands and tools that ran above.
   const guide = await fs.readFile(__dirname + '/public/SKILL.md', 'utf8');
   const rows = [...guide.matchAll(/^\| [^|]+ \| `(brand\w+)` \| `(profiles \w+)` \|$/gm)];
+  const versions = (await mine('versions')).versions;
+  assert.ok(versions.length);
+  await mine('delete', versions[0].artworkId + ':' + versions[0].revision, '--dry-run');
   const tools = (await cli('tools')).map((t) => t.name);
   const expected = tools.filter((t) => t.startsWith('brandProfile')).concat('brandArtworkCreate');
   assert.deepEqual(rows.map((r) => r[1]).sort(), expected.sort());

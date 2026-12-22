@@ -12,6 +12,7 @@ const uiPaths = {
     '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 11h18"/>',
   channel:
     '<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 22h8m-4-4v4"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
 };
 function uiIcon(name) {

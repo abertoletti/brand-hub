@@ -83,9 +83,11 @@ function home() {
        (c) =>
          `<div class="line-item">${channelLabel(
            c
-         )}<button class="btn secondary" data-assign="${esc(
+         )}<div class="inline"><button class="btn secondary" data-assign="${esc(
            c.id
-         )}">Assegna</button></div>`
+         )}">Assegna</button><button class="text-link" data-retire="${esc(
+           c.id
+         )}">Gestisci</button></div></div>`
      )
      .join('') || '<p class="small">Nessun canale da assegnare.</p>'
  }</section>`;
@@ -144,6 +146,13 @@ function home() {
   };
   $('#search-brands').oninput = cards;
   cards();
+  document
+    .querySelectorAll('[data-retire]')
+    .forEach(
+      (button) =>
+        (button.onclick = () =>
+          retireChannel(unassigned.find((c) => c.id === button.dataset.retire)))
+    );
   document.querySelectorAll('[data-assign]').forEach(
     (button) =>
       (button.onclick = () => {
@@ -252,7 +261,7 @@ function renderBrand() {
              : c.providerIdentifier === 'youtube'
              ? `<a href="#${brand.id}/youtube" class="text-link">Personalizza</a>`
              : ''
-         }</div>`
+         }<button type="button" class="text-link" id="retire-${esc(c.id)}" aria-label="Gestisci ${esc(c.customName || c.name)}">Gestisci</button></div>`
      )
      .join('') || '<p>Nessun canale collegato.</p>'
  }
@@ -266,7 +275,9 @@ function renderBrand() {
  <button id="view-calendar">Calendario del brand ${uiIcon('next')}</button>
  <button id="view-contents">Contenuti del brand ${uiIcon(
    'next'
- )}</button></div></div></div>`;
+ )}</button>
+ <button id="stale-links">Collegamenti da sistemare ${uiIcon('next')}</button>
+ <button id="archive-brand">Archivia brand ${uiIcon('next')}</button></div></div></div>`;
   $('#identity-form').oninput = () => (dirty = true);
   $('#logo-upload').onchange = (e) => {
     const file = e.target.files[0];
@@ -286,6 +297,9 @@ function renderBrand() {
     return fn();
   };
   bind('manage', guarded(manageAssociations));
+  for (const c of linked) bind('retire-' + c.id, guarded(() => retireChannel(c)));
+  bind('stale-links', guarded(() => staleLinks(brand)));
+  bind('archive-brand', guarded(() => archiveBrand(brand)));
   webSettings($('#web-site'),brand,guarded);
   gaSettings($('#ga-site'),brand.id,guarded);
   bind(

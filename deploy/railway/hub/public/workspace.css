@@ -926,3 +926,25 @@ summary {
   display: inline-flex;
   align-items: center;
 }
+.trash-item {
+  justify-content: flex-start;
+  cursor: pointer;
+}
+.trash-item > div {
+  flex: 1;
+  min-width: 0;
+}
+.trash-item small {
+  display: block;
+}
+.arrange-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+}
+.arrange-list span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

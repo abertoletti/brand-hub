@@ -548,6 +548,7 @@ const screenNames = {
   settings: 'Impostazioni',
   agents: 'Agenti e API',
   connections: 'Accessi social',
+  trash: 'Cestino',
 };
 const side = $('brand-navigation');
 function toggleNav(open) {
@@ -570,7 +571,7 @@ function render() {
     : Object.hasOwn(screenNames, parts[0])
     ? parts[0]
     : 'brands';
-  const setting = ['agents', 'connections', 'settings'].includes(page);
+  const setting = ['agents', 'connections', 'settings', 'trash'].includes(page);
   side.setAttribute('current', setting ? 'settings' : page);
   document.title = `${brand?.data.name || screenNames[page]} · Brand Hub`;
   $('#breadcrumb').textContent = brand?.data.name || screenNames[page];
@@ -594,6 +595,7 @@ function render() {
   if (setting) {
     if (page === 'settings') return settings();
     if (page === 'agents') renderAgents(parts[1]);
+    else if (page === 'trash') renderTrash(parts[1]);
     else connections();
     app.insertAdjacentHTML(
       'afterbegin',
@@ -630,6 +632,7 @@ function settings() {
       '/settings?tab=apps',
       'calendar',
     ],
+    ['Cestino', 'Ripristina o elimina per sempre', '#trash', 'trash'],
   ];
   $('#app').innerHTML =
     heading(

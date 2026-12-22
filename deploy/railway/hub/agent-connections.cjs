@@ -3,13 +3,14 @@ const { connectionContext } = require('./connections.cjs');
 const { credentialService } = require('./credentials.cjs');
 const { youtubeBranding } = require('./youtube.cjs');
 
+const connectionService = ({ db, store, dep }) =>
+  credentialService(connectionContext({ db, list: store.list, dep }));
 function registerConnections(
   { db, store, dep, brandId, channelId, version },
   tool,
   z,
 ) {
-  const service = () =>
-    credentialService(connectionContext({ db, list: store.list, dep }));
+  const service = () => connectionService({ db, store, dep });
   const youtube = youtubeBranding({ db, store, dep });
   tool(
     'brandConnectionList',
@@ -67,4 +68,4 @@ function registerConnections(
     youtube.apply,
   );
 }
-module.exports = { registerConnections };
+module.exports = { registerConnections, connectionService };

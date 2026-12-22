@@ -7,18 +7,24 @@ import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { text as readText } from 'node:stream/consumers';
 
-export const version = '1.6.0';
+export const version = '1.7.0';
 const help = `Brand Hub CLI ${version} · Node 22.12+
 brandhub auth login --url https://HOST --key-file PATH
 brandhub status | tools [TOOL] | call TOOL [JSON | @file.json | @-]
 brandhub brands list | get ID | create NAME | update ID --tone TEXT [--version N]
+brandhub brands archive ID --version N (--dry-run | --confirm)
 brandhub channels list | assign CHANNEL --brand ID --from ID_OR_null
+brandhub channels archive|disconnect|trash CHANNEL:VERSION [--queued draft] (--dry-run | --confirm)
+brandhub channels reactivate CHANNEL:VERSION --confirm
+brandhub connections list | remove ID (--dry-run | --revision REVISION --confirm)
 brandhub assets list --brand ID
 brandhub assets upload FILE... --brand ID --role logo|photo|cover
 brandhub media list --brand ID | media upload FILE... --brand ID
 brandhub media upload - --name clip.mp4 --brand ID < clip.mp4
 brandhub media search --brand ID|unassigned [--search TEXT] [--page N]
 brandhub media assign MEDIA_ID --brand ID
+brandhub media unassign ID:VERSION... --brand ID (--dry-run | --confirm)
+brandhub media delete ID:VERSION... --brand ID|unassigned (--dry-run | --confirm)
 brandhub editorial list --brand ID
 brandhub editorial todo --brand ID
 brandhub series list --brand ID
@@ -27,11 +33,19 @@ brandhub episodes list --brand ID [--series ID]
 brandhub episodes get ID --brand ID [--channels ID,ID] [--providers instagram,youtube]
 brandhub editions list --brand ID --episode ID [--channels ID,ID] [--providers youtube]
 brandhub episodes save --brand ID --file revision.json
+brandhub episodes arrange ID:VERSION... --brand ID --series ID (--dry-run | --confirm)
+  Send every episode of the resulting series in order. Episodes of other series move in.
 brandhub editions save --brand ID --file revision.json
 brandhub editorial review --brand ID --file decision.json --confirm
 brandhub drafts list --brand ID
 brandhub episodes|editions|series|drafts|assets delete ID:VERSION... --brand ID (--dry-run | --confirm)
 brandhub episodes|editions|series|drafts|assets delete --brand ID --file items.json (--dry-run | --confirm)
+brandhub trash list [--brand ID] [--kinds episode,post] [--search TEXT] [--page N]
+brandhub trash preview restore|purge KIND:ID:VERSION... [--brand ID]
+brandhub trash restore --file preview.json [--brand ID] --confirm
+brandhub trash purge --file preview.json --phrase "PURGE N" [--brand ID] --confirm
+brandhub trash history [--brand ID] [--page N]
+  preview.json is the saved output of trash preview. A purge erases records forever.
 brandhub posts prepare --brand ID --edition ID --version N --date ISO [--type draft|schedule|now]
 brandhub posts publish --brand ID --file prepared.json --confirm
 brandhub posts publish --brand ID [--edition ID --version N] --file post.json --confirm
@@ -39,6 +53,8 @@ brandhub posts list --brand ID [--from ISO --to ISO]
 brandhub posts list --brand ID --view drafts|published|recurring [--page N]
 brandhub posts get ID --brand ID
 brandhub posts update --brand ID --file change.json --confirm
+brandhub links list --brand ID [--stale]
+brandhub links detach LINK:VERSION --posts ID,ID --brand ID (--dry-run | --confirm)
 brandhub calendar --brand ID [--from ISO --to ISO]
 brandhub analytics --brand ID [--channel ID] [--post ID] [--days 30]
 brandhub brands update ID --website www.example.com --version N
@@ -66,6 +82,7 @@ brandhub profiles permissions --brand ID [--channels ID,ID] [--cached] [--allow-
 brandhub profiles prepare --brand ID [--avatar ASSET] [--cover ASSET --fit safe|cover|contain --regions "X,Y,W,H;X,Y,W,H"] [--headline TEXT] [--message TEXT] [--address-in-bio] [--channels ID,ID] [--allow-paid ID,ID]
 brandhub profiles select ASSET --brand ID --slot avatar|cover [--channels ID,ID] [--fit safe|cover|contain] [--focal 0.5,0.4] [--background #RRGGBB] [--regions "X,Y,W,H;X,Y,W,H"]
 brandhub profiles select --version ARTWORK --brand ID
+brandhub profiles delete ARTWORK:REVISION... --brand ID (--dry-run | --confirm)
 brandhub profiles versions --brand ID [--channels ID,ID] [--slot avatar|cover]
 brandhub profiles compose --brand ID [--channels ID,ID]
 brandhub profiles save --brand ID --file settings.json
@@ -243,6 +260,7 @@ async function main(argv) {
         '--reset',
         '--dry-run',
         '--all',
+        '--stale',
         '--address-in-bio',
       ].includes(arg)
     )
@@ -308,12 +326,101 @@ async function main(argv) {
       throw Error('Brand missing or ambiguous. Use an exact brand ID.');
     return matches[0];
   }
+  function confirm() {
+    if (opts.confirm !== true) throw Error('Explicit --confirm required.');
+  }
+  // Every change of state is either a rehearsal or a confirmed call.
+  function decision() {
+    if (Boolean(opts['dry-run']) === Boolean(opts.confirm))
+      throw Error('Use either --dry-run or --confirm.');
+    return opts.confirm ? { confirm: true } : { dryRun: true };
+  }
+  // IDs may contain colons, the version is always the last part.
+  function refs(list, kinded) {
+    if (!list.length)
+      throw Error(
+        `Specify ${kinded ? 'KIND:' : ''}ID:VERSION for each record.`
+      );
+    return list.map((ref) => {
+      const [, kind, id, version] =
+        (kinded ? /^([a-z]+):(.+):(\d+)$/ : /^()(.+):(\d+)$/).exec(ref) || [];
+      if (!id) throw Error(`Use ${kinded ? 'KIND:' : ''}ID:VERSION · ${ref}`);
+      return { ...(kinded ? { kind } : {}), id, version: Number(version) };
+    });
+  }
+  async function settled(name, input) {
+    const result = await call(name, input);
+    if (input.dryRun && (result.ready ?? result.deletable ?? true) === false)
+      process.exitCode = 2;
+    return result;
+  }
+  if (group === 'trash') {
+    const brandId = opts.brand;
+    const pageNumber = opts.page === undefined ? undefined : Number(opts.page);
+    if (action === 'list')
+      return call('brandTrashList', {
+        brandId,
+        kinds: opts.kinds?.split(',').map((kind) => kind.trim()),
+        search: opts.search,
+        page: pageNumber,
+      });
+    if (action === 'history')
+      return call('brandTrashHistory', { brandId, page: pageNumber });
+    if (action === 'preview') {
+      const result = await call('brandTrashPreview', {
+        brandId,
+        action: value,
+        items: refs(args.slice(3), true),
+      });
+      if (!result.ready) process.exitCode = 2;
+      return result;
+    }
+    if (['restore', 'purge'].includes(action)) {
+      confirm();
+      const saved = await jsonFile(opts.file);
+      if (saved.action !== action)
+        throw Error('The file is not a ' + action + ' preview.');
+      if (!saved.preview) throw Error('This preview has blocked records.');
+      if ((saved.brandId || undefined) !== brandId)
+        throw Error('File brandId does not match --brand.');
+      return call(
+        action === 'purge' ? 'brandTrashPurge' : 'brandTrashRestore',
+        {
+          brandId,
+          items: saved.items?.map(({ kind, id, version }) => ({
+            kind,
+            id,
+            version,
+          })),
+          preview: saved.preview,
+          confirm: true,
+          // The phrase is typed for this purge, never read from the file.
+          ...(action === 'purge' ? { phrase: opts.phrase } : {}),
+        }
+      );
+    }
+  }
+  if (group === 'connections') {
+    if (action === 'list') return call('brandConnectionList');
+    if (action === 'remove')
+      return settled('brandConnectionRemove', {
+        connectionId: value,
+        revision: opts.revision,
+        ...decision(),
+      });
+  }
   if (group === 'brands') {
     if (action === 'list') return call('brandList');
     if (action === 'create')
       return call('brandCreate', { ...opts, name: value });
     const b = await brand(value);
     if (action === 'get') return call('brandGet', { brandId: b.id });
+    if (action === 'archive')
+      return settled('brandArchive', {
+        brandId: b.id,
+        version: Number(opts.version),
+        ...decision(),
+      });
     if (action === 'update') {
       const { version, ...changes } = opts;
       return call('brandUpdate', {
@@ -325,6 +432,24 @@ async function main(argv) {
   }
   if (group === 'channels') {
     if (action === 'list') return call('brandChannelList');
+    if (['archive', 'disconnect', 'trash', 'reactivate'].includes(action)) {
+      const [{ id: channelId, version }] = refs([value || '']);
+      if (action === 'reactivate') {
+        confirm();
+        return call('brandChannelReactivate', {
+          channelId,
+          version,
+          confirm: true,
+        });
+      }
+      return settled('brandChannelRetire', {
+        channelId,
+        version,
+        mode: action,
+        queued: opts.queued,
+        ...decision(),
+      });
+    }
     if (action === 'assign')
       return call('brandChannelAssign', {
         channelId: value,
@@ -342,6 +467,11 @@ async function main(argv) {
       search: opts.search,
       page,
     });
+  if (group === 'media' && action === 'delete' && opts.brand === 'unassigned')
+    return settled('brandMediaDelete', {
+      items: refs(args.slice(2)),
+      ...decision(),
+    });
   const brandId = (await brand(opts.brand)).id;
   async function scopedInput() {
     const data = await jsonFile(opts.file);
@@ -349,11 +479,43 @@ async function main(argv) {
       throw Error('File brandId does not match --brand.');
     return { ...data, brandId };
   }
-  function confirm() {
-    if (opts.confirm !== true) throw Error('Explicit --confirm required.');
-  }
   if (group === 'drafts' && action === 'list')
     return (await call('brandEditorialTasks', { brandId })).unfiled;
+  if (group === 'media' && ['delete', 'unassign'].includes(action))
+    return settled(
+      action === 'delete' ? 'brandMediaDelete' : 'brandMediaUnassign',
+      {
+        brandId,
+        items: refs(args.slice(2)),
+        ...decision(),
+      }
+    );
+  if (group === 'profiles' && action === 'delete')
+    return settled('brandProfileArtworkDelete', {
+      brandId,
+      items: refs(args.slice(2)),
+      ...decision(),
+    });
+  if (group === 'episodes' && action === 'arrange')
+    return call('brandEpisodeArrange', {
+      brandId,
+      seriesId: opts.series,
+      items: refs(args.slice(2)),
+      ...decision(),
+    });
+  if (group === 'links') {
+    if (action === 'list')
+      return call('brandCalendarLinks', { brandId, stale: opts.stale });
+    if (action === 'detach')
+      return settled('brandCalendarLinkDetach', {
+        brandId,
+        items: refs([value || '']).map((ref) => ({
+          ...ref,
+          postIds: opts.posts?.split(',').map((id) => id.trim()),
+        })),
+        ...decision(),
+      });
+  }
   const kinds = {
     series: 'series',
     episodes: 'episode',
