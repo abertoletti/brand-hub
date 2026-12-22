@@ -651,10 +651,14 @@ export class IntegrationService {
       }
     }
 
-    const cacheKey = `integration:${org.id}:${integration}:${days}` +
-      (getIntegration.providerIdentifier === 'tiktok-business'
-        ? `:daily:${new Date().toISOString().slice(0, 10)}`
-        : '');
+    let cacheKey = `integration:${org.id}:${integration}:${days}`;
+    const provider = getIntegration.providerIdentifier;
+    if (provider === 'tiktok-business' || provider === 'facebook') {
+      cacheKey += `:daily:${new Date().toISOString().slice(0, 10)}`;
+    } else if (provider === 'x' || provider === 'linkedin-page') {
+      // Older entries include a synthetic baseline or omit the metric unit.
+      cacheKey += ':v2';
+    }
     const getIntegrationData = await ioRedis.get(cacheKey);
     if (getIntegrationData) {
       return JSON.parse(getIntegrationData);

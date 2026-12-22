@@ -433,10 +433,12 @@ export class LinkedinPageProvider
             date: dayjs(current.timeRange.start).format('YYYY-MM-DD'),
           });
 
-          all['Engagement'].push({
-            total: current?.totalShareStatistics.engagement,
-            date: dayjs(current.timeRange.start).format('YYYY-MM-DD'),
-          });
+          if (current.totalShareStatistics.engagement != null) {
+            all['Engagement'].push({
+              total: current.totalShareStatistics.engagement,
+              date: dayjs(current.timeRange.start).format('YYYY-MM-DD'),
+            });
+          }
 
           all['Comments'].push({
             total: current?.totalShareStatistics.commentCount,
@@ -457,12 +459,12 @@ export class LinkedinPageProvider
       }
     );
 
-    return Object.keys(analytics).map((key) => ({
+    return Object.keys(analytics).map<AnalyticsData>((key) => ({
       label: key,
+      ...(key === 'Engagement' ? { unit: 'ratio' as const } : {}),
       data: analytics[
         key as 'Page Views' | 'Organic Followers' | 'Paid Followers'
       ],
-      percentageChange: 5,
     }));
   }
 
@@ -545,10 +547,12 @@ export class LinkedinPageProvider
             date: dateStr,
           });
 
-          all['Engagement'].push({
-            total: current.totalShareStatistics.engagement || 0,
-            date: dateStr,
-          });
+          if (current.totalShareStatistics.engagement != null) {
+            all['Engagement'].push({
+              total: current.totalShareStatistics.engagement,
+              date: dateStr,
+            });
+          }
         }
         return all;
       },
@@ -585,7 +589,7 @@ export class LinkedinPageProvider
       .map(([label, data]) => ({
         label,
         data,
-        percentageChange: 0,
+        ...(label === 'Engagement' ? { unit: 'ratio' as const } : {}),
       }));
 
     return result as any;

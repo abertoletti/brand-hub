@@ -55,15 +55,24 @@ brandhub posts get ID --brand ID
 brandhub posts update --brand ID --file change.json --confirm
 brandhub links list --brand ID [--stale]
 brandhub links detach LINK:VERSION --posts ID,ID --brand ID (--dry-run | --confirm)
-brandhub calendar --brand ID [--from ISO --to ISO]
-brandhub analytics --brand ID [--channel ID] [--post ID] [--days 30]
+brandhub calendar --brand ID|unassigned [--month YYYY-MM | --from ISO --to ISO]
+  --month uses local time (e.g. TZ=Europe/Rome). The end is exclusive.
+brandhub analytics --brand ID|unassigned [--channel ID] [--post ID] [--days 7|30|60|90]
+  Social metrics. Available dates and lifetime values depend on the provider.
+  Without --channel, profiles needing reconnection return refreshNeeded: true
+  and empty metrics alongside healthy profiles. A direct profile read returns 409.
+  X reports counters for posts in the period. LinkedIn engagement uses a ratio.
+  Facebook uses up to 90 completed UTC days.
+  unassigned requires workspace-wide read access and excludes --post.
 brandhub brands update ID --website www.example.com --version N
 brandhub web status|properties|goals --brand ID
 brandhub web inspect URL --brand ID [--version N]
 brandhub web goal-save --brand ID --file goal.json
 brandhub web goal-report GOAL_ID --brand ID --goal-version N [--version N]
 brandhub web goal-archive GOAL_ID --brand ID --goal-version N --version N --brand-version N --confirm
-brandhub ga4 status|streams --brand ID
+brandhub ga4 status --brand ID [--local-only]
+  --local-only reads saved connection details without contacting Google.
+brandhub ga4 streams --brand ID
 brandhub ga4 connect STREAM_ID --brand ID --brand-version N --version N
 brandhub ga4 disconnect --brand ID --brand-version N --version N --confirm
 brandhub ga4 report --brand ID [--version N] [--group events|landing|sources|daily]
@@ -254,6 +263,7 @@ async function main(argv) {
       [
         '--confirm',
         '--cached',
+        '--local-only',
         '--csv',
         '--saved',
         '--retry',
@@ -472,7 +482,10 @@ async function main(argv) {
       items: refs(args.slice(2)),
       ...decision(),
     });
-  const brandId = (await brand(opts.brand)).id;
+  const brandId =
+    ['calendar', 'analytics'].includes(group) && opts.brand === 'unassigned'
+      ? null
+      : (await brand(opts.brand)).id;
   async function scopedInput() {
     const data = await jsonFile(opts.file);
     if (data.brandId !== undefined && data.brandId !== brandId)
@@ -554,7 +567,8 @@ async function main(argv) {
     return result;
   }
   if (group === 'ga4') {
-    if (action === 'status') return call('brandAnalyticsStatus', { brandId });
+    if (action === 'status')
+      return call('brandAnalyticsStatus', { brandId, localOnly: opts['local-only'] });
     if (action === 'streams') return call('brandAnalyticsStreams', { brandId });
     if (action === 'connect' || action === 'disconnect') {
       if (action === 'disconnect') confirm();
@@ -1007,27 +1021,54 @@ async function main(argv) {
     }
   }
   if (group === 'analytics') {
+    if (opts.post && brandId === null) throw Error('--post requires a brand ID');
     if (opts.post && !opts.channel) throw Error('--post requires --channel');
     const channels = (await call('brandChannelList')).filter(
       (c) => c.brandId === brandId && (!opts.channel || opts.channel === c.id)
     );
     if (!channels.length) throw Error('No matching channel');
+    const days = Number(opts.days || 30);
+    if (!Number.isInteger(days) || days < 1 || days > 365)
+      throw Error('Use --days with a whole number between 1 and 365');
     const results = [];
-    for (const c of channels)
-      results.push({
-        channel: c.id,
-        metrics: await call('brandAnalytics', {
+    for (const c of channels) {
+      const reconnect = { channel: c.id, refreshNeeded: true, metrics: [] };
+      if (!opts.channel && c.refreshNeeded) {
+        results.push(reconnect);
+        continue;
+      }
+      try {
+        const metrics = await call('brandAnalytics', {
           brandId,
           channelId: c.id,
-          days: Number(opts.days || 30),
+          days,
           postId: opts.post,
-        }),
-      });
+        });
+        results.push({ channel: c.id, metrics });
+      } catch (error) {
+        // A connection can expire after brandChannelList. Preserve all other
+        // errors, including access changes and explicit single-channel reads.
+        if (opts.channel || !error.message.includes('409 Ricollega il canale.'))
+          throw error;
+        results.push(reconnect);
+      }
+    }
     return results;
   }
   if (group === 'posts' && action === 'list' && opts.view)
     return call('brandPostList', { brandId, view: opts.view, page });
   if (group === 'calendar' || (group === 'posts' && action === 'list')) {
+    if (opts.month !== undefined) {
+      if (
+        opts.from !== undefined ||
+        opts.to !== undefined ||
+        !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(opts.month)
+      )
+        throw Error('Use --month YYYY-MM without --from or --to');
+      const [year, month] = opts.month.split('-').map(Number);
+      opts.from = new Date(year, month - 1, 1);
+      opts.to = new Date(year, month, 1);
+    }
     const from = new Date(
       opts.from || Date.now() - 30 * 86400000
     ).toISOString();

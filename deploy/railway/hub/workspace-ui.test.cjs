@@ -1,0 +1,521 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { createRequire } = require('node:module');
+const dep = fs.existsSync('/app/package.json')
+  ? createRequire('/app/package.json')
+  : require;
+const { JSDOM } = dep('jsdom');
+const read = (file) => fs.readFileSync(__dirname + '/public/' + file, 'utf8');
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const state = {
+  user: { id: 'owner', email: 'fixture@example.org' },
+  workspace: 'fixture',
+  brands: [
+    {
+      id: 'one',
+      data: {
+        name: 'First',
+        website: 'https://example.org',
+        channelIds: ['a', 'b'],
+      },
+    },
+    {
+      id: 'two',
+      data: {
+        name: 'Second',
+        website: 'https://example.net',
+        channelIds: ['c'],
+      },
+    },
+  ],
+  channels: [
+    { id: 'a', providerIdentifier: 'tiktok-business', name: 'A' },
+    { id: 'b', providerIdentifier: 'youtube', name: 'B' },
+    {
+      id: 'c',
+      providerIdentifier: 'instagram',
+      name: 'C',
+      refreshNeeded: true,
+    },
+    { id: 'd', providerIdentifier: 'facebook', name: 'D' },
+  ],
+  linkedPosts: [],
+};
+async function workspace(t, route, respond) {
+  const dom = new JSDOM(read('index.html'), {
+    url: 'https://hub.example.org/hub/' + route,
+    runScripts: 'outside-only',
+  });
+  const w = dom.window;
+  t.after(() => w.close());
+  const $ = (s) => w.document.querySelector(s);
+  const all = (s) => [...w.document.querySelectorAll(s)];
+  const calls = [];
+  w.scrollTo = () => {};
+  w.fetch = async (path, opts) => {
+    const url = new URL(path, w.location);
+    const input = opts.body
+      ? JSON.parse(opts.body)
+      : Object.fromEntries(url.searchParams);
+    const name = url.pathname.split('/').at(-1);
+    if (name === 'state') return { ok: true, json: () => state };
+    calls.push([name, input]);
+    return { ok: true, json: () => respond(name, input) };
+  };
+  w.eval(
+    all('script[src]')
+      .map((el) => read(el.src.split('/').at(-1)))
+      .join('\n;\n'),
+  );
+  await settle();
+  async function go(selector) {
+    const changed = new Promise((resolve) =>
+      w.addEventListener('hashchange', resolve, { once: true }),
+    );
+    $(selector).click();
+    await changed;
+    await settle();
+  }
+  return { w, $, all, calls, go };
+}
+
+test('month uses local boundaries, groups across pages and keeps the selected day through week and composer', async (t) => {
+  const tz = process.env.TZ;
+  process.env.TZ = 'Europe/Rome';
+  t.after(() => {
+    if (tz === undefined) delete process.env.TZ;
+    else process.env.TZ = tz;
+  });
+  const first = {
+    id: 'p',
+    integrationId: 'a',
+    batchId: 'batch',
+    publishDate: '2026-03-28T23:15:00Z',
+    state: 'QUEUE',
+    content: '<p>First</p>',
+  };
+  const { $, all, calls, w } = await workspace(
+    t,
+    '?month=2026-03&selected=28#calendar',
+    (_, q) =>
+      q.page === '1'
+        ? { results: [first], more: true }
+        : {
+            results: [
+              { ...first, id: 'q', integrationId: 'b' },
+              { ...first, id: 'r', publishDate: '2026-03-31T21:59:59Z' },
+            ],
+            more: false,
+          },
+  );
+  assert.equal(w.location.search, '');
+  assert.deepEqual(
+    calls.map(([, q]) => q.page),
+    ['1', '2'],
+  );
+  assert.deepEqual(calls[0][1], {
+    from: '2026-02-28T23:00:00.000Z',
+    to: '2026-03-31T22:00:00.000Z',
+    page: '1',
+  });
+  assert.equal(all('[data-day]').length, 31);
+  assert.equal($('[data-day="0"]').style.gridColumnStart, '7');
+  assert.equal($('[data-day="28"] .month-count').textContent, '1 uscita');
+  assert.equal(all('#posts .agenda-row').length, 1);
+  assert.equal(all('#posts .post-variant').length, 2);
+  assert.match(
+    $('#posts a[href^="/compose"]').href,
+    /month=2026-03&selected=28&post=p/,
+  );
+  const query = () =>
+    new URL(w.composerUrl(state.brands[0]), w.location).searchParams;
+  assert.equal(query().get('day'), '2026-03-29');
+  $('[data-switch="week"]').click();
+  assert.equal(all('[data-day]').length, 7);
+  assert.equal(query().get('selected'), '6');
+  assert.equal(query().get('day'), '2026-03-29');
+  $('[data-switch="month"]').click();
+  await settle();
+  assert.equal(query().get('day'), '2026-03-29');
+  $('#all-days').click();
+  assert.equal(all('#posts .agenda-row').length, 2);
+  assert.equal(query().has('selected'), false);
+  $('#prev').click();
+  assert.equal(all('[data-day]').length, 28);
+  assert.equal(query().get('month'), '2026-02');
+  $('#next').click();
+  assert.equal(query().get('month'), '2026-03');
+  $('#today').click();
+  assert($('[data-day][aria-current="date"]'));
+  await settle();
+});
+
+test('month navigation handles leap years and year boundaries, week remains the initial default', async (t) => {
+  const { $, all, w } = await workspace(t, '#calendar', () => ({
+    results: [],
+  }));
+  assert.equal(all('[data-day]').length, 7);
+  w.history.replaceState(null, '', '?month=2024-02&selected=29#calendar');
+  w.restoreComposerView();
+  w.calendar();
+  assert.equal(all('[data-day]').length, 29);
+  assert.equal($('[data-day][aria-pressed=true]'), null);
+  $('[data-day="28"]').click();
+  assert.equal(
+    new URL(w.composerUrl(state.brands[0]), w.location).searchParams.get('day'),
+    '2024-02-29',
+  );
+  $('#prev').click();
+  $('#prev').click();
+  assert.match($('.month').textContent, /dicembre 2023/);
+  $('#next').click();
+  assert.match($('.month').textContent, /gennaio 2024/);
+  $('[data-switch="week"]').click();
+  $('#next').click();
+  $('#next').click();
+  const before = $('[data-day="0"]').getAttribute('aria-label');
+  $('[data-switch="month"]').click();
+  $('[data-switch="week"]').click();
+  assert.equal($('[data-day="0"]').getAttribute('aria-label'), before);
+  await settle();
+});
+
+test('overview reads only local sources. Opening a report keeps its brand, period and results inside the Hub', async (t) => {
+  const { $, go, calls, all } = await workspace(
+    t,
+    '#analytics',
+    (name, input) => {
+      if (name === 'brandAnalyticsStatus')
+        return { state: 'connected', environment: 'test', propertyId: '42' };
+      if (name === 'brandSeoGoalsList')
+        return { state: 'connected', goals: [] };
+      if (name === 'a')
+        return [
+          {
+            label: 'Views (2/30 days available)',
+            data: [
+              { date: '2026-03-03', total: 7 },
+              { date: '2026-03-02', total: null },
+              { date: '2026-03-01', total: 0 },
+            ],
+          },
+          {
+            label: 'Public videos · lifetime views',
+            data: [{ date: '2026-03-04', total: 95 }],
+          },
+          { label: '<img src=x>', data: [{ date: '<img src=x>', total: 0 }] },
+          {
+            label: 'Likes',
+            data: [
+              { date: '2026-03-01', total: 3 },
+              { date: '2026-03-02', total: 5 },
+            ],
+          },
+          { label: 'Missing', data: [null, { total: false }, { total: '' }] },
+        ];
+      if (name === 'b' || name === 'd') return [];
+    },
+  );
+  assert.equal(calls.length, 4);
+  assert(
+    calls.every(
+      ([name, input]) =>
+        name === 'brandSeoGoalsList' ||
+        (name === 'brandAnalyticsStatus' && input.localOnly),
+    ),
+  );
+  assert.equal($('a[href^="/analytics"]'), null);
+  assert($('a[href="#analytics/social/unassigned"]'));
+  await go('a[href="#analytics/social/two"]');
+  assert.match($('.report-brand[open]').textContent, /Ricollega/);
+  assert.equal(calls.length, 4);
+  await go('[data-section="overview"]');
+  await go('a[href="#analytics/social/one"]');
+  assert.deepEqual(calls.at(-1), ['a', { days: '30', brandId: 'one' }]);
+  assert.equal($('.report-brand[open]').dataset.reportBrand, 'one');
+  assert.equal(all('.social-chart rect').length, 2);
+  assert.match($('.social-chart rect title').textContent, /01\/03\/2026 · 0/);
+  assert.match($('.social-report').textContent, /2 giorni su 30/);
+  assert.match(
+    $('.social-report').textContent,
+    /95Video pubblici · dall’inizio/,
+  );
+  assert.equal($('.social-report .metric-grid img'), null);
+  assert.doesNotMatch($('.social-report').textContent, /Missing/);
+  all('button.metric-item')[1].click();
+  $('[data-switch="7"]').click();
+  await settle();
+  assert.match($('.social-chart figcaption').textContent, /Mi piace/);
+  const n = calls.length;
+  await go('[data-section="stores"]');
+  assert.match($('#analytics-head').textContent, /Google Play Console/);
+  assert.equal($('#reports').hidden, true);
+  await go('[data-section="social"]');
+  assert.equal(calls.length, n);
+  assert.equal($('[data-switch="7"]').getAttribute('aria-pressed'), 'true');
+  const select = $('.social-report select');
+  select.selectedIndex = 1;
+  select.onchange();
+  await settle();
+  $('[data-switch="90"]').click();
+  await settle();
+  assert.deepEqual(calls.at(-1), ['b', { days: '90', brandId: 'one' }]);
+  assert.match($('.social-report').textContent, /Nessuna metrica/);
+  assert.equal($('.social-chart'), null);
+  await go('[data-section="overview"]');
+  await go('a[href="#analytics/social/unassigned"]');
+  assert.deepEqual(calls.at(-1), ['d', { days: '30', brandId: 'unassigned' }]);
+});
+
+test('old social links respect brand scope and reject unavailable brands without widening the filter', async (t) => {
+  const valid = await workspace(t, '?brands=one#analytics/social', () => []);
+  assert.equal(valid.all('.report-brand').length, 1);
+  assert.equal(valid.w.location.search, '');
+  const bad = await workspace(
+    t,
+    '?brands=one,unknown#analytics/social',
+    () => [],
+  );
+  assert.match(bad.$('#app').textContent, /Selezione non disponibile/);
+  assert.equal(bad.calls.length, 0);
+  assert.equal(bad.w.location.search, '');
+});
+test('Search Console and GA4 keep independent filters and share dates only within a brand', async (t) => {
+  const { report } = require('./search-report.cjs');
+  const { w, $, calls, go } = await workspace(
+    t,
+    '#analytics/search/one',
+    async (name, input) => {
+      if (name === 'brandSearchAnalytics') {
+        const data = await report(
+          async (q) =>
+            q.dataState === 'all'
+              ? { metadata: { first_incomplete_date: '2026-03-01' } }
+              : {
+                  rows: [
+                    {
+                      keys: q.dimensions?.map((k) =>
+                        k === 'date' ? q.startDate : 'test',
+                      ),
+                      impressions: 10,
+                      clicks: 1,
+                      position: 4,
+                    },
+                  ],
+                },
+          input,
+          new Date('2026-03-03T19:00:00Z'),
+        );
+        return {
+          ...data,
+          offset: 0,
+          nextCursor: input.cursor ? null : 'next',
+          rowCount: data.rows.length,
+          fetchedAt: '2026-03-03T19:00:00Z',
+        };
+      }
+      if (name === 'brandAnalyticsReport') {
+        const period = { startDate: '2026-02-01', endDate: '2026-02-28' };
+        return {
+          group: 'events',
+          dates: { current: period, previous: period },
+          timeZone: 'Europe/Rome',
+          totals: {},
+          rows: [],
+          nextOffset: input.offset ? null : 100,
+          coverage: { current: {}, previous: {} },
+        };
+      }
+      return {
+        state: 'connected',
+        goals: [],
+        version: 4,
+        keyEvents: [],
+        property: 'sc-domain:example.org',
+        scope: 'domain',
+      };
+    },
+  );
+  assert.equal(calls.length, 2);
+  assert($('[data-measure="clicks"]'));
+  const query = $('[data-area="search"] [name="query"]');
+  query.value = 'idea';
+  await go('a[href="#analytics/goals/one"]');
+  assert($('[data-create]'));
+  await go('a[href="#analytics/index/one"]');
+  assert($('[data-check]'));
+  await go('[data-section="ga4"]');
+  assert.equal(calls.at(-1)[0], 'brandAnalyticsReport');
+  const match = $('[data-report-brand="one"] [data-match-dates]');
+  assert(!match.hidden);
+  match.click();
+  await settle();
+  assert.equal(calls.at(-1)[1].startDate, '2026-02-01');
+  assert.equal(calls.at(-1)[1].endDate, '2026-02-28');
+  assert.equal(calls.at(-1)[1].query, undefined);
+  $('[data-filters]').click();
+  const country = $('[name="countryId"]');
+  country.value = 'IT';
+  country.form.requestSubmit();
+  await settle();
+  const loaded = calls.length;
+  $('[data-section="ga4"]').click();
+  await settle();
+  assert.equal(calls.length, loaded);
+  assert.equal($('[name="countryId"]').value, 'IT');
+  assert.equal($('[data-area="ga4"] [name="startDate"]').value, '2026-02-01');
+  const second = $('[data-report-brand="two"]');
+  const expanded = new Promise((resolve) =>
+    second.addEventListener('toggle', resolve, { once: true }),
+  );
+  second.querySelector('summary').click();
+  await expanded;
+  await settle();
+  assert.equal(calls.at(-1)[1].brandId, 'two');
+  assert($('[data-report-brand="two"] [data-match-dates]').hidden);
+  assert.equal(calls.at(-1)[1].startDate, undefined);
+  assert.equal(w.location.hash, '#analytics/ga4/two');
+  await go('[data-section="search"]');
+  assert.equal(calls.at(-1)[1].brandId, 'two');
+  assert.equal($('.report-brand[open]').dataset.reportBrand, 'two');
+  assert.equal($('.report-brand[open] [name="query"]').value, '');
+  const count = calls.length;
+  $('.report-tabs [aria-current]').click();
+  await settle();
+  assert.equal(calls.length, count);
+  assert.equal($('[data-page="goals"]').hash, '#analytics/goals/two');
+  await go('[data-section="stores"]');
+  await go('[data-section="ga4"]');
+  assert.equal(w.location.hash, '#analytics/ga4/two');
+  assert.equal(calls.length, count);
+  $('[data-report-brand="one"] summary').click();
+  await go('[data-section="search"]');
+  assert.equal(calls.length, count);
+  assert.equal($('.report-brand[open] [name="query"]').value, 'idea');
+  await go('[data-page="goals"]');
+  $('[data-section="search"]').click();
+  assert.equal(w.location.hash, '#analytics/goals/one');
+  assert.equal(calls.length, count);
+
+  // Both "next" buttons replace their result area while the click bubbles.
+  for (const page of ['search', 'ga4']) {
+    await go(
+      page === 'search' ? '[data-page="search"]' : '[data-section="ga4"]',
+    );
+    second.querySelector('summary').click();
+    assert.equal(w.location.hash, '#analytics/' + page + '/two');
+    const area = $(`[data-report-brand="one"] [data-area="${page}"]`);
+    if (page === 'search') area.querySelector('.web-detail').open = true;
+    area.querySelector('[data-next]').click();
+    await settle();
+    assert.equal(w.location.hash, '#analytics/' + page + '/one');
+    assert.equal(calls.at(-1)[1].brandId, 'one');
+    assert.equal($('[data-section="social"]').hash, '#analytics/social/one');
+  }
+});
+
+test('X post counters are snapshots, including cached responses with a synthetic baseline', async (t) => {
+  const { w, $, all } = await workspace(t, '#analytics/social/one', () => []);
+  const target = $('[data-social-body]').parentElement;
+  const snapshot = { date: '2026-12-22', total: '1500' };
+  w.api = async () => [
+    {
+      label: 'IMPRESSION',
+      data: [{ date: '2026-11-22', total: '0' }, snapshot],
+    },
+    {
+      label: 'QUOTE',
+      aggregation: 'postsInPeriod',
+      data: [{ ...snapshot, total: '0' }],
+    },
+  ];
+  w.socialPanel(target, {
+    b: state.brands[0],
+    channels: [{ id: 'profile', name: 'X', providerIdentifier: 'x' }],
+  });
+  await settle();
+  assert.equal($('.social-chart'), null);
+  const items = all('.social-report .metric-item');
+  assert.equal(items.length, 2);
+  assert.match(
+    items[0].textContent,
+    /Impressioni.*Totale sui post pubblicati nel periodo/,
+  );
+  assert.equal(
+    items[0].querySelector('strong').textContent,
+    Number(1500).toLocaleString('it-IT'),
+  );
+  assert.doesNotMatch(items[0].textContent, /22\/11\/2026/);
+  assert.equal(items[1].querySelector('strong').textContent, '0');
+});
+
+test('LinkedIn ratios use percentages throughout profile and post reports, Pinterest uses counts', async (t) => {
+  const { w, $, all } = await workspace(t, '#analytics/social/one', () => []);
+  const target = $('[data-social-body]').parentElement;
+  const metric = {
+    label: 'Engagement',
+    data: [
+      { date: '2026-03-01', total: 0 },
+      { date: '2026-03-02', total: 0.045 },
+    ],
+  };
+  w.api = async () => [metric];
+  w.socialPanel(target, {
+    b: state.brands[0],
+    channels: [
+      { id: 'profile', name: 'Company', providerIdentifier: 'linkedin-page' },
+    ],
+  });
+  await settle();
+  assert.match($('.metric-item').textContent, /Tasso di interazione4,5%/);
+  assert.match($('.social-chart').textContent, /4,5%/);
+  assert.match(all('rect title').at(-1).textContent, /4,5%/);
+  assert.deepEqual(
+    all('.social-values b').map((b) => b.textContent),
+    ['0%', '4,5%'],
+  );
+  assert.match(w.publicationMetric(metric, 'linkedin-page'), /4,5%/);
+  assert.match(
+    w.publicationMetric({ ...metric, unit: 'ratio' }),
+    /Tasso di interazione/,
+  );
+  const pin = w.publicationMetric(
+    { label: 'Engagement', data: [{ date: '2026-03-02', total: 45 }] },
+    'pinterest',
+  );
+  assert.match(pin, /Interazioni.*45/);
+  assert.doesNotMatch(pin, /%/);
+});
+
+test('switching reports after opening unassigned channels never sends their ID to Google', async (t) => {
+  const { w, $, calls, go } = await workspace(
+    t,
+    '#analytics/social/one',
+    (name) =>
+      name === 'brandAnalyticsStatus' ? { state: 'disconnected' } : [],
+  );
+  $('[data-report-brand="unassigned"] summary').click();
+  assert.equal(w.location.hash, '#analytics/social/unassigned');
+  assert.equal($('[data-section="ga4"]').hash, '#analytics/ga4');
+  await go('[data-section="ga4"]');
+  assert.equal(calls.at(-1)[1].brandId, 'one');
+  assert($('[data-report-brand="unassigned"]').hidden);
+});
+
+test('changing the period in a previously open panel focuses that brand before switching reports', async (t) => {
+  const { w, $, go, calls } = await workspace(
+    t,
+    '#analytics/social/one',
+    (name) =>
+      name === 'brandAnalyticsStatus' ? { state: 'disconnected' } : [],
+  );
+  $('[data-report-brand="two"] summary').click();
+  assert.equal(w.location.hash, '#analytics/social/two');
+  $('[data-report-brand="one"] [data-switch="7"]').click();
+  await settle();
+  assert.equal(w.location.hash, '#analytics/social/one');
+  await go('[data-section="ga4"]');
+  assert.equal(calls.at(-1)[1].brandId, 'one');
+  assert.equal($('.report-brand[open]').dataset.reportBrand, 'one');
+});

@@ -168,7 +168,7 @@ function Session({ query }: { query: string }) {
     if (from === 'contents' && episode && /^[a-f0-9-]{36}$/.test(episode)) {
       back.hash += '/episode/' + episode + '/publications';
     }
-    for (const key of ['week', 'selected', 'section'])
+    for (const key of ['week', 'month', 'selected', 'section'])
       if (params.has(key)) back.searchParams.set(key, params.get(key)!);
     if (result) back.searchParams.set('saved', result);
     window.location.replace(back.href);

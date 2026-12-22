@@ -90,7 +90,10 @@ async function test() {
         db.media.create({ data: { organizationId, name, path, originalName } }),
     },
     IntegrationService: {
-      checkAnalytics: async () => [{ label: 'synthetic' }],
+      checkAnalytics: async (owner, id, days) => [{
+        label: 'synthetic',
+        data: [{ date: '2026-03-01', total: owner.id === org.id && id === channel.id ? Number(days) : 0 }],
+      }],
     },
     PrismaService: db,
     AuthMiddleware: {
@@ -485,20 +488,22 @@ async function test() {
   assert.deepEqual(await call('brandMediaList', { brandId }, reader.key), []);
   const { promisify } = require('node:util');
   const exec = promisify(require('node:child_process').execFile);
-  const cli = async (...args) => {
+  const cliAs = async (key, ...args) => {
     const { stdout } = await exec(
       process.execPath,
       [__dirname + '/public/brandhub.mjs', ...args],
       {
         env: {
           ...process.env,
-          BRANDHUB_API_KEY: writer.key,
+          TZ: 'Europe/Rome',
+          BRANDHUB_API_KEY: key,
           BRANDHUB_URL: new URL(hub).origin,
         },
       },
     );
     return JSON.parse(stdout);
   };
+  const cli = (...args) => cliAs(writer.key, ...args);
   assert.equal((await cli('status')).write, true);
   assert.equal((await cli('brands', 'list')).length, 1);
   assert.equal((await cli('brands', 'get', brandId)).id, brandId);
@@ -623,6 +628,78 @@ async function test() {
     'synthetic',
   );
   await browser('/analytics/unknown?days=30', null, 404);
+  const socialInput = { brandId, channelId: ch.id, days: 90 };
+  const chart = await call('brandAnalytics', socialInput, reader.key);
+  assert.equal(chart[0].data[0].total, 90);
+  assert.deepEqual(chart, await browser(`/analytics/${ch.id}?days=90`));
+  assert.deepEqual(
+    chart,
+    (
+      await cli(
+        'analytics',
+        '--brand',
+        brandId,
+        '--channel',
+        ch.id,
+        '--days',
+        '90',
+      )
+    )[0].metrics,
+  );
+  await assert.rejects(
+    call('brandAnalytics', { ...socialInput, brandId: b.id }, reader.key),
+  );
+  const expired = await db.integration.create({
+    data: {
+      organizationId: org.id,
+      name: 'Reconnect',
+      providerIdentifier: 'instagram',
+      type: 'social',
+      token: 'fixture',
+      internalId: randomUUID(),
+      refreshNeeded: true,
+    },
+  });
+  await call('brandChannelAssign', { ...link, channelId: expired.id });
+  const mixed = await cliAs(
+    reader.key,
+    'analytics',
+    '--brand',
+    brandId,
+    '--days',
+    '90',
+  );
+  assert.equal(mixed.length, 2);
+  assert.deepEqual(
+    mixed.find((row) => row.channel === ch.id),
+    { channel: ch.id, metrics: chart },
+  );
+  assert.deepEqual(
+    mixed.find((row) => row.channel === expired.id),
+    {
+      channel: expired.id,
+      refreshNeeded: true,
+      metrics: [],
+    },
+  );
+  await assert.rejects(
+    call(
+      'brandAnalytics',
+      { ...socialInput, channelId: expired.id },
+      reader.key,
+    ),
+    /409 Ricollega il canale/,
+  );
+  await assert.rejects(
+    cliAs(reader.key, 'analytics', '--brand', brandId, '--channel', expired.id),
+    /409 Ricollega il canale/,
+  );
+  await call('brandChannelAssign', {
+    channelId: expired.id,
+    previousBrandId: brandId,
+    brandId: null,
+  });
+  await db.integration.delete({ where: { id: expired.id } });
   const day = '2026-03-01T00:00:00Z';
   const otherChannel = await db.integration.create({
     data: {
@@ -634,15 +711,6 @@ async function test() {
       internalId: randomUUID(),
     },
   });
-  await browser('/channels/assign', {
-    channelId: otherChannel.id,
-    brandId: b.id,
-  });
-  await browser(
-    '/channels/assign',
-    { channelId: otherChannel.id, brandId },
-    409,
-  );
   for (const integrationId of [ch.id, otherChannel.id]) {
     await db.post.create({
       data: {
@@ -655,6 +723,71 @@ async function test() {
       },
     });
   }
+  const workspaceReader = await createKey({ brandIds: null });
+  const unassigned = { brandId: null, channelId: otherChannel.id, days: 30 };
+  const noBrand = { brandId: null, from: day, to: '2026-03-02T00:00:00Z' };
+  const free = await call('brandCalendar', noBrand, workspaceReader.key);
+  assert.deepEqual(
+    free.map((p) => p.integrationId),
+    [otherChannel.id],
+  );
+  assert.deepEqual(
+    await cliAs(
+      workspaceReader.key,
+      'calendar',
+      '--brand',
+      'unassigned',
+      '--month',
+      '2026-03',
+    ),
+    free,
+  );
+  const freeMetrics = await call(
+    'brandAnalytics',
+    unassigned,
+    workspaceReader.key,
+  );
+  const channelUrl = '/analytics/' + otherChannel.id + '?days=30&brandId=';
+  assert.deepEqual(freeMetrics, await browser(channelUrl + 'unassigned'));
+  assert.deepEqual(
+    await cliAs(
+      workspaceReader.key,
+      'analytics',
+      '--brand',
+      'unassigned',
+      '--channel',
+      otherChannel.id,
+    ),
+    [{ channel: otherChannel.id, metrics: freeMetrics }],
+  );
+  await browser(channelUrl + brandId, null, 404);
+  await assert.rejects(call('brandCalendar', noBrand, reader.key), /403/);
+  await assert.rejects(call('brandAnalytics', unassigned, reader.key), /403/);
+  await assert.rejects(
+    call(
+      'brandAnalytics',
+      { ...unassigned, postId: free[0].id },
+      workspaceReader.key,
+    ),
+  );
+  await browser('/channels/assign', {
+    channelId: otherChannel.id,
+    brandId: b.id,
+  });
+  await browser(
+    '/channels/assign',
+    { channelId: otherChannel.id, brandId },
+    409,
+  );
+  assert.deepEqual(
+    await call('brandCalendar', noBrand, workspaceReader.key),
+    [],
+  );
+  await assert.rejects(
+    call('brandAnalytics', unassigned, workspaceReader.key),
+    /403/,
+  );
+  await browser(channelUrl + 'unassigned', null, 404);
   const source = '/composer?brand=' + brandId;
   const seed = await browser(source + '&draft=' + saved.id);
   assert.equal(seed.draft.id, saved.id);
@@ -668,6 +801,57 @@ async function test() {
   const foreignPost = await db.post.findFirstOrThrow({
     where: { integrationId: otherChannel.id },
   });
+  // March in Rome includes a DST transition. The next local midnight belongs to April.
+  const month = {
+    from: '2026-02-28T23:00:00.000Z',
+    to: '2026-03-31T22:00:00.000Z',
+  };
+  const boundaries = [];
+  for (const date of [month.from, '2026-03-31T21:59:59Z', month.to]) {
+    const item = await db.post.create({
+      data: {
+        organizationId: org.id,
+        integrationId: ch.id,
+        content: 'Boundary',
+        title: 'Calendar',
+        batchId: randomUUID(),
+        group: randomUUID(),
+        publishDate: new Date(date),
+      },
+    });
+    boundaries.push(item.id);
+  }
+  const monthly = await call(
+    'brandCalendar',
+    { brandId, ...month },
+    reader.key,
+  );
+  assert.deepEqual(
+    monthly.map((row) => row.id),
+    [boundaries[0], ownPost.id, boundaries[1]],
+  );
+  assert.deepEqual(
+    monthly,
+    (
+      await browser(
+        '/posts?' + new URLSearchParams({ ...month, brands: brandId }),
+      )
+    ).results,
+  );
+  assert.deepEqual(
+    monthly,
+    await cli('calendar', '--brand', brandId, '--month', '2026-03'),
+  );
+  await assert.rejects(
+    cli('calendar', '--brand', brandId, '--month', '2026-13'),
+  );
+  await assert.rejects(
+    cli('calendar', '--brand', brandId, '--month', '2026-03', '--to', month.to),
+  );
+  await assert.rejects(
+    call('brandCalendar', { brandId: b.id, ...month }, reader.key),
+  );
+  await db.post.deleteMany({ where: { id: { in: boundaries } } });
   assert.equal(
     (await browser(source + '&post=' + ownPost.id)).post.group,
     ownPost.group,

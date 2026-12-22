@@ -71,8 +71,10 @@ async function testInsights({
   record.goalVersion = 2;
   const gaScope = { brandId, version: 0, brandVersion };
   let gaConnection;
+  let googleReads = 0;
   try {
     oauth.request = async (opts) => {
+      googleReads++;
       if (opts.url.endsWith('index:inspect')) {
         assert.equal(opts.data.inspectionUrl, url);
         assert.equal(opts.data.siteUrl, 'sc-domain:example.org');
@@ -239,7 +241,21 @@ async function testInsights({
     );
     gaConnection = await ui('brandAnalyticsConnect', link);
     await assert.rejects(call('brandAnalyticsConnect', link, manager.key));
+    const local = { brandId, localOnly: true };
+    const before = googleReads;
+    const savedStatus = await get('brandAnalyticsStatus', local);
+    assert.deepEqual(savedStatus, gaConnection);
+    assert.deepEqual(savedStatus, await ui('brandAnalyticsStatus', local));
+    assert.deepEqual(
+      savedStatus,
+      await cli('ga4', 'status', '--brand', brandId, '--local-only')
+    );
+    await assert.rejects(
+      get('brandAnalyticsStatus', { ...local, brandId: foreignId })
+    );
+    assert.equal(googleReads, before);
     const status = await get('brandAnalyticsStatus', { brandId });
+    assert.ok(googleReads > before);
     assert.equal(status.environment, 'test');
     assert.deepEqual(status.keyEvents, ['open_store']);
     assert.deepEqual(status, await cli('ga4', 'status', '--brand', brandId));

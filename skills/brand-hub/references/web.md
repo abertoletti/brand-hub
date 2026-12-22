@@ -2,6 +2,12 @@
 
 Call `brandStatus` and `brandList` first. Use one permitted brand at a time. A Growth Analyst needs read permission on the relevant brands. No Google token, dashboard session, write or publish grant is needed to read the reports.
 
+## Analytics overview
+
+**Panoramica** reads the saved configuration without polling providers. For each authorized brand, use `brandSeoGoalsList` for the Search Console connection and active goals, and `brandAnalyticsStatus` with `{ "brandId": "ID", "localOnly": true }` or `brandhub ga4 status --brand ID --local-only` for the GA4 property, stream ID, environment, state and versions. A connected configuration can still require renewed access. Omit `localOnly` to verify Google access and fetch the time zone, stream metadata and configured key events before reading a live report. Social channel IDs and connection flags come from `brandChannelList` on the full Brand Hub client. The Web-only Growth Analyst adapter intentionally excludes social channels.
+
+**Ricerca e SEO** separates search performance, goals and URL inspection. **Traffico ed eventi** reads GA4 independently. To match a Search Console report, pass its actual current date pair to GA4 for the same brand, preserving GA4's own version and filters. Check both time zones. Compare totals from the API, with changes in session rates expressed in percentage points. **Store app** has no live App Store Connect or Google Play Console source. A website event cannot establish an install or retention.
+
 ## Site and authorization
 
 - `brandWebsiteList` takes `brandId` and returns the primary `website`, `brandVersion`, the Web connection's `version` (0 before consent), server configuration flag, state, Google property, scope and `siteId` of the active link. A domain covers subdomains too. A URL prefix covers that prefix only. Treat the state as local configuration, not proof of a working token.

@@ -125,9 +125,28 @@ async function load() {
   state = await api('/state');
   $('#user').textContent = state.user.email;
   restoreSelection();
+  // Resolve the explicit scope carried by old social chart bookmarks only
+  // against this workspace. Never fall back to all channels for a stale link.
+  const url = new URL(location.href);
+  if (url.hash === '#analytics/social' && url.searchParams.has('brands')) {
+    const ids = url.searchParams.get('brands').split(',');
+    url.searchParams.delete('brands');
+    history.replaceState(null, '', url);
+    if (!ids.every((id) => state.brands.some((b) => b.id === id))) {
+      $('#app').innerHTML = nothing(
+        'Selezione non disponibile',
+        'Uno dei brand del collegamento non è disponibile in questo workspace.',
+        '<a class="text-link" href="/hub/#analytics">Apri la panoramica</a>'
+      );
+      return;
+    }
+    setSelection(ids);
+  }
   render();
 }
 function navigate(hash) {
+  // Selecting the current report must not rebuild its forms or refetch data.
+  if ($('#analytics-nav') && location.hash === '#' + hash) return;
   if (
     dirty &&
     !confirm('Hai modifiche non salvate. Vuoi lasciarle e cambiare pagina?')
@@ -681,7 +700,10 @@ window.addEventListener('hashchange', () => {
   if (!state) return;
   dirty = false;
   if ($('#dialog').open) $('#dialog').close();
-  render();
+  // Keep independent reports and in-progress filters while navigating Analytics.
+  if ($('#analytics-nav') && /^#analytics(?:\/|$)/.test(location.hash))
+    analytics();
+  else render();
   $('#app').focus({ preventScroll: true });
   window.scrollTo(0, 0);
 });

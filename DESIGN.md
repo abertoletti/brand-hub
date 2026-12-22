@@ -213,14 +213,23 @@ Sidebar entries combine authored line SVG icons with labels. The selected route
 uses the sage surface, stronger text and `aria-current="page"`. Brand tabs keep
 the current section visible. A skip link reaches main content; route changes focus
 main content without forcing scroll. Internal link navigation respects the current
-form's unsaved-change guard. Calendar opens the existing Postiz surface, whose
-calendar and composer now share this system through the pinned-image bridge in
-`deploy/railway/hub/public/postiz-theme.css`. Their desktop rail is 224px and their
-header is 68px; below the upstream 1024px breakpoint the rail is a drawer, opened
-by the labeled menu button. This differs intentionally from Hub's in-flow mobile
-navigation. Both provide brand, connections and global-calendar destinations.
+form's unsaved-change guard. Calendar and Analytics use the Hub shell and the
+shared sidebar. The full composer returns to the original calendar view.
+
+### Analytics
+
+The overview groups saved sources by brand. Social, organic search, website
+traffic and app stores have distinct destinations. Show source-specific dates,
+coverage and filters next to the report. Keep single values separate from time
+series. Charts must also offer the exact readings. Give unavailable sources an
+explicit status, without sample data or inactive connection controls.
 
 ### Calendar and publishing composer
+
+The Hub grid starts on Monday. Week and month share a day selection, brand
+markers and an agenda. Show the grouped count and the first scheduled time
+and title in a populated month cell. Small screens keep the count and rely on
+the agenda for titles and times.
 
 Use the same warm canvas, forest actions, platform font and visible focus as Hub.
 Calendar headings use the compact-heading token. Internal dark/light preferences
@@ -234,9 +243,8 @@ beside avatars on desktop and mobile, are keyboard-operable buttons, and expose 
 destinations use both a border and a tonal change. A caption names the selection
 task and the disabled action explains the missing channel prerequisite.
 
-This bridge preserves Postiz's editor, validation, scheduling, preview and save
-handlers. It patches SSR and browser copies together and changes immutable asset
-names. It fails at build time if the pinned image's expected markers drift.
+The composer preserves Postiz's editor, validation, scheduling, preview and save
+handlers.
 Some upstream English labels, date conventions, small secondary controls and
 modal semantics remain; the shared visual style is not an accessibility
 certification or complete localization. See the calendar critique for evidence.

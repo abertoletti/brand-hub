@@ -745,7 +745,13 @@ function editorialContents(single) {
           '/analytics?brandId=' +
           e.group.brand.id,
       );
-      const output = rows.map((row) => metric(row, '', true)).join('');
+      const provider =
+        state.channels.find((c) => c.id === post.channelId)
+          ?.providerIdentifier ||
+        model.byEdition.get(post.editionId)?.row.data.provider;
+      const output = rows
+        .map((row) => publicationMetric(row, provider))
+        .join('');
       box.innerHTML = output
         ? `<div class="metric-grid">${output}</div>`
         : '<p class="small">Nessun risultato disponibile per questo post.</p>';

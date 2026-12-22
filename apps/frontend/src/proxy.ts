@@ -167,6 +167,16 @@ export async function proxy(request: NextRequest) {
     }
     // Keep callbacks, previews and deep links in the full editor.
     if (process.env.BRAND_HUB_MODULE) {
+      // Old "Grafici completi" bookmarks carried an explicit brand filter.
+      if (
+        nextUrl.pathname === '/analytics' &&
+        nextUrl.searchParams.get('editor') === '1'
+      ) {
+        const hub = new URL('/hub/#analytics/social', nextUrl.href);
+        const brands = nextUrl.searchParams.get('brands');
+        if (brands !== null) hub.searchParams.set('brands', brands);
+        return NextResponse.redirect(hub);
+      }
       const pages: Record<string, string> = {
         '/': 'calendar',
         '/launches': 'calendar',

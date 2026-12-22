@@ -214,10 +214,10 @@ function analyticsOperations(z, ga) {
   return [
     [
       'brandAnalyticsStatus',
-      'Read GA4 state, environment, verified website stream, property time zone and configured key events. Separate from Search Console.',
-      scope,
+      'Read GA4 state, environment, verified website stream, property time zone and configured key events. Use localOnly for saved configuration without contacting Google or verifying access.',
+      { ...scope, localOnly: z.boolean().optional() },
       'read',
-      (org, a) => ga.observe(org, a),
+      (org, a) => (a.localOnly ? ga.status(org, a) : ga.observe(org, a)),
     ],
     [
       'brandAnalyticsStreams',

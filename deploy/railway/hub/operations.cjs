@@ -1,6 +1,12 @@
 const { fail } = require('./domain.cjs');
 const { version: apiVersion, available } = require('./access.cjs');
-const { postList, library, assignMedia } = require('./editorial.cjs');
+const {
+  reportChannels,
+  postList,
+  postRows,
+  library,
+  assignMedia,
+} = require('./editorial.cjs');
 const { connectionService } = require('./agent-connections.cjs');
 const { mediaKind } = require('./public/plan-model.js');
 const { revision } = require('./usage.cjs');
@@ -23,12 +29,7 @@ function register(
         '.service.js')[name],
       { strict: false },
     );
-  async function channels(org, id) {
-    const brand = await store.get(org, id, 'brand');
-    return (await store.channels(org)).filter((c) =>
-      brand.data.channelIds.includes(c.id),
-    );
-  }
+  const channels = (org, id) => reportChannels(store, org, id);
   tool(
     'brandStatus',
     'Get workspace ID, agent permissions and available Brand Hub operations.',
@@ -51,41 +52,18 @@ function register(
   );
   tool(
     'brandCalendar',
-    'Read scheduled, draft and published posts for a brand by UTC time range. Up to 200 rows per page.',
+    'Read a brand calendar, including drafts and failures. Null brandId selects unassigned channels for workspace-wide readers only. Pass UTC instants of local week or month boundaries (from inclusive, to exclusive). Up to 200 variants per page. Group equal nonempty batchId, publishDate and state within one brand.',
     {
-      brandId,
+      brandId: brandId.nullable(),
       from: z.string().datetime(),
       to: z.string().datetime(),
       offset: z.number().int().min(0).optional(),
     },
     'read',
     async (org, a) => {
-      if (Date.parse(a.to) <= Date.parse(a.from))
-        fail('Intervallo non valido.');
       const ids = (await channels(org, a.brandId)).map((c) => c.id);
-      const posts = await db.post.findMany({
-        where: {
-          organizationId: org,
-          integrationId: { in: ids },
-          deletedAt: null,
-          parentPostId: null,
-          publishDate: { gte: new Date(a.from), lt: new Date(a.to) },
-        },
-        select: {
-          id: true,
-          integrationId: true,
-          state: true,
-          publishDate: true,
-          updatedAt: true,
-          intervalInDays: true,
-          content: true,
-          releaseURL: true,
-        },
-        orderBy: [{ publishDate: 'asc' }, { id: 'asc' }],
-        take: 200,
-        skip: a.offset || 0,
-      });
-      if (!posts.length) return posts;
+      const posts = await postRows(db, org, ids, a, a.offset || 0, 200);
+      if (!posts.length || a.brandId === null) return posts;
       const links = await store.list(org, 'composition', a.brandId);
       const byId = new Map(
         links.flatMap(({ data }) =>
@@ -104,18 +82,22 @@ function register(
   );
   tool(
     'brandAnalytics',
-    'Read channel metrics or metrics for a published post. Empty data means unavailable.',
+    'Read a channel or published post. Null brandId selects an unassigned channel for workspace-wide readers only. Empty data means unavailable. A profile needing reconnection returns 409. Continue with other authorized channels. X postsInPeriod is a single snapshot. LinkedIn engagement uses unit ratio. Facebook profiles use up to 90 completed UTC days.',
     {
-      brandId,
+      brandId: brandId.nullable(),
       channelId,
       postId: channelId.optional(),
       days: z.number().int().min(1).max(365),
     },
     'read',
     async (org, a) => {
-      if (!(await channels(org, a.brandId)).some((c) => c.id === a.channelId))
-        fail('Canale non associato.', 403);
+      const channel = (await channels(org, a.brandId)).find(
+        (c) => c.id === a.channelId,
+      );
+      if (!channel) fail('Canale non associato.', 403);
       if (a.postId) {
+        if (a.brandId === null)
+          fail('Seleziona un brand per i risultati del post.');
         const post = await db.post.findFirst({
           where: {
             organizationId: org,
@@ -134,6 +116,7 @@ function register(
           a.days,
         );
       }
+      if (channel.refreshNeeded) fail('Ricollega il canale.', 409);
       return service(
         'integrations/integration',
         'IntegrationService',
