@@ -51,7 +51,7 @@ Profile commands never send a request to X by default, because X can charge for 
 
 ## Web and SEO
 
-A read-only key for the selected brands is enough for the Growth Analyst. Use the same Search Console results as **Analytics → Web**. The brand's public website and the Google property have separate versions. Search data never grants a publishing channel.
+A read-only key for the selected brands is enough to read the reports. To manage SEO goals the Growth Analyst needs write access, and write on all brands to select a property or stream. Publish and purge are not needed. Use the same Search Console results as **Analytics → Web**. The brand's public website and the Google property have separate versions. Search data never grants a publishing channel.
 
 | Task | MCP | CLI after `brandhub` |
 | --- | --- | --- |
