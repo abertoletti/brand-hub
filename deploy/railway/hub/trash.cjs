@@ -386,7 +386,7 @@ function createTrash({ db, store, storage }) {
           if (link && !link.postIds.length && link.detached?.length) {
             if (link.detached.some((d) => d.published)) block('publication_history', m.id);
           } else if (kind === 'brand') {
-            if (['web-site', 'ga-site', 'web-report', 'web-history', 'web-oauth', 'profile-denial', 'store-report'].includes(m.kind)) {
+            if (['web-site', 'ga-site', 'web-report', 'web-history', 'web-oauth', 'profile-denial', 'store-report', 'store-project'].includes(m.kind)) {
               const [site] = ['web-site', 'ga-site'].includes(m.kind) ? await tx.$queryRawUnsafe('SELECT data FROM brand_hub.documents WHERE org_id=$1 AND id=$2', org, m.id) : [];
               if (site?.data.active) block('referenced', m.id);
               else (entry.derived ||= []).push(m.id);

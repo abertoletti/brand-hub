@@ -26,6 +26,22 @@ JSON
 - Compare complete windows only. Read metric definitions, attribution, `coverage`, `measured`, `unsupported` and `state`. Preserve measured zero. A missing row is unknown. Explicitly suppressed cells stay hidden. Pending, partial, empty, delayed, denied and failed imports are distinct. A failed refresh can leave a previous snapshot visible. Check its date before drawing conclusions. For missing exports, access or configuration, alert the owner. Never infer activation, cohorts or user journeys across sources.
 - If the evidence supports it, identify the largest contributing segment within one breakdown. Propose a single experiment with a primary metric, threshold and evaluation window. Otherwise state which evidence is missing.
 
+## Project assignments
+
+The owner provisions one shared reporting credential per Apple team and Play developer account on the server. An administrator uses **Gestisci progetti** under a brand, or authorizes a workspace-wide writer to perform the same operation. Growth Analyst cannot list or change assignments. Never use a publishing key for reports.
+
+1. Read `brandStoreProjects` with the active `brandId`. Check the workspace's `configured.apple` and `configured.play` flags, existing native IDs, project IDs, assignment and version. These flags describe local configuration only. Inspect source status for provider access.
+2. With the owner's selected app, call `brandStoreAssign` with `brandId`, `action`, `version` and `confirm: true`. For `create` use version 0, omit `appId` and supply `project`. Give the app a name and at least one of `appleId` or `playId`. The two-letter market and Apple report request IDs are optional. Keep all keys on the host. Store the returned stable `appId` and version.
+3. Use `edit` with `appId`, the latest project version and the complete replacement `project` for the same brand. For `unlink` and `link` omit `project`. First unlink under the current brand, then link under the chosen brand with the returned version. An unlinked project stops importing. Relinking starts fresh snapshots. The same native ID cannot appear in two projects.
+4. On 409, reread the workspace catalog and resolve the conflict before retrying. On 403, check workspace-wide write permission. After success reread `brandStoreApps` for the new source IDs and report versions, which are independent of project versions.
+
+```sh
+brandhub stores projects --brand ID
+brandhub stores assign --brand ID --file - --confirm <<'JSON'
+{"action":"create","version":0,"project":{"name":"Example","market":"IT","appleId":"123456789","appleRequests":["example-ongoing"],"playId":"org.example.app"}}
+JSON
+```
+
 ## Sync
 
 Imports run on the server. An authorized workspace-wide writer can request `brandStoreSync` with `brandId`, `sourceId` and the current `version`, including 0 before the first import. Use `brandhub stores sync --brand ID --source SOURCE_ID --version N --confirm`. Inspect the returned state and version. On concurrent work wait and read status again. Growth Analyst receives the three local reads only, even when authorized to edit Web settings.

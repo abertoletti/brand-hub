@@ -526,3 +526,45 @@
     font-size: 20px;
   }
 }
+
+.web-analytics .store-manage {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.store-manage summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.store-assignment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0 12px;
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.store-editor {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  margin-top: 16px;
+}
+.web-analytics .web-filters.store-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  margin: 0;
+}
+.store-editor label {
+  display: grid;
+  font-size: 13px;
+  min-width: 0;
+  gap: 6px;
+}
+.store-editor input {
+  min-width: 0;
+  width: 100%;
+}

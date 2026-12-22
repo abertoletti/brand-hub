@@ -70,6 +70,10 @@ brandhub web inspect URL --brand ID [--version N]
 brandhub web goal-save --brand ID --file goal.json
 brandhub web goal-report GOAL_ID --brand ID --goal-version N [--version N]
 brandhub web goal-archive GOAL_ID --brand ID --goal-version N --version N --brand-version N --confirm
+brandhub stores projects --brand ID
+brandhub stores assign --brand ID --file assignment.json --confirm
+  Requires workspace-wide write. Use action create with version 0 and project
+  or edit/link/unlink with the appId and version from stores projects.
 brandhub stores apps --brand ID
 brandhub stores status --brand ID --source ID
 brandhub stores report --brand ID --source ID --version N [--market IT] [--days 28] [--end YYYY-MM-DD]
@@ -574,6 +578,11 @@ async function main(argv) {
     return result;
   }
   if (group === 'stores') {
+    if (action === 'projects') return call('brandStoreProjects', { brandId });
+    if (action === 'assign') {
+      confirm();
+      return call('brandStoreAssign', { ...(await scopedInput()), confirm: true });
+    }
     if (action === 'apps') return call('brandStoreApps', { brandId });
     const source = { brandId, sourceId: opts.source };
     if (action === 'status') return call('brandStoreStatus', source);

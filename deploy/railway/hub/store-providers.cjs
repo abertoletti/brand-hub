@@ -78,7 +78,15 @@ async function appleAPI(fetchFn, sign, path) {
   return list;
 }
 const encode = encodeURIComponent;
-async function apple({ config, fetchFn, sign, days, cutoff, imported }) {
+async function apple({
+  config,
+  fetchFn,
+  sign,
+  days,
+  cutoff,
+  imported,
+  processing,
+}) {
   const read = (path) => appleAPI(fetchFn, sign, path);
   // Sales and Reports can read a known request directly, without listing apps.
   const requests = config.requests?.length
@@ -99,7 +107,7 @@ async function apple({ config, fetchFn, sign, days, cutoff, imported }) {
           name,
         )
           ? 'discovery'
-          : /^App Store Downloads(?:\s*[-–]?\s*Standard)?$/i.test(name)
+          : /^App (?:Store )?Downloads(?:\s*[-–]?\s*Standard)?$/i.test(name)
             ? 'downloads'
             : null;
       if (!type) continue;
@@ -123,7 +131,8 @@ async function apple({ config, fetchFn, sign, days, cutoff, imported }) {
     const segments = await read(
       'analyticsReportInstances/' + encode(id) + '/segments',
     );
-    if (!segments.length) throw stateError('pending');
+    // Keep retrying this instance without discarding complete siblings.
+    if (!segments.length) continue;
     const rows = {};
     for (const { attributes: a } of segments) {
       const url = new URL(a.url);
@@ -164,11 +173,25 @@ async function apple({ config, fetchFn, sign, days, cutoff, imported }) {
   // Old instance IDs are no longer returned. Preserve the normalized history.
   for (const id of Object.keys(imported))
     if (!jobs.has(id)) delete imported[id];
-  return ['discovery', 'downloads'].every((t) =>
-    [...jobs.values()].some((j) => j.type === t),
-  )
-    ? null
-    : 'partial';
+  if (!Object.keys(imported).length) throw stateError('pending');
+  let issue = null;
+  for (const type of ['discovery', 'downloads']) {
+    const finished = [],
+      missing = [];
+    for (const [id, job] of jobs) {
+      if (job.type !== type) continue;
+      (imported[id] === job.processingDate ? finished : missing).push(
+        job.processingDate,
+      );
+    }
+    if (!finished.length || missing.length) issue = 'partial';
+    // A newer batch may contain no corrections for an earlier day. An
+    // unfinished batch, however, must never advance the completeness window.
+    if (finished.length) processing[type] = finished.sort().at(-1);
+    if (missing.length && processing[type] >= missing.sort()[0])
+      processing[type] = shift(missing[0], -1);
+  }
+  return issue;
 }
 async function play({ config, fetchFn, token, days, cutoff, date }) {
   const months = new Set();
@@ -223,6 +246,7 @@ async function download(source, previous, { file, dep, now, fetchFn = fetch }) {
     cutoff,
     days: structuredClone(previous.days || {}),
     imported: { ...previous.imported },
+    processing: { ...previous.processing },
   };
   let issue;
   if (source.store === 'apple') {
@@ -254,6 +278,11 @@ async function download(source, previous, { file, dep, now, fetchFn = fetch }) {
   }
   for (const table of Object.values(ctx.days))
     for (const d of Object.keys(table)) if (d < cutoff) delete table[d];
-  return { days: ctx.days, imported: ctx.imported, error: issue };
+  return {
+    days: ctx.days,
+    imported: ctx.imported,
+    processing: ctx.processing,
+    error: issue,
+  };
 }
 module.exports = { download, apple, play, appleAPI };

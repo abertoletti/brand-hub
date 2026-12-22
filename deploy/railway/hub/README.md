@@ -89,8 +89,9 @@ retain their filters until the user leaves Analytics or changes brand scope.
 Opening a brand panel updates the current report URL and links to other reports.
 Re-selecting the active tab preserves the current panel without refetching.
 `#analytics/stores` reads local app snapshots and compares equal periods.
-The owner configures the app allowlist and private keys on the [host](../../mac-mini/STORES.md).
-The [store skill](../../../skills/brand-hub/references/stores.md) covers the four operations.
+The owner configures one reporting credential per store and workspace on the [host](../../mac-mini/STORES.md).
+An administrator links the Apple ID and Android package to a brand using **Gestisci progetti**.
+The [store skill](../../../skills/brand-hub/references/stores.md) covers the six operations.
 A source refresh uses an optimistic document version and replaces complete batches.
 Brand purge removes derived snapshots. Removing a binding immediately hides its reports.
 

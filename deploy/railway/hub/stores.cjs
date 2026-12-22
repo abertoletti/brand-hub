@@ -1,5 +1,8 @@
-const fs = require('node:fs/promises');
-const { createHash } = require('node:crypto');
+const {
+  configFile,
+  projectAccess,
+  projectFields,
+} = require('./store-projects.cjs');
 const { fail } = require('./domain.cjs');
 const { admin } = require('./access.cjs');
 const { download } = require('./store-providers.cjs');
@@ -9,116 +12,6 @@ const kind = 'store-report';
 const running = new Set();
 const stale = () =>
   fail('Report aggiornato. Rileggi le app e usa la versione corrente.', 409);
-const configFile = () =>
-  process.env.BRAND_HUB_STORES_FILE || '/run/brand-hub-stores/stores.json';
-
-// A credential can see more apps than a workspace. Only the operator's explicit
-// workspace/brand/native ID bindings are eligible, never an ID from a request.
-async function bindings(file, z) {
-  let text;
-  try {
-    text = await fs.readFile(file, 'utf8');
-  } catch (e) {
-    if (e.code === 'ENOENT' && !process.env.BRAND_HUB_STORES_FILE) return [];
-    fail('Configurazione store non leggibile.', 409);
-  }
-  const key = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/);
-  const schema = z
-    .array(
-      z
-        .object({
-          workspace: z.string().min(1).max(128),
-          brandId: z.string().uuid(),
-          appId: key,
-          name: z.string().trim().min(1).max(100),
-          market: z
-            .string()
-            .regex(/^[A-Z]{2}$/)
-            .optional(),
-          apple: z
-            .object({
-              id: z.string().regex(/^[1-9]\d{4,18}$/),
-              issuerId: z.string().uuid(),
-              keyId: z.string().regex(/^[A-Z0-9]{10}$/),
-              key,
-              requests: z
-                .array(z.string().regex(/^[A-Za-z0-9-]{1,128}$/))
-                .max(8)
-                .optional(),
-            })
-            .strict()
-            .optional(),
-          play: z
-            .object({
-              id: z
-                .string()
-                .max(200)
-                .regex(/^[a-zA-Z]\w*(?:\.[a-zA-Z]\w*)+$/),
-              bucket: z.string().regex(/^pubsite_prod_(?:rev_)?\d+$/),
-              key,
-              timeZone: z.string().max(80).optional(),
-            })
-            .strict()
-            .optional(),
-        })
-        .strict(),
-    )
-    .max(100);
-  try {
-    const apps = schema.parse(JSON.parse(text));
-    const used = new Set();
-    function unique(id) {
-      if (used.has(id)) throw Error();
-      used.add(id);
-    }
-    const sources = [];
-    for (const entry of apps) {
-      const { workspace, brandId, appId, name, market } = entry;
-      unique(JSON.stringify([workspace, brandId, appId]));
-      if (!entry.apple && !entry.play) throw Error();
-      for (const store of ['apple', 'play']) {
-        const config = entry[store];
-        if (!config) continue;
-        unique(store + '-' + config.id);
-        const timeZone =
-          store === 'apple' ? 'UTC' : config.timeZone || 'America/Los_Angeles';
-        new Intl.DateTimeFormat('it', { timeZone });
-        const sourceId = createHash('sha256')
-          .update(
-            JSON.stringify([
-              workspace,
-              brandId,
-              appId,
-              store,
-              config.id,
-              config.bucket || config.issuerId,
-              timeZone,
-            ]),
-          )
-          .digest('hex')
-          .slice(0, 32);
-        sources.push({
-          workspace,
-          brandId,
-          appId,
-          name,
-          market,
-          store,
-          nativeId: config.id,
-          timeZone,
-          sourceId,
-          config,
-        });
-      }
-    }
-    return sources;
-  } catch {
-    fail(
-      'Configurazione store non valida. Verifica campi e associazioni duplicate.',
-      409,
-    );
-  }
-}
 
 function createStores({
   store,
@@ -127,13 +20,7 @@ function createStores({
   fetchReports = download,
   clock = () => new Date(),
 }) {
-  const readConfig = () => bindings(configFile(), dep('zod').z);
-  async function scope(org, brandId) {
-    await store.get(org, brandId, 'brand');
-    return (await readConfig()).filter(
-      (r) => r.workspace === org && r.brandId === brandId,
-    );
-  }
+  const { projects, assign, scope, linked } = projectAccess({ store, db, dep });
   async function load(source) {
     const { workspace, config, ...info } = source;
     let row;
@@ -216,7 +103,14 @@ function createStores({
         next = { ...data, error };
       }
       Object.assign(next, { brandId, sourceId, lastAttempt });
-      if (!(await readConfig()).some((s) => s.sourceId === sourceId)) stale();
+      if (
+        !(await scope(org, brandId)).some(
+          (s) =>
+            s.sourceId === sourceId &&
+            s.projectVersion === source.projectVersion,
+        )
+      )
+        stale();
       const id = 'stores/' + sourceId;
       await db.$transaction(async (tx) => {
         const [brand] = await tx.$queryRawUnsafe(
@@ -225,6 +119,14 @@ function createStores({
           brandId,
         );
         if (!brand) fail('Brand non disponibile.', 404);
+        const [project] = await tx.$queryRawUnsafe(
+          "SELECT id FROM brand_hub.documents WHERE org_id=$1 AND id=$2 AND kind='store-project' AND version=$3 AND data->>'brandId'=$4 FOR UPDATE",
+          org,
+          source.appId,
+          source.projectVersion,
+          brandId,
+        );
+        if (!project) stale();
         if (version) await store.save(org, id, kind, next, version, tx);
         else if (!(await store.create(org, id, kind, next, tx))) stale();
       });
@@ -234,7 +136,7 @@ function createStores({
     }
   }
   async function refresh() {
-    for (const source of await readConfig()) {
+    for (const source of await linked()) {
       try {
         const { status } = await load(source);
         const interval = status.state === 'ready' ? 24 : 6;
@@ -254,6 +156,8 @@ function createStores({
     }
   }
   return {
+    projects,
+    assign,
     apps,
     sync,
     refresh,
@@ -270,6 +174,27 @@ function storeOperations(z, api) {
   const source = { ...brand, sourceId: z.string().regex(/^[a-f0-9]{32}$/) };
   const versioned = { ...source, version: z.number().int().nonnegative() };
   return [
+    [
+      'brandStoreProjects',
+      'List workspace store projects, assignments, versions and configured providers. Requires workspace-wide write.',
+      brand,
+      'read',
+      api.projects,
+    ],
+    [
+      'brandStoreAssign',
+      'Create or edit a project with native IDs, unlink from this brand, or link a detached project. Requires workspace-wide write. Use version 0 for creation, otherwise appId and version from brandStoreProjects.',
+      {
+        ...brand,
+        action: z.enum(['create', 'edit', 'link', 'unlink']),
+        appId: z.string().uuid().optional(),
+        version: z.number().int().nonnegative(),
+        project: projectFields(z).optional(),
+        confirm: z.literal(true),
+      },
+      'update',
+      api.assign,
+    ],
     [
       'brandStoreApps',
       'List linked apps, store IDs, markets, versions, last sync and availability for one brand. Local read.',
@@ -324,7 +249,7 @@ function mountStores(runtime) {
     router.post(
       '/api/stores/' + name,
       wrap(async (req, res) => {
-        if (mode !== 'read' && !admin(req))
+        if ((mode !== 'read' || name === 'brandStoreProjects') && !admin(req))
           fail('Accesso riservato agli amministratori.', 403);
         const input = z.object(fields).strict().safeParse(req.body);
         if (!input.success) fail('Verifica i parametri del report store.');
@@ -332,6 +257,7 @@ function mountStores(runtime) {
       }),
     );
   }
+  if (process.env.BRAND_HUB_TEST_DB === 'disposable') return;
   const tick = () =>
     api
       .refresh()
@@ -339,4 +265,4 @@ function mountStores(runtime) {
   setTimeout(tick, 15000).unref();
   setInterval(tick, 3600000).unref();
 }
-module.exports = { bindings, createStores, storeOperations, mountStores };
+module.exports = { createStores, storeOperations, mountStores };

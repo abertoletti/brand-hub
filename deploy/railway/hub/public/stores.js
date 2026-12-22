@@ -17,6 +17,7 @@ const storeStates = {
   error: 'Errore di sincronizzazione',
   suppressed: 'Dato protetto per privacy',
   zero_denominator: 'Nessun visitatore idoneo',
+  previous_zero_denominator: 'Nessun visitatore idoneo nel periodo precedente',
   unsupported: 'Metrica non supportata',
 };
 const storeGroups = {
@@ -74,7 +75,7 @@ function storeCards(report) {
     .map((m) => {
       const ratio = m.unit === 'ratio';
       return `<div><span>${esc(m.label)}</span><strong>${storeValue(m.current, ratio)}</strong>
-    <small>${m.delta !== null ? storeValue(m.delta, ratio, true) + ' · prima ' + storeValue(m.previous, ratio) : esc(storeStates[m.state]) + ' · ' + m.measured[0] + '/' + report.applied.days + ' giorni'}</small></div>`;
+    <small>${m.delta !== null ? storeValue(m.delta, ratio, true) + ' · prima ' + storeValue(m.previous, ratio) : esc(storeStates[m.state]) + ' · ' + m.measured[0] + '/' + report.applied.days + ' giorni · prima ' + m.measured[1] + '/' + report.applied.days}</small></div>`;
     })
     .join('')}</div>
   ${report.applied.group === 'day' && report.totalRows === report.rows.length && primary.current !== null ? storeTrend(report, primary) : ''}
@@ -130,8 +131,20 @@ async function storePanel(el, brandId) {
     try {
       const data = await storeCall('brandStoreApps', { brandId });
       if (n !== serial) return;
-      el.innerHTML = title + '<div data-setup></div>';
+      el.innerHTML =
+        title +
+        (state.canManageTeam
+          ? '<details class="store-manage"><summary>Gestisci progetti</summary><div data-projects></div></details>'
+          : '') +
+        '<div data-setup></div>';
       find('[data-refresh]').onclick = load;
+      const manage = find('.store-manage');
+      if (manage)
+        manage.ontoggle = () => {
+          const target = manage.querySelector('[data-projects]');
+          if (manage.open && !target.childNodes.length)
+            manageStoreProjects(target, brandId, load);
+        };
       if (!data.apps.length) {
         find('[data-setup]').innerHTML =
           `<div class="store-list">${names.map(empty).join('')}</div>`;
@@ -265,7 +278,17 @@ async function storePanel(el, brandId) {
                   if (seq === serial) {
                     sync.disabled = false;
                     sync.textContent = 'Sincronizza ora';
-                    showError(body, e, load);
+                    showError(
+                      body,
+                      ['SyntaxError', 'TypeError', 'AbortError'].includes(
+                        e.name,
+                      )
+                        ? Error(
+                            'Esito della sincronizzazione incerto. Aggiorna lo stato prima di riprovare.',
+                          )
+                        : e,
+                      load,
+                    );
                   }
                 }
               };
@@ -311,4 +334,141 @@ async function storePanel(el, brandId) {
     }
   }
   await load();
+}
+
+// The catalog is only available to administrators. Brand readers receive
+// materialized reports and never see other brands' or unassigned projects.
+async function manageStoreProjects(box, brandId, reload) {
+  box.textContent = 'Lettura dei progetti…';
+  const retry = () => manageStoreProjects(box, brandId, reload);
+  let result;
+  try {
+    result = await storeCall('brandStoreProjects', { brandId });
+  } catch (e) {
+    return showError(box, e, retry);
+  }
+  const { projects, configured } = result;
+  const brandName = (id) =>
+    state.brands.find((b) => b.id === id)?.data.name || 'Brand archiviato';
+  const available = projects.filter((p) => !p.brandId || p.brandId === brandId);
+  const providers = Object.entries(storeNames)
+    .map(
+      ([k, name]) =>
+        name + ' · ' + (configured[k] ? 'configurato' : 'da configurare'),
+    )
+    .join('   /   ');
+  box.innerHTML = `<p class="web-meta">${esc(providers)}</p>
+    <p>Le credenziali di lettura sono condivise nel workspace. Solo il brand collegato vede i report di un progetto.</p>
+    <div data-project-list></div>
+    <button class="text-link" type="button" data-new-project>+ Registra progetto</button>
+    <div data-editor></div><div role="status" data-feedback></div>`;
+  const editor = box.querySelector('[data-editor]');
+  const feedback = box.querySelector('[data-feedback]');
+  let busy = false;
+  async function save(action, item, project) {
+    if (busy) return;
+    busy = true;
+    feedback.textContent = 'Salvataggio…';
+    try {
+      await storeCall('brandStoreAssign', {
+        brandId,
+        action,
+        appId: item?.appId,
+        version: item?.version ?? 0,
+        project,
+        confirm: true,
+      });
+      await reload();
+      toast(
+        action === 'unlink'
+          ? 'Progetto scollegato. Ora puoi assegnarlo a un altro brand.'
+          : 'Progetto collegato a ' + brandName(brandId) + '.',
+      );
+    } catch (error) {
+      showError(feedback, error, retry);
+    } finally {
+      busy = false;
+    }
+  }
+  function edit(item) {
+    const p = item?.project || {};
+    editor.innerHTML = `<form class="store-editor">
+      <strong>${item ? 'Modifica progetto' : 'Nuovo progetto'} · ${esc(brandName(brandId))}</strong>
+      <div class="web-filters store-fields">
+        <label>Nome progetto<input name="name" required maxlength="100" value="${esc(p.name || '')}"></label>
+        <label>Mercato iniziale<input name="market" maxlength="2" placeholder="IT" value="${esc(p.market || '')}"></label>
+        <label>ID Apple<input name="appleId" inputmode="numeric" placeholder="ID numerico" value="${esc(p.appleId || '')}"></label>
+        <label>Pacchetto Android<input name="playId" placeholder="it.esempio.app" value="${esc(p.playId || '')}"></label>
+      </div>
+      <label>ID richieste Analytics Apple (facoltativi)<input name="requests" placeholder="ID ricorrente, ID storico" value="${esc((p.appleRequests || []).join(', '))}"></label>
+      <small>Compila almeno uno dei due store. Usa solo identificativi pubblici dell’app e ID delle richieste. Le chiavi rimangono sul server.</small>
+      <div class="web-actions"><button type="submit" class="btn">${item ? 'Salva modifiche' : 'Collega al brand'}</button>
+      <button type="button" class="text-link" data-cancel>Annulla</button></div></form>`;
+    const form = editor.querySelector('form');
+    form.elements.namedItem('name').focus();
+    form.querySelector('[data-cancel]').onclick = () =>
+      editor.replaceChildren();
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const value = (k) => form.elements.namedItem(k).value.trim() || undefined;
+      const project = {
+        name: value('name'),
+        market: value('market')?.toUpperCase(),
+        appleId: value('appleId'),
+        playId: value('playId'),
+        appleRequests: value('requests')
+          ?.split(/[,\s]+/)
+          .filter(Boolean),
+      };
+      if (!project.appleId && !project.playId) {
+        feedback.textContent = 'Inserisci un ID Apple o un pacchetto Android.';
+        return;
+      }
+      if (
+        item &&
+        (p.appleId !== project.appleId || p.playId !== project.playId) &&
+        !confirm(
+          'I report delle app sostituite non saranno più visibili. Salvare i nuovi ID?',
+        )
+      )
+        return;
+      save(item ? 'edit' : 'create', item, project);
+    };
+  }
+  box.querySelector('[data-new-project]').onclick = () => edit();
+  for (const item of available) {
+    const p = item.project;
+    const row = document.createElement('div');
+    row.className = 'store-assignment';
+    row.innerHTML = `<div><strong>${esc(p.name)}</strong> · ${item.brandId ? 'Collegato' : 'Disponibile'}<br>
+      <small>${esc([p.appleId, p.playId].filter(Boolean).join(' · '))}</small></div>
+      <div class="web-actions">${item.brandId ? '<button class="text-link" data-edit>Modifica</button><button class="text-link" data-unlink>Scollega</button>' : '<button class="text-link" data-link>Collega al brand</button>'}</div>`;
+    if (item.brandId) {
+      row.querySelector('[data-edit]').onclick = () => edit(item);
+      row.querySelector('[data-unlink]').onclick = () => {
+        if (
+          confirm(
+            'Scollegare ' +
+              p.name +
+              ' da ' +
+              brandName(brandId) +
+              '? I report verranno nascosti.',
+          )
+        )
+          save('unlink', item);
+      };
+    } else row.querySelector('[data-link]').onclick = () => save('link', item);
+    box.querySelector('[data-project-list]').append(row);
+  }
+  const elsewhere = projects.filter((p) => p.brandId && p.brandId !== brandId);
+  if (elsewhere.length) {
+    const info = document.createElement('p');
+    info.className = 'web-meta';
+    info.textContent =
+      'Per spostare un progetto scollegalo prima dal brand attuale. ' +
+      elsewhere
+        .map((p) => p.project.name + ' → ' + brandName(p.brandId))
+        .join(' · ');
+    box.append(info);
+  }
 }

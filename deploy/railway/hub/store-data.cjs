@@ -60,7 +60,7 @@ function* records(buffer, separator, required) {
             v
               .toLowerCase()
               .replace(/\s+/g, ' ')
-              .replace(/^country\/region$/, 'country'),
+              .replace(/^country\s*\/\s*region$/, 'country'),
           );
           if (
             new Set(header).size !== header.length ||
@@ -230,7 +230,11 @@ function describe(source, data, now) {
     const dates = Object.keys(days[type] || {}).sort();
     const lag =
       source.store === 'play' ? playLag : type === 'discovery' ? 3 : 2;
-    const cutoff = shift(asOf, -lag);
+    const processingDate = data.processing?.[type];
+    const cutoff = shift(
+      processingDate && processingDate < asOf ? processingDate : asOf,
+      -lag,
+    );
     for (const day of dates)
       for (const r of days[type][day].rows) markets.add(r.market);
     available[type] = {
@@ -240,6 +244,7 @@ function describe(source, data, now) {
         dates.filter((d) => d <= cutoff && !days[type][d].provisional).at(-1) ||
         null,
       cutoff,
+      expectedThrough: shift(date, -lag),
     };
   }
   const ends = Object.values(available)
@@ -254,7 +259,8 @@ function describe(source, data, now) {
       Object.values(available).some(
         (t) =>
           t.latest &&
-          (t.latest < t.cutoff ||
+          (t.cutoff < t.expectedThrough ||
+            t.latest < t.cutoff ||
             (t.completeThrough && t.completeThrough < t.cutoff)),
       ));
   const state =
@@ -305,13 +311,8 @@ function summarize(list, keys) {
   return totals;
 }
 function buildReport(status, data, input) {
-  const {
-    market: country,
-    days = 28,
-    group = 'day',
-    offset = 0,
-    limit = 30,
-  } = input;
+  const { days = 28, group = 'day', offset = 0, limit = 30 } = input;
+  const country = input.market ? market(input.market) : null;
   const { store, filters } = status;
   const traffic = store === 'play' && !['day', 'market'].includes(group);
   if (!filters.groups.includes(group))
@@ -409,9 +410,11 @@ function buildReport(status, data, input) {
         ? 'suppressed'
         : k === 'conversion' && current.visitors === 0
           ? 'zero_denominator'
-          : current[k] === null
-            ? 'empty'
-            : 'partial';
+          : k === 'conversion' && previous.visitors === 0
+            ? 'previous_zero_denominator'
+            : current[k] === null
+              ? 'empty'
+              : 'partial';
     return {
       key: k,
       label: definitions[k][0],
@@ -477,6 +480,7 @@ function buildReport(status, data, input) {
   };
 }
 module.exports = {
+  normalizeMarket: market,
   playLag,
   iso,
   shift,

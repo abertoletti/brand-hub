@@ -9,7 +9,7 @@ const admin = (req) =>
 const allowed = (auth, id) =>
   auth.brandIds === null || auth.brandIds.includes(id);
 const workspaceOperations = [
-  'brandStoreSync',
+  'brandStoreProjects', 'brandStoreAssign', 'brandStoreSync',
   'brandCreate', 'brandChannelAssign', 'brandMediaAssign', 'brandConnectionList',
   'brandConnectionRefresh', 'brandConnectionAssign',
   'brandSearchProperties', 'brandSearchConnect', 'brandAnalyticsStreams', 'brandAnalyticsConnect',

@@ -62,6 +62,7 @@ For all profiles, `brandhub analytics --brand ID --days 30` returns the availabl
 
 | Task | MCP | CLI after `brandhub` |
 | --- | --- | --- |
+| List and assign store projects with workspace-wide write | `brandStoreProjects`, `brandStoreAssign` | `stores projects --brand ID`, `stores assign --brand ID --file assignment.json --confirm` |
 | Discover store sources and coverage | `brandStoreApps`, `brandStoreStatus` | `stores apps --brand ID`, `stores status --brand ID --source SOURCE_ID` |
 | Compare complete store periods | `brandStoreReport` | `stores report --brand ID --source SOURCE_ID --version N --days 28 --market IT` |
 | Import one source with workspace-wide write | `brandStoreSync` | `stores sync --brand ID --source SOURCE_ID --version N --confirm` |

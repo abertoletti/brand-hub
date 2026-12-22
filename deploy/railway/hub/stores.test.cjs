@@ -57,6 +57,7 @@ function appleFixture() {
     sign: () => 'signed',
     days: {},
     imported: {},
+    processing: {},
     cutoff: '2025-01-01',
     gets: 0,
   };
@@ -113,7 +114,11 @@ test('Apple reads all pages and segments, replaces corrected dates, excludes eve
   assert.equal(ctx.gets, 4);
   await apple(ctx);
   assert.equal(ctx.gets, 4);
-  const data = { days: ctx.days, lastSuccess: instant.toISOString() };
+  const data = {
+    days: ctx.days,
+    processing: ctx.processing,
+    lastSuccess: instant.toISOString(),
+  };
   const status = describe(ios, data, instant);
   assert.equal(status.completeThrough, '2026-03-10');
   assert.equal(status.state, 'delayed');
@@ -344,11 +349,7 @@ test('scheduled refresh skips fresh sources, retries after a failure, and never 
   const brandId = '11111111-2222-4333-a444-555555555555';
   const binding = {
     workspace: 'one',
-    brandId,
-    appId: 'sample',
-    name: 'Sample',
     play: {
-      id: android.nativeId,
       bucket: 'pubsite_prod_rev_123456',
       key: 'test.json',
     },
@@ -358,6 +359,22 @@ test('scheduled refresh skips fresh sources, retries after a failure, and never 
   let calls = 0,
     now = instant;
   const store = {
+    async list(org, kind) {
+      assert.equal(kind, 'store-project');
+      return org === 'one'
+        ? [
+            {
+              id: 'sample',
+              version: 1,
+              data: {
+                brandId,
+                assignment: 'fixture',
+                project: { name: 'Sample', playId: android.nativeId },
+              },
+            },
+          ]
+        : [];
+    },
     async get(org, id) {
       if (id === brandId) return { id };
       if (items.has(id)) return items.get(id);
@@ -414,14 +431,93 @@ test('scheduled refresh skips fresh sources, retries after a failure, and never 
   assert.equal((await api.apps('other', { brandId })).state, 'disconnected');
   await fs.writeFile(
     file,
-    JSON.stringify([
-      binding,
-      { ...binding, brandId: '11111111-2222-4333-a444-555555555556' },
-    ]),
+    JSON.stringify([binding, { ...binding, workspace: 'two' }]),
   );
   await assert.rejects(api.apps('one', { brandId }), /Configurazione/);
   await fs.writeFile(file, '[]');
   await api.refresh();
   assert.equal(calls, 2);
   assert.equal((await api.apps('one', { brandId })).state, 'disconnected');
+});
+
+test('late Apple reports use the last processing date and retry only an empty instance', async () => {
+  const ctx = appleFixture();
+  const original = ctx.fetchFn;
+  let ready = false;
+  ctx.fetchFn = async (path, init) => {
+    const u = new URL(path);
+    if (u.pathname.endsWith('/late/segments')) {
+      return Response.json({
+        data: ready
+          ? [
+              {
+                attributes: {
+                  url: 'https://reports.s3.us-east-1.amazonaws.com/d2',
+                },
+              },
+            ]
+          : [],
+      });
+    }
+    const res = await original(path, init);
+    if (!u.pathname.endsWith('/D/instances')) return res;
+    const page = await res.json();
+    page.data.push({
+      id: 'late',
+      attributes: { processingDate: '2026-03-14', granularity: 'DAILY' },
+    });
+    return Response.json(page);
+  };
+  const report = () => {
+    const data = {
+      days: ctx.days,
+      processing: ctx.processing,
+      lastSuccess: instant.toISOString(),
+    };
+    return buildReport(describe(ios, data, instant), data, {
+      days: 1,
+      endDate: '2026-03-11',
+      market: 'IT',
+    });
+  };
+  assert.equal(await apple(ctx), 'partial');
+  assert.equal(ctx.gets, 4);
+  assert(!('late' in ctx.imported));
+  assert.equal(report().available.discovery.completeThrough, '2026-03-10');
+  assert.equal(report().coverage.current.discovery.final, false);
+  assert.equal(report().metrics[0].delta, null);
+  ready = true;
+  assert.equal(await apple(ctx), null);
+  assert.equal(ctx.gets, 5);
+  assert.equal(report().coverage.current.discovery.final, true);
+  assert.equal(report().metrics[0].delta, 5);
+});
+
+test('UK and GB filters match the Play export and zero visitors in the previous period are explicit', () => {
+  const rows = {};
+  playRows(
+    rows,
+    Buffer.from(
+      header.replace('Country/region', 'Country / region') +
+        '2026-03-09,org.example.app,UK,12,3,0.25\n2026-03-08,org.example.app,UK,0,0,0',
+    ),
+    android.nativeId,
+    'country',
+    '202603',
+  );
+  const data = {
+    days: {
+      country: Object.fromEntries(
+        Object.entries(rows).map(([d, m]) => [d, { rows: [...m.values()] }]),
+      ),
+    },
+    lastSuccess: instant.toISOString(),
+  };
+  const report = (market) =>
+    buildReport(describe(android, data, instant), data, { market, days: 1 });
+  assert.deepEqual(report('UK'), report('GB'));
+  assert.equal(report('UK').applied.market, 'GB');
+  assert.equal(report('UK').metrics[2].state, 'previous_zero_denominator');
+  assert.equal(report('UK').metrics[2].current, 0.25);
+  assert.equal(report('UK').metrics[2].delta, null);
 });

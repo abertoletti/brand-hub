@@ -41,7 +41,9 @@ function appleResponse(url, init, endDate) {
     );
   const type = url.pathname.split('/')[3];
   if (url.pathname.endsWith('/instances'))
-    return list(entry(type, { processingDate: endDate, granularity: 'DAILY' }));
+    return list(
+      entry(type, { processingDate: shift(endDate, 3), granularity: 'DAILY' }),
+    );
   assert(url.pathname.endsWith('/segments'));
   return list(entry(type, { url: 'https://fixture.s3.amazonaws.com/' + type }));
 }
@@ -65,21 +67,14 @@ async function testStores({
   const config = [
     {
       workspace,
-      brandId,
-      appId: 'example',
-      market: 'IT',
-      name: 'Sample',
       play: {
-        id: 'org.example.app',
         bucket: 'pubsite_prod_rev_12345',
         key: 'service.json',
       },
       apple: {
-        id: '123456789',
         issuerId: '12345678-2222-4333-a444-555555555555',
         keyId: 'EXAMPLE123',
         key: 'key.p8',
-        requests: ['ongoing'],
       },
     },
   ];
@@ -140,6 +135,92 @@ async function testStores({
       return new Response(Buffer.from('\ufeff' + csv.join('\r\n'), 'utf16le'));
     };
     const catalog = async () => call('brandStoreApps', { brandId }, reader.key);
+    const create = {
+      brandId,
+      action: 'create',
+      version: 0,
+      confirm: true,
+      project: {
+        name: 'Sample',
+        market: 'IT',
+        appleId: '123456789',
+        appleRequests: ['ongoing'],
+        playId: 'org.example.app',
+      },
+    };
+    assert.equal((await catalog()).state, 'disconnected');
+    for (const key of [reader.key, writer.key]) {
+      await assert.rejects(call('brandStoreProjects', { brandId }, key));
+      await assert.rejects(call('brandStoreAssign', create, key));
+    }
+    const input = join(root, 'assignment.json');
+    await fs.writeFile(input, JSON.stringify(create));
+    await assert.rejects(
+      cliAs(
+        manager.key,
+        'stores',
+        'assign',
+        '--brand',
+        brandId,
+        '--file',
+        input,
+      ),
+      /confirm/,
+    );
+    const project = await cliAs(
+      manager.key,
+      'stores',
+      'assign',
+      '--brand',
+      brandId,
+      '--file',
+      input,
+      '--confirm',
+    );
+    assert.equal(project.version, 1);
+    const projects = await call('brandStoreProjects', { brandId }, manager.key);
+    assert.deepEqual(
+      projects,
+      await browser('/stores/brandStoreProjects', { brandId }),
+    );
+    assert.deepEqual(
+      projects,
+      await cliAs(manager.key, 'stores', 'projects', '--brand', brandId),
+    );
+    assert.deepEqual(projects.projects, [project]);
+    assert.deepEqual(projects.configured, { apple: true, play: true });
+    assert(!JSON.stringify(projects).includes('pubsite_prod_'));
+    await assert.rejects(
+      call('brandStoreAssign', { ...create, brandId: foreignId }, manager.key),
+      /409/,
+    );
+    const other = await call(
+      'brandStoreAssign',
+      {
+        ...create,
+        brandId: foreignId,
+        project: {
+          name: 'Second',
+          appleId: '555555555',
+          playId: 'org.example.two',
+        },
+      },
+      manager.key,
+    );
+    const second = await call(
+      'brandStoreApps',
+      { brandId: foreignId },
+      manager.key,
+    );
+    assert.equal(second.apps[0].sources.length, 2);
+    assert.equal(second.apps[0].appId, other.appId);
+    await browser('/stores/brandStoreAssign', {
+      brandId: foreignId,
+      action: 'unlink',
+      appId: other.appId,
+      version: other.version,
+      confirm: true,
+    });
     const listed = await catalog();
     assert.deepEqual(
       listed,
@@ -311,7 +392,49 @@ async function testStores({
       null,
     );
     assert.equal((await catalog()).apps[0].sources[1].state, 'denied');
+    const detach = {
+      brandId,
+      action: 'unlink',
+      appId: project.appId,
+      version: project.version,
+      confirm: true,
+    };
+    await browser(
+      '/stores/brandStoreAssign',
+      { ...detach, brandId: foreignId },
+      409,
+    );
+    const detached = await call('brandStoreAssign', detach, manager.key);
+    assert.equal(detached.brandId, null);
+    assert.equal((await catalog()).state, 'disconnected');
+    await assert.rejects(call('brandStoreStatus', scope, reader.key), /404/);
+    await assert.rejects(call('brandStoreAssign', detach, manager.key), /409/);
+    const link = {
+      ...detach,
+      action: 'link',
+      brandId: foreignId,
+      version: detached.version,
+    };
+    await browser('/stores/brandStoreAssign', link);
+    await browser('/stores/brandStoreAssign', link, 409);
+    const moved = (
+      await call('brandStoreApps', { brandId: foreignId }, manager.key)
+    ).apps[0];
+    assert.equal(moved.appId, project.appId);
+    assert(moved.sources.every((s) => s.version === 0 && !s.lastSuccess));
+    assert.notEqual(moved.sources[1].sourceId, play.sourceId);
+    await assert.rejects(
+      call('brandStoreStatus', { ...scope, brandId: foreignId }, manager.key),
+      /404/,
+    );
     await fs.writeFile(file, '[]');
+    assert.equal(
+      (await call('brandStoreApps', { brandId: foreignId }, manager.key)).state,
+      'disconnected',
+    );
+    console.log(
+      'Shared accounts, workspace-only catalog, project assignment, conflict and brand transfer passed',
+    );
     await assert.rejects(call('brandStoreStatus', scope, reader.key), /404/);
     console.log(
       'Store report parity, permissions, versions, pagination, rate and provider failure passed',

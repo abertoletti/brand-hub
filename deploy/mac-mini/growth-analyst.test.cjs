@@ -26,6 +26,8 @@ const all = [
   ...names,
   ...selections,
   ...writes,
+  'brandStoreProjects',
+  'brandStoreAssign',
   'brandStoreSync',
   'brandUpdate',
   'brandPublish',
