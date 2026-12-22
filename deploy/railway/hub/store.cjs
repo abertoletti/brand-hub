@@ -77,8 +77,8 @@ function createStore(db, sharp, uploadDir) {
     return count ? { id, version: 1, data } : null;
   }
   // Replace a cached observation. User-edited documents use save and a version.
-  function put(org, id, kind, data) {
-    return db.$executeRawUnsafe(
+  function put(org, id, kind, data, client = db) {
+    return client.$executeRawUnsafe(
       'INSERT INTO brand_hub.documents(org_id,id,kind,data) VALUES($1,$2,$3,$4::jsonb) ON CONFLICT(org_id,id) DO UPDATE SET data=EXCLUDED.data,version=brand_hub.documents.version+1,updated_at=now() WHERE brand_hub.documents.kind=EXCLUDED.kind',
       org,
       id,

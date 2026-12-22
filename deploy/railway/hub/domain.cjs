@@ -4,9 +4,14 @@ function fail(message, status=400) { throw Object.assign(new Error(message), {st
 function text(value, max=4000) { return String(value ?? '').trim().slice(0,max); }
 function cleanBrand(input) {
   const name=text(input.name,100); if(!name) fail('Inserisci il nome del brand.');
-  const website=text(input.website,500);
+  let website=text(input.website,500);
+  if (/^[^\s/:@?#]+\.[^\s/:@?#]+(?:[/?#]|$)/u.test(website))
+    website='https://'+website;
   if(website && !/^https?:\/\//.test(website)) fail('Il sito deve iniziare con https:// o http://.');
-  if(website) { try { new URL(website); } catch { fail('Indirizzo del sito non valido.'); } }
+  if(website) { try {
+    const url=new URL(website);
+    if(url.username || url.password || website.length>500) fail('Indirizzo del sito non valido.');
+  } catch { fail('Indirizzo del sito non valido.'); } }
   const result={name,website};
   for(const key of ['tagline','description','audience','tone','cta','keywords','youtubeDescription']) result[key]=text(input[key],key==='youtubeDescription'?1000:4000);
   for(const [key,fallback] of [['color','#315c50'],['accent','#d8f36a']]) result[key]=/^#[0-9a-f]{6}$/i.test(input[key]||'')?input[key]:fallback;

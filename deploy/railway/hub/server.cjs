@@ -26,6 +26,7 @@ async function mountHub(app) {
   router.use((req,res,next)=>{if(!['GET','HEAD','OPTIONS'].includes(req.method)){const expected=new URL(process.env.FRONTEND_URL).origin;if(req.headers.origin!==expected)return res.status(403).json({error:'Origine della richiesta non valida.'});const membership=req.org?.users?.[0];if(!membership||membership.disabled)return res.status(403).json({error:'Accesso al workspace non consentito.'});}next();});
   router.use(express.json({limit:'1mb'}));
   require('./access.cjs').settings({router,db,wrap});
+  require('./web.cjs').mountWeb({router,db,store,dep,wrap});
   let storageOrigin='';
   if (process.env.STORAGE_PROVIDER==='cloudflare' && process.env.CLOUDFLARE_BUCKET_URL) {
     const url=new URL(process.env.CLOUDFLARE_BUCKET_URL);

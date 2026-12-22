@@ -2,7 +2,7 @@
 
 Generic, brand-first workspace mounted at `/hub/` in the existing backend. No
 GeoPieno-specific data or sample brands are shipped. Theme, logo and UI are local
-assets; no third-party font or analytics calls are added.
+assets. The server calls providers for connected reports.
 
 ## Editorial workspace
 
@@ -92,8 +92,18 @@ including separate TikTok daily and lifetime results.
   changes an existing scheduled or published post.
 - Social profile audit, review and kit at `#<brandId>/profiles` for Facebook Pages,
   Instagram, X, TikTok and YouTube. Fields without a write API stay manual.
-- Avatar/name/handle are completed in YouTube Studio. Campaigns, website SEO,
-  Search Console and website analytics are outside this release.
+- Avatar/name/handle are completed in YouTube Studio.
+- Google Search Console for the primary website per brand. On-site events and conversions remain outside this release.
+
+## Web search setup
+
+Enable the [Search Console API](https://developers.google.com/webmaster-tools/v1/prereqs) in the Google project. By default the Hub reuses the YouTube client and its registered redirect `FRONTEND_URL/integrations/social/youtube`. Nginx routes Hub callbacks to the server, where the `hub_web_` state prefix separates Web authorization from YouTube. Search Console has a separate consent, grant and encrypted refresh token. Only `https://www.googleapis.com/auth/webmasters.readonly` is requested.
+
+For a dedicated OAuth application, set both `SEARCH_CONSOLE_CLIENT_ID` and `SEARCH_CONSOLE_CLIENT_SECRET` (prefix both with `BRAND_HUB_LOCAL_` for Compose) and register `FRONTEND_URL/hub/api/web/callback` on that client. Use the public origin without a trailing slash for FRONTEND_URL. Keep JWT_SECRET stable.
+
+In Brand, save the public URL or domain. Under Web an administrator connects Google and explicitly chooses an accessible property covering that address. Verify the property in Google first. Domain properties include all subdomains. A URL prefix must include the saved URL. Changing the address outside the associated scope blocks reports until the association is corrected. Google client configuration alone does not grant data access.
+
+The callback checks membership and consumes a ten-minute user and workspace bound state with PKCE. The pending property selection expires in 15 minutes. The encrypted refresh grant is private to the brand connection. Disconnecting removes local access and cached reports. Manage provider-side grants in Google. Analytics loads [Web Search reports](https://developers.google.com/webmaster-tools/v1/searchanalytics/query) on demand. A successful default report saves a rolling overview of 28 days and the preceding 28. No background collection is required. Paginated details expire after 15 minutes and are purged on later requests. See [agent examples](../../../skills/brand-hub/references/web.md).
 
 ## Persistence and security
 

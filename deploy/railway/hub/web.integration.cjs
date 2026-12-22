@@ -1,0 +1,253 @@
+// Disposable PostgreSQL and the real CLI/MCP/browser transports, with only Google stubbed.
+const assert = require('node:assert/strict');
+
+async function testWeb({
+  call,
+  cli,
+  browser,
+  hub,
+  brandId,
+  foreignId,
+  reader,
+  writer,
+  manager,
+  dep,
+}) {
+  const name = 'brandSearchAnalytics';
+  const site = await call('brandWebsiteList', { brandId }, reader.key);
+  assert.equal(site.state, 'missing_website');
+  const brand = await call(
+    'brandUpdate',
+    {
+      brandId,
+      version: site.brandVersion,
+      changes: { website: 'www.example.org' },
+    },
+    writer.key
+  );
+  assert.equal(brand.data.website, 'https://www.example.org');
+  assert.equal(
+    (await cli('web', 'status', '--brand', brandId)).state,
+    'disconnected'
+  );
+  const request = { brandId, version: 0, brandVersion: brand.version };
+  const { url } = await browser('/web/start', request);
+  const authURL = new URL(url);
+  assert.equal(
+    authURL.searchParams.get('scope'),
+    'https://www.googleapis.com/auth/webmasters.readonly'
+  );
+  assert.equal(
+    authURL.searchParams.get('redirect_uri'),
+    process.env.FRONTEND_URL + '/integrations/social/youtube'
+  );
+  const state = authURL.searchParams.get('state');
+  assert.match(state, /^hub_web_[a-f0-9]{64}$/);
+  const callbackPath = hub + '/oauth/google/callback?state=';
+  const social = await fetch(callbackPath + 'hub_' + 'a'.repeat(64), {
+    redirect: 'manual',
+  });
+  assert.match(
+    social.headers.get('location'),
+    /connection=expired#connections/
+  );
+  const oauth = dep('googleapis').google.auth.OAuth2.prototype;
+  const { getToken, request: original } = oauth;
+  const property = 'sc-domain:example.org';
+  try {
+    oauth.getToken = async ({ code, codeVerifier }) => {
+      assert.equal(code, 'code');
+      assert.ok(codeVerifier);
+      return {
+        tokens: {
+          refresh_token: 'private-refresh-token',
+          access_token: 'access',
+        },
+      };
+    };
+    oauth.request = async (opts) => {
+      if (!opts.data)
+        return {
+          data: {
+            siteEntry: [
+              property,
+              'sc-domain:other.org',
+              'https://www.example.org/',
+            ].map((siteUrl) => ({ siteUrl, permissionLevel: 'siteOwner' })),
+          },
+        };
+      assert.ok(
+        opts.url.includes('sc-domain%3Aexample.org/searchAnalytics/query')
+      );
+      assert.equal(opts.data.type, 'web');
+      const { dimensions, dataState, startDate } = opts.data;
+      if (dataState === 'all')
+        return { data: { metadata: { first_incomplete_date: '2026-03-01' } } };
+      const current = startDate === '2026-02-01';
+      const metric = {
+        impressions: 10000,
+        clicks: current ? 200 : 300,
+        position: 5,
+      };
+      const rows = !dimensions
+        ? [metric]
+        : dimensions[0] === 'date'
+        ? [{ ...metric, keys: [startDate] }]
+        : Array.from({ length: 101 }, (_, i) => ({
+            ...metric,
+            keys: dimensions.map((d) =>
+              d === 'query' ? 'topic ' + i : 'https://www.example.org/' + i
+            ),
+          }));
+      return {
+        data: {
+          rows,
+          responseAggregationType: dimensions?.includes('page')
+            ? 'byPage'
+            : 'byProperty',
+        },
+      };
+    };
+    const callback = () =>
+      fetch(callbackPath + state + '&code=code', {
+        redirect: 'manual',
+      }).then((r) => r.headers.get('location'));
+    assert.match(await callback(), /web=select/);
+    assert.match(await callback(), /web=expired/);
+    const props = await call('brandSearchProperties', { brandId }, manager.key);
+    assert.deepEqual(props.properties, [property, 'https://www.example.org/']);
+    assert.ok(!JSON.stringify(props).includes('private-refresh-token'));
+    await assert.rejects(
+      call('brandSearchProperties', { brandId }, writer.key)
+    );
+    const connect = { ...request, version: props.version, property };
+    await assert.rejects(call('brandSearchConnect', connect, reader.key));
+    await assert.rejects(
+      call(
+        'brandSearchConnect',
+        { ...connect, property: 'sc-domain:other.org' },
+        manager.key
+      )
+    );
+    const connected = await call('brandSearchConnect', connect, manager.key);
+    assert.equal(connected.state, 'connected');
+    assert.deepEqual(
+      await browser('/web/brandWebsiteList', { brandId }),
+      connected
+    );
+    await assert.rejects(call('brandSearchConnect', connect, manager.key));
+    const { version } = connected;
+    const args = { brandId, version, group: 'queryPage' };
+    await assert.rejects(
+      call(name, { ...args, version: version - 1 }, reader.key)
+    );
+    await assert.rejects(
+      call(name, { ...args, brandId: foreignId }, reader.key)
+    );
+    await assert.rejects(call(name, args, 'two'));
+    await browser('/web/' + name, { ...args, version: version - 1 }, 409);
+    const viaUI = await browser('/web/' + name, args);
+    const result = await call(name, args, reader.key);
+    const viaCLI = await cli(
+      'web',
+      'search',
+      '--brand',
+      brandId,
+      '--group',
+      'queryPage'
+    );
+    for (const key of [
+      'dates',
+      'rows',
+      'trend',
+      'totals',
+      'property',
+      'coverage',
+      'filters',
+      'rowCount',
+    ]) {
+      assert.deepEqual(viaUI[key], result[key]);
+      assert.deepEqual(viaCLI[key], result[key]);
+    }
+    assert.equal(result.totals.delta.ctrPoints, -1);
+    assert.equal(result.rows.length, 100);
+    const next = await call(
+      name,
+      { brandId, version, cursor: result.nextCursor },
+      reader.key
+    );
+    assert.equal(next.rows.length, 1);
+    assert.equal(next.nextCursor, null);
+    assert.equal(
+      (
+        await call(
+          name,
+          { brandId, version, cursor: next.previousCursor },
+          reader.key
+        )
+      ).rows.length,
+      100
+    );
+    assert.match(
+      (
+        await call(
+          name,
+          { brandId, version, csv: true, cursor: result.nextCursor },
+          reader.key
+        )
+      ).csv,
+      /delta_ctr_pp/
+    );
+    const archive = await call(
+      name,
+      { brandId, version, saved: true },
+      reader.key
+    );
+    assert.deepEqual(archive.totals, result.totals);
+    assert.equal(archive.rows.length, 0);
+    const changed = await call(
+      'brandUpdate',
+      {
+        brandId,
+        version: brand.version,
+        changes: { website: 'https://another.example.net' },
+      },
+      writer.key
+    );
+    assert.equal(
+      (await call('brandWebsiteList', { brandId }, reader.key)).state,
+      'website_changed'
+    );
+    await assert.rejects(
+      call(name, { brandId, version, saved: true }, reader.key)
+    );
+    await assert.rejects(
+      call(name, { brandId, version, cursor: result.nextCursor }, reader.key)
+    );
+    await browser(
+      '/web/brandSearchConnect',
+      { ...connect, version, property: null },
+      409
+    );
+    const off = await browser('/web/brandSearchConnect', {
+      ...connect,
+      brandVersion: changed.version,
+      version,
+      property: null,
+    });
+    assert.equal(off.state, 'disconnected');
+    await assert.rejects(
+      call(name, { brandId, version, cursor: result.nextCursor }, reader.key)
+    );
+    await assert.rejects(
+      call(name, { brandId, version: off.version }, reader.key)
+    );
+    console.log(
+      'Search Console OAuth, read-only MCP, CLI, UI, cursor, permissions and revisions OK'
+    );
+  } finally {
+    oauth.getToken = getToken;
+    oauth.request = original;
+  }
+}
+module.exports = { testWeb };

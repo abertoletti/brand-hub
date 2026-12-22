@@ -1,7 +1,7 @@
 const { randomBytes, randomUUID, createHash } = require('node:crypto');
 const { fail } = require('./domain.cjs');
 const digest = (key) => createHash('sha256').update(key).digest('hex');
-const version = '1.4.0';
+const version = '1.5.0';
 const authId = (key) => /^bh_[a-f0-9]{64}$/.test(key);
 const admin = (req) =>
   ['ADMIN', 'SUPERADMIN'].includes(req.org?.users?.[0]?.role) &&
@@ -11,6 +11,7 @@ const allowed = (auth, id) =>
 const workspaceOperations = [
   'brandCreate', 'brandChannelAssign', 'brandMediaAssign', 'brandConnectionList',
   'brandConnectionRefresh', 'brandConnectionAssign',
+  'brandSearchProperties', 'brandSearchConnect',
 ];
 function available(auth, id) {
   if (!auth.agent) return true;
@@ -47,6 +48,8 @@ function available(auth, id) {
         'brandYouTubePreview',
         'brandCalendar',
         'brandAnalytics',
+        'brandWebsiteList',
+        'brandSearchAnalytics',
         'brandMediaList',
         'brandProfileInspect',
         'brandProfilePermissions',

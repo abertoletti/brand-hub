@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { text as readText } from 'node:stream/consumers';
 
-export const version = '1.4.0';
+export const version = '1.5.0';
 const help = `Brand Hub CLI ${version} · Node 22.12+
 brandhub auth login --url https://HOST --key-file PATH
 brandhub status | tools [TOOL] | call TOOL [JSON | @file.json | @-]
@@ -41,6 +41,15 @@ brandhub posts get ID --brand ID
 brandhub posts update --brand ID --file change.json --confirm
 brandhub calendar --brand ID [--from ISO --to ISO]
 brandhub analytics --brand ID [--channel ID] [--post ID] [--days 30]
+brandhub brands update ID --website www.example.com --version N
+brandhub web status|properties --brand ID
+brandhub web connect PROPERTY --brand ID --brand-version N --version N
+brandhub web disconnect --brand ID --brand-version N --version N --confirm
+brandhub web search --brand ID [--version N] [--group query|page|queryPage|country|device]
+  [--days 28 | --from DATE --to DATE] [--country ITA] [--device MOBILE]
+  [--query TEXT --query-op contains] [--page URL --page-op equals] [--sort impressions]
+  [--file filters.json | --cursor CURSOR | --saved] [--csv]
+  Google Web Search only. --csv writes the current page. Use JSON for nextCursor.
 brandhub profiles rules [--platform x]
 brandhub profiles inspect --brand ID [--channels ID,ID] [--cached] [--allow-paid ID,ID]
 brandhub profiles permissions --brand ID [--channels ID,ID] [--cached] [--allow-paid ID,ID]
@@ -218,6 +227,8 @@ async function main(argv) {
       [
         '--confirm',
         '--cached',
+        '--csv',
+        '--saved',
         '--retry',
         '--reset',
         '--dry-run',
@@ -369,6 +380,62 @@ async function main(argv) {
     );
     if (dryRun && !result.deletable) process.exitCode = 2;
     return result;
+  }
+  if (group === 'web') {
+    if (action === 'status') return call('brandWebsiteList', { brandId });
+    if (action === 'properties')
+      return call('brandSearchProperties', { brandId });
+    if (['connect', 'disconnect'].includes(action)) {
+      if (action === 'disconnect') confirm();
+      if (action === 'connect' && !value) throw Error('Specify PROPERTY');
+      return call('brandSearchConnect', {
+        brandId,
+        brandVersion: Number(opts['brand-version']),
+        version: Number(opts.version),
+        property: action === 'connect' ? value : null,
+      });
+    }
+    if (action === 'search') {
+      const filters = opts.file ? await scopedInput() : { brandId };
+      const version = Number(
+        opts.version ??
+          filters.version ??
+          (await call('brandWebsiteList', { brandId })).version
+      );
+      if (!version) throw Error('Connect Search Console in Brand Hub first.');
+      if (
+        opts.file &&
+        Object.keys(opts).some(
+          (k) => !['brand', 'file', 'version', 'csv'].includes(k)
+        )
+      )
+        throw Error('Use either a filter file or individual filters.');
+      if (!opts.file) {
+        const match = (k) =>
+          opts[k]
+            ? { operator: opts[k + '-op'] || 'contains', expression: opts[k] }
+            : undefined;
+        Object.assign(filters, {
+          group: opts.group,
+          days: opts.days ? Number(opts.days) : undefined,
+          startDate: opts.from,
+          endDate: opts.to,
+          query: match('query'),
+          page: match('page'),
+          country: opts.country,
+          device: opts.device,
+          sort: opts.sort,
+          cursor: opts.cursor,
+          saved: opts.saved,
+        });
+      }
+      const result = await call('brandSearchAnalytics', {
+        ...filters,
+        version,
+        csv: opts.csv ?? filters.csv,
+      });
+      return opts.csv ? result.csv : result;
+    }
   }
   if (group === 'profiles') {
     const csv = (s) => s?.split(',').map((part) => part.trim());

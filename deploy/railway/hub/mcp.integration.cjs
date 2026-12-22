@@ -8,6 +8,8 @@ const {
 const { mountHub } = require('./server.cjs');
 async function test() {
   assert.equal(process.env.BRAND_HUB_TEST_DB, 'disposable');
+  process.env.YOUTUBE_CLIENT_ID = 'fixture';
+  process.env.YOUTUBE_CLIENT_SECRET = 'fixture';
   const db = new (dep('@prisma/client').PrismaClient)();
   const app = dep('express')();
   // Mirror the production /api prefix so the downloadable client runs unchanged.
@@ -94,7 +96,7 @@ async function test() {
     AuthMiddleware: {
       use(req, res, next) {
         req.org = { ...org, users: [{ disabled: false, role: 'SUPERADMIN' }] };
-        req.user = { name: 'Fixture' };
+        req.user = { id: 'fixture-user', name: 'Fixture' };
         next();
       },
     },
@@ -540,6 +542,9 @@ async function test() {
     );
     return result;
   }
+  await require('./web.integration.cjs').testWeb({
+    call, cli, browser, hub, brandId, foreignId: b.id, reader, writer, manager, dep,
+  });
   const orphan = await db.media.create({
     data: {
       organizationId: org.id,
