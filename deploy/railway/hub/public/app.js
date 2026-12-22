@@ -145,6 +145,8 @@ async function load() {
   render();
 }
 function navigate(hash) {
+  // Selecting the current report must not rebuild its forms or refetch data.
+  if ($('#analytics-nav') && location.hash === '#' + hash) return;
   if (
     dirty &&
     !confirm('Hai modifiche non salvate. Vuoi lasciarle e cambiare pagina?')

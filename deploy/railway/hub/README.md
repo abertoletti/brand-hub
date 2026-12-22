@@ -80,10 +80,14 @@ with an interval.
 providers. `#analytics/social` charts the selected profile inside the Hub.
 Old `/analytics?editor=1` bookmarks redirect there and explicit brand IDs must
 match this workspace. TikTok daily and lifetime results stay separate.
+X shows one aggregate for posts published in the period. LinkedIn engagement
+is a percentage on profiles and posts. Facebook reads up to 90 complete UTC days.
 `#analytics/search`, `#analytics/goals` and `#analytics/index` separate Search
 Console reports, SEO goals and URL inspection. `#analytics/ga4` opens independently
 and can reuse the same brand's last Search dates. Reports load on demand and
 retain their filters until the user leaves Analytics or changes brand scope.
+Opening a brand panel updates the current report URL and links to other reports.
+Re-selecting the active tab preserves the current panel without refetching.
 `#analytics/stores` explains that App Store Connect and Google Play Console
 reports are unavailable. No provider credentials or store metrics are collected.
 

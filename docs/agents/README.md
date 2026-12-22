@@ -58,6 +58,8 @@ On the main MCP server, a read-only key for the selected brands is enough to rea
 
 The optional [Growth Analyst adapter](../../deploy/mac-mini/README.md#growth-analyst-mcp-connector) exposes only its approved Web reads. Check `brandStatus` before using a tool. Social reports and the publishing calendar require a separate authorized client.
 
+For all profiles, `brandhub analytics --brand ID --days 30` returns the available metrics and marks channels that need reconnection with `refreshNeeded: true` and empty metrics. Direct profile reads via MCP or `--channel` return 409 in this case. Report partial coverage. X snapshots use `aggregation: "postsInPeriod"`. LinkedIn Page engagement uses `unit: "ratio"` on profiles and posts. Facebook Page windows cover up to 90 completed UTC days. See [Social measurement](../../skills/brand-hub/references/publishing.md#measurement).
+
 | Task | MCP | CLI after `brandhub` |
 | --- | --- | --- |
 | Read site, connection, property and versions | `brandWebsiteList` | `web status --brand ID` |

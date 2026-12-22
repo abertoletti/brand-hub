@@ -48,20 +48,27 @@ function analytics() {
   const reports = $('#reports');
   const head = $('#analytics-head');
   reports.hidden = !isReport;
-  for (const link of $('#analytics-nav').querySelectorAll('a')) {
-    if (link.dataset.section === section)
-      link.setAttribute('aria-current', 'page');
-    else link.removeAttribute('aria-current');
-    const target = link.dataset.section;
-    const keep =
-      isReport &&
-      focus &&
-      blocks.some(({ id, b }) => id === focus && (b || target === 'social'));
-    link.href =
-      '#analytics/' +
-      target +
-      (keep && !['overview', 'stores'].includes(target) ? '/' + focus : '');
+  function updateLinks(id) {
+    const active = blocks.find((block) => block.id === id);
+    for (const link of view.querySelectorAll(
+      '#analytics-nav a, .report-tabs a',
+    )) {
+      const target = link.dataset.section || link.dataset.page;
+      const current = link.dataset.section
+        ? target === section
+        : target === page;
+      if (current) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+      const keep =
+        active &&
+        !['overview', 'stores'].includes(target) &&
+        (active.b || target === 'social');
+      link.href = current
+        ? location.hash
+        : '#analytics/' + target + (keep ? '/' + active.id : '');
+    }
   }
+  if (!isReport) updateLinks(reports.dataset.focus);
   if (section === 'overview') return analyticsOverview(head, blocks);
   if (section === 'stores') {
     head.innerHTML = `<h2>Distribuzione delle app</h2>
@@ -77,12 +84,7 @@ function analytics() {
        <nav class="report-tabs" aria-label="Rapporti di ricerca">${Object.entries(
          searchPages,
        )
-         .map(
-           ([id, label]) =>
-             `<a href="#analytics/${id}${focus ? '/' + esc(focus) : ''}" ${
-               id === page ? 'aria-current="page"' : ''
-             }>${label}</a>`,
-         )
+         .map(([id, label]) => `<a data-page="${id}">${label}</a>`)
          .join('')}</nav></div>
        <p>${
          {
@@ -98,6 +100,7 @@ function analytics() {
     ? '<h2>Canali social</h2><p>Seleziona un canale per vedere le metriche disponibili e confrontare le rilevazioni nel tempo.</p>'
     : '<h2>Google Analytics 4</h2><p>Scopri da dove arrivano le visite al sito, su quali pagine iniziano e quali eventi generano.</p>';
   const eligible = blocks.filter(({ b }) => b || section === 'social');
+  updateLinks(focus);
   const first =
     eligible.find(({ id }) => id === focus) ||
     eligible.find(({ b, channels }) =>
@@ -126,6 +129,23 @@ function analytics() {
       .join('');
   }
   const byId = new Map(blocks.map((b) => [b.id, b]));
+  reports.dataset.focus = focus || '';
+  // Keep the last brand the user opened or interacted with, even when several
+  // panels are open. Automatic toggles during rendering must not steal focus.
+  reports.onclick = reports.onchange = (event) => {
+    const panel = event.target.closest('.report-brand');
+    if (!panel || panel.hidden || reports.hidden) return;
+    if (
+      event.target.closest('summary') === panel.firstElementChild &&
+      panel.open
+    )
+      return;
+    const id = panel.dataset.reportBrand;
+    if (id === reports.dataset.focus || !byId.has(id)) return;
+    reports.dataset.focus = id;
+    history.replaceState(history.state, '', '#analytics/' + page + '/' + id);
+    updateLinks(id);
+  };
   for (const panel of [...reports.children]) {
     const block = byId.get(panel.dataset.reportBrand);
     panel.hidden = !eligible.includes(block);

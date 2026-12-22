@@ -1609,19 +1609,12 @@ export class XProvider extends SocialAbstract implements SocialProvider {
         }
       );
 
-      return Object.entries(metrics).map(([key, value]) => ({
+      // These are current counters for posts published in the selected window.
+      // X did not supply a starting value or a percentage change.
+      return Object.entries(metrics).map<AnalyticsData>(([key, value]) => ({
         label: key.replace('_count', '').replace('_', ' ').toUpperCase(),
-        percentageChange: 5,
-        data: [
-          {
-            total: String(0),
-            date: since.format('YYYY-MM-DD'),
-          },
-          {
-            total: String(value),
-            date: until.format('YYYY-MM-DD'),
-          },
-        ],
+        aggregation: 'postsInPeriod',
+        data: [{ total: String(value), date: until.format('YYYY-MM-DD') }],
       }));
     } catch (err) {
       console.log(err);

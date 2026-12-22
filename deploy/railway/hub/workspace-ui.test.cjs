@@ -283,7 +283,7 @@ test('old social links respect brand scope and reject unavailable brands without
 });
 test('Search Console and GA4 keep independent filters and share dates only within a brand', async (t) => {
   const { report } = require('./search-report.cjs');
-  const { $, calls, go } = await workspace(
+  const { w, $, calls, go } = await workspace(
     t,
     '#analytics/search/one',
     async (name, input) => {
@@ -352,6 +352,17 @@ test('Search Console and GA4 keep independent filters and share dates only withi
   assert.equal(calls.at(-1)[1].startDate, '2026-02-01');
   assert.equal(calls.at(-1)[1].endDate, '2026-02-28');
   assert.equal(calls.at(-1)[1].query, undefined);
+  $('[data-filters]').click();
+  const country = $('[name="countryId"]');
+  country.value = 'IT';
+  country.form.requestSubmit();
+  await settle();
+  const loaded = calls.length;
+  $('[data-section="ga4"]').click();
+  await settle();
+  assert.equal(calls.length, loaded);
+  assert.equal($('[name="countryId"]').value, 'IT');
+  assert.equal($('[data-area="ga4"] [name="startDate"]').value, '2026-02-01');
   const second = $('[data-report-brand="two"]');
   const expanded = new Promise((resolve) =>
     second.addEventListener('toggle', resolve, { once: true }),
@@ -362,8 +373,114 @@ test('Search Console and GA4 keep independent filters and share dates only withi
   assert.equal(calls.at(-1)[1].brandId, 'two');
   assert($('[data-report-brand="two"] [data-match-dates]').hidden);
   assert.equal(calls.at(-1)[1].startDate, undefined);
+  assert.equal(w.location.hash, '#analytics/ga4/two');
+  await go('[data-section="search"]');
+  assert.equal(calls.at(-1)[1].brandId, 'two');
+  assert.equal($('.report-brand[open]').dataset.reportBrand, 'two');
+  assert.equal($('.report-brand[open] [name="query"]').value, '');
   const count = calls.length;
+  $('.report-tabs [aria-current]').click();
+  await settle();
+  assert.equal(calls.length, count);
+  assert.equal($('[data-page="goals"]').hash, '#analytics/goals/two');
+  await go('[data-section="stores"]');
+  await go('[data-section="ga4"]');
+  assert.equal(w.location.hash, '#analytics/ga4/two');
+  assert.equal(calls.length, count);
+  $('[data-report-brand="one"] summary').click();
   await go('[data-section="search"]');
   assert.equal(calls.length, count);
-  assert.equal($('[data-area="search"] [name="query"]').value, 'idea');
+  assert.equal($('.report-brand[open] [name="query"]').value, 'idea');
+  await go('[data-page="goals"]');
+  $('[data-section="search"]').click();
+  assert.equal(w.location.hash, '#analytics/goals/one');
+  assert.equal(calls.length, count);
+});
+
+test('X post counters are snapshots, including cached responses with a synthetic baseline', async (t) => {
+  const { w, $, all } = await workspace(t, '#analytics/social/one', () => []);
+  const target = $('[data-social-body]').parentElement;
+  const snapshot = { date: '2026-12-22', total: '1500' };
+  w.api = async () => [
+    {
+      label: 'IMPRESSION',
+      data: [{ date: '2026-11-22', total: '0' }, snapshot],
+    },
+    {
+      label: 'QUOTE',
+      aggregation: 'postsInPeriod',
+      data: [{ ...snapshot, total: '0' }],
+    },
+  ];
+  w.socialPanel(target, {
+    b: state.brands[0],
+    channels: [{ id: 'profile', name: 'X', providerIdentifier: 'x' }],
+  });
+  await settle();
+  assert.equal($('.social-chart'), null);
+  const items = all('.social-report .metric-item');
+  assert.equal(items.length, 2);
+  assert.match(
+    items[0].textContent,
+    /Impressioni.*Totale sui post pubblicati nel periodo/,
+  );
+  assert.equal(
+    items[0].querySelector('strong').textContent,
+    Number(1500).toLocaleString('it-IT'),
+  );
+  assert.doesNotMatch(items[0].textContent, /22\/11\/2026/);
+  assert.equal(items[1].querySelector('strong').textContent, '0');
+});
+
+test('LinkedIn ratios use percentages throughout profile and post reports, Pinterest uses counts', async (t) => {
+  const { w, $, all } = await workspace(t, '#analytics/social/one', () => []);
+  const target = $('[data-social-body]').parentElement;
+  const metric = {
+    label: 'Engagement',
+    data: [
+      { date: '2026-03-01', total: 0 },
+      { date: '2026-03-02', total: 0.045 },
+    ],
+  };
+  w.api = async () => [metric];
+  w.socialPanel(target, {
+    b: state.brands[0],
+    channels: [
+      { id: 'profile', name: 'Company', providerIdentifier: 'linkedin-page' },
+    ],
+  });
+  await settle();
+  assert.match($('.metric-item').textContent, /Tasso di interazione4,5%/);
+  assert.match($('.social-chart').textContent, /4,5%/);
+  assert.match(all('rect title').at(-1).textContent, /4,5%/);
+  assert.deepEqual(
+    all('.social-values b').map((b) => b.textContent),
+    ['0%', '4,5%'],
+  );
+  assert.match(w.publicationMetric(metric, 'linkedin-page'), /4,5%/);
+  assert.match(
+    w.publicationMetric({ ...metric, unit: 'ratio' }),
+    /Tasso di interazione/,
+  );
+  const pin = w.publicationMetric(
+    { label: 'Engagement', data: [{ date: '2026-03-02', total: 45 }] },
+    'pinterest',
+  );
+  assert.match(pin, /Interazioni.*45/);
+  assert.doesNotMatch(pin, /%/);
+});
+
+test('switching reports after opening unassigned channels never sends their ID to Google', async (t) => {
+  const { w, $, calls, go } = await workspace(
+    t,
+    '#analytics/social/one',
+    (name) =>
+      name === 'brandAnalyticsStatus' ? { state: 'disconnected' } : [],
+  );
+  $('[data-report-brand="unassigned"] summary').click();
+  assert.equal(w.location.hash, '#analytics/social/unassigned');
+  assert.equal($('[data-section="ga4"]').hash, '#analytics/ga4');
+  await go('[data-section="ga4"]');
+  assert.equal(calls.at(-1)[1].brandId, 'one');
+  assert($('[data-report-brand="unassigned"]').hidden);
 });

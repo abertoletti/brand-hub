@@ -82,7 +82,7 @@ function register(
   );
   tool(
     'brandAnalytics',
-    'Read channel metrics or metrics for a published post. Null brandId selects an unassigned channel for workspace-wide readers only. Empty data means unavailable.',
+    'Read a channel or published post. Null brandId selects an unassigned channel for workspace-wide readers only. Empty data means unavailable. A profile needing reconnection returns 409. Continue with other authorized channels. X postsInPeriod is a single snapshot. LinkedIn engagement uses unit ratio. Facebook profiles use up to 90 completed UTC days.',
     {
       brandId: brandId.nullable(),
       channelId,

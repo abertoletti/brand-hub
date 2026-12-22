@@ -649,6 +649,57 @@ async function test() {
   await assert.rejects(
     call('brandAnalytics', { ...socialInput, brandId: b.id }, reader.key),
   );
+  const expired = await db.integration.create({
+    data: {
+      organizationId: org.id,
+      name: 'Reconnect',
+      providerIdentifier: 'instagram',
+      type: 'social',
+      token: 'fixture',
+      internalId: randomUUID(),
+      refreshNeeded: true,
+    },
+  });
+  await call('brandChannelAssign', { ...link, channelId: expired.id });
+  const mixed = await cliAs(
+    reader.key,
+    'analytics',
+    '--brand',
+    brandId,
+    '--days',
+    '90',
+  );
+  assert.equal(mixed.length, 2);
+  assert.deepEqual(
+    mixed.find((row) => row.channel === ch.id),
+    { channel: ch.id, metrics: chart },
+  );
+  assert.deepEqual(
+    mixed.find((row) => row.channel === expired.id),
+    {
+      channel: expired.id,
+      refreshNeeded: true,
+      metrics: [],
+    },
+  );
+  await assert.rejects(
+    call(
+      'brandAnalytics',
+      { ...socialInput, channelId: expired.id },
+      reader.key,
+    ),
+    /409 Ricollega il canale/,
+  );
+  await assert.rejects(
+    cliAs(reader.key, 'analytics', '--brand', brandId, '--channel', expired.id),
+    /409 Ricollega il canale/,
+  );
+  await call('brandChannelAssign', {
+    channelId: expired.id,
+    previousBrandId: brandId,
+    brandId: null,
+  });
+  await db.integration.delete({ where: { id: expired.id } });
   const day = '2026-03-01T00:00:00Z';
   const otherChannel = await db.integration.create({
     data: {

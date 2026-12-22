@@ -59,6 +59,10 @@ brandhub calendar --brand ID|unassigned [--month YYYY-MM | --from ISO --to ISO]
   --month uses local time (e.g. TZ=Europe/Rome). The end is exclusive.
 brandhub analytics --brand ID|unassigned [--channel ID] [--post ID] [--days 7|30|60|90]
   Social metrics. Available dates and lifetime values depend on the provider.
+  Without --channel, profiles needing reconnection return refreshNeeded: true
+  and empty metrics alongside healthy profiles. A direct profile read returns 409.
+  X reports counters for posts in the period. LinkedIn engagement uses a ratio.
+  Facebook uses up to 90 completed UTC days.
   unassigned requires workspace-wide read access and excludes --post.
 brandhub brands update ID --website www.example.com --version N
 brandhub web status|properties|goals --brand ID
@@ -1023,17 +1027,32 @@ async function main(argv) {
       (c) => c.brandId === brandId && (!opts.channel || opts.channel === c.id)
     );
     if (!channels.length) throw Error('No matching channel');
+    const days = Number(opts.days || 30);
+    if (!Number.isInteger(days) || days < 1 || days > 365)
+      throw Error('Use --days with a whole number between 1 and 365');
     const results = [];
-    for (const c of channels)
-      results.push({
-        channel: c.id,
-        metrics: await call('brandAnalytics', {
+    for (const c of channels) {
+      const reconnect = { channel: c.id, refreshNeeded: true, metrics: [] };
+      if (!opts.channel && c.refreshNeeded) {
+        results.push(reconnect);
+        continue;
+      }
+      try {
+        const metrics = await call('brandAnalytics', {
           brandId,
           channelId: c.id,
-          days: Number(opts.days || 30),
+          days,
           postId: opts.post,
-        }),
-      });
+        });
+        results.push({ channel: c.id, metrics });
+      } catch (error) {
+        // A connection can expire after brandChannelList. Preserve all other
+        // errors, including access changes and explicit single-channel reads.
+        if (opts.channel || !error.message.includes('409 Ricollega il canale.'))
+          throw error;
+        results.push(reconnect);
+      }
+    }
     return results;
   }
   if (group === 'posts' && action === 'list' && opts.view)

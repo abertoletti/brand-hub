@@ -2,6 +2,7 @@ const metricsLabels = {
   Views: 'Visualizzazioni',
   'Profile views': 'Visite al profilo',
   Impressions: 'Impressioni',
+  Impression: 'Impressioni',
   'Unique Impressions': 'Impressioni uniche',
   Reach: 'Copertura',
   Clicks: 'Clic',
@@ -20,14 +21,16 @@ const metricsLabels = {
   'Subscribers Lost': 'Iscritti persi',
 };
 function socialMetric(row, provider, days) {
-  const data = Array.isArray(row?.data)
-    ? row.data.filter(
-        (p) =>
-          ['string', 'number'].includes(typeof p?.total) &&
-          String(p.total).trim() &&
-          Number.isFinite(Number(p.total)),
-      )
-    : [];
+  const periodTotal =
+    row?.aggregation === 'postsInPeriod' || (provider === 'x' && !!days);
+  const points = Array.isArray(row?.data) ? row.data : [];
+  // Older X responses prepended a synthetic zero to the snapshot.
+  const data = (periodTotal ? points.slice(-1) : points).filter(
+    (p) =>
+      ['string', 'number'].includes(typeof p?.total) &&
+      String(p.total).trim() &&
+      Number.isFinite(Number(p.total)),
+  );
   if (!data.length) return null;
   if (data.every((p) => /^\d{4}-\d\d-\d\d$/.test(p.date)))
     data.sort((a, b) => a.date.localeCompare(b.date));
@@ -39,8 +42,16 @@ function socialMetric(row, provider, days) {
   const key = Object.keys(metricsLabels).find(
     (k) => k.toLowerCase() === original.toLowerCase(),
   );
-  const title = key ? metricsLabels[key] : original;
+  const ratio =
+    row.unit === 'ratio' ||
+    (provider === 'linkedin-page' && key === 'Engagement');
+  const title = ratio
+    ? 'Tasso di interazione'
+    : key
+    ? metricsLabels[key]
+    : original;
   const daily =
+    !!days &&
     provider === 'tiktok-business' &&
     !lifetime &&
     ['Views', 'Profile views', 'Likes', 'Comments', 'Shares'].includes(
@@ -49,7 +60,9 @@ function socialMetric(row, provider, days) {
   const value = daily
     ? data.reduce((sum, d) => sum + Number(d.total), 0)
     : Number(data.at(-1).total);
-  const caption = lifetime
+  const caption = periodTotal
+    ? 'Totale sui post pubblicati nel periodo'
+    : lifetime
     ? 'Video pubblici · dall’inizio'
     : daily
     ? `Totale · ${data.length} ${
@@ -60,12 +73,18 @@ function socialMetric(row, provider, days) {
       ? 'Dato del canale'
       : 'Dato della pubblicazione'
     : `Ultimo valore · ${data.length} rilevazioni`;
-  return { title, value, caption, data, original };
+  return { title, value, caption, data, original, ratio };
 }
-const socialNumber = (x) => Number(x).toLocaleString('it-IT');
-function socialValue({ title, value, caption }) {
+const socialPercent = new Intl.NumberFormat('it-IT', {
+  style: 'percent',
+  maximumFractionDigits: 2,
+});
+const socialNumber = (x, ratio) =>
+  ratio ? socialPercent.format(x) : Number(x).toLocaleString('it-IT');
+function socialValue({ title, value, caption, ratio }) {
   return `<span>${esc(title)}</span><strong>${socialNumber(
     value,
+    ratio,
   )}</strong><small>${esc(caption)}</small>`;
 }
 function socialDate(d) {
@@ -73,24 +92,25 @@ function socialDate(d) {
     /^\d{4}-\d\d-\d\d$/.test(d) ? webDate(d) : d || 'Data non indicata',
   );
 }
-function socialRows(data) {
+function socialRows({ data, ratio }) {
   return data
     .map(
       (d) =>
         `<div class="section-top"><small>${socialDate(
           d.date,
-        )}</small><b>${socialNumber(d.total)}</b></div>`,
+        )}</small><b>${socialNumber(d.total, ratio)}</b></div>`,
     )
     .join('');
 }
-function publicationMetric(row) {
-  const m = socialMetric(row);
+function publicationMetric(row, provider) {
+  const m = socialMetric(row, provider);
   return m
     ? `<details class="metric-item"><summary>${socialValue(m)}</summary>
-    <div>${socialRows(m.data)}</div></details>`
+    <div>${socialRows(m)}</div></details>`
     : '';
 }
-function socialChart({ data, title, caption }) {
+function socialChart(metric) {
+  const { data, title, caption, ratio } = metric;
   const first = socialDate(data[0].date);
   const last = socialDate(data.at(-1).date);
   const values = data.map((d) => Number(d.total));
@@ -121,6 +141,7 @@ function socialChart({ data, title, caption }) {
       )}" rx="1.5">
       <title>${socialDate(data[i].date)} · ${socialNumber(
         value,
+        ratio,
       )}</title></rect>`;
     })
     .join('');
@@ -128,7 +149,8 @@ function socialChart({ data, title, caption }) {
     <figcaption>${esc(title)} <small>${esc(caption)}</small></figcaption>
     <div class="web-chart"><div><small>${socialNumber(
       max,
-    )}</small><small>${socialNumber(min)}</small></div>
+      ratio,
+    )}</small><small>${socialNumber(min, ratio)}</small></div>
       <svg viewBox="0 0 720 148" preserveAspectRatio="none" role="img" aria-label="${esc(
         title,
       )}, da ${first} a ${last}">
@@ -140,7 +162,7 @@ function socialChart({ data, title, caption }) {
     </figure><details class="social-values"><summary>Tutte le rilevazioni · ${esc(
       title,
     )}</summary>
-    <div>${socialRows(data)}</div></details>`;
+    <div>${socialRows(metric)}</div></details>`;
 }
 function socialPanel(el, { b, channels }) {
   const manage = `<a class="text-link" href="#${

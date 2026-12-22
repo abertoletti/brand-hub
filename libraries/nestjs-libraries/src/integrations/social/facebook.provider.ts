@@ -1075,8 +1075,13 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     accessToken: string,
     date: number
   ): Promise<AnalyticsData[]> {
-    const until = dayjs().endOf('day').unix();
-    const since = dayjs().subtract(date, 'day').unix();
+    // Keep the entire query inside Meta's 90-day limit. Use a single UTC
+    // boundary so a DST transition on the host cannot add an extra hour.
+    const today = new Date();
+    const end = today.setUTCHours(0, 0, 0, 0) / 1000;
+    const days = Math.min(90, Math.max(1, Math.floor(date)));
+    const since = end - days * 86400;
+    const until = end - 1;
 
     // Reach/impression metrics (page_impressions_unique, page_posts_impressions_unique,
     // page_video_views) were deprecated by Meta on 2026-06-15 and now return an
@@ -1118,7 +1123,6 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
             : d.name === 'page_daily_follows'
             ? 'Page followers'
             : 'Media views',
-        percentageChange: 5,
         data: d?.values?.map((v: any) => ({
           total: sumValue(v.value),
           date: dayjs(v.end_time).format('YYYY-MM-DD'),
