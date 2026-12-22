@@ -283,7 +283,7 @@ function metric(row, provider, publication = false) {
     )
     .join('')}</div></details>`;
 }
-function analytics() {
+function analytics(existingWeb = new Map()) {
   const selected = visibleBrands();
   const blocks = selected.map((b) => ({
     b,
@@ -292,16 +292,17 @@ function analytics() {
   const unassigned = state.channels.filter((c) => !channelOwner(c.id));
   if (!selectedBrands && unassigned.length)
     blocks.push({ b: null, channels: unassigned });
-  $('#view').innerHTML = `<div class="section-top tools">${switcher(
+  $('#view').innerHTML = `<div class="section-top tools"><div class="web-social-days">Social ${switcher(
     { 7: '7 giorni', 30: '30 giorni', 60: '60 giorni' },
     days,
-  )}<a class="text-link" href="/analytics?${esc(
+  )}</div><a class="text-link" href="/analytics?${esc(
     scopedParams({ editor: 1 }).toString(),
   )}">Grafici completi ↗</a></div>
  <div class="analysis">${
    blocks
      .map(
        ({ b, channels }) => `<section class="card">${brandLabel(b)}
+ ${b?.data.website ? `<div data-web="${esc(b.id)}" class="web-analytics"></div>` : ''}
  ${
    channels
      .map(
@@ -325,7 +326,7 @@ function analytics() {
  }</div>`,
      )
      .join('') ||
-   `<p class="small">Nessun canale collegato. <a class="text-link" href="#${b.id}/overview">Gestisci brand →</a></p>`
+   (b?.data.website ? '' : `<p class="small">Nessun canale collegato. <a class="text-link" href="#${b.id}/overview">Gestisci brand →</a></p>`)
  }</section>`,
      )
      .join('') ||
@@ -337,8 +338,14 @@ function analytics() {
  }</div>`;
   onSwitch((next) => {
     days = Number(next);
-    analytics();
+    // Social period changes must preserve independent Search Console filters and cursors.
+    analytics(new Map(Array.from(document.querySelectorAll('[data-web]'), el => [el.dataset.web, el])));
   });
+  for (const el of document.querySelectorAll('[data-web]')) {
+    const current = existingWeb.get(el.dataset.web);
+    if (current) el.replaceWith(current);
+    else webAnalytics(el, el.dataset.web);
+  }
   const queue = [...document.querySelectorAll('[data-metrics]')];
   async function fetchChannel(el) {
     const id = el.dataset.metrics;

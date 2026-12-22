@@ -23,7 +23,7 @@ function buildTools(store, getAuth, dep, runtime) {
           destructiveHint: mode === 'update',
           idempotentHint: read,
           openWorldHint: ['brandPublish', 'brandPublicationUpdate', 'brandChannelLookup',
-            'brandConnectionRefresh','brandYouTubePreview','brandYouTubeApply','brandAnalytics',
+            'brandConnectionRefresh','brandYouTubePreview','brandYouTubeApply','brandAnalytics','brandSearchAnalytics',
             'brandProfileInspect','brandProfilePermissions','brandProfilePrepare','brandProfilePlan','brandProfileApply','brandProfileDrift'].includes(id),
         },
       },
@@ -43,7 +43,8 @@ function buildTools(store, getAuth, dep, runtime) {
           }
           return outputSchema ? result : { output: result };
         } catch (error) {
-          if ([400, 403, 404, 409].includes(error.status))
+          if ([400, 403, 404, 409].includes(error.status) ||
+              (id === 'brandSearchAnalytics' && [429,503].includes(error.status)))
             throw Error(error.status + ' ' + error.message);
           throw Error(
             'Errore Brand Hub. Verifica lo stato prima di riprovare.'

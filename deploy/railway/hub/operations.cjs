@@ -9,6 +9,9 @@ function register(
   tools,
 ) {
   const brandId = z.string().uuid();
+  const web = require('./web.cjs');
+  for (const operation of web.operations(z, web.createWeb({ db, store, dep })))
+    tool(...operation);
   const channelId = z.string().min(1).max(200);
   const service = (path, name) =>
     app.get(

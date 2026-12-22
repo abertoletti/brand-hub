@@ -147,8 +147,8 @@ function createBrand() {
       'website',
       'Sito web',
       '',
-      'url',
-      'Se disponibile, includi https://.'
+      'text',
+      'Dominio o URL, ad esempio www.example.com.'
     )}<button class="btn" type="submit">Crea brand →</button></form>`
   );
   $('#create-form').onsubmit = async (e) => {

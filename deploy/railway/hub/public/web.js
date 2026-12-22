@@ -1,0 +1,498 @@
+function webCall(name, data) {
+  return api('/web/' + name, { method: 'POST', body: JSON.stringify(data) });
+}
+function webScope(site) {
+  if (!site.property) return '';
+  return site.scope === 'domain'
+    ? 'Dominio e sottodomini · ' + site.property.slice(10)
+    : 'Prefisso URL · ' + site.property;
+}
+
+async function webSettings(el, b, guarded) {
+  const brandId = b.id;
+  const title = '<h2>Web</h2>';
+  const url = new URL(location.href);
+  const outcome = url.searchParams.get('web');
+  if (outcome) {
+    url.searchParams.delete('web');
+    history.replaceState(null, '', url);
+    const message = {
+      cancelled: 'Collegamento annullato.',
+      unavailable:
+        'Google non ha restituito proprietà accessibili per questo sito. Controlla la verifica del dominio e l’account scelto.',
+      expired: 'Autorizzazione scaduta. Riprova.',
+      failed:
+        'Collegamento non riuscito. Verifica il consenso, l’API Search Console e il client Google.',
+      select: 'Accesso confermato. Scegli la proprietà da collegare.',
+    }[outcome];
+    if (typeof message === 'string') toast(message, outcome !== 'select');
+  }
+  el.innerHTML = title + '<p>Verifica del sito…</p>';
+  try {
+    const site = await webCall(
+      state.canManageTeam ? 'brandSearchProperties' : 'brandWebsiteList',
+      { brandId }
+    );
+    if (!el.isConnected) return;
+    if (!site.website && !site.property) {
+      el.innerHTML =
+        title +
+        '<p class="small">Salva il sito web del brand per collegare Google Search Console.</p>';
+      return;
+    }
+    const linked = site.state === 'connected';
+    const choose = site.properties?.length;
+    el.innerHTML = `<div class="section-top">${title}<span class="badge">Google Search Console</span></div>
+      <strong>${esc(site.website || webScope(site))}</strong>
+      <p class="small">${
+        linked
+          ? esc(webScope(site))
+          : !site.website
+          ? 'Sito rimosso. I report sono sospesi. Puoi scollegare Google o ripristinare il sito.'
+          : site.state === 'website_changed'
+          ? 'Il sito è cambiato. Collega una proprietà che lo comprenda.'
+          : 'Collega la proprietà verificata per misurare la visibilità nella ricerca Google.'
+      }</p>
+      ${
+        choose
+          ? `<div class="field"><label for="web-property">Proprietà disponibile per il sito</label>
+        <select id="web-property"><option value="">Scegli proprietà…</option>${site.properties
+          .map((p) => `<option value="${esc(p)}">${esc(p)}</option>`)
+          .join('')}</select>
+        <small>Una proprietà dominio include anche i sottodomini. La scelta vale per tutto il brand.</small></div>
+        <button id="web-link" class="btn">Associa proprietà</button>`
+          : ''
+      }
+      <div class="web-actions">
+      ${
+        linked
+          ? '<button id="web-open" class="btn secondary">Apri Analytics</button>'
+          : ''
+      }
+      ${
+        !state.canManageTeam
+          ? linked
+            ? ''
+            : '<span class="small">Chiedi a un amministratore di collegare Google.</span>'
+          : (!site.website
+              ? ''
+              : site.configured
+              ? `<button class="text-link" id="web-google">${
+                  site.property || choose ? 'Ricollega' : 'Collega'
+                } Google ↗</button>`
+              : '<span class="small">Client Google da configurare sul server.</span>') +
+            (site.property || choose
+              ? '<button class="text-link" id="web-disconnect">Scollega</button>'
+              : '')
+      }
+      </div>`;
+    const args = {
+      brandId,
+      brandVersion: site.brandVersion,
+      version: site.version,
+    };
+    bind(
+      'web-open',
+      guarded(() => {
+        setSelection([brandId]);
+        navigate('analytics');
+      })
+    );
+    bind(
+      'web-google',
+      guarded(async () => {
+        location.assign((await webCall('start', args)).url);
+      })
+    );
+    const apply = async (property) => {
+      await webCall('brandSearchConnect', { ...args, property });
+      await webSettings(el, b, guarded);
+      toast(
+        property
+          ? 'Search Console collegata.'
+          : 'Collegamento rimosso da Brand Hub.'
+      );
+    };
+    bind(
+      'web-link',
+      guarded(() => {
+        const value = $('#web-property').value;
+        if (!value) throw Error('Scegli una proprietà.');
+        return apply(value);
+      })
+    );
+    bind(
+      'web-disconnect',
+      guarded(() => {
+        if (
+          confirm(
+            'Rimuovere il collegamento e il riepilogo salvato da Brand Hub? Il sito e la proprietà Google resteranno invariati.'
+          )
+        )
+          return apply(null);
+      })
+    );
+  } catch (e) {
+    if (el.isConnected)
+      el.innerHTML = title + `<p role="alert">${esc(e.message)}</p>`;
+  }
+}
+
+const webLabels = {
+  clicks: 'Clic',
+  impressions: 'Impressioni',
+  ctr: 'CTR',
+  position: 'Posizione media',
+};
+const webGroups = {
+  query: 'Ricerche',
+  page: 'Pagine',
+  queryPage: 'Ricerca × pagina',
+  country: 'Paesi',
+  device: 'Dispositivi',
+};
+const webKeys = {
+  query: 'Ricerca',
+  page: 'Pagina',
+  device: 'Dispositivo',
+  country: 'Paese',
+};
+function webNumber(key, n, delta = false) {
+  if (n == null) return '—';
+  const unit = key === 'ctr' ? (delta ? ' pp' : '%') : '';
+  const value = unit === '%' ? n * 100 : n;
+  return (
+    (delta && value > 0 ? '+' : '') +
+    value.toLocaleString('it-IT', { maximumFractionDigits: 2 }) +
+    unit
+  );
+}
+function webValue(row, key) {
+  const change = row.delta[key === 'ctr' ? 'ctrPoints' : key];
+  const sign = key === 'position' ? -change : change;
+  const tone = sign > 0 ? 'up' : sign < 0 ? 'down' : '';
+  return `<strong>${webNumber(key, row.current?.[key])}</strong>
+    <small>da ${webNumber(
+      key,
+      row.previous?.[key]
+    )} <span class="${tone}">(${webNumber(key, change, true)})</span></small>`;
+}
+const webDate = (d) => (d ? d.split('-').reverse().join('/') : '—');
+function webChart(data, key) {
+  const { current, previous } = data.trend;
+  const max = Math.max(
+    1,
+    ...[...current, ...previous].map((p) => p.metrics?.[key] ?? 0)
+  );
+  const position = key === 'position';
+  function line(points, css) {
+    let move = true;
+    const path = points
+      .map(({ metrics }, i) => {
+        const v = metrics?.[key];
+        if (v == null) {
+          move = true;
+          return '';
+        }
+        const x = points.length === 1 ? 300 : (i * 600) / (points.length - 1);
+        const y = 5 + 100 * (position ? v / max : 1 - v / max);
+        const cmd = (move ? 'M' : 'L') + x + ' ' + y + 'h0.1';
+        move = false;
+        return cmd;
+      })
+      .join(' ');
+    return `<path class="${css}" d="${path}" fill="none" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+  }
+  const range = ({ startDate, endDate }) =>
+    webDate(startDate) + ' – ' + webDate(endDate);
+  return `<div class="web-legend"><span>${range(
+    data.dates.current
+  )}</span><span>${range(data.dates.previous)}</span></div>
+    <div class="web-chart"><div><small>${webNumber(
+      key,
+      position ? 0 : max
+    )}</small><small>${webNumber(key, position ? max : 0)}</small></div>
+    <svg role="img" aria-label="${
+      webLabels[key]
+    } giornalieri, confronto con il periodo precedente" viewBox="0 0 600 110" preserveAspectRatio="none">
+    ${line(previous, 'prior')}${line(current, 'present')}</svg></div>
+    <details><summary>Dati giornalieri · ${webLabels[key]}</summary>
+    <div class="web-scroll"><table><thead><tr><th>Data</th><th>${
+      webLabels[key]
+    }</th><th>Data precedente</th><th>${webLabels[key]}</th></tr></thead>
+    <tbody>${current
+      .map(
+        (p, i) =>
+          `<tr><td>${webDate(p.date)}</td><td>${webNumber(
+            key,
+            p.metrics?.[key]
+          )}</td><td>${webDate(previous[i].date)}</td><td>${webNumber(
+            key,
+            previous[i].metrics?.[key]
+          )}</td></tr>`
+      )
+      .join('')}</tbody></table></div></details>`;
+}
+function webOptions(items, selected) {
+  return Object.entries(items)
+    .map(
+      ([v, label]) =>
+        `<option value="${esc(v)}" ${selected === v ? 'selected' : ''}>${esc(
+          label
+        )}</option>`
+    )
+    .join('');
+}
+const webOperators = {
+  contains: 'Contiene',
+  notContains: 'Esclude',
+  equals: 'Corrisponde a',
+  includingRegex: 'Regex inclusa',
+  excludingRegex: 'Regex esclusa',
+};
+function webFilters() {
+  const match = (key) => `<label>${
+    webKeys[key]
+  }<select name="${key}Op">${webOptions(webOperators)}</select></label>
+    <label>Testo o regex · ${
+      webKeys[key]
+    }<input name="${key}" maxlength="4096"></label>`;
+  return `<form class="web-filters">
+    <label>Dal<input name="startDate" type="date"></label><label>Al<input name="endDate" type="date"></label>
+    <label>Paese (3 lettere)<input name="country" pattern="[a-zA-Z]{3}" maxlength="3" placeholder="Es. ITA"></label>
+    <label>Dispositivo<select name="device">${webOptions({
+      '': 'Tutti',
+      MOBILE: 'Mobile',
+      DESKTOP: 'Computer',
+      TABLET: 'Tablet',
+    })}</select></label>
+    ${match('query')}${match('page')}
+    <label>Raggruppa per<select name="group">${webOptions(
+      webGroups
+    )}</select></label>
+    <label>Ordina per<select name="sort">${webOptions({
+      ...webLabels,
+      clickLoss: 'Clic persi',
+    })}</select></label>
+    <button class="btn" type="submit">Applica</button>
+    <button class="text-link" type="reset">Ultimi 28 giorni · Azzera filtri</button></form>`;
+}
+
+function webTable(d) {
+  if (!d.rows.length)
+    return '<p>Nessun dettaglio disponibile per questi filtri.</p>';
+  const keys = Object.keys(d.rows[0].keys);
+  const cell = (key, value, i) =>
+    ['query', 'page'].includes(key)
+      ? `<button type="button" class="text-link" data-key="${key}" data-row="${i}" title="${
+          key === 'query' ? 'Vedi le pagine' : 'Vedi le ricerche'
+        }">${esc(value)}</button>`
+      : esc(value);
+  return `<div class="section-top"><h3>${webGroups[d.group]} · ${
+    d.offset + 1
+  }–${d.offset + d.rows.length} di ${d.rowCount}</h3>
+    <button class="text-link" data-csv>CSV di questa pagina ↓</button></div>
+    <div class="web-scroll" tabindex="0"><table><thead><tr>${keys
+      .map((k) => `<th>${webKeys[k]}</th>`)
+      .join('')}
+    ${Object.values(webLabels)
+      .map((label) => `<th>${label}</th>`)
+      .join('')}</tr></thead><tbody>
+    ${d.rows
+      .map(
+        (r, i) => `<tr>${keys
+          .map((k) => `<td class="web-key">${cell(k, r.keys[k], i)}</td>`)
+          .join('')}
+      ${Object.keys(webLabels)
+        .map((k) => `<td>${webValue(r, k)}</td>`)
+        .join('')}</tr>`
+      )
+      .join('')}
+    </tbody></table></div>
+    <div class="web-actions">
+    ${
+      d.previousCursor
+        ? '<button class="btn secondary" data-back>← Precedenti</button>'
+        : ''
+    }
+    ${
+      d.nextCursor
+        ? '<button class="btn secondary" data-next>Successive →</button>'
+        : ''
+    }</div>`;
+}
+async function webAnalytics(el, brandId) {
+  const find = (s) => el.querySelector(s);
+  el.innerHTML = '<p class="small">Web · Verifica del sito…</p>';
+  let site;
+  try {
+    site = await webCall('brandWebsiteList', { brandId });
+  } catch (e) {
+    return showError(el, e, () => webAnalytics(el, brandId));
+  }
+  if (!el.isConnected) return;
+  const title = `<div class="section-top"><div><h3>Web · Ricerca Google</h3>
+    <small>${esc(webScope(site) || site.website)}</small></div>
+    <a class="text-link" href="#${esc(brandId)}/overview">${
+    site.state === 'connected' ? 'Gestisci' : 'Collega Search Console'
+  } →</a></div>`;
+  el.innerHTML = title;
+  if (site.state !== 'connected') return;
+  el.innerHTML += `<div data-summary aria-live="polite"></div>
+    <details class="web-detail"><summary>Ricerche, pagine e filtri</summary>
+    ${webFilters()}<div data-results></div></details>`;
+  const form = find('form'),
+    summary = find('[data-summary]'),
+    results = find('[data-results]');
+  let selected = 'clicks',
+    serial = 0;
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const params = {};
+    const values = Object.fromEntries(new FormData(form));
+    for (const k of [
+      'startDate',
+      'endDate',
+      'group',
+      'sort',
+      'country',
+      'device',
+    ])
+      if (values[k]) params[k] = values[k];
+    for (const k of ['query', 'page'])
+      if (values[k])
+        params[k] = { operator: values[k + 'Op'], expression: values[k] };
+    run(params);
+  };
+  form.onreset = () => run({});
+  async function run(params) {
+    const n = ++serial;
+    const scope = { brandId, version: site.version };
+    results.replaceChildren();
+    summary.innerHTML = '<p class="small">Lettura dei dati consolidati…</p>';
+    let d;
+    try {
+      d = await webCall('brandSearchAnalytics', { ...scope, ...params });
+    } catch (e) {
+      if (n !== serial || !el.isConnected) return;
+      showError(summary, e, () =>
+        params.cursor ? form.requestSubmit() : run(params)
+      );
+      if (!params.saved) {
+        const button = document.createElement('button');
+        button.className = 'text-link';
+        button.textContent = 'Prova ad aprire l’ultimo riepilogo salvato';
+        button.onclick = () => run({ saved: true });
+        summary.append(button);
+      }
+      return;
+    }
+    if (n !== serial || !el.isConnected) return;
+    const { coverage: c } = d;
+    const missing = c.missingDays.current + c.missingDays.previous;
+    const warnings = [
+      c.partial
+        ? 'Periodo non interamente consolidato. Sono inclusi solo dati definitivi.'
+        : '',
+      missing
+        ? 'Alcuni giorni sono privi di dati. Il trattino indica un dato non disponibile.'
+        : '',
+      !d.saved && (c.truncated.current || c.truncated.previous)
+        ? 'Elenco limitato alle prime ' +
+          c.rowLimitPerPeriod +
+          ' righe per periodo. Restringi i filtri.'
+        : '',
+    ].filter(Boolean);
+    const description = d.filters
+      .map(
+        (f) =>
+          `${webKeys[f.dimension]} · ${webOperators[
+            f.operator
+          ].toLowerCase()} “${esc(f.expression)}”`
+      )
+      .join(' · ');
+    summary.innerHTML = `<div class="web-meta">
+      ${
+        d.saved ? '<b>Riepilogo salvato · senza filtri</b> ' : ''
+      }Aggiornato il ${new Date(d.fetchedAt).toLocaleString(
+      'it-IT'
+    )} · Ultimo dato consolidato ${webDate(d.lastFinalDate)} · Ora del Pacifico
+      ${description ? `<p>${description}</p>` : ''}</div>
+      ${
+        warnings.length
+          ? `<p class="note warning">${warnings.join(' ')}</p>`
+          : ''
+      }
+      <div class="metric-grid">${Object.entries(webLabels)
+        .map(
+          ([k, label]) =>
+            `<button class="metric-item" data-measure="${k}">${label}${webValue(
+              d.totals,
+              k
+            )}</button>`
+        )
+        .join('')}</div>
+      <div data-chart></div>
+      <p class="small">Totali per ${
+        d.totalAggregation === 'byPage' ? 'pagina' : 'proprietà'
+      } · Il CTR varia in punti percentuali. La posizione migliora quando il numero scende.</p>
+      ${
+        d.saved
+          ? '<button class="text-link" data-live>Ricarica da Google</button>'
+          : ''
+      }`;
+    const plot = () => {
+      for (const btn of el.querySelectorAll('[data-measure]')) {
+        btn.setAttribute(
+          'aria-pressed',
+          String(btn.dataset.measure === selected)
+        );
+        btn.onclick = () => {
+          selected = btn.dataset.measure;
+          plot();
+        };
+      }
+      find('[data-chart]').innerHTML = webChart(d, selected);
+    };
+    plot();
+    if (d.saved) {
+      find('[data-live]').onclick = () => form.reset();
+      return;
+    }
+    if (!params.cursor) {
+      form.elements.startDate.value = d.dates.current.startDate;
+      form.elements.endDate.value = d.dates.current.endDate;
+    }
+    results.innerHTML = `<p class="small">Seleziona una ricerca per vedere le pagine corrispondenti o una pagina per vedere le ricerche. Google restituisce le righe principali e omette le ricerche anonime. La somma può differire dai totali.</p>${webTable(
+      d
+    )}`;
+    for (const btn of results.querySelectorAll('[data-key]'))
+      btn.onclick = () => {
+        const k = btn.dataset.key;
+        form.elements[k].value = d.rows[Number(btn.dataset.row)].keys[k];
+        form.elements[k + 'Op'].value = 'equals';
+        form.elements.group.value = k === 'query' ? 'page' : 'query';
+        form.requestSubmit();
+      };
+    if (d.nextCursor)
+      find('[data-next]').onclick = () => run({ cursor: d.nextCursor });
+    if (d.previousCursor)
+      find('[data-back]').onclick = () => run({ cursor: d.previousCursor });
+    const download = find('[data-csv]');
+    if (download)
+      download.onclick = () => {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(
+          new Blob(['\ufeff', csvPage(d, d.rows)], {
+            type: 'text/csv;charset=utf-8',
+          })
+        );
+        link.download = `google-${d.group}-${d.dates.current.endDate}-${
+          d.offset + 1
+        }.csv`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      };
+  }
+  await run({});
+}

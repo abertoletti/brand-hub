@@ -218,7 +218,8 @@ function renderBrand() {
     'website',
     'Sito web',
     b.website,
-    'url'
+    'text',
+    'Dominio o URL. Per i domini usiamo https://.'
   )}
  <details class="fold"><summary>Voce, pubblico e colori</summary>${field(
    'tone',
@@ -256,6 +257,7 @@ function renderBrand() {
      .join('') || '<p>Nessun canale collegato.</p>'
  }
  <button id="manage" class="text-link">Gestisci associazioni</button></section>
+ <section id="web-site" class="card web-site" aria-label="Web"></section>
  <div class="card shortcuts"><a href="#${brand.id}/profiles">Profili social ${uiIcon(
     'next'
   )}</a>
@@ -283,6 +285,7 @@ function renderBrand() {
     return fn();
   };
   bind('manage', guarded(manageAssociations));
+  webSettings($('#web-site'),brand,guarded);
   bind(
     'add-channel',
     guarded(() => addChannel(brand))

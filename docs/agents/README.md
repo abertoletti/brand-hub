@@ -48,6 +48,20 @@ brandhub profiles prepare --brand ID
 
 Profile commands never send a request to X by default, because X can charge for it. Add `--allow-paid CHANNEL` to one command after the owner agrees. It needs write access and is not stored.
 
+## Web and SEO
+
+A read-only key for the selected brands is enough for the Growth Analyst. Use the same Search Console results as **Analytics → Web**. The brand's public website and the Google property have separate versions. Search data never grants a publishing channel.
+
+| Task | MCP | CLI after `brandhub` |
+| --- | --- | --- |
+| Read site, connection, property and versions | `brandWebsiteList` | `web status --brand ID` |
+| Set website with identity write access | `brandUpdate` | `brands update ID --website www.example.org --version N` |
+| List eligible properties after administrator consent | `brandSearchProperties` | `web properties --brand ID` |
+| Select or remove the Google association | `brandSearchConnect` | `web connect PROPERTY --brand ID --brand-version N --version V` or `web disconnect --brand ID --brand-version N --version V --confirm` |
+| Query Google Web Search, export a CSV page or read the last overview | `brandSearchAnalytics` | `web search --brand ID --group queryPage --country ITA --device MOBILE --sort impressions` |
+
+Both property operations require write access on all brands. The owner handles Google sign-in and consent. See the [Web guide](../../skills/brand-hub/references/web.md) for paired periods, filters, exact query-to-URL lookups, cursor expiry, coverage, CSV and recovery.
+
 ## Editorial operations
 
 Start with `brandStatus`. `brandhub tools TOOL` returns the exact installed schema. Every allowed MCP tool can also be called with `brandhub call TOOL @-` and a JSON object on standard input. For several brands, repeat the operation per selected brand and keep the returned IDs scoped to their brand. The [series and episodes guide](../../skills/brand-hub/references/editorial.md) includes complete sample payloads.
