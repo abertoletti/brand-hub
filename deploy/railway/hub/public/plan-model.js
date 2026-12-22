@@ -178,10 +178,35 @@ function episodeIndicator(entry) {
     ? ['accepted', 'Approvato']
     : ['draft', 'Bozza'];
 }
+// Media.type is an upstream column no upload writes: every row keeps its
+// default 'image', videos included. Uploads name the stored object after the
+// sniffed bytes and the providers recognize a video by its path, so the path
+// decides the kind. originalName and a non-default type may only confirm it:
+// any disagreement, or a path without a media extension, is 'unknown'.
+const mediaExtensions = {
+  video: ['mp4', 'mov', 'm4v', 'webm'],
+  image: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp', 'tif', 'tiff'],
+};
+function extensionKind(name) {
+  const ext = /\.([a-z0-9]+)$/i
+    .exec(String(name || '').split(/[?#]/)[0].split('/').pop())?.[1]
+    .toLowerCase();
+  return Object.keys(mediaExtensions).find((kind) =>
+    mediaExtensions[kind].includes(ext),
+  );
+}
+function mediaKind(file) {
+  const kind = extensionKind(file?.path);
+  if (!kind) return 'unknown';
+  const claims = [extensionKind(file.originalName)];
+  if (file.type && file.type !== 'image') claims.push(file.type);
+  return claims.every((claim) => !claim || claim === kind) ? kind : 'unknown';
+}
 if (typeof module !== 'undefined')
   module.exports = {
     editorialTaskLabels,
     editorialModel,
     publicationStats,
     episodeIndicator,
+    mediaKind,
   };

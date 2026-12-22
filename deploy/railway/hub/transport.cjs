@@ -1,5 +1,6 @@
 const access = require('./access.cjs');
 const { roles, maxBytes } = require('./store.cjs');
+const { mediaKind } = require('./public/plan-model.js');
 
 function install({ app, db, store, dep, base, agentTools, wrap, profiles }, tools) {
   const root = base + '/libraries/nestjs-libraries/src';
@@ -124,7 +125,7 @@ function install({ app, db, store, dep, base, agentTools, wrap, profiles }, tool
         brandId: req.params.id,
         mediaId: media.id,
       });
-      res.json(media);
+      res.json({ ...media, kind: mediaKind(media) });
     })
   );
   router.use((err, req, res, next) =>

@@ -553,6 +553,13 @@ async function dashboard({ origin, brandId, net, save, db, org, ids }) {
   const clean = () => assert.doesNotMatch(window.document.body.innerHTML, /undefined|\[object Object\]|NaN/);
   const writes = net.writes.length, spent = net.xRequests;
   await until(() => $('#prepare-profiles'), 'audit');
+  // Library previews follow the kind the agent listings report.
+  const card = (file) => window.fileCard({ id: 'm', status: 'ready', brandId, type: 'image', ...file });
+  assert.match(card({ path: '/uploads/a.mp4', originalName: 'master.mp4' }), /<video [^>]*class="preview"/);
+  assert.match(card({ path: '/uploads/a.png', originalName: 'cover.png' }), /<img [^>]*class="preview"/);
+  const unknown = card({ path: '/uploads/a.png', originalName: 'clip.mp4' });
+  assert.match(unknown, /Tipo di file da verificare/);
+  assert.doesNotMatch(unknown, /class="preview"/);
   assert.match($('.heading p').textContent, /campi obbligatori: .*verificati dal social/);
   assert.match($('#view').textContent, /TikTok non usa una copertina/);
   clean();

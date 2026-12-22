@@ -1,4 +1,5 @@
 const { fail } = require('./domain.cjs');
+const { mediaKind } = require('./public/plan-model.js');
 
 // The episode is the editorial idea. An edition is one actual deliverable
 // for one account. Calendar state comes only from the associated posts.
@@ -79,7 +80,10 @@ function createPlan(db, store) {
     });
     if (files.length !== ids.length)
       fail('Un media non è più disponibile.', 409);
-    return ids.map((id) => files.find((f) => f.id === id));
+    return ids.map((id) => {
+      const file = files.find((f) => f.id === id);
+      return { ...file, kind: mediaKind(file) };
+    });
   }
   async function activeChannel(org, brandId, channelId, tx = db) {
     const brand = await store.get(org, brandId, 'brand', tx);

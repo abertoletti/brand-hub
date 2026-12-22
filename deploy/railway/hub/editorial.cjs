@@ -1,4 +1,5 @@
 const { fail, text } = require('./domain.cjs');
+const { mediaKind } = require('./public/plan-model.js');
 
 // A missing selection means the entire workspace, including unassigned channels.
 // Never widen an explicit filter when a brand disappears or the URL is malformed.
@@ -97,7 +98,11 @@ async function library(db, store, org, q) {
   ]);
   return {
     pages: Math.ceil(count / take),
-    results: rows.map((m) => ({ ...m, brandId: owners.get(m.id) || null })),
+    results: rows.map((m) => ({
+      ...m,
+      kind: mediaKind(m),
+      brandId: owners.get(m.id) || null,
+    })),
   };
 }
 async function assignMedia(db, store, org, { brandId, mediaId }) {

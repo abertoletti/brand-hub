@@ -784,11 +784,9 @@ function editorialContents(single) {
         [...chosen]
           .map(([id, f], i) => {
             const path = f && safeExternal(f.path, location.origin);
-            const video =
-              f?.type === 'video' ||
-              /\.(mp4|mov|webm)(\?|$)/i.test(f?.path || '');
-            return `<div class="plan-asset">${path ? (video ? `<video src="${path}" preload="metadata" playsinline controls></video>` : `<img src="${path}" alt="${esc(f.alt || f.originalName)}">`) : ''}
-       <div class="section-top"><small>${f ? mediaName(f) : 'Media non disponibile'}</small><button class="text-link" type="button" data-remove="${i}">Rimuovi</button></div></div>`;
+            const kind = f && mediaKind(f);
+            return `<div class="plan-asset">${path && kind !== 'unknown' ? (kind === 'video' ? `<video src="${path}" preload="metadata" playsinline controls></video>` : `<img src="${path}" alt="${esc(f.alt || f.originalName)}">`) : ''}
+       <div class="section-top"><small>${f ? mediaName(f) + (kind === 'unknown' ? ' · tipo da verificare' : '') : 'Media non disponibile'}</small><button class="text-link" type="button" data-remove="${i}">Rimuovi</button></div></div>`;
           })
           .join('') || '<small>Nessun file selezionato.</small>';
       picked.querySelectorAll('[data-remove]').forEach(

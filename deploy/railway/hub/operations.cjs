@@ -1,6 +1,7 @@
 const { fail } = require('./domain.cjs');
 const { version: apiVersion, available } = require('./access.cjs');
 const { postList, library, assignMedia } = require('./editorial.cjs');
+const { mediaKind } = require('./public/plan-model.js');
 function register(
   { db, app, base, agentTools, getAuth, store, dep, profiles },
   tool,
@@ -135,7 +136,7 @@ function register(
   );
   tool(
     'brandMediaList',
-    'List publishing media for the brand. Pass mediaIds from an edition for details in the exact selected order.',
+    'List publishing media for the brand. Pass mediaIds from an edition for details in the exact selected order. kind is image, video or unknown; type is the raw upstream column and stays image for most videos.',
     { brandId, mediaIds: z.array(channelId).max(30).optional() },
     'read',
     async (org, a) => {
@@ -144,11 +145,18 @@ function register(
       const ids = (await store.list(org, 'media', a.brandId)).map(
         (row) => row.data.mediaId,
       );
-      return db.media.findMany({
+      const files = await db.media.findMany({
         where: { organizationId: org, deletedAt: null, id: { in: ids } },
-        select: { id: true, originalName: true, path: true, status: true },
+        select: {
+          id: true,
+          originalName: true,
+          path: true,
+          type: true,
+          status: true,
+        },
         orderBy: { createdAt: 'desc' },
       });
+      return files.map((file) => ({ ...file, kind: mediaKind(file) }));
     },
   );
   const version = z.number().int().positive();
@@ -173,7 +181,7 @@ function register(
   );
   tool(
     'brandMediaSearch',
-    'Search publishing files with metadata and availability. Supply either brandId or unassigned=true (workspace-wide access). Pages start at 1.',
+    'Search publishing files with metadata, kind (image, video or unknown) and availability. Supply either brandId or unassigned=true (workspace-wide access). Pages start at 1.',
     {
       brandId: brandId.optional(),
       unassigned: z.boolean().optional(),
