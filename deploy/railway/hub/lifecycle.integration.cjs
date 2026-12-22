@@ -116,12 +116,14 @@ async function test() {
   };
   const issue = async (brandIds, options) => (await create(db, org.id, { name: 'QA', brandIds, ...options })).key;
   const walk = async (folder) => (await fs.readdir(folder, { recursive: true, withFileTypes: true })).filter((f) => f.isFile()).map((f) => f.parentPath + '/' + f.name).sort();
+  // Other suites can share this database, so look at these two workspaces only.
+  const workspaces = [org.id, other.id], mine = { organizationId: { in: workspaces } };
   // The complete stored state, files included, to prove what did not change.
   const dump = async () => ({
-    documents: await db.$queryRawUnsafe('SELECT org_id,id,kind,version,data,updated_at FROM brand_hub.documents ORDER BY org_id,id'),
-    posts: await db.post.findMany({ orderBy: { id: 'asc' } }),
-    media: await db.media.findMany({ orderBy: { id: 'asc' } }),
-    channels: await db.integration.findMany({ orderBy: { id: 'asc' } }),
+    documents: await db.$queryRawUnsafe('SELECT org_id,id,kind,version,data,updated_at FROM brand_hub.documents WHERE org_id=ANY($1::text[]) ORDER BY org_id,id', workspaces),
+    posts: await db.post.findMany({ where: mine, orderBy: { id: 'asc' } }),
+    media: await db.media.findMany({ where: mine, orderBy: { id: 'asc' } }),
+    channels: await db.integration.findMany({ where: mine, orderBy: { id: 'asc' } }),
     jobs: await db.$queryRawUnsafe('SELECT id::text,attempts,last_error FROM brand_hub.reclaim ORDER BY id'),
     audit: (await db.$queryRawUnsafe('SELECT count(*)::int AS n FROM brand_hub.audit'))[0].n,
     files: await walk('/uploads'),
@@ -203,7 +205,7 @@ async function test() {
       await web('/composer/link', { brand: brandId, draft: edition.id, version: edition.version, postIds: [row.id] });
     }
   }
-  assert.equal(await db.post.count({ where: { state: 'QUEUE' } }), 36);
+  assert.equal(await db.post.count({ where: { organizationId: org.id, state: 'QUEUE' } }), 36);
   const beforeDeletion = await dump();
   for (const { id } of drafts)
     await db.$executeRawUnsafe(
@@ -391,7 +393,7 @@ async function test() {
   // Posts: the legacy agent tool for a workspace key and an OAuth token.
   const ask = (row, more = {}, key) => call('deletePostTool', { id: row.id, updatedAt: row.updatedAt.toISOString(), confirm: true, ...more }, key);
   const history = held.published.post;
-  const queued = await db.post.findFirst({ where: { state: 'QUEUE' }, orderBy: { publishDate: 'desc' } });
+  const queued = await db.post.findFirst({ where: { organizationId: org.id, state: 'QUEUE' }, orderBy: { publishDate: 'desc' } });
   for (const key of ['one', 'pos_owner']) {
     const refusal = async (row, more, pattern) => {
       const start = await dump();
@@ -406,7 +408,7 @@ async function test() {
     await refusal(queued, { updatedAt: undefined }, /./);
     await refusal(await post({ publishDate: new Date(Date.now() - 5000) }), {}, /published right now/);
   }
-  await db.post.deleteMany({ where: { publishDate: { lt: new Date() }, state: 'QUEUE' } });
+  await db.post.deleteMany({ where: { organizationId: org.id, publishDate: { lt: new Date() }, state: 'QUEUE' } });
   await denied(() => ask(queued, {}, 'two').then((r) => { throw Error(JSON.stringify(r)); }), /./);
   await denied(() => ask(queued, {}, writer), /./);
   const loose = await post({ content: '<p>Loose</p>' });
@@ -472,7 +474,7 @@ async function test() {
   const kept = after.documents.find((d) => d.id === link.id).data;
   assert.deepEqual([kept.postIds, kept.detached[0].postId, kept.detached[0].published], [[], target.id, false]);
   await settle('purge', [await pick('post', target.id)]);
-  assert.equal(await db.post.count({ where: { state: 'QUEUE' } }), 35);
+  assert.equal(await db.post.count({ where: { organizationId: org.id, state: 'QUEUE' } }), 35);
   console.log('Links: active posts refused, a removed post detached with its history');
 
   // Order and moves inside the brand keep identity, approvals and schedules.
@@ -509,7 +511,7 @@ async function test() {
   await dashboard();
 
   // The history names actors and records, never contents.
-  const audit = JSON.stringify(await db.$queryRawUnsafe('SELECT at,actor,action,kind,record_id,brand_id,details FROM brand_hub.audit'));
+  const audit = JSON.stringify(await db.$queryRawUnsafe('SELECT at,actor,action,kind,record_id,brand_id,details FROM brand_hub.audit WHERE org_id=$1', org.id));
   assert.doesNotMatch(audit, /secret-|Episode |Fixture|uploads|Trail|https?:/);
   for (const action of ['trash', 'restore', 'purge', 'archive', 'disconnect', 'reactivate', 'unassign', 'detach', 'arrange', 'stop-repeat', 'erase-connection', 'erase-file', 'keep-file'])
     assert.ok(audit.includes(`"${action}"`), action);
@@ -551,7 +553,7 @@ async function test() {
     let row = await db.integration.findUnique({ where: { id: instagram.id } });
     assert.deepEqual([row.disabled, row.deletedAt, row.token], [true, null, 'secret-token']);
     await call('brandChannelReactivate', { channelId: instagram.id, version: await revision('integration', instagram.id), confirm: true });
-    assert.equal(await db.post.count({ where: { state: 'QUEUE' } }), 0, 'reactivation schedules nothing');
+    assert.equal(await db.post.count({ where: { organizationId: org.id, state: 'QUEUE' } }), 0, 'reactivation schedules nothing');
     await PublicIntegrationsController.prototype.deleteChannel.call({ _postsService: posts }, org, instagram.id, 'draft');
     row = await db.integration.findUnique({ where: { id: instagram.id } });
     assert.deepEqual([row.deletedAt, row.token, row.refreshToken, row.refreshNeeded], [null, '', '', true], 'a used channel disconnects');
