@@ -207,7 +207,7 @@ function assets() {
                   : 'Immagine'
               }</span>${
                 a.id !== brand.data.logoId
-                  ? `<button class="btn secondary" data-logo="${a.id}">Usa come logo</button>`
+                  ? `<button class="btn secondary" data-logo="${a.id}">Usa come logo</button><button class="text-link delete" data-delete="${a.id}">Elimina</button>`
                   : ''
               }</div></div>`
           )
@@ -244,6 +244,17 @@ function assets() {
       }
     };
   });
+  document.querySelectorAll('[data-delete]').forEach(
+    (el) =>
+      (el.onclick = async () => {
+        try {
+          const row = brandAssets().find((a) => a.id === el.dataset.delete);
+          await deleteRecords(brand, 'asset', [row]);
+        } catch (error) {
+          toast(error.message, true);
+        }
+      })
+  );
   document.querySelectorAll('[data-logo]').forEach(
     (el) =>
       (el.onclick = async () => {

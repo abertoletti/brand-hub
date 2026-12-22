@@ -66,8 +66,8 @@ function createStore(db, sharp, uploadDir) {
     return { id, version: version + 1, data };
   }
   // Insert under a known ID. Returns null when another request created it first.
-  async function create(org, id, kind, data) {
-    const count = await db.$executeRawUnsafe(
+  async function create(org, id, kind, data, client = db) {
+    const count = await client.$executeRawUnsafe(
       'INSERT INTO brand_hub.documents(org_id,id,kind,data) VALUES($1,$2,$3,$4::jsonb) ON CONFLICT(org_id,id) DO NOTHING',
       org,
       id,
@@ -120,6 +120,15 @@ function createStore(db, sharp, uploadDir) {
         org
       );
       return fn(tx, brands);
+    });
+  }
+  // Deletions take the same lock, so a private image stays while fn records its use.
+  function useAssets(org, brandId, ids, fn) {
+    return locked(org, async (tx) => {
+      for (const id of new Set(ids))
+        if ((await get(org, id, 'asset', tx)).data.brandId !== brandId)
+          fail('Elemento non trovato.', 404);
+      return fn(tx);
     });
   }
   function updateBrand(org, id, version, patch) {
@@ -326,6 +335,7 @@ function createStore(db, sharp, uploadDir) {
     channels,
     createBrand,
     updateBrand,
+    useAssets,
     assign,
     asset,
     artwork,

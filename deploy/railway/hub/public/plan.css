@@ -48,6 +48,13 @@
   border-radius: 8px;
   white-space: pre-wrap;
 }
+.text-link.delete,
+.delete-block {
+  color: var(--color-danger);
+}
+.btn.delete {
+  background: var(--color-danger);
+}
 .plan-grid {
   display: grid;
   gap: 20px;
@@ -446,6 +453,7 @@ a.plan-state:hover {
     flex: 1 1 100%;
     justify-content: space-between;
   }
+  .plan-bulk > div,
   .plan-bulk .btn,
   .plan-filter .btn {
     width: 100%;

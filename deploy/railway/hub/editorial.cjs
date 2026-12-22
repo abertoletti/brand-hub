@@ -193,6 +193,14 @@ function routes({ router, db, store, app, base, wrap }) {
       }),
     );
   }
+  router.post(
+    '/api/delete',
+    wrap(async (req, res) =>
+      res.json(
+        await store.plan.remove(req.org.id, req.body, 'user:' + req.user.id),
+      ),
+    ),
+  );
   router.get(
     '/api/publications/:post/analytics',
     wrap(async (req, res) => {

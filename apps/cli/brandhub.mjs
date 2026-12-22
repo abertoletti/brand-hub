@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { text as readText } from 'node:stream/consumers';
 
-export const version = '1.3.2';
+export const version = '1.4.0';
 const help = `Brand Hub CLI ${version} · Node 22.12+
 brandhub auth login --url https://HOST --key-file PATH
 brandhub status | tools [TOOL] | call TOOL [JSON | @file.json | @-]
@@ -29,6 +29,9 @@ brandhub editions list --brand ID --episode ID [--channels ID,ID] [--providers y
 brandhub episodes save --brand ID --file revision.json
 brandhub editions save --brand ID --file revision.json
 brandhub editorial review --brand ID --file decision.json --confirm
+brandhub drafts list --brand ID
+brandhub episodes|editions|series|drafts|assets delete ID:VERSION... --brand ID (--dry-run | --confirm)
+brandhub episodes|editions|series|drafts|assets delete --brand ID --file items.json (--dry-run | --confirm)
 brandhub posts prepare --brand ID --edition ID --version N --date ISO [--type draft|schedule|now]
 brandhub posts publish --brand ID --file prepared.json --confirm
 brandhub posts publish --brand ID [--edition ID --version N] --file post.json --confirm
@@ -327,6 +330,45 @@ async function main(argv) {
   }
   function confirm() {
     if (opts.confirm !== true) throw Error('Explicit --confirm required.');
+  }
+  if (group === 'drafts' && action === 'list')
+    return (await call('brandEditorialTasks', { brandId })).unfiled;
+  const kinds = {
+    series: 'series',
+    episodes: 'episode',
+    editions: 'edition',
+    drafts: 'draft',
+    assets: 'asset',
+  };
+  if (action === 'delete' && Object.hasOwn(kinds, group)) {
+    const dryRun = opts['dry-run'];
+    if (Boolean(dryRun) === Boolean(opts.confirm))
+      throw Error('Use either --dry-run or --confirm.');
+    const refs = args.slice(2);
+    if (Boolean(refs.length) === Boolean(opts.file))
+      throw Error('Specify ID:VERSION for each record or --file items.json.');
+    // The saved output of a dry run is a valid file for the confirmed call.
+    const input = opts.file ? await scopedInput() : {};
+    if (input.kind !== undefined && input.kind !== kinds[group])
+      throw Error('File kind does not match ' + group + '.');
+    const items = opts.file
+      ? input.items?.map(({ id, version }) => ({ id, version }))
+      : refs.map((ref) => {
+          const [, id, version] = /^([^:]+):(\d+)$/.exec(ref) || [];
+          if (!id) throw Error('Use ID:VERSION · ' + ref);
+          return { id, version: Number(version) };
+        });
+    const result = await call(
+      group === 'assets' ? 'brandAssetDelete' : 'brandEditorialDelete',
+      {
+        brandId,
+        ...(group === 'assets' ? {} : { kind: kinds[group] }),
+        items,
+        ...(dryRun ? { dryRun } : { confirm: true }),
+      }
+    );
+    if (dryRun && !result.deletable) process.exitCode = 2;
+    return result;
   }
   if (group === 'profiles') {
     const csv = (s) => s?.split(',').map((part) => part.trim());
