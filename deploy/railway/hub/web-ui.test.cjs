@@ -155,20 +155,36 @@ test('GA4 opens without a Search Console link and sends its own revision, filter
       ],
       rowCount: 1,
       offset: 0,
-      totals: {},
+      totals: {
+        current: {
+          sessions: 100,
+          totalUsers: null,
+          engagedSessions: 0,
+          sessionKeyEventRate: 0.04,
+        },
+        previous: {
+          sessions: 50,
+          totalUsers: 40,
+          engagedSessions: 12,
+          sessionKeyEventRate: 0.02,
+        },
+      },
       coverage: { current: { thresholding: true }, previous: {} },
     };
   };
-  await w.webAnalytics(el, 'abc');
-  assert.equal(el.querySelector('[data-index]'), null);
-  const box = el.querySelector('[data-ga]');
-  box.open = true;
-  box.ontoggle();
-  await new Promise((resolve) => setImmediate(resolve));
+  const box = w.document.createElement('div');
+  el.append(box);
+  await w.gaPanel(box, 'abc');
+  assert.equal(calls[0][0], '/web/brandAnalyticsStatus');
+  assert.equal(calls.length, 2);
   assert.equal(box.querySelector('img'), null);
   assert.match(box.textContent, /soglie/);
   const form = box.querySelector('form');
   assert(form.elements.keyEvent.disabled);
+  const filters = form.querySelector('[data-filters]');
+  assert(form.querySelector('[data-options]').hidden);
+  filters.click();
+  assert.equal(filters.getAttribute('aria-expanded'), 'true');
   form.elements.group.value = 'landing';
   form.elements.group.onchange();
   form.elements.keyEvent.value = 'open_store';
@@ -187,7 +203,11 @@ test('GA4 opens without a Search Console link and sends its own revision, filter
       keyEvent: 'open_store',
     },
   ]);
-  assert.match(box.textContent, /4%/);
+  assert.equal(filters.getAttribute('aria-expanded'), 'false');
+  const totals = box.querySelectorAll('.metric-grid .metric-item');
+  assert.equal(totals[1].querySelector('strong').textContent, '0');
+  assert.equal(totals[2].querySelector('strong').textContent, '—');
+  assert.match(totals[4].textContent, /4%\s+da 2% \(\+2 pp\)/);
   const match = box.querySelector('[data-match-dates]');
   assert(match.hidden);
   box.parentElement.dataset.startDate = '2026-03-01';

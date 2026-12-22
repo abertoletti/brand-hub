@@ -12,6 +12,19 @@ async function selection(store, org, query) {
   if (brands.length !== ids.size) fail('Ricarica la selezione dei brand.', 409);
   return brands;
 }
+// A null brand means only unassigned channels, never the entire workspace.
+async function reportChannels(store, org, brandId) {
+  if (brandId === null) {
+    const assigned = new Set(
+      (await store.list(org, 'brand')).flatMap((b) => b.data.channelIds),
+    );
+    return (await store.channels(org)).filter((c) => !assigned.has(c.id));
+  }
+  const brand = await store.get(org, brandId, 'brand');
+  return (await store.channels(org)).filter((c) =>
+    brand.data.channelIds.includes(c.id),
+  );
+}
 function pageNumber(page = '1') {
   const n = Number(page);
   if (!Number.isSafeInteger(n) || n < 1 || n > 100000)
@@ -20,20 +33,32 @@ function pageNumber(page = '1') {
 }
 async function postList(db, store, org, q) {
   const brands = await selection(store, org, q.brands);
+  if (new Date(q.to) - new Date(q.from) > 32 * 86400000)
+    fail('Periodo non valido.');
+  const take = 100;
+  const results = await postRows(
+    db,
+    org,
+    brands?.flatMap((b) => b.data.channelIds),
+    q,
+    (pageNumber(q.page) - 1) * take,
+    take + 1,
+  );
+  return { results: results.slice(0, take), more: results.length > take };
+}
+async function postRows(db, org, channelIds, q, skip, take) {
   const where = { organizationId: org, deletedAt: null, parentPostId: null };
-  if (brands)
-    where.integrationId = { in: brands.flatMap((b) => b.data.channelIds) };
+  if (channelIds) where.integrationId = { in: channelIds };
   if (q.view === 'recurring') where.intervalInDays = { gt: 0 };
   else if (q.view === 'published') where.state = 'PUBLISHED';
   else if (q.view === 'drafts') where.state = 'DRAFT';
   else {
     const from = new Date(q.from),
       to = new Date(q.to);
-    if (!(to > from) || to - from > 32 * 86400000) fail('Periodo non valido.');
+    if (!(to > from)) fail('Periodo non valido.');
     where.publishDate = { gte: from, lt: to };
   }
-  const take = 100;
-  const results = await db.post.findMany({
+  return db.post.findMany({
     where,
     select: {
       id: true,
@@ -54,10 +79,9 @@ async function postList(db, store, org, q) {
       },
       { id: 'asc' },
     ],
-    take: take + 1,
-    skip: (pageNumber(q.page) - 1) * take,
+    take,
+    skip,
   });
-  return { results: results.slice(0, take), more: results.length > take };
 }
 
 async function library(db, store, org, q) {
@@ -243,10 +267,20 @@ function routes({ router, db, store, app, base, wrap }) {
     '/api/analytics/:channel',
     wrap(async (req, res) => {
       const days = Number(req.query.days);
-      if (![7, 30, 60].includes(days)) fail('Periodo non valido.');
-      const channel = (await store.channels(req.org.id)).find(
-        (c) => c.id === req.params.channel,
-      );
+      if (![7, 30, 60, 90].includes(days)) fail('Periodo non valido.');
+      const { brandId } = req.query;
+      if (brandId !== undefined && (typeof brandId !== 'string' || !brandId))
+        fail('Brand non valido.');
+      // Older dashboard versions passed only the channel ID.
+      const channels =
+        brandId === undefined
+          ? await store.channels(req.org.id)
+          : await reportChannels(
+              store,
+              req.org.id,
+              brandId === 'unassigned' ? null : brandId,
+            );
+      const channel = channels.find((c) => c.id === req.params.channel);
       // An archived channel keeps its login, so its results stay readable.
       if (!channel || channel.refreshNeeded)
         fail('Canale non disponibile.', 404);
@@ -265,4 +299,12 @@ function routes({ router, db, store, app, base, wrap }) {
     }),
   );
 }
-module.exports = { routes, selection, postList, library, assignMedia };
+module.exports = {
+  routes,
+  selection,
+  reportChannels,
+  postList,
+  postRows,
+  library,
+  assignMedia,
+};

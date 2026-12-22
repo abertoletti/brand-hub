@@ -6,7 +6,8 @@ assets. The server calls providers for connected reports.
 
 ## Editorial workspace
 
-The default screen is the weekly calendar. The sidebar links to `#brands`,
+The default screen is the calendar. It opens on the week initially and remembers
+the week/month choice per user and workspace. The sidebar links to `#brands`,
 `#calendar`, `#contents`, `#media`, `#analytics` and `#settings`. The expanded and
 icon-only forms share one preference across Hub and the full editors. On mobile,
 open the menu from the header. The multi-brand filter is saved per user and
@@ -23,7 +24,10 @@ and exclusive end. Batch variants for one brand, status and instant are grouped.
 Calendar and Contents open the full-page composer at `/compose`. When several
 brands are in view, choose one before creating a post. The composer uses the
 chosen day and displays the account time zone. Going back restores the original
-week, day or Contents tab. Channel authorization still uses the connection flow
+week or month, selected day or Contents tab. The month is a Monday-first grid.
+It fetches every page for the local month including clock changes. The CLI
+accepts `--month YYYY-MM` using local time or an explicit TZ environment value.
+Channel authorization still uses the connection flow
 at `/launches?connect=1`.
 
 Contents opens a list of series. `#contents/episodes` groups episodes by brand
@@ -68,8 +72,20 @@ media associations use the same documents as the CLI.
 
 Series support optional cadence and pause state. They never schedule posts.
 The recurring list separately shows scheduler posts
-with an interval. Analytics load per channel and retain provider-specific data,
-including separate TikTok daily and lifetime results.
+with an interval.
+
+## Analytics navigation
+
+`#analytics` shows saved connections and goal counts by brand, without polling
+providers. `#analytics/social` charts the selected profile inside the Hub.
+Old `/analytics?editor=1` bookmarks redirect there and explicit brand IDs must
+match this workspace. TikTok daily and lifetime results stay separate.
+`#analytics/search`, `#analytics/goals` and `#analytics/index` separate Search
+Console reports, SEO goals and URL inspection. `#analytics/ga4` opens independently
+and can reuse the same brand's last Search dates. Reports load on demand and
+retain their filters until the user leaves Analytics or changes brand scope.
+`#analytics/stores` explains that App Store Connect and Google Play Console
+reports are unavailable. No provider credentials or store metrics are collected.
 
 ## Scope
 

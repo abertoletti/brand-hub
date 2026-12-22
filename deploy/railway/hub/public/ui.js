@@ -1,4 +1,8 @@
 const uiPaths = {
+  social: '<circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m9 10.5 6-4m-6 7 6 4"/>',
+  search: '<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
+  trend: '<path d="M3 3v18h18M7 15l4-5 3 3 6-8m-5 0h5v5"/>',
+  phone: '<rect x="5.5" y="2" width="13" height="20" rx="3"/><path d="M11 18.5h2M10 5h4"/>',
   next: '<path d="m9 6 6 6-6 6"/>',
   prev: '<path d="m15 6-6 6 6 6"/>',
   down: '<path d="m6 9 6 6 6-6"/>',

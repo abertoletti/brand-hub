@@ -1,15 +1,9 @@
 let selectedBrands = null;
-const today = new Date();
-const monday = new Date(
-  today.getFullYear(),
-  today.getMonth(),
-  today.getDate() - ((today.getDay() + 6) % 7),
-);
-let weekOffset = 0,
+let calendarMode,
+  calendarAnchor = new Date(),
   selectedDay = null,
   contentView = 'drafts',
-  mediaView = 'library',
-  days = 30;
+  mediaView = 'library';
 function preferenceKey(key) {
   return `brandhub:${state.workspace}:${state.user.id}:${key}`;
 }
@@ -51,8 +45,8 @@ function picker() {
   const title = !selectedBrands
     ? 'Tutti i brand'
     : list.length === 1
-      ? list[0].data.name
-      : `${list.length} di ${state.brands.length} brand`;
+    ? list[0].data.name
+    : `${list.length} di ${state.brands.length} brand`;
   const icons = selectedBrands
     ? list.slice(0, 2).map(brandAvatar).join('')
     : uiIcon('brands');
@@ -143,6 +137,12 @@ function openPicker() {
   $('#apply-scope').onclick = () => {
     if (!pending.size) return;
     setSelection(all ? [] : [...pending]);
+    if ($('#analytics-nav'))
+      history.replaceState(
+        null,
+        '',
+        location.hash.split('/').slice(0, 2).join('/'),
+      );
     if (selectedBrands && mediaView === 'unassigned') mediaView = 'library';
     render();
     $('#scope').focus();
@@ -196,12 +196,20 @@ function onSwitch(fn) {
     .querySelectorAll('[data-switch]')
     .forEach((el) => (el.onclick = () => fn(el.dataset.switch)));
 }
-function dateAt(i) {
-  return new Date(
-    monday.getFullYear(),
-    monday.getMonth(),
-    monday.getDate() + weekOffset * 7 + i,
-  );
+// Work in local calendar dates. Adding 24 hours skips or repeats dates at DST.
+function shiftDay(date, n) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + n);
+}
+function weekStart(date) {
+  return shiftDay(date, -((date.getDay() + 6) % 7));
+}
+function monthStart(date, offset = 0) {
+  return new Date(date.getFullYear(), date.getMonth() + offset, 1);
+}
+function calendarStart() {
+  return calendarMode === 'month'
+    ? monthStart(calendarAnchor)
+    : weekStart(calendarAnchor);
 }
 function localDate(d) {
   return [
@@ -214,10 +222,15 @@ function composerUrl(b, { draft, post } = {}) {
   const from = document.querySelector('#posts') ? 'calendar' : 'contents';
   const q = new URLSearchParams({ brand: b?.id || 'unassigned', from });
   if (from === 'calendar') {
-    q.set('week', String(weekOffset));
+    const start = calendarStart();
+    const now = new Date();
+    const monthly = calendarMode === 'month';
+    const current = monthly ? monthStart(now) : weekStart(now);
+    if (monthly) q.set('month', localDate(start).slice(0, 7));
+    else q.set('week', String(Math.round((start - current) / 604800000)));
     if (selectedDay !== null) q.set('selected', String(selectedDay));
-    if (!post && (selectedDay !== null || weekOffset !== 0))
-      q.set('day', localDate(dateAt(selectedDay ?? 0)));
+    if (!post && (selectedDay !== null || +start !== +current))
+      q.set('day', localDate(shiftDay(start, selectedDay ?? 0)));
   } else {
     const scoped = b && location.hash.startsWith('#' + b.id + '/contents');
     q.set('section', scoped ? 'brand' : contentView);
@@ -231,11 +244,30 @@ function composerUrl(b, { draft, post } = {}) {
 function restoreComposerView() {
   const url = new URL(location.href);
   const q = url.searchParams;
-  if (!['week', 'section', 'saved'].some((key) => q.has(key))) return;
+  if (!['week', 'month', 'section', 'saved'].some((key) => q.has(key))) return;
+  const month = q.get('month');
   const week = Number(q.get('week'));
-  if (Number.isInteger(week) && Math.abs(week) < 5200) weekOffset = week;
-  if (/^[0-6]$/.test(q.get('selected') || ''))
-    selectedDay = Number(q.get('selected'));
+  if (/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month)) {
+    calendarMode = 'month';
+    calendarAnchor = new Date(month + '-01T00:00:00');
+  } else if (q.has('week') && Number.isInteger(week) && Math.abs(week) < 5200) {
+    calendarMode = 'week';
+    calendarAnchor = shiftDay(new Date(), week * 7);
+  }
+  if (calendarMode && q.has('selected')) {
+    const n = Number(q.get('selected'));
+    const end =
+      calendarMode === 'month'
+        ? monthStart(calendarAnchor, 1)
+        : shiftDay(calendarStart(), 7);
+    if (
+      Number.isInteger(n) &&
+      n >= 0 &&
+      n < 31 &&
+      shiftDay(calendarStart(), n) < end
+    )
+      selectedDay = n;
+  }
   if (['drafts', 'recurring', 'published'].includes(q.get('section')))
     contentView = q.get('section');
   const message = new Map([
@@ -245,7 +277,8 @@ function restoreComposerView() {
     ['now', 'Invio richiesto. Verifica lo stato nel calendario.'],
     ['update', 'Post aggiornato.'],
   ]).get(q.get('saved'));
-  for (const key of ['week', 'selected', 'section', 'saved']) q.delete(key);
+  for (const key of ['week', 'month', 'selected', 'section', 'saved'])
+    q.delete(key);
   history.replaceState(null, '', url);
   if (message) toast(message);
 }
@@ -262,122 +295,189 @@ function openEditor() {
   });
 }
 function calendar() {
+  calendarMode ??=
+    readPreference('calendarMode') === 'month' ? 'month' : 'week';
   const view = $('#view');
-  const from = dateAt(0),
-    to = dateAt(7);
-  const month = dateAt(3).toLocaleDateString('it-IT', {
+  const monthly = calendarMode === 'month';
+  const from = calendarStart();
+  const to = monthly ? monthStart(from, 1) : shiftDay(from, 7);
+  const length = monthly ? shiftDay(to, -1).getDate() : 7;
+  const dateAt = (i) => shiftDay(from, i);
+  const today = new Date();
+  const heading = dateAt(monthly ? 0 : 3).toLocaleDateString('it-IT', {
     month: 'long',
     year: 'numeric',
   });
-  view.innerHTML = `<div class="section-top tools"><div class="inline"><h2 class="month">${month}</h2><button class="plain" id="prev" aria-label="Settimana precedente">${uiIcon(
+  const fullDate = (d) => d.toLocaleDateString('it-IT', { dateStyle: 'full' });
+  const period = monthly ? 'Mese' : 'Settimana';
+  const allDays = monthly ? 'Tutto il mese' : 'Tutta la settimana';
+  const weekdays = monthly
+    ? ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom']
+        .map((label) => `<span aria-hidden="true">${label}</span>`)
+        .join('')
+    : '';
+  view.innerHTML = `<div class="section-top tools calendar-tools">
+    <div class="inline"><h2 class="month" aria-live="polite">${heading}</h2>
+      <button class="plain" id="prev" aria-label="${period} precedente">${uiIcon(
     'prev',
-  )}</button><button class="plain" id="next" aria-label="Settimana successiva">${uiIcon(
-    'next',
-  )}</button><button class="text-link" id="today">Oggi</button></div>
- <button id="open-editor" class="btn">${uiIcon(
-   'plus',
- )} Programma post</button></div>
- <div class="week">${Array.from({ length: 7 }, (_, i) => {
-   const d = dateAt(i);
-   return `<button data-day="${i}" aria-pressed="${i === selectedDay}" class="${
-     localDate(d) === localDate(today) ? 'today' : ''
-   }"><span>${d.toLocaleDateString('it-IT', {
-     weekday: 'short',
-   })}</span><b>${d.getDate()}</b><span class="indicators"></span></button>`;
- }).join('')}</div>
- <div class="section-top agenda-info"><strong>${
-   selectedDay === null
-     ? 'Questa settimana'
-     : dateAt(selectedDay).toLocaleDateString('it-IT', {
-         weekday: 'long',
-         day: 'numeric',
-         month: 'long',
-       })
- }</strong><span class="small">${esc(
-   Intl.DateTimeFormat().resolvedOptions().timeZone,
- )}</span></div>
- <div id="posts" aria-live="polite">Caricamento…</div>`;
-  const change = (n) => {
-    weekOffset = n;
+  )}</button>
+      <button class="plain" id="next" aria-label="${
+        monthly ? 'Mese successivo' : 'Settimana successiva'
+      }">${uiIcon('next')}</button>
+      <button class="text-link" id="today">Oggi</button></div>
+    ${switcher({ week: 'Settimana', month: 'Mese' }, calendarMode)}
+    <button id="open-editor" class="btn">${uiIcon(
+      'plus',
+    )} Programma post</button></div>
+    <div class="week${
+      monthly ? ' month-grid' : ''
+    }" role="group" aria-label="${heading}">${weekdays}${Array.from(
+    { length },
+    (_, i) => {
+      const d = dateAt(i);
+      const isToday = localDate(d) === localDate(today);
+      const start =
+        monthly && !i
+          ? `style="grid-column-start:${((d.getDay() + 6) % 7) + 1}"`
+          : '';
+      return `<button data-day="${i}" ${start} aria-label="${fullDate(
+        d,
+      )}" aria-pressed="${i === selectedDay}" ${
+        isToday ? 'class="today" aria-current="date"' : ''
+      }>
+        ${
+          monthly
+            ? ''
+            : '<span>' +
+              d.toLocaleDateString('it-IT', { weekday: 'short' }) +
+              '</span>'
+        }
+        <b>${d.getDate()}</b><span class="indicators"></span></button>`;
+    },
+  ).join('')}</div>
+    <div class="section-top agenda-info">
+      <div class="inline"><strong></strong><button class="text-link" id="all-days">${allDays}</button></div>
+      <span class="small">${esc(
+        Intl.DateTimeFormat().resolvedOptions().timeZone,
+      )}</span>
+    </div>
+    <div id="posts" aria-live="polite">Caricamento…</div>`;
+  function move(date, focus) {
+    calendarAnchor = date;
     selectedDay = null;
     calendar();
-  };
-  bind('prev', () => change(weekOffset - 1));
-  bind('next', () => change(weekOffset + 1));
-  bind('today', () => change(0));
+    $(focus).focus({ preventScroll: true });
+  }
+  // Thursday determines the month in the week heading.
+  const adjacent = (n) => (monthly ? monthStart(from, n) : dateAt(n * 7 + 3));
+  bind('prev', () => move(adjacent(-1), '#prev'));
+  bind('next', () => move(adjacent(1), '#next'));
+  bind('today', () => move(new Date(), '#today'));
   bind('open-editor', openEditor);
-  let rows = [];
+  onSwitch((mode) => {
+    if (mode === calendarMode) return;
+    if (selectedDay !== null) calendarAnchor = dateAt(selectedDay);
+    else if (today >= from && today < to && +calendarAnchor === +from)
+      calendarAnchor = today;
+    calendarMode = mode;
+    if (selectedDay !== null)
+      selectedDay =
+        mode === 'month'
+          ? calendarAnchor.getDate() - 1
+          : (calendarAnchor.getDay() + 6) % 7;
+    savePreference('calendarMode', mode);
+    calendar();
+    $(`[data-switch="${mode}"]`).focus({ preventScroll: true });
+  });
+
   const container = $('#posts');
+  const buttons = [...view.querySelectorAll('[data-day]')];
+  let groups;
+  const byDay = new Map();
   function display() {
-    const day = selectedDay === null ? null : localDate(dateAt(selectedDay));
-    for (const el of view.querySelectorAll('[data-day]')) {
-      const date = localDate(dateAt(+el.dataset.day));
-      const owners = new Set(
-        rows
-          .filter((r) => localDate(new Date(r.publishDate)) === date)
-          .map((p) => channelOwner(p.integrationId)),
+    for (const btn of buttons)
+      btn.setAttribute(
+        'aria-pressed',
+        String(+btn.dataset.day === selectedDay),
       );
-      el.querySelector('.indicators').innerHTML = [...owners]
+    const date = selectedDay === null ? null : dateAt(selectedDay);
+    view.querySelector('.agenda-info strong').textContent = date
+      ? fullDate(date)
+      : allDays;
+    $('#all-days').hidden = !date;
+    if (!groups) return;
+    const visible = date ? byDay.get(localDate(date)) || [] : groups;
+    container.innerHTML = visible.length
+      ? visible.map(postCard).join('')
+      : nothing(
+          'Nessuna uscita in queste date',
+          'Puoi preparare una bozza o scegliere un altro periodo.',
+          '<a class="text-link" href="#contents">Vai ai contenuti →</a>',
+        );
+  }
+  for (const btn of buttons)
+    btn.onclick = () => {
+      selectedDay = selectedDay === +btn.dataset.day ? null : +btn.dataset.day;
+      display();
+    };
+  bind('all-days', () => {
+    buttons[selectedDay].focus({ preventScroll: true });
+    selectedDay = null;
+    display();
+  });
+  display();
+  const params = scopedParams({
+    from: from.toISOString(),
+    to: to.toISOString(),
+  });
+  async function fetchPeriod() {
+    const rows = [];
+    for (let page = 1; ; page++) {
+      params.set('page', page);
+      const result = await api('/posts?' + params);
+      if (!container.isConnected) return;
+      rows.push(...result.results);
+      if (!result.more) break;
+    }
+    groups = groupPosts(rows);
+    for (const group of groups) {
+      const key = localDate(new Date(group[0].publishDate));
+      if (!byDay.has(key)) byDay.set(key, []);
+      byDay.get(key).push(group);
+    }
+    for (const btn of buttons) {
+      const date = dateAt(+btn.dataset.day);
+      const entries = byDay.get(localDate(date)) || [];
+      const count =
+        entries.length === 1 ? '1 uscita' : entries.length + ' uscite';
+      btn.setAttribute('aria-label', fullDate(date) + ', ' + count);
+      const owners = new Set(
+        entries.map(([p]) => channelOwner(p.integrationId)),
+      );
+      btn.querySelector('.indicators').innerHTML = [...owners]
         .slice(0, 5)
         .map(
           (b) =>
             `<i style="background:${esc(b?.data.color || '#81917f')}"></i>`,
         )
         .join('');
+      if (!monthly || !entries.length) continue;
+      const first = entries[0][0];
+      const time = new Date(first.publishDate).toLocaleTimeString('it-IT', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      btn.insertAdjacentHTML(
+        'beforeend',
+        `<span class="month-count">${entries.length}<span> ${
+          entries.length === 1 ? 'uscita' : 'uscite'
+        }</span></span>
+        <span class="month-preview">${time} ${esc(postTitle(first))}</span>`,
+      );
     }
-    const visible = rows.filter(
-      (p) => !day || localDate(new Date(p.publishDate)) === day,
-    );
-    container.innerHTML = visible.length
-      ? postCards(visible)
-      : nothing(
-          'Nessuna uscita in queste date',
-          'Puoi preparare una bozza o scegliere un’altra settimana.',
-          `<a class="text-link" href="#contents">Vai ai contenuti →</a>`,
-        );
-  }
-  view.querySelectorAll('[data-day]').forEach(
-    (el) =>
-      (el.onclick = () => {
-        selectedDay = selectedDay === +el.dataset.day ? null : +el.dataset.day;
-        view
-          .querySelectorAll('[data-day]')
-          .forEach((btn) =>
-            btn.setAttribute(
-              'aria-pressed',
-              String(+btn.dataset.day === selectedDay),
-            ),
-          );
-        view.querySelector('.agenda-info strong').textContent =
-          selectedDay === null
-            ? 'Questa settimana'
-            : dateAt(selectedDay).toLocaleDateString('it-IT', {
-                weekday: 'long',
-                day: 'numeric',
-                month: 'long',
-              });
-        if (loaded) display();
-      }),
-  );
-  let loaded = false;
-  const params = scopedParams({
-    from: from.toISOString(),
-    to: to.toISOString(),
-  });
-  async function fetchWeek() {
-    let page = 1,
-      more;
-    do {
-      params.set('page', page++);
-      const result = await api('/posts?' + params);
-      if (!container.isConnected) return;
-      rows.push(...result.results);
-      more = result.more;
-    } while (more);
-    loaded = true;
     display();
   }
-  fetchWeek().catch((e) => showError(container, e, calendar));
+  fetchPeriod().catch((e) => showError(container, e, calendar));
 }
 function safeExternal(url, base) {
   if (!url) return '';
@@ -389,6 +489,9 @@ function safeExternal(url, base) {
   }
 }
 function postCards(posts) {
+  return groupPosts(posts).map(postCard).join('');
+}
+function groupPosts(posts) {
   const groups = new Map();
   for (const post of posts) {
     const owner = channelOwner(post.integrationId);
@@ -399,37 +502,41 @@ function postCards(posts) {
     if (!groups.has(id)) groups.set(id, []);
     groups.get(id).push(post);
   }
-  return [...groups.values()]
-    .map((group) => {
-      const first = group[0],
-        b = channelOwner(first.integrationId),
-        d = new Date(first.publishDate);
-      const status =
-        {
-          PUBLISHED: 'Pubblicato',
-          DRAFT: 'Bozza',
-          QUEUE: 'Programmato',
-          ERROR: 'Errore',
-        }[first.state] || first.state;
-      const channel = (p) =>
-        state.channels.find((c) => c.id === p.integrationId);
-      const dt = d.toLocaleDateString('it-IT', {
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      });
-      const title =
-        first.title ||
-        first.content
-          .replace(/<[^>]*>/g, ' ')
-          .trim()
-          .slice(0, 110) ||
-        'Post multimediale';
-      return `<div class="agenda-row"><time datetime="${d.toISOString()}">${dt}<small>${d.toLocaleTimeString(
-        'it-IT',
-        { hour: '2-digit', minute: '2-digit' },
-      )}</small></time>
+  return [...groups.values()];
+}
+function postTitle(post) {
+  return (
+    post.title ||
+    post.content
+      .replace(/<[^>]*>/g, ' ')
+      .trim()
+      .slice(0, 110) ||
+    'Post multimediale'
+  );
+}
+function postCard(group) {
+  const first = group[0],
+    b = channelOwner(first.integrationId),
+    d = new Date(first.publishDate);
+  const status =
+    {
+      PUBLISHED: 'Pubblicato',
+      DRAFT: 'Bozza',
+      QUEUE: 'Programmato',
+      ERROR: 'Errore',
+    }[first.state] || first.state;
+  const channel = (p) => state.channels.find((c) => c.id === p.integrationId);
+  const dt = d.toLocaleDateString('it-IT', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+  const title = postTitle(first);
+  return `<div class="agenda-row"><time datetime="${d.toISOString()}">${dt}<small>${d.toLocaleTimeString(
+    'it-IT',
+    { hour: '2-digit', minute: '2-digit' },
+  )}</small></time>
   <details class="card entry"><summary><div>${brandLabel(b)}<h3>${esc(
     title,
   )}</h3><div class="inline">${group
@@ -460,8 +567,6 @@ function postCards(posts) {
   <a class="text-link" href="${esc(
     composerUrl(b, { post: first.id }),
   )}">Apri post →</a></details></div>`;
-    })
-    .join('');
 }
 
 function renderDraftsForBrand(b) {

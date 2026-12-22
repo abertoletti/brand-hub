@@ -41,17 +41,22 @@ brandhub episodes list --brand ID --series SERIES
 brandhub episodes get EPISODE --brand ID --providers instagram,youtube
 brandhub episodes delete EPISODE:VERSION --brand ID --dry-run
 brandhub calendar --brand ID
+TZ=Europe/Rome brandhub calendar --brand ID --month 2026-03
 brandhub analytics --brand ID --days 30
 brandhub profiles inspect --brand ID
 brandhub profiles permissions --brand ID
 brandhub profiles prepare --brand ID
 ```
 
+Only workspace-wide readers can pass `--brand unassigned` to `calendar` or `analytics` (MCP `brandId: null`). This selects only the channels listed without a brand in `brandChannelList`. Per-post metrics and episode links require a brand ID. If an assignment changes, read the channel list again.
+
 Profile commands never send a request to X by default, because X can charge for it. Add `--allow-paid CHANNEL` to one command after the owner agrees. It needs write access and is not stored.
 
-## Web and SEO
+## Analytics
 
-A read-only key for the selected brands is enough for the Growth Analyst. Use the same Search Console results as **Analytics → Web**. The brand's public website and the Google property have separate versions. Search data never grants a publishing channel.
+On the main MCP server, a read-only key for the selected brands is enough to read reports. **Panoramica** uses `brandChannelList`, `brandSeoGoalsList` and `brandAnalyticsStatus` with `localOnly: true` to show saved connections. **Social** uses `brandAnalytics`. **Ricerca e SEO** uses Search Console. **Traffico ed eventi** uses GA4 independently. **Store app** marks both stores as unavailable. Keep website events separate from app acquisitions. The brand's public website and the Google property have separate versions. Search data never grants a publishing channel.
+
+The optional [Growth Analyst adapter](../../deploy/mac-mini/README.md#growth-analyst-mcp-connector) exposes only its approved Web reads. Check `brandStatus` before using a tool. Social reports and the publishing calendar require a separate authorized client.
 
 | Task | MCP | CLI after `brandhub` |
 | --- | --- | --- |
@@ -65,6 +70,7 @@ A read-only key for the selected brands is enough for the Growth Analyst. Use th
 | Compare an intent with its target | `brandSeoGoalReport` | `web goal-report GOAL_ID --brand ID --goal-version N` |
 | Archive a goal after confirmation | `brandSeoGoalArchive` | `web goal-archive GOAL_ID --brand ID --goal-version N --version V --brand-version B --confirm` |
 | Inspect one indexed URL | `brandUrlInspection` | `web inspect URL --brand ID` |
+| Read saved GA4 linkage without contacting Google | `brandAnalyticsStatus` with `localOnly: true` | `ga4 status --brand ID --local-only` |
 | Read GA4 connection, stream and configured events | `brandAnalyticsStatus` | `ga4 status --brand ID` |
 | Choose from permitted streams | `brandAnalyticsStreams` | `ga4 streams --brand ID` |
 | Connect a GA4 stream or disconnect locally | `brandAnalyticsConnect` | `ga4 connect STREAM_ID --brand ID --brand-version B --version V` or `ga4 disconnect --brand ID --brand-version B --version V --confirm` |
@@ -99,7 +105,8 @@ Start with `brandStatus`. `brandhub tools TOOL` returns the exact installed sche
 | Prepare a specific approved edition without saving | `brandPublicationPrepare`, `integrationSchema`, `brandChannelLookup` | `posts prepare --edition ID --version N --date ISO` |
 | Submit the reviewed payload with its edition reference | `brandPublish` | `posts publish --file - --confirm` |
 | Edit an existing post, reschedule, withdraw, remove or recover a missing link | `brandPublicationGet`, `brandPublicationUpdate` | `posts get ID`, `posts update --file - --confirm` |
-| Calendar, recurring posts, drafts and history | `brandCalendar`, `brandPostList` | `calendar`, `posts list --view recurring` |
+| Week or month, recurring posts, drafts and history | `brandCalendar`, `brandPostList` | `calendar --month YYYY-MM`, `calendar --from ISO --to ISO`, `posts list --view recurring` |
+| Social chart values by profile | `brandAnalytics` | `analytics --channel CHANNEL --days 30` |
 | Metrics per occurrence | `brandAnalytics` | `analytics --channel CHANNEL --post POST --days 30` |
 | Audit profiles and permissions, prepare one review from the brand or custom artwork, apply approved fields, export the outstanding manual steps | `brandProfileInspect`, `brandProfilePermissions`, `brandProfilePrepare`, `brandProfileArtworkSelect`, `brandProfileArtworkHistory`, `brandProfileArtworkDelete`, `brandArtworkCreate`, `brandProfilePlan`, `brandProfileReview`, `brandProfileApply`, `brandProfileKit`, `brandProfileCalibrate` | `profiles inspect`, `profiles permissions`, `profiles prepare`, `profiles select`, `profiles versions`, `profiles delete`, `profiles artwork`, `profiles plan`, `profiles review`, `profiles apply`, `profiles kit`, `profiles calibrate` |
 

@@ -1,6 +1,19 @@
 function webCall(name, data) {
   return api('/web/' + name, { method: 'POST', body: JSON.stringify(data) });
 }
+function sourceSetup(site, brandId, source) {
+  const message = {
+    website_changed: 'Il sito è cambiato. Controlla il collegamento.',
+    missing_website: 'Salva il sito nella scheda del brand.',
+    select_property: 'Scegli la proprietà da associare al sito.',
+    select_stream: 'Scegli lo stream web da associare al sito.',
+    disconnected: source + ' non è collegato a questo brand.',
+  }[site.state];
+  return `<p>${esc(message || 'Verifica il collegamento.')}</p>
+    <a class="text-link" href="#${esc(brandId)}/overview">Configura ${esc(
+    source
+  )} →</a>`;
+}
 function webScope(site) {
   if (!site.property) return '';
   return site.scope === 'domain'
@@ -66,7 +79,7 @@ async function webSettings(el, b, guarded) {
       <div class="web-actions">
       ${
         linked
-          ? '<button id="web-open" class="btn secondary">Apri Analytics</button>'
+          ? '<button id="web-open" class="btn secondary">Apri Ricerca e SEO</button>'
           : ''
       }
       ${
@@ -95,7 +108,7 @@ async function webSettings(el, b, guarded) {
       'web-open',
       guarded(() => {
         setSelection([brandId]);
-        navigate('analytics');
+        navigate('analytics/search');
       })
     );
     bind(
@@ -321,28 +334,30 @@ function webTable(d) {
         : ''
     }</div>`;
 }
-async function webAnalytics(el, brandId) {
+async function webAnalytics(el, brandId, page = 'search') {
   const find = (s) => search.querySelector(s);
   el.innerHTML = '<p class="small">Web · Verifica del sito…</p>';
   let site;
   try {
     site = await webCall('brandWebsiteList', { brandId });
   } catch (e) {
-    return showError(el, e, () => webAnalytics(el, brandId));
+    return showError(el, e, () => webAnalytics(el, brandId, page));
   }
   if (!el.isConnected) return;
-  const title = `<div class="section-top"><div><h3>Web · Ricerca Google</h3>
-    <small>${esc(webScope(site) || site.website)}</small></div>
-    <a class="text-link" href="#${esc(brandId)}/overview">${
-    site.state === 'connected' ? 'Gestisci' : 'Collega Search Console'
-  } →</a></div>`;
+  if (site.state !== 'connected') {
+    el.innerHTML = sourceSetup(site, brandId, 'Search Console');
+    return;
+  }
+  el.innerHTML = `<div class="section-top"><strong>${esc(
+    webScope(site)
+  )}</strong>
+    <a class="text-link" href="#${esc(brandId)}/overview">Gestisci →</a></div>`;
   const search = document.createElement('div');
-  const insights = document.createElement('div');
-  el.replaceChildren(search, insights);
-  search.innerHTML = title;
-  webInsights(insights, site, brandId);
-  if (site.state !== 'connected') return;
-  search.innerHTML += `<div data-summary aria-live="polite"></div>
+  el.append(search);
+  if (page === 'index') return indexPanel(search, brandId, site);
+  if (page === 'goals') return seoGoals(search, brandId);
+  const insights = el.parentElement;
+  search.innerHTML = `<div data-summary aria-live="polite"></div>
     <details class="web-detail"><summary>Ricerche, pagine e filtri</summary>
     ${webFilters()}<div data-results></div></details>`;
   const form = find('form'),

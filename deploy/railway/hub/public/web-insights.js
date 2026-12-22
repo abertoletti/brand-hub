@@ -1,27 +1,3 @@
-// Standalone sections keep GA4 and SEO checks independent of search pagination.
-function webInsights(el, site, brandId) {
-  const seo = site.state === 'connected';
-  el.innerHTML =
-    (seo
-      ? `<details class="web-detail" data-goals><summary>Obiettivi SEO</summary><div data-body></div></details>
- <details class="web-detail" data-index><summary>Indicizzazione di una pagina</summary><div data-body></div></details>`
-      : '') +
-    '<details class="web-detail" data-ga><summary>Google Analytics · Traffico ed eventi</summary><div data-body></div></details>';
-  function lazy(selector, render) {
-    const details = el.querySelector(selector);
-    details.ontoggle = () => {
-      if (!details.open) return;
-      details.ontoggle = null;
-      render(details.querySelector('[data-body]'));
-    };
-  }
-  if (seo) {
-    lazy('[data-goals]', (box) => seoGoals(box, brandId));
-    lazy('[data-index]', (box) => indexPanel(box, brandId, site));
-  }
-  lazy('[data-ga]', (box) => gaPanel(box, brandId));
-}
-
 function indexPanel(el, brandId, site) {
   el.innerHTML = `<form class="web-filters"><label class="web-wide">URL della proprietà<input required name="url" type="url" maxlength="2048" placeholder="${esc(
     site.website || 'https://'
@@ -87,7 +63,11 @@ async function seoGoals(el, brandId) {
   }
   const { goals, version, brandVersion } = data;
   const scope = { brandId, version, brandVersion };
-  el.innerHTML = `<p class="web-meta">Monitora un intento nei 28 giorni consolidati. Confronta il totale delle ricerche con il traguardo e controlla quale pagina compare.</p>
+  el.innerHTML = `<p class="web-meta">${
+    goals.length
+      ? 'Ultimi 28 giorni consolidati rispetto ai 28 precedenti.'
+      : 'Nessun obiettivo attivo per questa proprietà.'
+  }</p>
  <button class="btn secondary" data-create>Nuovo obiettivo</button><div data-editor></div>`;
   const editor = el.querySelector('[data-editor]');
   function edit(g = {}) {
@@ -293,6 +273,16 @@ async function gaSettings(el, brandId, guarded) {
           ? 'Sito modificato. Ricollega lo stream.'
           : 'Scopri quali pagine portano visite ed eventi chiave.'
       }</p>`;
+    if (live) {
+      el.insertAdjacentHTML(
+        'beforeend',
+        '<button class="text-link" data-open>Apri Traffico ed eventi →</button>'
+      );
+      el.querySelector('[data-open]').onclick = guarded(() => {
+        setSelection([brandId]);
+        navigate('analytics/ga4');
+      });
+    }
     if (!state.canManageTeam) return;
     if (pending)
       el.insertAdjacentHTML(
@@ -328,11 +318,6 @@ async function gaSettings(el, brandId, guarded) {
       el.insertAdjacentHTML(
         'beforeend',
         '<small>Configura il client Google sul server.</small>'
-      );
-    if (live)
-      el.insertAdjacentHTML(
-        'beforeend',
-        '<button class="text-link" data-open>Apri Analytics →</button>'
       );
     if (data.propertyId || pending)
       el.insertAdjacentHTML(
@@ -374,10 +359,6 @@ async function gaSettings(el, brandId, guarded) {
     bind('[data-link]', () => {
       const id = el.querySelector('[data-stream]').value;
       return id ? apply(id) : toast('Scegli uno stream.', true);
-    });
-    bind('[data-open]', () => {
-      setSelection([brandId]);
-      navigate('analytics');
     });
     bind('[data-unlink]', () => {
       if (confirm('Rimuovere il collegamento GA4 da Brand Hub?'))
@@ -428,6 +409,21 @@ function gaResults(d) {
     sources: 'Sorgente / mezzo · canale',
     daily: 'Giorno · precedente',
   };
+  function summary(k) {
+    const current = d.totals.current?.[k];
+    const previous = d.totals.previous?.[k];
+    const rate = k === 'sessionKeyEventRate';
+    const key = rate ? 'ctr' : k;
+    const delta =
+      current == null || previous == null
+        ? null
+        : (current - previous) * (rate ? 100 : 1);
+    return `<div class="metric-item">${names[k]}
+      <strong>${webNumber(key, current)}</strong>
+      <small>da ${webNumber(key, previous)}${
+      delta == null ? '' : ' (' + webNumber(key, delta, true) + ')'
+    }</small></div>`;
+  }
   function row(entry, title) {
     return `<tr><th scope="row" class="web-key">${esc(title)}</th>${columns
       .map((k) => {
@@ -440,18 +436,32 @@ function gaResults(d) {
       .join('')}</tr>`;
   }
   const range = (r) => webDate(r.startDate) + ' – ' + webDate(r.endDate);
-  return `<p class="web-meta">${range(
+  return `<p class="web-meta"><strong>${range(
     dates.current
-  )} · sotto ogni valore, il periodo precedente ${range(
-    dates.previous
-  )} · ${esc(d.timeZone)}</p>
+  )}</strong> rispetto a ${range(dates.previous)} · ${esc(d.timeZone)}</p>
+  <p class="web-meta">${[
+    d.fetchedAt &&
+      'Aggiornato il ' + new Date(d.fetchedAt).toLocaleString('it-IT'),
+    d.traffic === 'googleOrganic' ? 'Google / organico' : 'Tutto il traffico',
+    d.filters?.countryId,
+    d.filters?.deviceCategory,
+  ]
+    .filter(Boolean)
+    .map(esc)
+    .join(' · ')}</p>
  ${notes.size ? '<p class="web-warning">' + [...notes].join(' ') + '</p>' : ''}
- <div class="web-scroll"><table><thead><tr><th>${label[d.group]}</th>${columns
+ <div class="metric-grid" aria-label="Totali">${columns
+   .map(summary)
+   .join('')}</div>
+ <small>Il secondo valore in ogni cella si riferisce al periodo precedente.</small>
+ <div class="web-scroll" tabindex="0"><table><thead><tr><th>${
+   label[d.group]
+ }</th>${columns
     .map((k) => '<th>' + names[k] + '</th>')
     .join('')}</tr></thead><tbody>
- ${row(d.totals, 'Totale')}${d.rows
-    .map((r) => row(r, gaRowLabel(d.group, r.keys)))
-    .join('')}</tbody></table></div>
+ ${d.rows
+   .map((r) => row(r, gaRowLabel(d.group, r.keys)))
+   .join('')}</tbody></table></div>
  <div class="web-actions"><small>${
    d.rowCount
      ? d.offset + 1 + '–' + (d.offset + d.rows.length) + ' di ' + d.rowCount
@@ -471,9 +481,10 @@ function gaResults(d) {
    d.keyEvent
      ? `<small>Evento scelto · ${esc(
          d.keyEvent
-       )}. Sessioni stimate dal tasso GA4. Una sessione può contenere più eventi.</small>`
+       )}. Il tasso è la quota di sessioni con almeno un evento scelto. La variazione è in punti percentuali. Il conteggio delle sessioni con evento è stimato dal tasso GA4.</small>`
      : ''
- }`;
+ }
+ <small>GA4 calcola i totali separatamente. Uno stesso utente può comparire in più righe. Il trattino indica un dato assente.</small>`;
 }
 function gaRowLabel(group, keys) {
   if (group === 'events') return keys.eventName;
@@ -492,28 +503,34 @@ async function gaPanel(el, brandId) {
   } catch (e) {
     return showError(el, e, () => gaPanel(el, brandId));
   }
+  if (!el.isConnected) return;
   if (site.state !== 'connected') {
-    el.innerHTML = `<a class="text-link" href="#${esc(
-      brandId
-    )}/overview">Collega Google Analytics 4 nella scheda del brand →</a>`;
+    el.innerHTML = sourceSetup(site, brandId, 'Google Analytics 4');
     return;
   }
   const events = site.keyEvents;
-  el.innerHTML = `<p><span class="badge">${
+  el.innerHTML = `<div class="section-top"><div><span class="badge">${
     site.environment === 'test' ? 'Test' : 'Produzione'
   }</span> ${esc(site.propertyName)} · ${esc(site.streamName)} · ${esc(
     site.host
-  )}</p>
- <small>Eventi chiave configurati · ${esc(
-   events.join(', ') || 'Nessuno'
- )}. Dati del sito, senza attribuzione alle singole ricerche.</small>
- <form class="web-filters">
+  )}</div><a class="text-link" href="#${esc(
+    brandId
+  )}/overview">Gestisci →</a></div>
+ <form>
+ <div class="section-top ga-toolbar">
  <label>Rapporto<select name="group">${webOptions({
    events: 'Eventi ricevuti',
    landing: 'Pagine di ingresso',
    sources: 'Sorgenti',
    daily: 'Giorni',
  })}</select></label>
+ <div class="inline"><button class="text-link" type="button" data-match-dates hidden>Usa date Search Console</button>
+ <button type="button" class="btn secondary" data-filters aria-expanded="false">Periodo e filtri</button></div></div>
+ <div data-options hidden>
+ <small>Eventi chiave configurati · ${esc(
+   events.join(', ') || 'Nessuno'
+ )}. Dati del sito, senza attribuzione alle singole ricerche.</small>
+ <div class="web-filters">
  <label>Traffico<select name="traffic">${webOptions({
    all: 'Tutto',
    googleOrganic: 'Google / organico',
@@ -529,13 +546,27 @@ async function gaPanel(el, brandId) {
    Object.fromEntries(events.map((e) => [e, e]))
  )}</select></label>
  <label>Dal<input name="startDate" type="date"></label><label>Al<input name="endDate" type="date"></label>
- <button class="btn">Applica</button>
-    <button class="text-link" type="button" data-match-dates hidden>Usa date Search Console</button></form>
- <small>Con le date vuote confronti gli ultimi 28 giorni terminati con i 28 precedenti, nel fuso GA4. Le stesse date in Search Console seguono l’ora del Pacifico.</small><div data-report aria-live="polite"></div>`;
+ <button class="btn">Applica</button><button type="reset" class="text-link">Azzera filtri</button></div>
+ <small>Con le date vuote confronti gli ultimi 28 giorni terminati con i 28 precedenti, nel fuso GA4. Le stesse date in Search Console seguono l’ora del Pacifico.</small></div></form><div data-report aria-live="polite"></div>`;
   const form = el.querySelector('form'),
     result = el.querySelector('[data-report]');
+  const filters = form.querySelector('[data-filters]');
+  const options = form.querySelector('[data-options]');
+  function toggleFilters(open) {
+    filters.setAttribute('aria-expanded', String(open));
+    options.hidden = !open;
+  }
+  filters.onclick = () => {
+    if (options.hidden) toggleFilters(true);
+    else form.requestSubmit();
+  };
+  form.addEventListener('invalid', () => toggleFilters(true), true);
+  form.onreset = () => {
+    form.elements.keyEvent.disabled = true;
+    run({});
+  };
   const matchDates = form.querySelector('[data-match-dates]');
-  const insights = el.closest('[data-ga]').parentElement;
+  const insights = el.parentElement;
   matchDates.hidden = !insights.dataset.startDate;
   matchDates.onclick = () => {
     form.elements.startDate.value = insights.dataset.startDate;
@@ -545,6 +576,7 @@ async function gaPanel(el, brandId) {
   form.elements.group.onchange = () => {
     form.elements.keyEvent.disabled =
       !events.length || form.elements.group.value === 'events';
+    if (options.hidden) form.requestSubmit();
   };
   let serial = 0;
   async function run(params) {
@@ -571,6 +603,10 @@ async function gaPanel(el, brandId) {
   }
   form.onsubmit = (e) => {
     e.preventDefault();
+    if (!options.hidden) {
+      toggleFilters(false);
+      filters.focus({ preventScroll: true });
+    }
     run(Object.fromEntries([...new FormData(form)].filter(([, v]) => v)));
   };
   await run({});
