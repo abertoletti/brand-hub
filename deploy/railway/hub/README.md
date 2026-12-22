@@ -97,7 +97,9 @@ including separate TikTok daily and lifetime results.
 
 ## Web search setup
 
-Enable the [Search Console API](https://developers.google.com/webmaster-tools/v1/prereqs) for a Google OAuth web client. Add the exact redirect URI `FRONTEND_URL/hub/api/web/callback` using the public origin without a trailing slash. The default uses the configured YouTube client ID and secret with a separate consent and grant. To isolate the OAuth application, set both `SEARCH_CONSOLE_CLIENT_ID` and `SEARCH_CONSOLE_CLIENT_SECRET` (prefix both with `BRAND_HUB_LOCAL_` for Compose). Keep JWT_SECRET stable. Only `https://www.googleapis.com/auth/webmasters.readonly` is requested.
+Enable the [Search Console API](https://developers.google.com/webmaster-tools/v1/prereqs) in the Google project. By default the Hub reuses the YouTube client and its registered redirect `FRONTEND_URL/integrations/social/youtube`. Nginx routes Hub callbacks to the server, where the `hub_web_` state prefix separates Web authorization from YouTube. Search Console has a separate consent, grant and encrypted refresh token. Only `https://www.googleapis.com/auth/webmasters.readonly` is requested.
+
+For a dedicated OAuth application, set both `SEARCH_CONSOLE_CLIENT_ID` and `SEARCH_CONSOLE_CLIENT_SECRET` (prefix both with `BRAND_HUB_LOCAL_` for Compose) and register `FRONTEND_URL/hub/api/web/callback` on that client. Use the public origin without a trailing slash for FRONTEND_URL. Keep JWT_SECRET stable.
 
 In Brand, save the public URL or domain. Under Web an administrator connects Google and explicitly chooses an accessible property covering that address. Verify the property in Google first. Domain properties include all subdomains. A URL prefix must include the saved URL. Changing the address outside the associated scope blocks reports until the association is corrected. Google client configuration alone does not grant data access.
 

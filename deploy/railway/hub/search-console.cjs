@@ -34,11 +34,15 @@ function googleProvider(dep, env = process.env) {
     return new google.auth.OAuth2(
       id,
       secret,
-      new URL('/hub/api/web/callback', env.FRONTEND_URL).href
+      new URL(
+        dedicated ? '/hub/api/web/callback' : '/integrations/social/youtube',
+        env.FRONTEND_URL
+      ).href
     );
   }
   return {
     configured,
+    sharedClient: !dedicated,
     authorize(state, verifier) {
       return client().generateAuthUrl({
         scope: [scope],
@@ -135,7 +139,7 @@ function mountConsent({ router, db, store, wrap }, web) {
       if (!site.website) fail('Salva prima il sito web del brand.');
       if (version !== site.version || brandVersion !== site.brandVersion)
         fail('Brand modificato. Ricarica la pagina.', 409);
-      const state = 'web_' + crypto.randomBytes(32).toString('hex');
+      const state = 'hub_web_' + crypto.randomBytes(32).toString('hex');
       const verifier = crypto.randomBytes(48).toString('base64url');
       const url = web.provider.authorize(state, verifier);
       await db.$executeRawUnsafe(
@@ -153,12 +157,18 @@ function mountConsent({ router, db, store, wrap }, web) {
       res.json({ url });
     })
   );
+  // Nginx routes hub_ states on the registered YouTube redirect to the Google
+  // callback. Only consume Web states here. Let the social handler see its own.
   router.get(
-    '/api/web/callback',
-    wrap(async (req, res) => {
-      if (!admin(req)) fail('Accesso riservato agli amministratori.', 403);
+    web.provider.sharedClient
+      ? '/api/oauth/google/callback'
+      : '/api/web/callback',
+    wrap(async (req, res, next) => {
       const state = String(req.query.state || '');
-      if (!/^web_[a-f0-9]{64}$/.test(state))
+      if (web.provider.sharedClient && !state.startsWith('hub_web_'))
+        return next();
+      if (!admin(req)) fail('Accesso riservato agli amministratori.', 403);
+      if (!/^hub_web_[a-f0-9]{64}$/.test(state))
         fail('Richiesta di collegamento non valida.');
       const org = req.org.id;
       const [row] = await db.$queryRawUnsafe(

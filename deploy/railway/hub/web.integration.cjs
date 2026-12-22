@@ -39,9 +39,18 @@ async function testWeb({
   );
   assert.equal(
     authURL.searchParams.get('redirect_uri'),
-    process.env.FRONTEND_URL + '/hub/api/web/callback'
+    process.env.FRONTEND_URL + '/integrations/social/youtube'
   );
   const state = authURL.searchParams.get('state');
+  assert.match(state, /^hub_web_[a-f0-9]{64}$/);
+  const callbackPath = hub + '/oauth/google/callback?state=';
+  const social = await fetch(callbackPath + 'hub_' + 'a'.repeat(64), {
+    redirect: 'manual',
+  });
+  assert.match(
+    social.headers.get('location'),
+    /connection=expired#connections/
+  );
   const oauth = dep('googleapis').google.auth.OAuth2.prototype;
   const { getToken, request: original } = oauth;
   const property = 'sc-domain:example.org';
@@ -100,7 +109,7 @@ async function testWeb({
       };
     };
     const callback = () =>
-      fetch(hub + '/web/callback?state=' + state + '&code=code', {
+      fetch(callbackPath + state + '&code=code', {
         redirect: 'manual',
       }).then((r) => r.headers.get('location'));
     assert.match(await callback(), /web=select/);

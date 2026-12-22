@@ -7,6 +7,31 @@ const { cleanBrand } = require('./domain.cjs');
 const { available, authorize } = require('./access.cjs');
 const now = new Date('2026-03-11T02:05:00Z');
 
+test('a dedicated Google client uses its own callback and read-only scope', () => {
+  class OAuth2 {
+    constructor(id, secret, redirect) {
+      this.redirect = redirect;
+    }
+    generateAuthUrl(opts) {
+      return { redirect: this.redirect, ...opts };
+    }
+  }
+  const provider = googleProvider(() => ({ google: { auth: { OAuth2 } } }), {
+    SEARCH_CONSOLE_CLIENT_ID: 'web',
+    SEARCH_CONSOLE_CLIENT_SECRET: 'test',
+    YOUTUBE_CLIENT_ID: 'video',
+    YOUTUBE_CLIENT_SECRET: 'test',
+    FRONTEND_URL: 'https://hub.example.org',
+    JWT_SECRET: 'test',
+  });
+  const result = provider.authorize('s', 'v');
+  assert.equal(provider.sharedClient, false);
+  assert.equal(result.redirect, 'https://hub.example.org/hub/api/web/callback');
+  assert.deepEqual(result.scope, [
+    'https://www.googleapis.com/auth/webmasters.readonly',
+  ]);
+});
+
 test('website, domain and prefix boundaries', () => {
   assert.equal(
     cleanBrand({ name: 'Sample', website: 'www.example.org' }).website,
