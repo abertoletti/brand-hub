@@ -133,7 +133,10 @@ function analytics() {
   // Keep the last brand the user opened or interacted with, even when several
   // panels are open. Automatic toggles during rendering must not steal focus.
   reports.onclick = reports.onchange = (event) => {
-    const panel = event.target.closest('.report-brand');
+    // Period buttons replace themselves before this event reaches the parent.
+    const panel = event
+      .composedPath()
+      .find((node) => node.classList?.contains('report-brand'));
     if (!panel || panel.hidden || reports.hidden) return;
     if (
       event.target.closest('summary') === panel.firstElementChild &&

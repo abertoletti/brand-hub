@@ -310,6 +310,7 @@ test('Search Console and GA4 keep independent filters and share dates only withi
         return {
           ...data,
           offset: 0,
+          nextCursor: input.cursor ? null : 'next',
           rowCount: data.rows.length,
           fetchedAt: '2026-03-03T19:00:00Z',
         };
@@ -322,6 +323,7 @@ test('Search Console and GA4 keep independent filters and share dates only withi
           timeZone: 'Europe/Rome',
           totals: {},
           rows: [],
+          nextOffset: input.offset ? null : 100,
           coverage: { current: {}, previous: {} },
         };
       }
@@ -395,6 +397,22 @@ test('Search Console and GA4 keep independent filters and share dates only withi
   $('[data-section="search"]').click();
   assert.equal(w.location.hash, '#analytics/goals/one');
   assert.equal(calls.length, count);
+
+  // Both "next" buttons replace their result area while the click bubbles.
+  for (const page of ['search', 'ga4']) {
+    await go(
+      page === 'search' ? '[data-page="search"]' : '[data-section="ga4"]',
+    );
+    second.querySelector('summary').click();
+    assert.equal(w.location.hash, '#analytics/' + page + '/two');
+    const area = $(`[data-report-brand="one"] [data-area="${page}"]`);
+    if (page === 'search') area.querySelector('.web-detail').open = true;
+    area.querySelector('[data-next]').click();
+    await settle();
+    assert.equal(w.location.hash, '#analytics/' + page + '/one');
+    assert.equal(calls.at(-1)[1].brandId, 'one');
+    assert.equal($('[data-section="social"]').hash, '#analytics/social/one');
+  }
 });
 
 test('X post counters are snapshots, including cached responses with a synthetic baseline', async (t) => {
@@ -483,4 +501,21 @@ test('switching reports after opening unassigned channels never sends their ID t
   await go('[data-section="ga4"]');
   assert.equal(calls.at(-1)[1].brandId, 'one');
   assert($('[data-report-brand="unassigned"]').hidden);
+});
+
+test('changing the period in a previously open panel focuses that brand before switching reports', async (t) => {
+  const { w, $, go, calls } = await workspace(
+    t,
+    '#analytics/social/one',
+    (name) =>
+      name === 'brandAnalyticsStatus' ? { state: 'disconnected' } : [],
+  );
+  $('[data-report-brand="two"] summary').click();
+  assert.equal(w.location.hash, '#analytics/social/two');
+  $('[data-report-brand="one"] [data-switch="7"]').click();
+  await settle();
+  assert.equal(w.location.hash, '#analytics/social/one');
+  await go('[data-section="ga4"]');
+  assert.equal(calls.at(-1)[1].brandId, 'one');
+  assert.equal($('.report-brand[open]').dataset.reportBrand, 'one');
 });
