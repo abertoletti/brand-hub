@@ -17,10 +17,12 @@ Transfer the tested image with docker save and docker load. Compare the image ID
 
 ## Image retention
 
-Every successful deployment ends with the following command from the build checkout, after the production checks above pass.
+Each image is about 6.8 GB and the Mac mini disk is 228 GiB, so every deployment ends with the cleanup below, run from the build checkout after the production checks above pass. Pass the image that was running before the switch as the second argument. Without it the script keeps the newest other revision.
 
 ```sh
-ssh mac-mini "export PATH=/opt/homebrew/bin:/usr/local/bin:\$PATH; sh -s -- $image" < deploy/mac-mini/keep-current-image.sh
+ssh mac-mini "export PATH=/opt/homebrew/bin:/usr/local/bin:\$PATH; sh -s -- $image $previous" < deploy/mac-mini/clean-after-deploy.sh
 ```
 
-Keep only the running Brand Hub release on the Mac mini. The script checks the expected tag, running image ID and HTTP endpoints before removing obsolete Brand Hub revision tags. It leaves service images, other projects and volumes alone. After cleanup, a rollback requires transferring or rebuilding the prior revision before switching the image setting.
+The script checks the expected tag, the running image ID and the HTTP endpoints first. It keeps the running Brand Hub image and at most one earlier revision for a rollback, and removes every other `brand-hub-app` tag with `docker image rm`. Then it prunes dangling images (never `--all`) and the build cache. A failed check stops it before anything is removed. It never removes volumes (postgres, redis, temporal, uploads) or the service images. Finally `colima ssh -p brand-hub -- sudo fstrim -av` hands the freed blocks back to the Mac, because the VM disk file does not shrink on its own. To roll back further than the retained image, transfer or rebuild that revision before switching the image setting.
+
+Do not leave build cache behind either. Build each release in a temporary Colima profile and delete it with `colima delete -f <profile>` once the image is transferred. On a build profile you keep, run `docker builder prune -af` after `docker save`.

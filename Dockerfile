@@ -1,10 +1,8 @@
-FROM node:26.13.1-bookworm-slim AS source
+FROM node:26.13.1-bookworm-slim AS runtime
 ARG NEXT_PUBLIC_VERSION
 ENV NEXT_PUBLIC_VERSION=$NEXT_PUBLIC_VERSION
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    g++ \
-    make \
-    python3-pip \
+    python3 \
     bash \
     nginx \
 && rm -rf /var/lib/apt/lists/*
@@ -19,20 +17,38 @@ WORKDIR /app
 
 COPY package.json ./
 RUN npm --no-update-notifier --no-fund --global install "$(node -p "require('./package.json').packageManager")" pm2
+COPY var/docker/nginx.conf /etc/nginx/nginx.conf
+
+# The build environment, also used as the devcontainer image. The compiler
+# toolchain only serves native modules during pnpm install.
+FROM runtime AS source
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    g++ \
+    make \
+    python3-pip \
+&& rm -rf /var/lib/apt/lists/*
 # The Hub, CLI and agent skill ship together in the production stage.
 # Updating these files only needs to rebuild the agent package and its checks.
 COPY --exclude=deploy/railway/hub --exclude=skills/brand-hub --exclude=apps/cli/brandhub.mjs . /app
 COPY deploy/railway/hub/public/logo.svg /app/deploy/railway/hub/public/logo.svg
-COPY var/docker/nginx.conf /etc/nginx/nginx.conf
 
 RUN pnpm install --frozen-lockfile
 RUN node deploy/railway/icons.cjs
-RUN NODE_OPTIONS="--max-old-space-size=4096" pnpm run build
+# The Next.js build cache only speeds up a later build. next start recreates
+# the runtime folders it needs.
+RUN NODE_OPTIONS="--max-old-space-size=4096" pnpm run build \
+ && rm -rf apps/frontend/.next/cache
 
 CMD ["sh", "-c", "nginx && pnpm run pm2"]
 
-FROM source AS production
+# The runtime without the compiler toolchain. node_modules files are hardlinks
+# into the pnpm store, which the default command's pnpm dlx prisma reads, so
+# both and the pnpm cache travel in one tar stream: separate COPY steps would
+# store the 3 GB of packages twice.
+FROM runtime AS production
 ENV BRAND_HUB_MODULE=/opt/postiz-railway/hub/server.cjs
+RUN --mount=type=bind,from=source,target=/source \
+    tar -C /source -cf - app root/.local/share/pnpm root/.cache | tar -C / -xpf -
 
 RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/*
