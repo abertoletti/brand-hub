@@ -12,6 +12,47 @@ const formats = {
   x: ['Post', 'Video', 'Discussione'],
   default: ['Post', 'Video', 'Immagine'],
 };
+// What can be deleted. Every reason that keeps a record in place has a code,
+// so the dashboard, MCP and CLI explain the same decision.
+const removable = {
+  episode: 'content',
+  draft: 'content',
+  edition: 'edition',
+  series: 'series',
+  asset: 'asset',
+};
+const blockers = {
+  not_found: 'non disponibile per questo brand',
+  already_deleted: 'già eliminato',
+  wrong_kind: 'tipo di elemento diverso da quello indicato',
+  version_conflict: 'versione cambiata',
+  approved: 'approvato',
+  converted_source: 'collegato alla conversione di una proposta originale',
+  has_episodes: 'contiene episodi',
+  has_editions: 'ha contenuti per canale',
+  published: 'ha uscite pubblicate',
+  scheduled: 'ha uscite programmate',
+  pending: 'ha bozze o errori nel calendario',
+  publication_history: 'ha uno storico nel calendario',
+  unlinked_post: 'il calendario contiene un post con lo stesso testo e senza collegamento',
+  official_logo: 'è il logo ufficiale',
+  profile_history: 'è usato dai profili social',
+  referenced: 'è usato da un altro elemento',
+};
+const referenceCodes = {
+  episode: { edition: 'has_editions', series: 'converted_source' },
+  draft: { series: 'converted_source' },
+  series: { content: 'has_episodes' },
+  asset: {
+    brand: 'official_logo',
+    'profile-kit': 'profile_history',
+    'profile-artwork': 'profile_history',
+    'profile-plan': 'profile_history',
+    'profile-write': 'profile_history',
+  },
+};
+const postCodes = { PUBLISHED: 'published', QUEUE: 'scheduled' };
+const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 function channelFormats(provider) {
   const key = provider.split('-')[0];
   return Object.hasOwn(formats, key) ? formats[key] : formats.default;
@@ -187,6 +228,7 @@ function createPlan(db, store) {
       await owned(tx, org, brandId, 'series', seriesId);
       const old = id ? await owned(tx, org, brandId, 'content', id) : null;
       const siblings = await store.list(org, 'content', brandId, tx);
+      const deleted = await deletedEpisodes(org, brandId, tx);
       if (old?.data.seriesId && old.data.seriesId !== seriesId)
         fail('La rubrica dell’episodio è cambiata.', 409);
       if (
@@ -198,8 +240,10 @@ function createPlan(db, store) {
       const position =
         old?.data.position ||
         siblings
-          .filter((c) => c.data.seriesId === seriesId)
-          .reduce((max, c) => Math.max(max, c.data.position || 0), 0) + 1;
+          .map((c) => c.data)
+          .concat(deleted)
+          .filter((c) => c.seriesId === seriesId)
+          .reduce((max, c) => Math.max(max, c.position || 0), 0) + 1;
       const data = {
         variants: {},
         ...old?.data,
@@ -306,6 +350,191 @@ function createPlan(db, store) {
       return rows;
     });
   }
+  // A deleted episode keeps its place, so the others keep their numbers.
+  async function deletedEpisodes(org, brandId, tx = db) {
+    return (await store.list(org, 'deletion', brandId, tx))
+      .filter(({ data }) => data.kind === 'content' && data.data.seriesId)
+      .map(({ id, data }) => ({
+        id,
+        brandId: data.brandId,
+        seriesId: data.data.seriesId,
+        position: data.data.position,
+        deletedAt: data.deletedAt,
+      }));
+  }
+  // Read every reason not to delete, for all items at once. Any document that
+  // mentions an ID counts, so a new kind of reference blocks by default.
+  async function inspect(tx, org, brandId, kind, items) {
+    const ids = items.map((i) => i.id).filter((id) => uuid.test(id));
+    const [rows, mentions, brand, links] = await Promise.all([
+      tx.$queryRawUnsafe(
+        'SELECT id,kind,version,data FROM brand_hub.documents WHERE org_id=$1 AND id=ANY($2::text[])',
+        org,
+        ids,
+      ),
+      ids.length
+        ? tx.$queryRawUnsafe(
+            "SELECT DISTINCT d.id,d.kind,m[1] AS target FROM brand_hub.documents d,regexp_matches(d.data::text,$2,'g') m WHERE d.org_id=$1 AND d.kind<>'deletion' AND d.id<>m[1]",
+            org,
+            '(' + ids.join('|') + ')',
+          )
+        : [],
+      store.get(org, brandId, 'brand', tx),
+      store.list(org, 'composition', undefined, tx),
+    ]);
+    const { paragraphs } = require('./composer.cjs');
+    const texts = ({ body, text, variants }) =>
+      [body, text, ...Object.values(variants || {}).map((v) => v.text)]
+        .filter(Boolean)
+        .map(paragraphs);
+    const written = rows.filter((r) => ['content', 'edition'].includes(r.kind));
+    const linked = new Set(links.flatMap((l) => l.data.postIds));
+    const targets = new Set(ids);
+    const mentioned = links.filter(({ data }) =>
+      [data.draftId, data.episodeId, data.editionId].some((id) => targets.has(id)),
+    );
+    // A failed link leaves a post without a reference. Its text still shows it.
+    const posts = await tx.post.findMany({
+      where: {
+        organizationId: org,
+        parentPostId: null,
+        OR: [
+          { id: { in: mentioned.flatMap((l) => l.data.postIds) } },
+          {
+            deletedAt: null,
+            content: { in: written.flatMap((r) => texts(r.data)) },
+            integrationId: {
+              in: brand.data.channelIds.concat(
+                written.map((r) => r.data.channelId).filter(Boolean),
+              ),
+            },
+          },
+        ],
+      },
+      select: { id: true, state: true, deletedAt: true, content: true },
+    });
+    const byId = new Map(posts.map((p) => [p.id, p]));
+    return items.map(({ id, version }) => {
+      const row = rows.find((r) => r.id === id);
+      const reasons = new Map();
+      const block = (code, ref) => {
+        if (!reasons.has(code)) reasons.set(code, new Set());
+        if (ref) reasons.get(code).add(ref);
+      };
+      const data = row?.kind === 'deletion' ? row.data.data : row?.data;
+      const known = row && row.data.brandId === brandId;
+      if (!known || ![removable[kind], 'deletion'].includes(row.kind))
+        block('not_found');
+      else if (row.kind === 'deletion') block('already_deleted');
+      else {
+        if (row.kind === 'content' && Boolean(data.seriesId) !== (kind === 'episode'))
+          block('wrong_kind');
+        if (row.version !== version) block('version_conflict');
+        if (data.approved) block('approved');
+        if (data.source) block('converted_source', data.source.id);
+        for (const mention of mentions.filter((m) => m.target === id)) {
+          const { postIds = [] } =
+            links.find((l) => l.id === mention.id)?.data || {};
+          if (!postIds.length)
+            block(referenceCodes[kind]?.[mention.kind] || 'referenced', mention.id);
+          for (const postId of postIds) {
+            const post = byId.get(postId);
+            block(
+              !post || post.deletedAt
+                ? 'publication_history'
+                : postCodes[post.state] || 'pending',
+              postId,
+            );
+          }
+        }
+        for (const post of posts)
+          if (!linked.has(post.id) && texts(data).includes(post.content))
+            block('unlinked_post', post.id);
+      }
+      const visible = !reasons.has('not_found');
+      return {
+        id,
+        version,
+        ...(visible && {
+          title: data.title || data.name || [data.account, data.format].filter(Boolean).join(' · '),
+          ...(row.kind !== 'deletion' && { currentVersion: row.version }),
+          ...(data.position && { position: data.position }),
+        }),
+        deletable: !reasons.size,
+        blockers: [...reasons].map(([code, refs]) => ({
+          code,
+          message: blockers[code],
+          ...(refs.size && { count: refs.size, ids: [...refs].slice(0, 20) }),
+        })),
+      };
+    });
+  }
+  // Delete exact revisions, all of them or none. Nothing else is touched: the
+  // row stays as a private deletion record and image files stay on disk.
+  function remove(org, a, actor) {
+    const { brandId, kind, items, dryRun = false } = a;
+    if (
+      !Object.hasOwn(removable, kind) ||
+      typeof dryRun !== 'boolean' ||
+      !Array.isArray(items) ||
+      !items.length ||
+      items.length > 200 ||
+      items.some((i) => typeof i?.id !== 'string' || !Number.isInteger(i.version)) ||
+      new Set(items.map((i) => i.id)).size !== items.length
+    )
+      fail('Selezione non valida.');
+    if (!dryRun && a.confirm !== true) fail('Conferma esplicita richiesta.');
+    return write(org, brandId, async (tx) => {
+      const checked = await inspect(tx, org, brandId, kind, items);
+      const blocked = checked.filter((i) => !i.deletable);
+      if (dryRun)
+        return {
+          brandId,
+          kind,
+          dryRun,
+          deletable: !blocked.length,
+          total: checked.length,
+          blocked: blocked.length,
+          items: checked,
+        };
+      if (blocked.length)
+        fail(
+          `Nessun elemento eliminato. Bloccati ${blocked.length} su ${checked.length}: ` +
+            blocked
+              .slice(0, 5)
+              .map((i) => `${i.title || i.id} (${i.blockers.map((b) => b.code + ', ' + b.message).join('; ')})`)
+              .join(' · '),
+          blocked.every((i) => i.blockers[0].code === 'not_found') ? 404 : 409,
+        );
+      const deletedAt = new Date().toISOString();
+      for (const { id, version } of items) {
+        const count = await tx.$executeRawUnsafe(
+          "UPDATE brand_hub.documents SET kind='deletion',data=jsonb_build_object('brandId',$1::text,'kind',kind,'version',version,'data',data,'deletedAt',$2::text,'deletedBy',$3::text),version=version+1,updated_at=now() WHERE org_id=$4 AND id=$5 AND kind=$6 AND version=$7",
+          brandId,
+          deletedAt,
+          actor || 'workspace',
+          org,
+          id,
+          removable[kind],
+          version,
+        );
+        if (!count)
+          fail('La versione è cambiata. Ricarica prima di continuare.', 409);
+      }
+      return {
+        brandId,
+        kind,
+        deleted: checked.length,
+        deletedAt,
+        items: checked.map(({ id, version, title, position }) => ({
+          id,
+          version,
+          title,
+          position,
+        })),
+      };
+    });
+  }
   async function ready(org, brandId, id, version) {
     const row = await owned(db, org, brandId, 'edition', id);
     if (version !== undefined) versioned(row, version);
@@ -320,10 +549,11 @@ function createPlan(db, store) {
     const brands = brandId
       ? [await store.get(org, brandId, 'brand')]
       : await store.list(org, 'brand');
-    const [series, contents, editions, linkedPosts] = await Promise.all([
+    const [series, contents, editions, deleted, linkedPosts] = await Promise.all([
       store.list(org, 'series', brandId),
       store.list(org, 'content', brandId),
       store.list(org, 'edition', brandId),
+      deletedEpisodes(org, brandId),
       require('./composer.cjs').linkedPosts(db, store, org, brands),
     ]);
     const ids = new Set(linkedPosts.map((p) => p.postId));
@@ -344,8 +574,27 @@ function createPlan(db, store) {
       },
     });
     const pendingPosts = pending.filter((p) => !ids.has(p.id));
-    return { series, contents, editions, linkedPosts, pendingPosts, formats };
+    return {
+      series,
+      contents,
+      editions,
+      deletedEpisodes: deleted,
+      linkedPosts,
+      pendingPosts,
+      formats,
+    };
   }
-  return { series, episode, edition, review, read, ready, media, isSource };
+  return {
+    series,
+    episode,
+    edition,
+    review,
+    remove,
+    read,
+    ready,
+    media,
+    isSource,
+    write,
+  };
 }
 module.exports = { createPlan, channelFormats };

@@ -82,14 +82,21 @@ function editorialModel(state, brands) {
     set.get(entry.group).push({ entry, edition, post });
   }
   const groups = [...index.values()];
+  // A deleted episode still counts, so the remaining ones keep their numbers.
+  const before = (d, row) =>
+    ((d.position || 0) - (row.data.position || 0) ||
+      d.id.localeCompare(row.id)) < 0;
   for (const group of groups) {
+    const deleted = (state.deletedEpisodes || []).filter(
+      (d) => d.seriesId === group.series.id,
+    );
     group.episodes.sort(
       (a, b) =>
         (a.row.data.position || 0) - (b.row.data.position || 0) ||
         a.row.id.localeCompare(b.row.id),
     );
     group.episodes.forEach((entry, i) => {
-      entry.number = i + 1;
+      entry.number = i + 1 + deleted.filter((d) => before(d, entry.row)).length;
       for (const p of entry.posts)
         if (p.state === 'ERROR')
           task('errors', entry, byEdition.get(p.editionId), p);

@@ -8,6 +8,47 @@ const planDate = (date) =>
   });
 const planPost = (path, data) =>
   api('/' + path, { method: 'POST', body: JSON.stringify(data) });
+const deleteLabels = {
+  episode: ['episodio', 'episodi'],
+  edition: ['contenuto', 'contenuti'],
+  series: ['rubrica', 'rubriche'],
+  draft: ['bozza', 'bozze'],
+  asset: ['materiale', 'materiali'],
+};
+// The server decides what can be deleted. Show its answer for the exact
+// versions on screen, then repeat the same request with the confirmation.
+async function deleteRecords(b, kind, rows, destination) {
+  const request = {
+    brandId: b.id,
+    kind,
+    items: rows.map(({ id, version }) => ({ id, version })),
+  };
+  const check = await planPost('delete', { ...request, dryRun: true });
+  const what = rows.length + ' ' + deleteLabels[kind][rows.length === 1 ? 0 : 1];
+  dialog(
+    check.deletable ? 'Elimina ' + what : 'Eliminazione non disponibile',
+    `<form id="delete-records"><p>${esc(b.data.name)} · ${what}</p>
+    <ul>${check.items
+      .map(
+        (i) =>
+          `<li>${esc(i.title || i.id)} · v${i.version}${i.blockers.map((r) => '<br><small class="delete-block">' + esc(r.message) + (r.count > 1 ? ' (' + r.count + ')' : '') + '</small>').join('')}</li>`,
+      )
+      .join('')}</ul>
+    ${
+      check.deletable
+        ? `<p>Post, media e altri elementi restano invariati.${kind === 'episode' ? ' Gli altri episodi mantengono il loro numero.' : ''} Non puoi annullare questa operazione da Brand Hub.</p><button type="submit" class="btn delete">Elimina ${what}</button>`
+        : `<p>Nessun elemento è stato eliminato. ${check.blocked} su ${check.total} ${check.blocked === 1 ? 'è bloccato' : 'sono bloccati'}.</p>`
+    }</form>`,
+  );
+  if (!check.deletable) return;
+  submitForm('#delete-records', async () => {
+    const result = await planPost('delete', { ...request, confirm: true });
+    $('#dialog').close();
+    await load();
+    if (destination) navigate(destination);
+    toast(result.deleted === 1 ? 'Elemento eliminato.' : result.deleted + ' elementi eliminati.');
+  });
+}
 function episodePostLink(id) {
   const link = state.linkedPosts.find((x) => x.postId === id);
   const item =
@@ -96,6 +137,7 @@ function editorialContents(single) {
     ${s.description ? '<p>' + esc(s.description) + '</p>' : ''}
     ${s.cadence ? '<small>' + esc(s.cadence) + '</small>' : ''}</div>
     <div class="inline">${s.paused ? '<span class="badge muted">In pausa</span>' : ''}
+    ${detail && !g.episodes.length && !s.source ? button('Elimina rubrica', () => deleteRecords(g.brand, 'series', [g.series], base + '/series'), 'text-link delete') : ''}
     ${detail ? button('Modifica rubrica', () => seriesForm(g.brand, g.series), 'btn secondary') : link('series/' + g.series.id, 'Apri rubrica →')}</div></div>`;
   }
   function progress(g) {
@@ -118,7 +160,25 @@ function editorialContents(single) {
       num = drafts.length;
     const bulk =
       selectable && num
-        ? `<div class="plan-bulk"><label class="inline"><input type="checkbox" data-plan-all> Seleziona tutte le bozze (${num})</label>${button(
+        ? `<div class="plan-bulk"><label class="inline"><input type="checkbox" data-plan-all> Seleziona tutte le bozze (${num})</label><div class="inline">${button(
+            'Elimina',
+            (el) => {
+              const chosen = [
+                ...el
+                  .closest('.plan-list')
+                  .querySelectorAll('[data-plan-check]:checked'),
+              ].map((c) => c.value);
+              return deleteRecords(
+                g.brand,
+                'episode',
+                drafts
+                  .filter((e) => chosen.includes(e.row.id))
+                  .map((e) => e.row),
+              );
+            },
+            'text-link delete',
+            'data-plan-delete hidden',
+          )}${button(
             num === 1 ? 'Approva idea' : 'Approva tutte le idee',
             (el) => {
               const chosen = [
@@ -138,7 +198,7 @@ function editorialContents(single) {
             },
             'btn',
             'data-plan-bulk',
-          )}</div>`
+          )}</div></div>`
         : '';
     return `<div class="plan-list">${bulk}${entries
       .map((e) => {
@@ -163,6 +223,9 @@ function editorialContents(single) {
     const n = checks.filter((c) => c.checked).length;
     all.checked = n === checks.length;
     all.indeterminate = n > 0 && n < checks.length;
+    const remove = list.querySelector('[data-plan-delete]');
+    remove.hidden = !n;
+    remove.textContent = 'Elimina ' + n + (n === 1 ? ' bozza' : ' bozze');
     list.querySelector('[data-plan-bulk]').textContent = n
       ? 'Approva ' + n + (n === 1 ? ' idea' : ' idee')
       : checks.length > 1
@@ -300,6 +363,7 @@ function editorialContents(single) {
         const available = groups.filter((g) => g.brand.id === b.id);
         return `<div class="plan-line">${brandLabel(b)}<strong class="plan-grow">${esc(c.data.title)}</strong>
        ${button('Apri bozza', () => editContent(c, b))}
+       ${state.linkedPosts.some((p) => p.draftId === c.id) ? '' : button('Elimina bozza', () => deleteRecords(b, 'draft', [c]), 'text-link delete')}
        ${available.length ? button('Assegna a rubrica', () => episodeForm(available[0], c, available)) : ''}
        ${state.linkedPosts
          .filter((p) => p.draftId === c.id)
@@ -588,7 +652,7 @@ function editorialContents(single) {
             .join('')}</details>`
         : ''
     }
-    <div class="inline">${!d.approved ? button('Approva idea', () => review(g.brand, 'episode', [e.row], true), 'btn') : link(epUrl(e, 'channels'), 'Contenuti per canale →', 'btn')}${button('Modifica idea', () => episodeForm(g, e.row), 'btn secondary')}${button('Richiedi modifiche', () => review(g.brand, 'episode', [e.row], false))}</div></div>`;
+    <div class="inline">${!d.approved ? button('Approva idea', () => review(g.brand, 'episode', [e.row], true), 'btn') : link(epUrl(e, 'channels'), 'Contenuti per canale →', 'btn')}${button('Modifica idea', () => episodeForm(g, e.row), 'btn secondary')}${button('Richiedi modifiche', () => review(g.brand, 'episode', [e.row], false))}${!d.approved && !e.editions.length && !e.posts.length ? button('Elimina episodio', () => deleteRecords(g.brand, 'episode', [e.row], base + '/series/' + g.series.id), 'text-link delete') : ''}</div></div>`;
     return `<div class="plan-context">${brandLabel(g.brand)} ${link('series/' + g.series.id, '← ' + esc(g.series.data.name))} ${link('todo', 'Da fare')}</div>
     <div class="plan-head"><div class="inline"><span class="small">Episodio ${String(e.number).padStart(2, '0')}</span>${badge(e.row)}${inlineStats(e)}</div>
     <h2>${esc(d.title)}</h2></div>
@@ -871,6 +935,17 @@ function editorialContents(single) {
       changes.textContent = 'Richiedi modifiche';
       changes.onclick = () => review(b, 'edition', [c.row], false);
       decide.append(changes);
+      if (!d.approved && !c.posts.length) {
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'text-link delete';
+        remove.textContent = 'Elimina contenuto';
+        remove.onclick = () =>
+          deleteRecords(b, 'edition', [c.row]).catch((error) =>
+            toast(error.message, true),
+          );
+        decide.append(remove);
+      }
       if (!e.row.data.approved) submit.disabled = true;
       if (d.approved)
         form.querySelector('#editor-notice').textContent =

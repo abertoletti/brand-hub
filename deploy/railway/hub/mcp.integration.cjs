@@ -177,6 +177,7 @@ async function test() {
     '/api/episodes': ['brandEpisodeGet', 'brandEpisodeSave'],
     '/api/editions': ['brandEditionSave'],
     '/api/review': ['brandEditorialReview'],
+    '/api/delete': ['brandEditorialDelete', 'brandAssetDelete'],
     '/api/mediaSelection': ['brandMediaList'],
     '/api/publications/:post/analytics': ['brandAnalytics'],
     '/api/analytics/:channel': ['brandAnalytics'],
@@ -381,6 +382,8 @@ async function test() {
     'brandPublicationUpdate',
     'brandConnectionList',
     'brandYouTubeApply',
+    'brandEditorialDelete',
+    'brandAssetDelete',
   ])
     assert.ok(!readerStatus.tools.includes(op));
   assert.ok(readerStatus.tools.includes('brandEpisodeGet'));

@@ -154,12 +154,25 @@ async function linkDraft(db, store, org, { brand, draft, version, postIds }) {
   )
     fail('Post non disponibili.', 404);
   const episodeId = source.draft.episodeId;
-  await store.save(org, null, 'composition', {
-    brandId: brand,
-    draftId: draft,
-    ...(episodeId ? { episodeId, editionId: draft } : {}),
-    version,
-    postIds,
+  const kind = episodeId ? 'edition' : 'content';
+  // Deletions take the same lock, so a link never points to a deleted draft.
+  await store.plan.write(org, brand, async (tx) => {
+    if ((await store.get(org, draft, kind, tx)).version !== version)
+      fail('La bozza è cambiata.', 409);
+    await store.save(
+      org,
+      null,
+      'composition',
+      {
+        brandId: brand,
+        draftId: draft,
+        ...(episodeId ? { episodeId, editionId: draft } : {}),
+        version,
+        postIds,
+      },
+      null,
+      tx,
+    );
   });
   return { ok: true };
 }

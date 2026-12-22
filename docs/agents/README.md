@@ -9,7 +9,7 @@ Under **Chiavi e permessi**, a workspace administrator can issue a key, select i
 | Grant | Capabilities |
 | --- | --- |
 | Read | Inspect permitted brands, channels, assets, editorial plans, tasks, calendar and metrics. Audit social profiles and their permissions, view private profile images and download the manual kit. Prepare approved editions without submitting |
-| Write | Edit identity, series, episodes and channel editions. Record reviews, look up channel options, manage images and upload media. Set desired profile values, prepare profile reviews and record the owner's decisions |
+| Write | Edit identity, series, episodes and channel editions. Delete unused drafts, empty series and unused private images with explicit confirmation. Record reviews, look up channel options, manage images and upload media. Set desired profile values, prepare profile reviews and record the owner's decisions |
 | Write on all brands | Also create brands, manage existing connections and assign channels and unowned media |
 | Publish | Create, edit, schedule, withdraw or remove calendar items on assigned channels with explicit confirmation |
 | Write and publish | Also apply reviewed YouTube channel branding and approved social profile fields |
@@ -38,6 +38,7 @@ brandhub editorial todo --brand ID
 brandhub tools brandSeriesSave
 brandhub episodes list --brand ID --series SERIES
 brandhub episodes get EPISODE --brand ID --providers instagram,youtube
+brandhub episodes delete EPISODE:VERSION --brand ID --dry-run
 brandhub calendar --brand ID
 brandhub analytics --brand ID --days 30
 brandhub profiles inspect --brand ID
@@ -59,6 +60,8 @@ Start with `brandStatus`. `brandhub tools TOOL` returns the exact installed sche
 | Inspect one idea, its editions, files and publication history | `brandEpisodeGet` | `episodes get ID`, `editions list --episode ID` |
 | Save complete channel and format revisions | `brandEditionSave` | `editions save --file -` |
 | Record an approval or request revisions by ID and version | `brandEditorialReview` | `editorial review --file - --confirm` |
+| Preview and delete unused episodes, editions, empty series or standalone drafts, all or none | `brandEditorialDelete` with dryRun, then confirm | `episodes delete ID:VERSION... --dry-run`, then `--confirm`. Also `editions`, `series`, `drafts` |
+| Preview and delete unused private images | `brandAssetDelete` | `assets delete ID:VERSION... --dry-run`, then `--confirm` |
 | Find and assign final files | `brandMediaList`, `brandMediaSearch`, `brandMediaAssign` | `media list`, `media search`, `media assign ID`, `media upload FILE` |
 | Prepare a specific approved edition without saving | `brandPublicationPrepare`, `integrationSchema`, `brandChannelLookup` | `posts prepare --edition ID --version N --date ISO` |
 | Submit the reviewed payload with its edition reference | `brandPublish` | `posts publish --file - --confirm` |

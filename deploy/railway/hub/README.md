@@ -40,6 +40,12 @@ review. Editing an idea or edition reopens that record in draft. Converting a
 legacy proposal preserves the original and exposes it in the series details.
 The original and private ideas cannot be sent directly to the composer.
 
+Unused records can be deleted from their own screens: an unapproved episode
+without editions, an edition that never reached the calendar, an empty series, a
+standalone draft and a private image nothing refers to. In a series select one or
+more drafts. The dialog shows the server's answer for the exact versions before
+the confirmation. Remaining episodes keep their number.
+
 Opening an approved edition seeds the publishing editor with the chosen
 account, copy and files. Only an explicit YouTube title becomes a public title.
 Each submission links its post IDs and edition version. Reopen an existing post
@@ -115,6 +121,19 @@ which the dashboard shows as a link instead of guessing a preview. Existing
 rows are classified when read, without a migration. To avoid staging files on the server, pipe binary data into
 `brandhub media upload - --name clip.mp4 --brand ID` over SSH. Keep private
 sources and renders awaiting review outside any public delivery bucket.
+
+`remove` in `plan.cjs` is the only deletion of editorial records and private
+images. The dashboard (`POST /api/delete`), MCP and CLI all call it. It takes the
+workspace advisory lock, checks every item and then changes all of them or none.
+Any document in the workspace that contains the ID blocks the deletion, so a new
+kind of reference is safe by default. `linkDraft` and `useAssets` take the same
+lock when they record a use of a draft or an image. Use them for new references.
+A deleted row stays in `brand_hub.documents` with kind `deletion` and its original
+kind, version and data, plus date and actor. No screen or tool returns that copy;
+`deletedEpisodes` exposes only IDs and positions, which keep episode numbers
+stable. Image files stay on the volume, so a deletion does not free disk space.
+An image older than 1.4.0 ignores these rows: after a rollback the records stay
+deleted and the episodes are numbered without gaps until the next upgrade.
 
 Profile images, proofs and the images last read from each provider live under
 `/uploads/.brand-hub/profiles`. Reviews, snapshots and write records are brand
@@ -219,6 +238,7 @@ manage all its brands. The remote self-hosted relay is unchanged.
 | Existing grants | `brandConnectionList`, `brandConnectionRefresh`, `brandConnectionAssign` | Inspect authorized Meta and Google connections, refresh their inventory and import resources. |
 | Social profiles | `brandProfileRules`, `brandProfileInspect`, `brandProfilePermissions`, `brandProfilePrepare`, `brandProfileArtworkSelect`, `brandProfileArtworkHistory`, `brandProfileCompose`, `brandProfileSave`, `brandProfileCalibrate`, `brandProfileImage`, `brandProfilePlan`, `brandProfilePlanGet`, `brandProfileReview`, `brandProfileApply`, `brandProfileEvidence`, `brandProfileKit`, `brandProfileDrift` | Follow the [profiles guide](../../../skills/brand-hub/references/profiles.md). |
 | YouTube | `brandYouTubePreview`, `brandYouTubeApply` | Review and apply explicitly confirmed channel branding. |
+| Deletion | `brandEditorialDelete`, `brandAssetDelete` | Preview with `dryRun`, then delete unused records by exact ID and version with `confirm`. Follow the [editorial guide](../../../skills/brand-hub/references/editorial.md#delete-unused-records). |
 | Editorial | `brandEditorialList`, `brandEditorialTasks`, `brandSeriesSave`, `brandEpisodeGet`, `brandEpisodeSave`, `brandEditionSave`, `brandEditorialReview` | Read the plan, tasks and available formats. Create a series with one draft per idea, review decisions and prepare editions by account and format. |
 | Legacy drafts | `brandContentList`, `brandContentGet`, `brandContentCreate`, `brandContentUpdate` | Read earlier proposals and maintain standalone drafts. |
 
@@ -246,7 +266,9 @@ uploads. Set the normal Compose environment, run the Compose Prisma db push
 step, then run `BRAND_HUB_TEST_DB=disposable node /opt/postiz-railway/hub/mcp.integration.cjs`.
 The test uses synthetic authentication and channel fixtures, the compiled MCP
 transport, real Prisma queries and private image storage. Discard the test
-container and database afterwards. Run `profiles.integration.cjs` the same way for
+container and database afterwards. Run `deletion.integration.cjs` the same way. It
+compares the complete database before and after every refused or partial deletion,
+races deletions against each kind of use and drives the dashboard in jsdom. Run `profiles.integration.cjs` the same way for
 social profiles. It answers every provider request with synthetic accounts. It also
 runs `profiles.workflow.cjs`: a new brand from setup to rollback, once through the CLI
 and once through plain MCP requests, then the dashboard page in jsdom. Set

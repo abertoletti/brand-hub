@@ -43,3 +43,51 @@ After idea approval, create the material outside Brand Hub. Link a final file by
 ```
 
 Supply id and version on edits. Keep the same episode, channel and format. A different format such as YouTube Video needs a new edition. Review with kind=edition using edition IDs and their current versions. An approved idea or edition alone gives no authority to schedule. See [Publishing](publishing.md) for the separate calendar action.
+
+## Delete unused records
+
+Deletion only covers records that were never used. One call takes 1 to 200 records of one kind, by exact ID and version. It deletes all of them or none.
+
+| Record | MCP | CLI | Can be deleted when |
+| --- | --- | --- | --- |
+| Episode | `brandEditorialDelete`, kind=episode | `episodes delete` | Not approved, no editions, never in the calendar. Revision feedback does not block |
+| Channel edition | `brandEditorialDelete`, kind=edition | `editions delete` | Not approved and never linked to a post |
+| Series | `brandEditorialDelete`, kind=series | `series delete` | No episodes and not created from an original proposal |
+| Standalone draft | `brandEditorialDelete`, kind=draft | `drafts delete` | Never converted and never in the calendar |
+| Private image | `brandAssetDelete` | `assets delete` | Not the official logo and not used by a social profile, its artwork, reviews or evidence |
+
+1. Read the current records with `brandEditorialList`, `brandEpisodeGet`, `brandEditorialTasks` (unfiled) or `brandAssetList`. Take id and version from there.
+2. Send the items with dryRun=true. Nothing changes. Check `deletable`, `total`, `blocked` and the `blockers` of each item. Show the owner the exact titles.
+3. After explicit approval repeat the same items with confirm=true. The server checks everything again. If anything changed in the meantime the whole call fails and nothing is deleted.
+4. Read the plan again. After a timeout repeat the dry run: `already_deleted` means the deletion went through.
+
+```json
+{"brandId":"BRAND","kind":"episode","items":[{"id":"EPISODE_A","version":1},{"id":"EPISODE_B","version":2}],"dryRun":true}
+```
+
+```sh
+brandhub episodes delete EPISODE_A:1 EPISODE_B:2 --brand BRAND --dry-run > preview.json
+brandhub episodes delete --brand BRAND --file preview.json --confirm
+brandhub drafts list --brand BRAND
+brandhub assets delete ASSET:1 --brand BRAND --dry-run
+```
+
+The CLI needs either `--dry-run` or `--confirm`, never both. A dry run with blocked records exits with code 2.
+
+| Blocker | Meaning |
+| --- | --- |
+| `not_found`, `wrong_kind`, `already_deleted` | The ID is not an available record of this kind in this brand |
+| `version_conflict` | The record changed. Read it again and ask for a new decision |
+| `approved` | The owner approved it |
+| `has_editions`, `has_episodes` | Related records exist. They are never deleted along with it |
+| `converted_source` | It belongs to the conversion of an original proposal, which stays readable |
+| `published`, `scheduled`, `pending`, `publication_history` | A calendar post refers to it. A removed post still counts as history |
+| `unlinked_post` | A calendar post on the same accounts has the same text but no link. Check it with the owner. For an approved edition the link action in [Publishing](publishing.md) repairs it |
+| `official_logo`, `profile_history` | The image is in use or part of a recorded profile change |
+| `referenced` | Another record mentions it |
+
+A blocker is an answer, not an obstacle. Do not withdraw an approval, remove a post or change a logo just to delete something. Report it and let the owner decide.
+
+Remaining episodes keep their number, so a series can show 1, 4 and 6, and a new episode never reuses a deleted number. `brandEditorialList` returns the free places in `deletedEpisodes`. Posts, publishing media, related records and approvals never change. The server keeps a private copy of each deleted record and the file of a deleted image. No tool restores them.
+
+There is no deletion for brands, publishing media, profile reviews, artwork versions or publication history. Ask the owner.

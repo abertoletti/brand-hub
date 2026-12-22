@@ -279,6 +279,29 @@ function register(
     'update',
     (org, a) => store.plan.review(org, a),
   );
+  const removal = {
+    items: z.array(ref).min(1).max(200),
+    dryRun: z.boolean().optional(),
+    confirm: z.literal(true).optional(),
+  };
+  tool(
+    'brandEditorialDelete',
+    'Delete unused editorial records of one kind by exact id and version, all or none: episode (unapproved, without editions), edition (unapproved, never in the calendar), series (without episodes or a converted source) or draft (standalone, never converted or in the calendar). Start with dryRun true and show the owner the items and blockers. Then repeat the same items with confirm true after explicit approval. Never deletes related records, posts or media, and the other episodes keep their numbers.',
+    {
+      brandId,
+      kind: z.enum(['episode', 'edition', 'series', 'draft']),
+      ...removal,
+    },
+    'update',
+    (org, a, actor) => store.plan.remove(org, a, actor),
+  );
+  tool(
+    'brandAssetDelete',
+    'Delete unused private images from the brand library by exact id and version, all or none. The official logo and images used by a social profile, its artwork, reviews or evidence are blocked. Start with dryRun true, then repeat with confirm true after explicit approval. Removes the library record and keeps the stored file. Never touches publishing media.',
+    { brandId, ...removal },
+    'update',
+    (org, a, actor) => store.plan.remove(org, { ...a, kind: 'asset' }, actor),
+  );
   if (agentTools.triggerTool)
     tool(
       'brandChannelLookup',

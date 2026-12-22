@@ -280,24 +280,25 @@ function createProfiles({ db, store, dep, app, base }) {
       throw error;
     }
   }
-  async function saveKit(org, brandId, kit) {
+  async function saveKit(org, brandId, kit, client) {
     const { version, ...data } = kit;
     const row = { ...data, brandId };
-    if (version) return store.save(org, kitId(brandId), 'profile-kit', row, version);
-    const created = await store.create(org, kitId(brandId), 'profile-kit', row);
+    if (version) return store.save(org, kitId(brandId), 'profile-kit', row, version, client);
+    const created = await store.create(org, kitId(brandId), 'profile-kit', row, client);
     if (!created) stop('version_conflict', 'Le impostazioni del profilo sono cambiate. Rileggile prima di salvare.');
     return created;
   }
   const channelKit = (kit, id) => ({ fields: {}, artwork: {}, exceptions: {}, evidence: {}, masks: {}, attribution: {}, drafts: {}, linkAvailable: null, ...kit.channels[id] });
 
   // Independent additions to one account can merge with a concurrent edit.
-  async function editChannel(org, brandId, channelId, change) {
+  async function editChannel(org, brandId, channelId, change, screenshotId) {
     for (let attempt = 0; ; attempt++) {
       const kit = await readKit(org, brandId);
       const own = channelKit(kit, channelId);
       change(own);
       try {
-        return await saveKit(org, brandId, { ...kit, channels: { ...kit.channels, [channelId]: own } });
+        const next = { ...kit, channels: { ...kit.channels, [channelId]: own } };
+        return await (screenshotId ? store.useAssets(org, brandId, [screenshotId], (tx) => saveKit(org, brandId, next, tx)) : saveKit(org, brandId, next));
       } catch (error) {
         if (error.status !== 409 || attempt === 5) throw error;
       }
@@ -331,14 +332,14 @@ function createProfiles({ db, store, dep, app, base }) {
       saved.push({ ...file, bytes: data.length, sha256: sha256(data) });
     }
     const passed = !made.violations.length;
-    const row = await store.save(org, null, 'profile-artwork', {
+    const row = await store.useAssets(org, a.brandId, Object.values(sources).map((s) => s.assetId), (tx) => store.save(org, null, 'profile-artwork', {
       brandId: a.brandId, channelId, platform, slot, name: a.name, folder, options, sources,
       ruleVersion: rules.version, sourceVersion: brand.version, inputsHash: inputsHash(platform, slot, inputs),
       passed, violations: made.violations, warnings: made.warnings, layers: made.layers, files: saved, ...(made.transform ? { transform: made.transform } : {}),
       // Which device areas were estimated and which were measured, and when.
       masks: (rule.views || []).map(({ id, kind, confidence, observedAt }) => ({ view: id, kind, confidence, observedAt: observedAt ?? null })),
       ...(inputs.template === 'custom' ? {} : { brief: brief(platform, slot, { style, copy }, rule) }), createdAt: new Date().toISOString(),
-    });
+    }, null, tx));
     let selected = false;
     if (passed && a.select !== false) {
       await editChannel(org, a.brandId, channelId, (own) => {
@@ -449,7 +450,7 @@ function createProfiles({ db, store, dep, app, base }) {
       own.masks = { ...own.masks };
       if (mask) own.masks[a.view] = mask;
       else delete own.masks[a.view];
-    });
+    }, mask?.screenshotAssetId);
     return {
       channelId: a.channelId, view: a.view, kitVersion: saved.version, calibrated: !!mask,
       estimated: { crop: view.crop, exclusions: view.exclusions }, ...(mask ? { mask } : {}),
@@ -1106,7 +1107,7 @@ function createProfiles({ db, store, dep, app, base }) {
         target: requestedHash(item.after), externalId: item.externalId, observedAt: new Date(observed).toISOString(), note: a.note,
         screenshotAssetId: a.screenshotAssetId ?? null, recordedAt: new Date().toISOString(), by: actor, planId: row.id, itemId: item.id,
       } };
-    });
+    }, a.screenshotAssetId);
     const readable = !rules.platforms[item.platform].paid && rules.platforms[item.platform].fields[item.field].read !== 'unsupported';
     return { ok: true, channelId: item.channelId, field: item.field, verifiedByProvider: false,
       ...(readable ? { next: { code: 'inspect_again', tool: 'brandProfileInspect', message: 'Questo campo è leggibile: conferma con una nuova lettura.' } } : {}) };

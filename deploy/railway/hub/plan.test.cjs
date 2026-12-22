@@ -154,6 +154,43 @@ test('Agent tasks and per-account results agree with the shared UI across networ
     /non disponibile/,
   );
 });
+test('Deleted episodes keep their place, so the others keep their numbers', () => {
+  const state = fixture();
+  const episode = (id, position) => ({
+    id,
+    data: { seriesId: 's', brandId: 'a', position },
+  });
+  const numbers = () =>
+    Object.fromEntries(
+      editorialModel(state, state.brands).groups[0].episodes.map((e) => [
+        e.row.id,
+        e.number,
+      ]),
+    );
+  // Older rows can lack a position or share one.
+  const rows = [
+    episode('e', undefined),
+    episode('a', 1),
+    episode('b', 2),
+    episode('c', 2),
+    episode('d', 5),
+  ];
+  state.contents = rows;
+  const before = numbers();
+  assert.deepEqual(before, { e: 1, a: 2, b: 3, c: 4, d: 5 });
+  for (const removed of [['e'], ['b'], ['a', 'c'], ['e', 'a', 'b', 'c']]) {
+    state.contents = rows.filter((r) => !removed.includes(r.id));
+    state.deletedEpisodes = rows
+      .filter((r) => removed.includes(r.id))
+      .map(({ id, data }) => ({ id, ...data }));
+    const after = numbers();
+    assert.equal(Object.keys(after).length, 5 - removed.length);
+    for (const [id, number] of Object.entries(after))
+      assert.equal(number, before[id]);
+  }
+  state.deletedEpisodes.push({ id: 'x', seriesId: 'other', position: 0 });
+  assert.equal(numbers().d, 5);
+});
 test('Media kind comes from the stored path and ignores the default type column', () => {
   // Rows as upstream writes them: type keeps its schema default.
   const row = (path, originalName, type = 'image') => ({
