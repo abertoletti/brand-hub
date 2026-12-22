@@ -1,11 +1,20 @@
-import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
-import { Injectable } from '@nestjs/common';
+import {
+  PrismaRepository,
+  PrismaTransaction,
+} from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { brandHub } from '@gitroom/nestjs-libraries/services/brand.hub';
 import { Post as PostBody } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import {
   APPROVED_SUBMIT_FOR_ORDER,
   CreationMethod,
   Integration,
   Post,
+  Prisma,
   State,
 } from '@prisma/client';
 import { GetPostsDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.dto';
@@ -37,7 +46,8 @@ export class PostsRepository {
     private _tags: PrismaRepository<'tags'>,
     private _tagsPosts: PrismaRepository<'tagsPosts'>,
     private _errors: PrismaRepository<'errors'>,
-    private _encryptionService: EncryptionService
+    private _encryptionService: EncryptionService,
+    private _transaction: PrismaTransaction
   ) {}
 
   // A post that was loaded with its whole channel carries the tokens of the
@@ -231,6 +241,7 @@ export class PostsRepository {
       id: true,
       content: true,
       publishDate: true,
+      updatedAt: true,
       releaseURL: true,
       releaseId: true,
       state: true,
@@ -442,27 +453,253 @@ export class PostsRepository {
     };
   }
 
-  async deletePost(orgId: string, group: string) {
-    await this._post.model.post.updateMany({
-      where: {
-        organizationId: orgId,
-        group,
-      },
-      data: {
-        deletedAt: new Date(),
-      },
-    });
+  // Published posts are the history of the channel, and a post whose time just
+  // came may already be on its way out: neither is deleted. A repeating post
+  // that was published keeps its history and only stops repeating.
+  deletePost(
+    orgId: string,
+    group: string,
+    updatedAt?: Date,
+    actor = 'workspace'
+  ) {
+    return this._transaction.model.$transaction(async (tx) => {
+      const where = { organizationId: orgId, group };
+      const root = await tx.post.findFirst({
+        where: { ...where, parentPostId: null, deletedAt: null },
+        select: {
+          id: true,
+          state: true,
+          publishDate: true,
+          updatedAt: true,
+          intervalInDays: true,
+        },
+      });
+      if (!root) {
+        // deleting twice is not an error and never changes the first deletion
+        const post = await tx.post.findFirst({
+          where: { ...where, parentPostId: null },
+          select: { id: true },
+        });
+        return { id: post?.id, deleted: false, stopped: false };
+      }
 
-    return this._post.model.post.findFirst({
-      where: {
-        organizationId: orgId,
-        group,
-        parentPostId: null,
-      },
-      select: {
-        id: true,
-      },
+      const changed = new ConflictException(
+        'The post was changed in the meantime. Load it again'
+      );
+      if (updatedAt && +root.updatedAt !== +updatedAt) {
+        throw changed;
+      }
+
+      const current = {
+        id: root.id,
+        deletedAt: null as Date | null,
+        updatedAt: root.updatedAt,
+      };
+      const published = await tx.post.count({
+        where: {
+          ...where,
+          deletedAt: null,
+          OR: [
+            { state: 'PUBLISHED' },
+            { releaseId: { not: null } },
+            { releaseURL: { not: null } },
+          ],
+        },
+      });
+      if (published && !root.intervalInDays) {
+        throw new ConflictException(
+          'A published post stays in the history and can not be deleted'
+        );
+      }
+
+      if (published) {
+        const { count } = await tx.post.updateMany({
+          where: current,
+          data: { intervalInDays: null },
+        });
+        if (!count) {
+          throw changed;
+        }
+        await brandHub()?.record(tx, orgId, actor, 'stop-repeat', [
+          { kind: 'post', id: root.id },
+        ]);
+        return { id: root.id, deleted: false, stopped: true };
+      }
+
+      if (this.isPublishing(root)) {
+        throw new ConflictException(
+          'The post is being published right now and can not be deleted'
+        );
+      }
+
+      const data = { deletedAt: new Date() };
+      const { count } = await tx.post.updateMany({ where: current, data });
+      if (!count) {
+        throw changed;
+      }
+      await tx.post.updateMany({ where: { ...where, deletedAt: null }, data });
+      await brandHub()?.record(tx, orgId, actor, 'trash', [
+        { kind: 'post', id: root.id },
+      ]);
+      return { id: root.id, deleted: true, stopped: false };
     });
+  }
+
+  // Later than this the post was missed, and deleting it is what keeps the
+  // missing posts sweep from publishing it
+  private isPublishing(post: { state: State; publishDate: Date }) {
+    const late = Date.now() - +post.publishDate;
+    return post.state === 'QUEUE' && late >= 0 && late < 60 * 60 * 1000;
+  }
+
+  // Take a channel out of use without losing its posts:
+  // archive     stops publishing and keeps the credentials, analytics stay readable
+  // disconnect  erases the credentials, the same account can be connected again
+  // delete      disconnects, and only a channel that was never used leaves the list
+  // trash       only leaves the list, and a used channel is refused
+  // Posts that would still go out are never dropped silently: they stop the
+  // operation, or go back to drafts when the caller asks for it.
+  retireChannel(
+    orgId: string,
+    id: string,
+    options: {
+      mode: 'archive' | 'disconnect' | 'delete' | 'trash';
+      queued?: 'block' | 'draft';
+      updatedAt?: Date;
+      dryRun?: boolean;
+      actor?: string;
+    }
+  ) {
+    const { mode, queued, updatedAt, dryRun, actor = 'workspace' } = options;
+    return this._transaction.model.$transaction(
+      async (tx) => {
+        const hub = brandHub();
+        const usage = (await hub?.channelUsage(tx, orgId, id)) || [];
+        const channel = await tx.integration.findFirst({
+          where: { id, organizationId: orgId },
+          select: {
+            id: true,
+            createdAt: true,
+            updatedAt: true,
+            deletedAt: true,
+          },
+        });
+        // the credentials of a channel deleted in the past can still be erased
+        if (!channel || (channel.deletedAt && mode !== 'disconnect')) {
+          throw new NotFoundException('Channel not found');
+        }
+        if (
+          updatedAt &&
+          +(channel.updatedAt || channel.createdAt) !== +updatedAt
+        ) {
+          throw new ConflictException(
+            'The channel was changed in the meantime. Load it again'
+          );
+        }
+
+        const where = {
+          organizationId: orgId,
+          integrationId: id,
+          deletedAt: null as Date | null,
+        };
+        const waiting = await tx.post.findMany({
+          where: {
+            ...where,
+            parentPostId: null,
+            OR: [
+              { state: 'QUEUE' },
+              { state: 'PUBLISHED', intervalInDays: { gt: 0 } },
+            ],
+          },
+          select: { id: true, state: true, publishDate: true },
+        });
+        const posts = await tx.post.count({
+          where: { organizationId: orgId, integrationId: id },
+        });
+        const publishing = waiting.filter((p) => this.isPublishing(p)).length;
+        const repeating = waiting.filter((p) => p.state === 'PUBLISHED').length;
+        const used = !!posts || !!usage.length;
+        const result = {
+          id,
+          mode:
+            mode !== 'delete'
+              ? mode
+              : used
+              ? ('disconnect' as const)
+              : ('trash' as const),
+          used,
+          posts,
+          scheduled: waiting.length - repeating,
+          repeating,
+          publishing,
+          usage,
+        };
+        if (dryRun) {
+          return { ...result, dryRun, stopped: [] as string[] };
+        }
+        if (used && mode === 'trash') {
+          throw new ConflictException({
+            message: 'This channel is in use. Archive or disconnect it instead',
+            ...result,
+          });
+        }
+        if (publishing) {
+          throw new ConflictException({
+            message: 'A post of this channel is being published right now',
+            ...result,
+          });
+        }
+        if (waiting.length && queued !== 'draft') {
+          throw new ConflictException({
+            message:
+              'This channel still has scheduled posts. Move them to drafts explicitly to continue',
+            ...result,
+          });
+        }
+
+        if (waiting.length) {
+          await tx.post.updateMany({
+            where: { ...where, state: 'QUEUE' },
+            data: { state: 'DRAFT' },
+          });
+          await tx.post.updateMany({
+            where: { ...where, state: 'PUBLISHED', intervalInDays: { gt: 0 } },
+            data: { intervalInDays: null },
+          });
+        }
+        await tx.integration.update({
+          where: { id },
+          select: { id: true },
+          data:
+            mode === 'archive'
+              ? { disabled: true }
+              : {
+                  token: '',
+                  refreshToken: '',
+                  customInstanceDetails: null,
+                  refreshNeeded: true,
+                  ...(result.mode === 'trash'
+                    ? { deletedAt: new Date() }
+                    : {}),
+                },
+        });
+        await hub?.record(
+          tx,
+          orgId,
+          actor,
+          result.mode,
+          [
+            {
+              kind: 'channel',
+              id,
+              details: { drafts: result.scheduled, repeating },
+            },
+          ]
+        );
+        return { ...result, stopped: waiting.map((p) => p.id) };
+      },
+      { timeout: 15000 }
+    );
   }
 
   async getPostsByGroup(orgId: string, group: string) {
@@ -703,7 +940,58 @@ export class PostsRepository {
     });
   }
 
-  async createOrUpdatePost(
+  // The files of a post can't be deleted while the post is saved, and a file
+  // that is already in the trash can't get a new use.
+  private async holdMedia(
+    tx: Prisma.TransactionClient,
+    orgId: string,
+    value: PostBody['value']
+  ) {
+    const paths = [
+      ...new Set(
+        value.flatMap((p) => (p.image || []).map((image) => image.path))
+      ),
+    ].filter(Boolean);
+    if (!paths.length) {
+      return;
+    }
+
+    const where = { organizationId: orgId, path: { in: paths } };
+    await tx.media.updateMany({
+      where: { ...where, deletedAt: null },
+      data: { updatedAt: new Date() },
+    });
+    const files = await tx.media.findMany({
+      where,
+      select: { path: true, deletedAt: true },
+    });
+    const trashed = paths.filter(
+      (path) =>
+        files.some((f) => f.path === path) &&
+        !files.some((f) => f.path === path && !f.deletedAt)
+    );
+    if (!trashed.length) {
+      return;
+    }
+
+    // a post saved before its file was deleted can still be edited
+    const saved = await tx.post.findMany({
+      where: {
+        organizationId: orgId,
+        id: { in: value.map((p) => p.id).filter(Boolean) },
+      },
+      select: { image: true },
+    });
+    if (
+      trashed.some((path) => !saved.some((post) => post.image?.includes(path)))
+    ) {
+      throw new ConflictException(
+        'A file of this post is in the trash. Restore it or choose another one'
+      );
+    }
+  }
+
+  createOrUpdatePost(
     state: 'draft' | 'schedule' | 'now' | 'update',
     orgId: string,
     date: string,
@@ -719,189 +1007,203 @@ export class PostsRepository {
     // of them in the editor brings the others.
     batchId?: string
   ) {
-    const posts: Post[] = [];
-    const uuid = uuidv4();
-    const group = keepGroup && body.group ? body.group : uuid;
+    return this._transaction.model.$transaction(
+      async (tx) => {
+        await this.holdMedia(tx, orgId, body.value);
+        const posts: Post[] = [];
+        const uuid = uuidv4();
+        const group = keepGroup && body.group ? body.group : uuid;
 
-    // an edited post stays in the batch it was created in, even when it is
-    // saved on its own or with a group that was rotated since
-    const ids = body.value.map((value) => value.id).filter(Boolean);
-    const existingBatchId =
-      body.group || ids.length
-        ? (
-            await this._post.model.post.findFirst({
-              where: {
+        // an edited post stays in the batch it was created in, even when it is
+        // saved on its own or with a group that was rotated since
+        const ids = body.value.map((value) => value.id).filter(Boolean);
+        const existingBatchId =
+          body.group || ids.length
+            ? (
+                await tx.post.findFirst({
+                  where: {
+                    organizationId: orgId,
+                    deletedAt: null,
+                    batchId: {
+                      not: null,
+                    },
+                    OR: [
+                      ...(body.group ? [{ group: body.group }] : []),
+                      ...(ids.length ? [{ id: { in: ids } }] : []),
+                    ],
+                  },
+                  select: {
+                    batchId: true,
+                  },
+                })
+              )?.batchId
+            : undefined;
+
+        for (const value of body.value) {
+          const updateData = (type: 'create' | 'update') => ({
+            publishDate: dayjs(date).toDate(),
+            integration: {
+              connect: {
+                id: body.integration.id,
                 organizationId: orgId,
-                deletedAt: null,
-                batchId: {
-                  not: null,
-                },
-                OR: [
-                  ...(body.group ? [{ group: body.group }] : []),
-                  ...(ids.length ? [{ id: { in: ids } }] : []),
-                ],
               },
-              select: {
-                batchId: true,
-              },
-            })
-          )?.batchId
-        : undefined;
-
-    for (const value of body.value) {
-      const updateData = (type: 'create' | 'update') => ({
-        publishDate: dayjs(date).toDate(),
-        integration: {
-          connect: {
-            id: body.integration.id,
-            organizationId: orgId,
-          },
-        },
-        ...(posts?.[posts.length - 1]?.id
-          ? {
-              parentPost: {
-                connect: {
-                  id: posts[posts.length - 1]?.id,
-                },
-              },
-            }
-          : type === 'update'
-          ? {
-              parentPost: {
-                disconnect: true,
-              },
-            }
-          : {}),
-        content: value.content,
-        delay: value.delay || 0,
-        group,
-        batchId: existingBatchId || batchId,
-        intervalInDays: inter ? +inter : null,
-        approvedSubmitForOrder: APPROVED_SUBMIT_FOR_ORDER.NO,
-        ...(type === 'create' ? { creationMethod } : {}),
-        ...(state === 'update'
-          ? {}
-          : {
-              state:
-                state === 'draft' ? ('DRAFT' as const) : ('QUEUE' as const),
-            }),
-        image: JSON.stringify(value.image),
-        settings: JSON.stringify(body.settings),
-        organization: {
-          connect: {
-            id: orgId,
-          },
-        },
-      });
-
-      posts.push(
-        await this._post.model.post.upsert({
-          where: {
-            id: value.id || uuidv4(),
-          },
-          create: { ...updateData('create') },
-          update: {
-            ...updateData('update'),
-            lastMessage: {
-              disconnect: true,
             },
-            submittedForOrder: {
-              disconnect: true,
-            },
-          },
-        })
-      );
-
-      if (posts.length === 1) {
-        await this._tagsPosts.model.tagsPosts.deleteMany({
-          where: {
-            post: {
-              id: posts[0].id,
-            },
-          },
-        });
-
-        if (tags.length) {
-          const tagsList = await this._tags.model.tags.findMany({
-            where: {
-              orgId: orgId,
-              deletedAt: null,
-              name: {
-                in: tags.map((tag) => tag.label).filter((f) => f),
+            ...(posts?.[posts.length - 1]?.id
+              ? {
+                  parentPost: {
+                    connect: {
+                      id: posts[posts.length - 1]?.id,
+                    },
+                  },
+                }
+              : type === 'update'
+              ? {
+                  parentPost: {
+                    disconnect: true,
+                  },
+                }
+              : {}),
+            content: value.content,
+            delay: value.delay || 0,
+            group,
+            batchId: existingBatchId || batchId,
+            intervalInDays: inter ? +inter : null,
+            approvedSubmitForOrder: APPROVED_SUBMIT_FOR_ORDER.NO,
+            ...(type === 'create' ? { creationMethod } : {}),
+            ...(state === 'update'
+              ? {}
+              : {
+                  state:
+                    state === 'draft' ? ('DRAFT' as const) : ('QUEUE' as const),
+                }),
+            image: JSON.stringify(value.image),
+            settings: JSON.stringify(body.settings),
+            organization: {
+              connect: {
+                id: orgId,
               },
             },
           });
 
-          if (tagsList.length) {
-            await this._post.model.post.update({
+          posts.push(
+            await tx.post.upsert({
               where: {
-                id: posts[posts.length - 1].id,
+                id: value.id || uuidv4(),
               },
-              data: {
-                tags: {
-                  createMany: {
-                    data: tagsList.map((tag) => ({
-                      tagId: tag.id,
-                    })),
-                  },
+              create: { ...updateData('create') },
+              update: {
+                ...updateData('update'),
+                lastMessage: {
+                  disconnect: true,
+                },
+                submittedForOrder: {
+                  disconnect: true,
+                },
+              },
+            })
+          );
+
+          if (posts.length === 1) {
+            await tx.tagsPosts.deleteMany({
+              where: {
+                post: {
+                  id: posts[0].id,
                 },
               },
             });
+
+            if (tags.length) {
+              const tagsList = await tx.tags.findMany({
+                where: {
+                  orgId: orgId,
+                  deletedAt: null,
+                  name: {
+                    in: tags.map((tag) => tag.label).filter((f) => f),
+                  },
+                },
+              });
+
+              if (tagsList.length) {
+                await tx.post.update({
+                  where: {
+                    id: posts[posts.length - 1].id,
+                  },
+                  data: {
+                    tags: {
+                      createMany: {
+                        data: tagsList.map((tag) => ({
+                          tagId: tag.id,
+                        })),
+                      },
+                    },
+                  },
+                });
+              }
+            }
           }
         }
-      }
-    }
 
-    const previousPost = body.group
-      ? (
-          await this._post.model.post.findFirst({
+        const previousPost = body.group
+          ? (
+              await tx.post.findFirst({
+                where: {
+                  organizationId: orgId,
+                  group: body.group,
+                  deletedAt: null,
+                  parentPostId: null,
+                },
+                select: {
+                  id: true,
+                },
+              })
+            )?.id!
+          : undefined;
+
+        if (body.group && !keepGroup) {
+          await tx.post.updateMany({
             where: {
               organizationId: orgId,
               group: body.group,
               deletedAt: null,
+            },
+            data: {
               parentPostId: null,
+              deletedAt: new Date(),
             },
-            select: {
-              id: true,
+          });
+        }
+
+        // keepGroup: the updated rows still carry the old group, so sweep only the
+        // rows dropped from it (removed comments) by id instead of by group.
+        if (body.group && keepGroup) {
+          await tx.post.updateMany({
+            where: {
+              organizationId: orgId,
+              group: body.group,
+              deletedAt: null,
+              id: {
+                notIn: posts.map((p) => p.id),
+              },
             },
-          })
-        )?.id!
-      : undefined;
+            data: {
+              parentPostId: null,
+              deletedAt: new Date(),
+            },
+          });
+        }
 
-    if (body.group && !keepGroup) {
-      await this._post.model.post.updateMany({
-        where: {
-          organizationId: orgId,
-          group: body.group,
-          deletedAt: null,
-        },
-        data: {
-          parentPostId: null,
-          deletedAt: new Date(),
-        },
-      });
-    }
+        const channel = await tx.integration.findFirst({
+          where: { id: body.integration.id, organizationId: orgId },
+          select: { deletedAt: true },
+        });
+        if (channel?.deletedAt) {
+          throw new ConflictException('This channel was deleted');
+        }
 
-    // keepGroup: the updated rows still carry the old group, so sweep only the
-    // rows dropped from it (removed comments) by id instead of by group.
-    if (body.group && keepGroup) {
-      await this._post.model.post.updateMany({
-        where: {
-          organizationId: orgId,
-          group: body.group,
-          deletedAt: null,
-          id: {
-            notIn: posts.map((p) => p.id),
-          },
-        },
-        data: {
-          parentPostId: null,
-          deletedAt: new Date(),
-        },
-      });
-    }
-
-    return { previousPost, posts };
+        return { previousPost, posts };
+      },
+      { timeout: 30000 }
+    );
   }
 
   async submit(id: string, order: string, buyerOrganizationId: string) {

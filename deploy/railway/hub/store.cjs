@@ -8,6 +8,7 @@ const {
   platforms,
   text,
 } = require('./domain.cjs');
+const { revision } = require('./usage.cjs');
 const roles = ['logo', 'photo', 'cover'];
 const maxBytes = 10 * 1024 * 1024;
 
@@ -86,8 +87,8 @@ function createStore(db, sharp, uploadDir) {
       JSON.stringify(data)
     );
   }
-  function channels(org) {
-    return db.integration.findMany({
+  async function channels(org) {
+    const rows = await db.integration.findMany({
       where: { organizationId: org, deletedAt: null, inBetweenSteps: false },
       select: {
         id: true,
@@ -97,8 +98,14 @@ function createStore(db, sharp, uploadDir) {
         internalId: true,
         disabled: true,
         refreshNeeded: true,
+        createdAt: true,
+        updatedAt: true,
       },
     });
+    return rows.map(({ createdAt, updatedAt, ...row }) => ({
+      ...row,
+      version: revision({ createdAt, updatedAt }),
+    }));
   }
   function createBrand(org, input) {
     return save(

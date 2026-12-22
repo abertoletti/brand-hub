@@ -188,7 +188,7 @@ function agentKeys(view, { keys, manage }) {
               : 'Tutti i brand'
           } · Lettura${k.write ? ' · Scrittura' : ''}${
             k.publish ? ' · Pubblicazione' : ''
-          }</p><small>Ultimo utilizzo · ${
+          }${k.purge ? ' · Eliminazione definitiva' : ''}</p><small>Ultimo utilizzo · ${
             k.lastUsed ? new Date(k.lastUsed).toLocaleString('it-IT') : 'Mai'
           }</small></div><button class="btn secondary revoke" id="revoke-${esc(
             k.id
@@ -221,7 +221,8 @@ function agentKeys(view, { keys, manage }) {
       <p>La lettura è inclusa.</p>
       <label class="agent-check"><input type="checkbox" name="write">Scrittura e caricamento materiali</label>
       <label class="agent-check"><input type="checkbox" name="publish">Programmazione e pubblicazione sui social</label>
-      <p class="small">Con scrittura su tutti i brand è possibile creare brand e spostare canali.</p>
+      <label class="agent-check"><input type="checkbox" name="purge">Eliminazione definitiva dal Cestino e delle credenziali</label>
+      <p class="small">Senza eliminazione definitiva l’agente può solo spostare nel Cestino e ripristinare. Richiede la scrittura. Con scrittura su tutti i brand è possibile creare brand e spostare canali.</p>
       <p role="alert" id="key-error"></p><button class="btn" type="submit">Genera chiave</button></form>`
     );
     const form = $('#key-form');
@@ -243,6 +244,7 @@ function agentKeys(view, { keys, manage }) {
             brandIds: fd.has('all') ? null : fd.getAll('brand'),
             write: fd.has('write'),
             publish: fd.has('publish'),
+            purge: fd.has('purge'),
           }),
         });
         form.innerHTML =

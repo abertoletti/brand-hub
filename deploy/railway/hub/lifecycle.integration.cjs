@@ -1,0 +1,895 @@
+// Run only in a disposable production image and PostgreSQL instance (see README).
+// Posts, media and channels go through the compiled upstream services.
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const { randomUUID, createHash } = require('node:crypto');
+const { execFile } = require('node:child_process');
+const dep = require('node:module').createRequire('/app/package.json');
+const libs = '/app/apps/backend/dist/libraries/nestjs-libraries/src/';
+const { startMcp } = require(libs + 'chat/start.mcp.js');
+const { mountHub } = require('./server.cjs');
+const { createTrash } = require('./trash.cjs');
+const { createStore } = require('./store.cjs');
+const { connectionContext } = require('./connections.cjs');
+const { inventoryId } = require('./credentials.cjs');
+const { paragraphs } = require('./composer.cjs');
+const { issue: create } = require('./access.cjs');
+
+const refs = (rows) => rows.map(({ id, version }) => ({ id, version }));
+const codes = (item) => item.blockers.map((b) => b.code).sort();
+const day = 86400000;
+
+// The upstream services with their real repositories. Only the workflow engine
+// is a fixture that remembers which posts still have a running workflow.
+function upstream(db, running) {
+  const load = (file, name) => require(libs + file + '.js')[name];
+  const prisma = require(libs + 'database/prisma/prisma.service.js');
+  const table = new prisma.PrismaRepository(db), transaction = new prisma.PrismaTransaction(db);
+  const encryption = new (load('services/encryption.service', 'EncryptionService'))();
+  const temporal = {
+    client: {
+      getRawClient: () => ({
+        workflow: {
+          async *list({ query }) {
+            const id = /postId="([^"]+)"/.exec(query)[1];
+            if (running.has(id)) yield { workflowId: id };
+          },
+          start: async () => {},
+        },
+      }),
+      getWorkflowHandle: async (id) => ({ describe: async () => ({ status: { name: 'RUNNING' } }), terminate: async () => running.delete(id) }),
+    },
+  };
+  const PostsRepository = load('database/prisma/posts/posts.repository', 'PostsRepository');
+  const PostsService = load('database/prisma/posts/posts.service', 'PostsService');
+  const MediaRepository = load('database/prisma/media/media.repository', 'MediaRepository');
+  const MediaService = load('database/prisma/media/media.service', 'MediaService');
+  const IntegrationRepository = load('database/prisma/integrations/integration.repository', 'IntegrationRepository');
+  const IntegrationService = load('database/prisma/integrations/integration.service', 'IntegrationService');
+  const postRepository = new PostsRepository(table, table, table, table, table, table, encryption, transaction);
+  const integrationRepository = new IntegrationRepository(table, table, table, table, table, table, encryption);
+  const integrations = new IntegrationService(integrationRepository, {}, {}, {}, {}, temporal, encryption);
+  const media = new MediaService(new MediaRepository(table, transaction), {}, {}, {}, temporal);
+  const posts = new PostsService(postRepository, {}, integrations, media, {}, {}, temporal, {});
+  return { posts, postRepository, integrationRepository, media, integrations, DeletePostTool: load('chat/tools/delete.post.tool', 'DeletePostTool'), ScheduleTool: load('chat/tools/integration.schedule.post', 'IntegrationSchedulePostTool') };
+}
+
+async function test() {
+  assert.equal(process.env.BRAND_HUB_TEST_DB, 'disposable');
+  const db = new (dep('@prisma/client').PrismaClient)();
+  const app = dep('express')();
+  app.use((req, res, next) => {
+    if (req.url.startsWith('/api/')) req.url = req.originalUrl = req.url.slice(4);
+    next();
+  });
+  const org = await db.organization.create({ data: { name: 'Lifecycle fixture' } });
+  const other = await db.organization.create({ data: { name: 'Other workspace' } });
+  const running = new Set();
+  const { posts, postRepository, integrationRepository, media, integrations, DeletePostTool, ScheduleTool } = upstream(db, running);
+  const deleteTool = new DeletePostTool(posts);
+  let role = 'ADMIN';
+  const services = {
+    PrismaService: db, PostsService: posts, IntegrationService: integrations,
+    AuthMiddleware: { use(req, res, next) { req.org = { ...org, users: [{ disabled: false, role }] }; req.user = { id: 'owner', name: 'Fixture' }; next(); } },
+    OrganizationService: { getOrgByApiKey: (key) => (key === 'one' ? org : key === 'two' ? other : null) },
+    OAuthService: { getOrgByOAuthToken: (key) => (key === 'pos_owner' ? { organization: org } : null) },
+    LoadToolsService: { loadTools: async (mcpOnly) => (mcpOnly ? {} : { [deleteTool.name]: deleteTool.run(), integrationSchedulePostTool: new ScheduleTool(posts, integrations).run() }) },
+  };
+  const nest = { get: (cls) => services[cls.name], use: app.use.bind(app) };
+  await startMcp(nest);
+  await mountHub(nest);
+  const server = app.listen(0, '127.0.0.1');
+  await require('node:events').once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+
+  async function call(name, args, key = 'one') {
+    const response = await fetch(origin + '/mcp', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    });
+    const raw = await response.text();
+    const { result, error } = JSON.parse(raw.match(/^data: *(.*)$/m)?.[1] || raw);
+    if (error || result.isError) throw Error(error?.message || result.content[0].text);
+    const data = JSON.parse(result.content[0].text);
+    return data.output ?? data;
+  }
+  async function web(route, body, status = 200, headers = { origin: process.env.FRONTEND_URL }) {
+    const response = await fetch(origin + '/hub/api' + route, body
+      ? { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body) }
+      : {});
+    const data = await response.json();
+    assert.equal(response.status, status, route + ': ' + JSON.stringify(data).slice(0, 500));
+    return data;
+  }
+  const run = (key, args, input = '') => new Promise((resolve) => {
+    const child = execFile(process.execPath, [__dirname + '/public/brandhub.mjs', ...args],
+      { env: { ...process.env, BRANDHUB_API_KEY: key, BRANDHUB_URL: origin }, maxBuffer: 32e6 },
+      (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stdout, stderr }));
+    child.stdin.end(input);
+  });
+  const cli = async (...args) => {
+    const input = typeof args.at(-1) === 'object' ? JSON.stringify(args.pop()) : '';
+    const { code, stdout, stderr } = await run('one', args, input);
+    if (code) throw Error(code + ' ' + stderr + stdout);
+    return JSON.parse(stdout);
+  };
+  const issue = async (brandIds, options) => (await create(db, org.id, { name: 'QA', brandIds, ...options })).key;
+  const walk = async (folder) => (await fs.readdir(folder, { recursive: true, withFileTypes: true })).filter((f) => f.isFile()).map((f) => f.parentPath + '/' + f.name).sort();
+  // Other suites can share this database, so look at these two workspaces only.
+  const workspaces = [org.id, other.id], mine = { organizationId: { in: workspaces } };
+  // The complete stored state, files included, to prove what did not change.
+  const dump = async () => ({
+    documents: await db.$queryRawUnsafe('SELECT org_id,id,kind,version,data,updated_at FROM brand_hub.documents WHERE org_id=ANY($1::text[]) ORDER BY org_id,id', workspaces),
+    posts: await db.post.findMany({ where: mine, orderBy: { id: 'asc' } }),
+    media: await db.media.findMany({ where: mine, orderBy: { id: 'asc' } }),
+    channels: await db.integration.findMany({ where: mine, orderBy: { id: 'asc' } }),
+    jobs: await db.$queryRawUnsafe('SELECT id::text,attempts,last_error FROM brand_hub.reclaim ORDER BY id'),
+    audit: (await db.$queryRawUnsafe('SELECT count(*)::int AS n FROM brand_hub.audit'))[0].n,
+    files: await walk('/uploads'),
+  });
+  async function denied(action, pattern) {
+    const before = await dump();
+    await assert.rejects(async () => action(), pattern);
+    assert.deepEqual(await dump(), before);
+  }
+  async function refused(route, body, status, headers) {
+    const before = await dump();
+    const data = await web(route, body, status, headers);
+    assert.deepEqual(await dump(), before);
+    return data;
+  }
+  // Everything except the named records stayed exactly as it was.
+  function same(before, after, ids) {
+    const gone = new Set(ids);
+    for (const area of ['documents', 'posts', 'media', 'channels'])
+      assert.deepEqual(after[area].filter((r) => !gone.has(r.id)), before[area].filter((r) => !gone.has(r.id)), area);
+  }
+
+  const channel = (providerIdentifier, data = {}) => db.integration.create({
+    data: { organizationId: org.id, name: 'Trail Notes', providerIdentifier, internalId: randomUUID(), token: 'secret-token', refreshToken: 'secret-refresh', type: 'social', ...data },
+  });
+  const [instagram, facebook, rivalChannel] = [await channel('instagram'), await channel('facebook'), await channel('x')];
+  const { id: brandId } = await call('brandCreate', { name: 'Trail Notes' });
+  const { id: rival } = await call('brandCreate', { name: 'Rival' });
+  for (const [c, target] of [[instagram, brandId], [facebook, brandId], [rivalChannel, rival]])
+    await call('brandChannelAssign', { channelId: c.id, previousBrandId: null, brandId: target });
+  const reader = await issue([brandId], {}), writer = await issue([brandId], { write: true });
+  const purger = await issue([brandId], { write: true, purge: true }), outsider = await issue([rival], { write: true, purge: true });
+  const allWriter = await issue(null, { write: true });
+  await assert.rejects(issue([brandId], { purge: true }), /./, 'purge needs write');
+
+  const file = async (name, brand = brandId, bytes = 1000) => {
+    const stored = '/uploads/2027/' + randomUUID() + '.png';
+    await fs.mkdir('/uploads/2027', { recursive: true });
+    await fs.writeFile(stored, Buffer.alloc(bytes, 1));
+    const row = await db.media.create({ data: { organizationId: org.id, name: name + '.png', originalName: name + '.png', path: process.env.FRONTEND_URL + stored } });
+    if (brand) await call('brandMediaAssign', { brandId: brand, mediaId: row.id });
+    return { ...row, stored };
+  };
+  const image = (row) => JSON.stringify([{ id: row.id, path: row.path }]);
+  const post = (data = {}) => db.post.create({
+    data: { organizationId: org.id, integrationId: instagram.id, content: '<p>Fixture</p>', publishDate: new Date(Date.now() + 30 * day), group: randomUUID(), state: 'QUEUE', ...data },
+  });
+  const revision = async (model, id) => { const r = await db[model].findUnique({ where: { id } }); return +(r.updatedAt || r.createdAt); };
+  const pick = async (kind, id) => ({ kind, id, version: kind === 'post' || kind === 'media' ? await revision(kind, id) : await revision('integration', id) });
+  const preview = (action, items, scope = { brandId }, key) => call('brandTrashPreview', { ...scope, action, items }, key);
+  async function settle(action, items, scope = { brandId }, key) {
+    const seen = await preview(action, items, scope, key);
+    assert.equal(seen.ready, true, JSON.stringify(seen.items.filter((i) => i.blockers.length)));
+    return call(action === 'purge' ? 'brandTrashPurge' : 'brandTrashRestore',
+      { ...scope, items, preview: seen.preview, confirm: true, ...(action === 'purge' && { phrase: seen.phrase }) }, key);
+  }
+  const blockersOf = async (action, item, scope) => codes((await preview(action, [item], scope)).items[0]);
+
+  // 15 episodes, 6 approved with 36 scheduled posts, 9 deleted with the format
+  // that the previous version wrote.
+  const series = await call('brandSeriesSave', { brandId, name: 'Slow trails', episodes: Array.from({ length: 15 }, (_, i) => ({ title: 'Episode ' + (i + 1), body: 'Idea ' + (i + 1) })) });
+  const keep = [1, 4, 6, 9, 12, 14];
+  await call('brandEditorialReview', { brandId, kind: 'episode', items: refs(series.episodes.filter((e) => keep.includes(e.data.position))), approved: true });
+  const drafts = series.episodes.filter((e) => !keep.includes(e.data.position));
+  for (const row of drafts.slice(0, 3)) row.version = (await call('brandEditorialReview', { brandId, kind: 'episode', items: refs([row]), approved: false, feedback: 'Try another angle' }))[0].version;
+  const plan = () => call('brandEditorialList', { brandId });
+  const active = (await plan()).contents.filter((c) => c.data.seriesId);
+  const original = new Map(active.map((c) => [c.id, c.data]));
+  const approved = active.filter((c) => c.data.approved);
+  const uploads = [], editions = [];
+  for (const [i, episode] of approved.entries()) {
+    uploads.push(await file('Upload ' + i));
+    const draft = await call('brandEditionSave', { brandId, episodeId: episode.id, channelId: instagram.id, format: 'Reel', text: 'Caption ' + i, mediaIds: [uploads[i].id] });
+    const [edition] = await call('brandEditorialReview', { brandId, kind: 'edition', items: refs([draft]), approved: true });
+    editions.push(edition);
+    for (let n = 0; n < 6; n++) {
+      const row = await post({ content: paragraphs('Caption ' + i), image: image(uploads[i]), publishDate: new Date(Date.now() + (i * 6 + n + 2) * day) });
+      running.add(row.id);
+      await web('/composer/link', { brand: brandId, draft: edition.id, version: edition.version, postIds: [row.id] });
+    }
+  }
+  assert.equal(await db.post.count({ where: { organizationId: org.id, state: 'QUEUE' } }), 36);
+  const beforeDeletion = await dump();
+  for (const { id } of drafts)
+    await db.$executeRawUnsafe(
+      "UPDATE brand_hub.documents SET kind='deletion',data=jsonb_build_object('brandId',data->>'brandId','kind',kind,'version',version,'data',data,'deletedAt','2026-12-20T10:00:00.000Z','deletedBy','workspace'),version=version+1 WHERE org_id=$1 AND id=$2", org.id, id);
+
+  // Inventory: scoped, searchable, without texts, and the same everywhere.
+  const inventory = await call('brandTrashList', { brandId, kinds: ['episode'] });
+  assert.equal(inventory.total, 9);
+  assert.deepEqual(inventory.results.map((r) => r.position).sort((a, b) => a - b), drafts.map((d) => d.data.position));
+  assert.equal(inventory.results.filter((r) => r.feedback).length, 3);
+  assert.doesNotMatch(JSON.stringify(inventory), /Idea |another angle/);
+  assert.deepEqual(await web('/lifecycle/brandTrashList', { brandId, kinds: ['episode'] }), inventory);
+  assert.deepEqual(await cli('trash', 'list', '--brand', brandId, '--kinds', 'episode'), inventory);
+  assert.deepEqual(await call('brandTrashList', { brandId, kinds: ['episode'] }, reader), inventory);
+  assert.equal((await call('brandTrashList', { brandId, search: 'episode 13' })).total, 1);
+  assert.equal((await call('brandTrashList', { brandId, search: '%' })).total, 0);
+  assert.equal((await call('brandTrashList', { brandId: rival })).total, 0);
+  await denied(() => call('brandTrashList', { brandId }, outsider), /./);
+  await denied(() => call('brandTrashList', {}, reader), /./);
+  assert.equal((await call('brandTrashList', {}, 'two')).total, 0);
+
+  // Restore some, purge others, independently. Confirmation failures first.
+  const trashed = inventory.results.map(({ kind, id, version }) => ({ kind, id, version })).sort((a, b) => original.get(a.id).position - original.get(b.id).position);
+  const back = trashed.slice(0, 4), erase = trashed.slice(4, 7), left = trashed.slice(7);
+  const seen = await preview('restore', back);
+  assert.equal(seen.ready, true);
+  const confirmed = { brandId, items: back, preview: seen.preview, confirm: true };
+  await denied(() => call('brandTrashRestore', { ...confirmed, confirm: false }), /./);
+  await denied(() => call('brandTrashRestore', { ...confirmed, preview: 'x' }), /409 .*anteprima/i);
+  await denied(() => call('brandTrashRestore', { ...confirmed, items: trashed.slice(0, 5) }), /409 .*anteprima/);
+  await denied(() => call('brandTrashRestore', { ...confirmed, items: back.map((i) => ({ ...i, version: i.version + 1 })) }), /409 .*version_conflict/);
+  await denied(() => call('brandTrashRestore', confirmed, writer), /409 .*anteprima/, 'a token belongs to its caller');
+  await denied(() => call('brandTrashRestore', confirmed, reader), /./);
+  await denied(() => call('brandTrashRestore', { ...confirmed, brandId: rival }, outsider), /404/);
+  await denied(() => call('brandTrashRestore', { ...confirmed, items: [...back, { kind: 'episode', id: approved[0].id, version: approved[0].version }] }), /409 .*not_in_trash/);
+  await denied(() => call('brandTrashPurge', { ...confirmed, phrase: 'PURGE 4' }), /409 .*anteprima/, 'a restore preview never purges');
+  const hidden = await preview('restore', back, { brandId: rival }, outsider);
+  assert.ok(hidden.items.every((i) => codes(i).includes('not_found') && !i.title));
+  const purgeSeen = await preview('purge', erase);
+  const purge = { brandId, items: erase, preview: purgeSeen.preview, confirm: true, phrase: 'PURGE 3' };
+  assert.equal(purgeSeen.phrase, 'PURGE 3');
+  await denied(() => call('brandTrashPurge', { ...purge, phrase: 'purge 3' }), /400/);
+  await denied(() => call('brandTrashPurge', { ...purge, phrase: undefined }), /./);
+  for (const key of [reader, writer]) await denied(() => call('brandTrashPurge', purge, key), /./);
+  const web403 = (name, body) => refused('/lifecycle/' + name, body, 403);
+  role = 'USER';
+  await web403('brandTrashPurge', purge);
+  role = 'ADMIN';
+  await refused('/lifecycle/brandTrashPurge', purge, 409);
+  await refused('/lifecycle/brandTrashRestore', confirmed, 403, { origin: 'https://example.org' });
+  const realNow = Date.now;
+  Date.now = () => realNow() + 16 * 60000;
+  await denied(() => call('brandTrashRestore', confirmed), /409 .*scaduta/);
+  Date.now = realNow;
+
+  // Position 2 was taken in the meantime, so that episode goes to the end.
+  const intruder = await call('brandEpisodeSave', { brandId, seriesId: series.id, title: 'Intruder' });
+  await db.$executeRawUnsafe("UPDATE brand_hub.documents SET data=jsonb_set(data,'{position}','2') WHERE org_id=$1 AND id=$2", org.id, intruder.id);
+  await denied(() => call('brandTrashRestore', confirmed), /409 .*anteprima/, 'the result differs from the preview');
+  let before = await dump();
+  const restored = await settle('restore', back);
+  assert.equal(restored.restored, 4);
+  let after = await dump();
+  same(before, after, back.map((i) => i.id));
+  for (const [i, { id, version }] of back.entries()) {
+    const row = after.documents.find((d) => d.id === id);
+    assert.deepEqual([row.kind, row.version], ['content', version + 1]);
+    assert.deepEqual(row.data, { ...original.get(id), position: i ? original.get(id).position : 16 });
+  }
+  assert.equal(after.documents.find((d) => d.id === back[1].id).data.feedback, 'Try another angle');
+  await denied(() => call('brandTrashRestore', confirmed), /409 .*not_in_trash/);
+  const erasePreview = await cli('trash', 'preview', 'purge', ...erase.map((i) => i.kind + ':' + i.id + ':' + i.version), '--brand', brandId);
+  assert.notEqual((await run('one', ['trash', 'purge', '--file', '-', '--brand', brandId, '--confirm'], JSON.stringify(erasePreview))).code, 0, 'the phrase is never read from the file');
+  assert.notEqual((await run('one', ['trash', 'restore', '--file', '-', '--brand', brandId, '--confirm'], JSON.stringify(erasePreview))).code, 0);
+  before = await dump();
+  assert.equal((await cli('trash', 'purge', '--file', '-', '--brand', brandId, '--phrase', 'PURGE 3', '--confirm', erasePreview)).purged, 3);
+  after = await dump();
+  same(before, after, erase.map((i) => i.id));
+  assert.ok(!after.documents.some((d) => erase.some((e) => e.id === d.id)));
+  // The two episodes still in the trash, 36 posts, 6 approvals and files did not move.
+  assert.deepEqual(after.documents.filter((d) => left.some((l) => l.id === d.id)).length, 2);
+  for (const area of ['posts', 'media', 'channels', 'files']) assert.deepEqual(after[area], beforeDeletion[area], area);
+  const numbers = async () => Object.fromEntries(await Promise.all(approved.map(async (a) => [a.id, (await call('brandEpisodeGet', { brandId, episodeId: a.id })).number])));
+  assert.deepEqual(Object.values(await numbers()).sort((a, b) => a - b), keep, 'numbers survive a purge');
+  const next = await call('brandEpisodeSave', { brandId, seriesId: series.id, title: 'Next' });
+  assert.equal(next.data.position, 17);
+  console.log('Trash: 9 legacy deletions listed, 4 restored, 3 purged, 2 kept, 6 approvals and 36 posts unchanged');
+
+  // Publishing media. Every use blocks, through the Hub and the media library.
+  const free = await file('Free'), spare = await file('Spare');
+  const check = async (id, scope = { brandId }) => (await call('brandMediaDelete', { ...scope, items: [{ id, version: await revision('media', id) }], dryRun: true })).items[0];
+  assert.deepEqual(codes(await check(uploads[0].id)), ['in_edition', 'scheduled']);
+  const states = { pending: { state: 'DRAFT' }, published: { state: 'PUBLISHED', releaseId: 'r', releaseURL: 'https://example.org/p' }, restorable: { state: 'DRAFT', deletedAt: new Date() } };
+  const held = {};
+  for (const [code, data] of Object.entries(states)) {
+    held[code] = await file('Held ' + code);
+    held[code].post = await post({ ...data, image: image(held[code]) });
+    assert.deepEqual(codes(await check(held[code].id)), [code]);
+    await denied(async () => media.deleteMedia(org.id, held[code].id, 'user:owner'), /in use/);
+  }
+  const signature = await db.signatures.create({ data: { organizationId: org.id, content: '<img src="' + spare.path + '">', autoAdd: false } });
+  assert.deepEqual(codes(await check(spare.id)), ['workspace_use']);
+  await db.signatures.delete({ where: { id: signature.id } });
+  await denied(async () => media.deleteMedia(other.id, free.id), /not found/i);
+  await denied(async () => call('brandMediaDelete', { brandId, items: [{ id: free.id, version: await revision('media', free.id) }, { id: uploads[0].id, version: await revision('media', uploads[0].id) }], confirm: true }), /409 .*Bloccati 1 su 2/);
+  await denied(() => call('brandMediaDelete', { brandId, items: [{ id: free.id, version: 1 }], confirm: true }), /409 .*version_conflict/);
+  const freeRef = { id: free.id, version: await revision('media', free.id) };
+  await denied(() => call('brandMediaDelete', { brandId, items: [freeRef] }), /400 .*Conferma/);
+  await denied(() => call('brandMediaDelete', { brandId, items: [freeRef], confirm: true }, reader), /./);
+  await denied(() => call('brandMediaDelete', { brandId: rival, items: [freeRef], confirm: true }, outsider), /404/);
+  await denied(() => call('brandMediaDelete', { items: [freeRef], confirm: true }, writer), /./);
+  await denied(() => call('brandMediaUnassign', { brandId, items: [freeRef], confirm: true }, writer), /./);
+  await denied(async () => call('brandMediaUnassign', { brandId, items: [{ id: uploads[1].id, version: await revision('media', uploads[1].id) }], confirm: true }), /409 .*in_edition/);
+  assert.equal((await call('brandMediaUnassign', { brandId, items: [freeRef], confirm: true })).unassigned, 1);
+  assert.ok((await call('brandMediaSearch', { unassigned: true })).results.some((m) => m.id === free.id));
+  await call('brandMediaAssign', { brandId, mediaId: free.id });
+  assert.equal((await cli('media', 'delete', free.id + ':' + freeRef.version, '--brand', brandId, '--confirm')).deleted, 1);
+  assert.equal((await fs.stat(free.stored)).size, 1000, 'the trash keeps the file');
+  const body = (value, settings = {}) => ({ integration: { id: instagram.id }, group: randomUUID(), settings: { __type: 'instagram', ...settings }, value });
+  await denied(() => postRepository.createOrUpdatePost('draft', org.id, new Date().toISOString(), body([{ content: 'x', image: [{ id: free.id, path: free.path }] }]), []), /trash/);
+  await settle('restore', [await pick('media', free.id)]);
+  assert.equal((await call('brandMediaSearch', { brandId, search: 'Free' })).results[0].id, free.id, 'back with its brand');
+
+  // Purge: shared files stay, a storage failure can be retried, bytes are real.
+  const twin = await db.media.create({ data: { organizationId: other.id, name: 'Twin', path: free.path } });
+  const trashMedia = async (id) => { await call('brandMediaDelete', { brandId, items: [{ id, version: await revision('media', id) }], confirm: true }); return pick('media', id); };
+  let gone = await trashMedia(free.id);
+  let result = await settle('purge', [gone]);
+  assert.deepEqual([result.files, result.reclaimedBytes], [0, 0]);
+  await fs.stat(free.stored);
+  await db.media.delete({ where: { id: twin.id } });
+  const broken = await file('Broken', brandId, 2500);
+  gone = await trashMedia(broken.id);
+  assert.equal((await preview('purge', [gone])).bytes, 2500);
+  const store = createStore(db, dep('sharp'), '/uploads/.brand-hub');
+  let attempts = 0;
+  const failing = createTrash({ db, store, storage: () => ({ removeFile: async () => { attempts++; throw Object.assign(Error('secret path ' + broken.path), { code: 'EIO' }); } }) });
+  const failingPreview = await failing.preview(org.id, { brandId, action: 'purge', items: [gone] }, 'user:owner');
+  result = await failing.purge(org.id, { brandId, items: [gone], preview: failingPreview.preview, phrase: failingPreview.phrase, confirm: true }, 'user:owner');
+  assert.equal(attempts, 1);
+  assert.equal(result.failedFiles.length, 1);
+  await fs.stat(broken.stored);
+  assert.equal(await db.media.count({ where: { id: broken.id } }), 0);
+  const [job] = (await call('brandTrashList', { kinds: ['file'] })).results;
+  assert.deepEqual([job.id, job.error, job.version], [result.failedFiles[0].id, 'EIO', 2]);
+  const retry = { kind: 'file', id: job.id, version: job.version };
+  await denied(() => call('brandTrashPreview', { brandId, action: 'purge', items: [retry] }, purger), /./);
+  assert.deepEqual(await blockersOf('restore', retry, {}), ['not_restorable']);
+  result = await settle('purge', [retry], {});
+  assert.deepEqual([result.files, result.reclaimedBytes, result.failedFiles], [1, 2500, []]);
+  await assert.rejects(fs.stat(broken.stored), /ENOENT/);
+  assert.equal((await call('brandTrashList', { kinds: ['file'] })).total, 0);
+  // Cloud storage erases by name only, so a path with folders is left alone.
+  const cloud = { STORAGE_PROVIDER: 'cloudflare', CLOUDFLARE_BUCKET_URL: 'https://files.example.org' }, erasedNames = [];
+  const local = { ...process.env };
+  Object.assign(process.env, cloud);
+  const bucket = createTrash({ db, store, storage: () => ({ removeFile: async (name) => { erasedNames.push(name); } }) });
+  for (const [name, effect] of [['flat.png'], ['other/nested.png', 'external_file_kept']]) {
+    const row = await db.media.create({ data: { organizationId: org.id, name, path: 'https://files.example.org/' + name, deletedAt: new Date() } });
+    const items = [await pick('media', row.id)];
+    const answer = await bucket.preview(org.id, { action: 'purge', items }, 'user:owner');
+    assert.deepEqual([answer.items[0].effects, answer.unknownBytes], [effect ? [effect] : [], effect ? 0 : 1]);
+    await bucket.purge(org.id, { items, preview: answer.preview, phrase: answer.phrase, confirm: true }, 'user:owner');
+  }
+  assert.deepEqual(erasedNames, ['https://files.example.org/flat.png']);
+  for (const key of Object.keys(cloud)) if (local[key] === undefined) delete process.env[key]; else process.env[key] = local[key];
+  // Someone else starts to use the file before the retry: it stays.
+  const reused = await file('Reused');
+  gone = await trashMedia(reused.id);
+  const laterPreview = await failing.preview(org.id, { brandId, action: 'purge', items: [gone] }, 'user:owner');
+  await failing.purge(org.id, { brandId, items: [gone], preview: laterPreview.preview, phrase: laterPreview.phrase, confirm: true }, 'user:owner');
+  await db.media.create({ data: { organizationId: other.id, name: 'Reused', path: reused.path } });
+  const [waitingJob] = (await call('brandTrashList', { kinds: ['file'] })).results;
+  result = await settle('purge', [{ kind: 'file', id: waitingJob.id, version: waitingJob.version }], {});
+  assert.deepEqual([result.files, result.keptFiles], [0, 1]);
+  await fs.stat(reused.stored);
+  const restorable = await pick('post', held.restorable.post.id);
+  await db.media.update({ where: { id: held.restorable.id }, data: { deletedAt: new Date() } });
+  const heldMedia = await pick('media', held.restorable.id);
+  assert.deepEqual(await blockersOf('purge', heldMedia), ['restorable']);
+  assert.deepEqual(await blockersOf('restore', restorable), ['media_in_trash']);
+  await settle('restore', [restorable, heldMedia]);
+  console.log('Media: uses blocked in the Hub and the library, shared file kept, failed removal retried');
+
+  // Posts: the legacy agent tool for a workspace key and an OAuth token.
+  const ask = (row, more = {}, key) => call('deletePostTool', { id: row.id, updatedAt: row.updatedAt.toISOString(), confirm: true, ...more }, key);
+  const history = held.published.post;
+  const queued = await db.post.findFirst({ where: { organizationId: org.id, state: 'QUEUE' }, orderBy: { publishDate: 'desc' } });
+  for (const key of ['one', 'pos_owner']) {
+    const refusal = async (row, more, pattern) => {
+      const start = await dump();
+      const answer = await ask(row, more, key).then((r) => JSON.stringify(r), (e) => e.message);
+      assert.match(answer, pattern);
+      assert.deepEqual(await dump(), start);
+    };
+    await refusal(history, {}, /history/);
+    await refusal(queued, { updatedAt: new Date(1).toISOString() }, /changed/);
+    await refusal(queued, { confirm: false }, /./);
+    await refusal(queued, { confirm: undefined }, /./);
+    await refusal(queued, { updatedAt: undefined }, /./);
+    await refusal(await post({ publishDate: new Date(Date.now() - 5000) }), {}, /published right now/);
+  }
+  await db.post.deleteMany({ where: { organizationId: org.id, publishDate: { lt: new Date() }, state: 'QUEUE' } });
+  await denied(() => ask(queued, {}, 'two').then((r) => { throw Error(JSON.stringify(r)); }), /./);
+  await denied(() => ask(queued, {}, writer), /./);
+  const loose = await post({ content: '<p>Loose</p>' });
+  const comment = await post({ content: '<p>Comment</p>', parentPostId: loose.id, group: loose.group });
+  running.add(loose.id);
+  assert.equal((await ask(loose, {}, 'pos_owner')).postId, loose.id);
+  assert.ok(!running.has(loose.id), 'its workflow stopped');
+  const weekly = await post({ state: 'PUBLISHED', releaseId: 'w', releaseURL: 'https://example.org/w', intervalInDays: 7, publishDate: new Date(Date.now() - 20 * day) });
+  running.add(weekly.id);
+  assert.deepEqual(await ask(weekly), { postId: weekly.id, stopped: true });
+  const stopped = await db.post.findUnique({ where: { id: weekly.id } });
+  assert.deepEqual([stopped.state, stopped.releaseId, stopped.deletedAt, stopped.intervalInDays, running.has(weekly.id)], ['PUBLISHED', 'w', null, null, false]);
+  // The Hub path: withdraw, remove and stopRepeat with the same exact revision.
+  const update = (row, action, key) => call('brandPublicationUpdate', { brandId, postId: row.id, updatedAt: row.updatedAt.toISOString(), action, confirm: true }, key);
+  for (const action of ['withdraw', 'remove']) await denied(() => update(history, action), /409/);
+  await denied(() => update({ ...queued, updatedAt: new Date(1) }, 'remove'), /409/);
+  const again = await post({ state: 'PUBLISHED', releaseId: 'a', intervalInDays: 3, publishDate: new Date(Date.now() - 20 * day) });
+  assert.equal((await update(again, 'stopRepeat')).repeating, false);
+  let single = await post({ content: '<p>Single</p>' });
+  await update(single, 'withdraw');
+  single = await db.post.findUnique({ where: { id: single.id } });
+  assert.equal(single.state, 'DRAFT');
+  await update(single, 'remove');
+
+  // Restore: a scheduled post is a draft again, with its comment and no workflow.
+  before = await dump();
+  await settle('restore', [await pick('post', loose.id)]);
+  const [parentRow, childRow] = [await db.post.findUnique({ where: { id: loose.id } }), await db.post.findUnique({ where: { id: comment.id } })];
+  assert.deepEqual([parentRow.state, parentRow.deletedAt, childRow.state, childRow.deletedAt, childRow.parentPostId], ['DRAFT', null, 'DRAFT', null, loose.id]);
+  assert.ok(!running.has(loose.id));
+  same(before, await dump(), [loose.id, comment.id]);
+  // A published post that an earlier version deleted returns as history only.
+  await db.post.update({ where: { id: history.id }, data: { deletedAt: new Date() } });
+  const lostHistory = await pick('post', history.id);
+  assert.deepEqual(await blockersOf('purge', lostHistory), ['published']);
+  await settle('restore', [lostHistory]);
+  assert.deepEqual([(await db.post.findUnique({ where: { id: history.id } })).state, running.has(history.id)], ['PUBLISHED', false]);
+  before = await dump();
+  await settle('purge', [await pick('post', single.id)], { brandId }, purger);
+  same(before, await dump(), [single.id]);
+  assert.equal(await db.post.count({ where: { id: single.id } }), 0);
+  console.log('Posts: published history kept for workspace and OAuth callers, restore never schedules');
+
+  // Calendar links: only posts that left the calendar can be detached.
+  const linked = editions[5];
+  const linkOf = async () => (await call('brandCalendarLinks', { brandId })).filter((l) => l.contentId === linked.id && l.posts.length);
+  const target = await db.post.findUnique({ where: { id: (await linkOf())[0].posts[0].postId } });
+  assert.deepEqual(await call('brandCalendarLinks', { brandId, stale: true }), []);
+  let [link] = (await linkOf()).filter((l) => l.posts.some((p) => p.postId === target.id));
+  const detach = (l, more = {}, key) => call('brandCalendarLinkDetach', { brandId, items: [{ id: l.id, version: l.version, postIds: [target.id] }], confirm: true, ...more }, key);
+  await denied(() => detach(link), /409 .*active_scheduled/);
+  await update(target, 'remove');
+  assert.deepEqual(await blockersOf('purge', await pick('post', target.id)), ['linked']);
+  assert.equal((await call('brandCalendarLinks', { brandId, stale: true })).length, 1);
+  await denied(() => detach({ ...link, version: link.version + 1 }), /409 .*version_conflict/);
+  await denied(() => detach(link, { confirm: undefined }), /400/);
+  await denied(() => detach(link, {}, reader), /./);
+  await denied(() => detach(link, { brandId: rival }, outsider), /404/);
+  before = await dump();
+  assert.equal((await cli('links', 'detach', link.id + ':' + link.version, '--posts', target.id, '--brand', brandId, '--confirm')).detached, 1);
+  after = await dump();
+  same(before, after, [link.id]);
+  const kept = after.documents.find((d) => d.id === link.id).data;
+  assert.deepEqual([kept.postIds, kept.detached[0].postId, kept.detached[0].published], [[], target.id, false]);
+  await settle('purge', [await pick('post', target.id)]);
+  assert.equal(await db.post.count({ where: { organizationId: org.id, state: 'QUEUE' } }), 35);
+  console.log('Links: active posts refused, a removed post detached with its history');
+
+  // Order and moves inside the brand keep identity, approvals and schedules.
+  const second = await call('brandSeriesSave', { brandId, name: 'Second', episodes: [{ title: 'Guest' }, { title: 'Stays' }] });
+  const current = async () => (await plan()).contents.filter((c) => c.data.seriesId === series.id).sort((a, b) => a.data.position - b.data.position);
+  const order = [...(await current())].reverse();
+  const wanted = refs([...order, second.episodes[0]]);
+  const arrange = (items, more = {}, key) => call('brandEpisodeArrange', { brandId, seriesId: series.id, items, ...more }, key);
+  await denied(() => arrange(wanted.slice(1), { confirm: true }), /409 .*tutti gli episodi/);
+  await denied(() => arrange(wanted), /400/);
+  await denied(() => arrange(wanted.map((i, n) => (n ? i : { ...i, version: i.version + 1 })), { confirm: true }), /409/);
+  await denied(() => arrange(wanted, { confirm: true }, reader), /./);
+  await denied(() => arrange(wanted, { confirm: true, brandId: rival }, outsider), /404/);
+  const rehearsal = await dump();
+  assert.equal((await arrange(wanted, { dryRun: true })).dryRun, true);
+  assert.deepEqual(await dump(), rehearsal);
+  await cli('episodes', 'arrange', ...wanted.map((i) => i.id + ':' + i.version), '--brand', brandId, '--series', series.id, '--confirm');
+  after = await dump();
+  same(rehearsal, after, wanted.map((i) => i.id));
+  assert.deepEqual((await current()).map((c) => c.id), wanted.map((i) => i.id));
+  for (const row of [...order, second.episodes[0]]) {
+    const now = after.documents.find((d) => d.id === row.id).data;
+    assert.deepEqual({ ...now, seriesId: 0, position: 0 }, { ...row.data, seriesId: 0, position: 0 });
+  }
+  const erased = erase.map((e) => original.get(e.id).position);
+  assert.ok(!(await current()).some((c) => erased.includes(c.data.position)), 'never the number of an erased episode');
+  console.log('Series: complete reorder and a move between series, contents and schedules unchanged');
+
+  await channels();
+  await brands();
+  await connections();
+  await artwork();
+  await races();
+  await dashboard();
+
+  // The history names actors and records, never contents.
+  const audit = JSON.stringify(await db.$queryRawUnsafe('SELECT at,actor,action,kind,record_id,brand_id,details FROM brand_hub.audit WHERE org_id=$1', org.id));
+  assert.doesNotMatch(audit, /secret-|Episode |Fixture|uploads|Trail|https?:/);
+  for (const action of ['trash', 'restore', 'purge', 'archive', 'disconnect', 'reactivate', 'unassign', 'detach', 'arrange', 'stop-repeat', 'erase-connection', 'erase-file', 'keep-file'])
+    assert.ok(audit.includes(`"${action}"`), action);
+  assert.ok((await cli('trash', 'history', '--brand', brandId)).results.length);
+  await denied(() => call('brandTrashHistory', { brandId }, outsider), /./);
+  server.close();
+  await db.$disconnect();
+
+  async function channels() {
+    const retire = async (id, mode, more = { confirm: true }, key) => call('brandChannelRetire', { channelId: id, version: await revision('integration', id), mode, ...more }, key);
+    const [waiting, total] = [await db.post.count({ where: { integrationId: instagram.id, state: 'QUEUE' } }), await db.post.count({ where: { integrationId: instagram.id } })];
+    assert.equal(waiting, 35);
+    const seen = await retire(instagram.id, 'archive', { dryRun: true });
+    assert.deepEqual([seen.ready, seen.needsQueuedDecision, seen.scheduled, seen.postsKept], [false, true, 35, total]);
+    await denied(() => retire(instagram.id, 'archive'), /scheduled posts|409/);
+    await denied(() => retire(instagram.id, 'trash', { confirm: true, queued: 'draft' }), /409/);
+    await denied(() => call('brandChannelRetire', { channelId: instagram.id, version: 1, mode: 'archive', queued: 'draft', confirm: true }), /./);
+    await denied(() => retire(instagram.id, 'archive', { queued: 'draft' }), /400/);
+    for (const key of [writer, reader, 'two']) await denied(() => retire(instagram.id, 'archive', { confirm: true, queued: 'draft' }, key), /./);
+    // The older dashboard and public API routes end in the same rule.
+    const { IntegrationsController } = require('/app/apps/backend/dist/apps/backend/src/api/routes/integrations.controller.js');
+    const { PublicIntegrationsController } = require('/app/apps/backend/dist/apps/backend/src/public-api/routes/v1/public.integrations.controller.js');
+    await denied(async () => IntegrationsController.prototype.deleteChannel.call({ _postService: posts }, org, { id: 'owner' }, { id: instagram.id }), /scheduled posts/);
+    await denied(async () => PublicIntegrationsController.prototype.deleteChannel.call({ _postsService: posts }, org, instagram.id), /scheduled posts/);
+    const near = await post({ publishDate: new Date(Date.now() - 1000) });
+    await denied(() => retire(instagram.id, 'archive', { confirm: true, queued: 'draft' }), /published right now/);
+    await db.post.delete({ where: { id: near.id } });
+
+    const start = await dump();
+    const done = await retire(instagram.id, 'archive', { confirm: true, queued: 'draft' });
+    assert.equal(done.movedToDrafts, 35);
+    let end = await dump();
+    assert.deepEqual(end.posts.map((p) => p.id), start.posts.map((p) => p.id));
+    assert.deepEqual(end.posts.map((p) => ({ ...p, state: 0, updatedAt: 0 })), start.posts.map((p) => ({ ...p, state: 0, updatedAt: 0 })));
+    assert.deepEqual([end.documents, end.media, end.files], [start.documents, start.media, start.files]);
+    assert.equal(end.posts.filter((p) => p.state === 'QUEUE').length, 0);
+    assert.equal(end.posts.filter((p) => p.state === 'PUBLISHED').length, start.posts.filter((p) => p.state === 'PUBLISHED').length);
+    assert.equal(running.size, 0, 'no workflow survives');
+    let row = await db.integration.findUnique({ where: { id: instagram.id } });
+    assert.deepEqual([row.disabled, row.deletedAt, row.token], [true, null, 'secret-token']);
+    await call('brandChannelReactivate', { channelId: instagram.id, version: await revision('integration', instagram.id), confirm: true });
+    assert.equal(await db.post.count({ where: { organizationId: org.id, state: 'QUEUE' } }), 0, 'reactivation schedules nothing');
+    await PublicIntegrationsController.prototype.deleteChannel.call({ _postsService: posts }, org, instagram.id, 'draft');
+    row = await db.integration.findUnique({ where: { id: instagram.id } });
+    assert.deepEqual([row.deletedAt, row.token, row.refreshToken, row.refreshNeeded], [null, '', '', true], 'a used channel disconnects');
+    await denied(async () => call('brandChannelReactivate', { channelId: instagram.id, version: await revision('integration', instagram.id), confirm: true }), /409|reconnect/);
+    assert.deepEqual((await dump()).posts.map((p) => p.id), start.posts.map((p) => p.id));
+
+    // Never used: trash, restore disconnected, purge. A channel deleted by an
+    // earlier version still has its login, which no restore brings back.
+    const unused = await channel('threads');
+    await cli('channels', 'trash', unused.id + ':' + (await revision('integration', unused.id)), '--confirm');
+    row = await db.integration.findUnique({ where: { id: unused.id } });
+    assert.ok(row.deletedAt && row.token === '');
+    const legacy = await channel('linkedin', { deletedAt: new Date() });
+    const listed = (await call('brandTrashList', { kinds: ['channel'] })).results;
+    assert.deepEqual(listed.map((c) => [c.id, !!c.credentials]).sort(), [[unused.id, false], [legacy.id, true]].sort());
+    assert.doesNotMatch(JSON.stringify(listed), /secret-/);
+    await settle('restore', [await pick('channel', legacy.id)], {});
+    row = await db.integration.findUnique({ where: { id: legacy.id } });
+    assert.deepEqual([row.deletedAt, row.token, row.refreshToken, row.refreshNeeded], [null, '', '', true]);
+    await retire(legacy.id, 'trash');
+    const old = await post({ integrationId: legacy.id, state: 'DRAFT', deletedAt: new Date() });
+    assert.deepEqual(await blockersOf('purge', await pick('channel', legacy.id), {}), ['has_posts']);
+    role = 'USER';
+    await web403('brandTrashRestore', { items: [await pick('channel', legacy.id)], preview: 'x', confirm: true });
+    role = 'ADMIN';
+    before = await dump();
+    await settle('purge', [await pick('channel', legacy.id), await pick('post', old.id), await pick('channel', unused.id)], {});
+    same(before, await dump(), [legacy.id, old.id, unused.id]);
+    // Connecting a page again merges the temporary login into the channel.
+    const page = await channel('facebook', { internalId: 'merged-page', token: '', refreshToken: '', refreshNeeded: true, disabled: true });
+    const login = await channel('facebook', { internalId: 'login', inBetweenSteps: true });
+    const [past, planned] = [await post({ integrationId: login.id, state: 'PUBLISHED', releaseId: 'm' }), await post({ integrationId: page.id, state: 'DRAFT' })];
+    await integrationRepository.updateIntegration(login.id, { organizationId: org.id, internalId: 'merged-page', name: 'Page', token: 'new-token', inBetweenSteps: false });
+    const [survivor, leftover] = [await db.integration.findUnique({ where: { id: page.id } }), await db.integration.findUnique({ where: { id: login.id } })];
+    assert.deepEqual([survivor.deletedAt, survivor.disabled, survivor.refreshNeeded, survivor.refreshToken], [null, false, false, 'secret-refresh']);
+    assert.ok(leftover.deletedAt && leftover.token === '' && leftover.refreshToken === '');
+    for (const { id } of [past, planned]) {
+      const now = await db.post.findUnique({ where: { id } });
+      assert.deepEqual([now.integrationId, now.deletedAt], [page.id, null]);
+    }
+    console.log('Channels: posts kept, queued posts only move with a decision, no login comes back');
+  }
+
+  async function brands() {
+    const { id, version } = await call('brandCreate', { name: 'Side project' });
+    const extra = await channel('bluesky');
+    await call('brandChannelAssign', { channelId: extra.id, previousBrandId: null, brandId: id });
+    const line = await call('brandSeriesSave', { brandId: id, name: 'Inside', episodes: [{ title: 'Kept inside' }] });
+    const spareFile = await file('Side file', id);
+    let row = await call('brandGet', { brandId: id });
+    await denied(() => call('brandArchive', { brandId: id, version: row.version, confirm: true }), /409 .*has_channels/);
+    await call('brandChannelAssign', { channelId: extra.id, previousBrandId: id, brandId: null });
+    row = await call('brandGet', { brandId: id });
+    await denied(() => call('brandArchive', { brandId: id, version, confirm: true }), /409 .*version_conflict/);
+    await denied(() => call('brandArchive', { brandId: id, version: row.version }), /400/);
+    await denied(() => call('brandArchive', { brandId: id, version: row.version, confirm: true }, writer), /./);
+    role = 'USER';
+    await web403('brandArchive', { brandId: id, version: row.version, confirm: true });
+    role = 'ADMIN';
+    before = await dump();
+    await cli('brands', 'archive', id, '--version', String(row.version), '--confirm');
+    after = await dump();
+    same(before, after, [id]);
+    assert.ok(!(await call('brandList', {})).some((b) => b.id === id));
+    await denied(() => call('brandEditorialList', { brandId: id }), /404/);
+    await denied(() => call('brandEpisodeSave', { brandId: id, seriesId: line.id, title: 'Late' }), /404/);
+    const ref = (await call('brandTrashList', { kinds: ['brand'] })).results.map(({ kind, id, version }) => ({ kind, id, version }));
+    assert.equal(ref.length, 1);
+    assert.deepEqual(await blockersOf('purge', ref[0], {}), ['has_records']);
+    await settle('restore', ref, {}, allWriter);
+    assert.deepEqual((await call('brandGet', { brandId: id })).data, row.data);
+    assert.equal((await call('brandEditorialList', { brandId: id })).contents[0].id, line.episodes[0].id);
+    assert.equal((await call('brandMediaSearch', { brandId: id })).results[0].id, spareFile.id);
+    // Empty it and erase it completely.
+    const empty = await call('brandCreate', { name: 'Empty' });
+    await call('brandArchive', { brandId: empty.id, version: empty.version, confirm: true });
+    const [item] = (await call('brandTrashList', { kinds: ['brand'] })).results.map(({ kind, id, version }) => ({ kind, id, version }));
+    await denied(() => settle('purge', [item], {}, allWriter), /./);
+    before = await dump();
+    await settle('purge', [item], {});
+    same(before, await dump(), [empty.id]);
+    console.log('Brands: archive refused while in use, restored with every record, empty brand purged');
+  }
+
+  async function connections() {
+    const { encrypt } = connectionContext({ db, list: store.list, dep });
+    const add = (id, kind, data) => db.$executeRawUnsafe('INSERT INTO brand_hub.documents(org_id,id,kind,data) VALUES($1,$2,$3,$4::jsonb)', org.id, id, kind, JSON.stringify(data));
+    for (const [provider, platform] of [['meta', 'facebook'], ['google', 'youtube']]) {
+      const page = await channel(platform, { internalId: 'page-' + platform, token: 'page-token', refreshToken: 'page-refresh' });
+      const grantId = randomUUID(), cacheId = inventoryId(provider + ':owner');
+      await add(grantId, 'connection', { provider, name: 'Owner', credentials: encrypt({ token: 'grant-secret', refreshToken: 'grant-secret', rootId: 'owner' }, org.id) });
+      await add(cacheId, 'inventory', { identity: 'Owner', refreshedAt: new Date().toISOString(), status: 'ready', warnings: [], resources: encrypt([{ platform, externalId: page.internalId, name: 'Page', token: 'inventory-secret', canConnect: true }], org.id) });
+      const read = async () => (await call('brandConnectionList', {})).credentials;
+      const grant = (await read()).find((c) => c.id === grantId);
+      assert.deepEqual([grant.stored, grant.connected], [true, 1]);
+      assert.doesNotMatch(JSON.stringify(await read()), /secret|page-token/);
+      const remove = (more, key) => call('brandConnectionRemove', { connectionId: grantId, ...more }, key);
+      let seen = await remove({ dryRun: true });
+      assert.deepEqual([seen.ready, seen.blockers[0].code], [false, 'connected_channels']);
+      await denied(() => remove({ revision: seen.revision, confirm: true }), /409 .*connected_channels/);
+      await call('brandChannelRetire', { channelId: page.id, version: await revision('integration', page.id), mode: 'disconnect', confirm: true });
+      seen = await remove({ dryRun: true });
+      assert.equal(seen.ready, true);
+      await denied(() => remove({ revision: '0'.repeat(64), confirm: true }), /409/);
+      await denied(() => remove({ revision: seen.revision }), /400/);
+      for (const key of [allWriter, purger, outsider]) await denied(() => remove({ revision: seen.revision, confirm: true }, key), /./);
+      role = 'USER';
+      await web403('brandConnectionRemove', { connectionId: grantId, revision: seen.revision, confirm: true });
+      role = 'ADMIN';
+      before = await dump();
+      await cli('connections', 'remove', grantId, '--revision', seen.revision, '--confirm');
+      after = await dump();
+      same(before, after, [grantId, cacheId]);
+      assert.ok(!after.documents.some((d) => ['connection', 'inventory'].includes(d.kind)));
+      assert.ok(!(await read()).some((c) => c.id === grantId));
+      // An inventory whose login is already gone is listed and can be erased.
+      await add(cacheId, 'inventory', { identity: 'Owner', refreshedAt: new Date().toISOString(), status: 'ready', warnings: [], resources: encrypt([{ platform, externalId: 'gone', name: 'Gone', token: 'inventory-secret' }], org.id) });
+      const [orphaned] = (await read()).filter((c) => c.orphaned);
+      const last = await call('brandConnectionRemove', { connectionId: orphaned.id, dryRun: true });
+      await call('brandConnectionRemove', { connectionId: orphaned.id, revision: last.revision, confirm: true });
+    }
+    const listed = JSON.stringify(await call('brandTrashList', {}));
+    assert.doesNotMatch(listed, /Owner|secret/);
+    console.log('Connections: refused while a channel is connected, then erased with grants and inventory, never in the trash');
+  }
+
+  async function artwork() {
+    const png = (await dep('sharp')({ create: { width: 1200, height: 1200, channels: 3, background: '#335544' } }).png().toBuffer()).toString('base64');
+    const asset = await call('brandAssetUpload', { brandId, name: 'Source', role: 'photo', base64: png });
+    const select = (focal) => call('brandProfileArtworkSelect', { brandId, assetId: asset.id, slot: 'avatar', channelIds: [facebook.id], fit: 'cover', focalPoint: focal });
+    for (const x of [0.2, 0.5, 0.8]) await select({ x, y: 0.5 });
+    const versions = async () => (await call('brandProfileArtworkHistory', { brandId, channelIds: [facebook.id] })).versions;
+    const list = await versions();
+    assert.equal(list.length, 3);
+    const chosen = list.find((v) => v.selected), spareVersion = list.at(-1);
+    assert.notEqual(chosen.artworkId, spareVersion.artworkId);
+    const item = (v) => ({ id: v.artworkId, version: v.revision });
+    const remove = (rows, more = { confirm: true }, key) => call('brandProfileArtworkDelete', { brandId, items: rows.map(item), ...more }, key);
+    await denied(() => remove([spareVersion, chosen]), /409/);
+    await denied(() => remove([spareVersion], {}), /400/);
+    await denied(() => remove([spareVersion], { confirm: true }, reader), /./);
+    const files = await walk('/uploads/.brand-hub/profiles');
+    await cli('profiles', 'delete', spareVersion.artworkId + ':' + spareVersion.revision, '--brand', brandId, '--confirm');
+    assert.deepEqual(await walk('/uploads/.brand-hub/profiles'), files);
+    assert.deepEqual((await versions()).map((v) => v.version), list.slice(0, 2).map((v) => v.version), 'version numbers stay');
+    const trashedArt = async () => (await call('brandTrashList', { brandId, kinds: ['artwork'] })).results.map(({ kind, id, version }) => ({ kind, id, version }));
+    await settle('restore', await trashedArt());
+    assert.equal((await versions()).length, 3);
+    const [again] = (await versions()).filter((v) => v.artworkId === spareVersion.artworkId);
+    await remove([again]);
+    const outcome = await settle('purge', await trashedArt(), { brandId }, purger);
+    assert.ok(outcome.files === 1 && outcome.reclaimedBytes > 0);
+    assert.ok((await walk('/uploads/.brand-hub/profiles')).length < files.length);
+    assert.deepEqual((await versions()).map((v) => v.version), list.slice(0, 2).map((v) => v.version));
+    // The source image was only used by versions that are still there.
+    assert.deepEqual(codes((await call('brandAssetDelete', { brandId, items: refs([asset]), dryRun: true })).items[0]), ['profile_history']);
+    const unused = await call('brandAssetUpload', { brandId, name: 'Unused', role: 'photo', base64: png });
+    await call('brandAssetDelete', { brandId, items: refs([unused]), confirm: true });
+    const [privateItem] = (await call('brandTrashList', { brandId, kinds: ['asset'] })).results;
+    await settle('purge', [{ kind: 'asset', id: privateItem.id, version: privateItem.version }]);
+    await assert.rejects(fs.stat('/uploads/.brand-hub/' + unused.id + '.png'), /ENOENT/);
+
+    // Leftover private files: only old ones that nothing mentions.
+    const orphan = randomUUID(), fresh = randomUUID();
+    for (const name of [orphan, fresh]) await fs.writeFile('/uploads/.brand-hub/' + name + '.png', Buffer.alloc(700));
+    const observed = createHash('sha256').update('old').digest('hex');
+    await fs.mkdir('/uploads/.brand-hub/profiles/observed', { recursive: true });
+    await fs.writeFile('/uploads/.brand-hub/profiles/observed/' + observed, 'old');
+    for (const name of [orphan + '.png', 'profiles/observed/' + observed, asset.id + '.png']) await fs.utimes('/uploads/.brand-hub/' + name, new Date(1e12), new Date(1e12));
+    const leftovers = (await call('brandTrashList', { kinds: ['file'] })).results;
+    assert.deepEqual(leftovers.map((f) => f.id).sort(), ['asset/' + orphan + '.png', 'observed/' + observed]);
+    await denied(() => preview('purge', [{ kind: 'file', id: 'asset/../../etc', version: 1 }], {}).then((p) => { if (!p.ready) throw Error('blocked'); }), /blocked/);
+    const swept = await settle('purge', leftovers.map(({ kind, id, version }) => ({ kind, id, version })), {});
+    assert.deepEqual([swept.files, swept.reclaimedBytes], [2, 703]);
+    await fs.stat('/uploads/.brand-hub/' + fresh + '.png');
+    await fs.stat('/uploads/.brand-hub/' + asset.id + '.png');
+    console.log('Artwork: selected versions kept, unused versions and leftover files purged with their bytes');
+  }
+
+  // Hold the workspace lock so both requests wait, then release them.
+  async function contend(...actions) {
+    let results;
+    await db.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', org.id);
+      results = Promise.allSettled(actions.map(async (action, i) => {
+        await new Promise((resolve) => setTimeout(resolve, i * 60));
+        return action();
+      }));
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }, { timeout: 10000 });
+    return results;
+  }
+  async function races() {
+    const wins = {};
+    const race = async (label, one, two) => {
+      const outcome = await contend(one, two);
+      assert.equal(outcome.filter((r) => r.status === 'fulfilled').length, 1, label + ' ' + outcome.map((r) => r.reason?.message || 'ok'));
+      (wins[label] ||= []).push(outcome[0].status === 'fulfilled' ? 1 : 2);
+    };
+    const episodes = (await call('brandSeriesSave', { brandId, name: 'Race', episodes: ['A', 'B', 'C'].map((title) => ({ title })) })).episodes;
+    const toTrash = async (row) => { const v = (await plan()).contents.find((c) => c.id === row.id); await call('brandEditorialDelete', { brandId, kind: 'episode', items: refs([v]), confirm: true }); return { kind: 'episode', id: row.id, version: v.version + 1 }; };
+    for (const flip of [false, true]) {
+      const item = await toTrash(episodes[flip ? 1 : 0]);
+      const [r, p] = [await preview('restore', [item]), await preview('purge', [item])];
+      const both = [
+        () => call('brandTrashRestore', { brandId, items: [item], preview: r.preview, confirm: true }),
+        () => call('brandTrashPurge', { brandId, items: [item], preview: p.preview, phrase: p.phrase, confirm: true }),
+      ];
+      await race('restore/purge', ...(flip ? both.reverse() : both));
+      const shot = await file('Race ' + flip);
+      const mediaRef = { id: shot.id, version: await revision('media', shot.id) };
+      const uses = [
+        () => call('brandMediaDelete', { brandId, items: [mediaRef], confirm: true }),
+        () => call('brandEditionSave', { brandId, episodeId: approved[1].id, channelId: facebook.id, format: 'Post', text: 'Race ' + flip, mediaIds: [shot.id] }),
+      ];
+      await race('media delete/edition', ...(flip ? uses.reverse() : uses));
+    }
+    const twice = await toTrash(episodes[2]);
+    const p = await preview('purge', [twice]);
+    const again = () => call('brandTrashPurge', { brandId, items: [twice], preview: p.preview, phrase: p.phrase, confirm: true });
+    await race('purge twice', again, again);
+
+    // The library deletes a file while the calendar saves a post that uses it.
+    for (let i = 0; i < 6; i++) {
+      const shot = await file('Calendar race ' + i);
+      const save = () => postRepository.createOrUpdatePost('draft', org.id, new Date(Date.now() + day).toISOString(), { integration: { id: facebook.id }, settings: { __type: 'facebook' }, value: [{ content: 'Race', image: [{ id: shot.id, path: shot.path }] }] }, []);
+      const drop = () => media.deleteMedia(org.id, shot.id);
+      const outcome = await Promise.allSettled(i % 2 ? [save(), drop()] : [drop(), save()]);
+      assert.equal(outcome.filter((r) => r.status === 'fulfilled').length, 1, outcome.map((r) => r.reason?.message || 'ok').join(' | '));
+      const now = await db.media.findUnique({ where: { id: shot.id } });
+      assert.equal(!now.deletedAt, (await db.post.count({ where: { image: { contains: shot.path }, deletedAt: null } })) === 1);
+    }
+    // Two people delete the same revision of a post, one of them edits it.
+    const row = await post({ integrationId: facebook.id });
+    // A revision is a time in milliseconds, so the edit needs a later one.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const outcome = await Promise.allSettled([posts.deletePost(org.id, row.group, row.updatedAt, 'a'), db.post.updateMany({ where: { id: row.id, updatedAt: row.updatedAt, deletedAt: null }, data: { content: 'edited' } }).then(({ count }) => { if (!count) throw Error('lost'); })]);
+    assert.equal(outcome.filter((r) => r.status === 'fulfilled').length, 1);
+    console.log('Races passed: ' + JSON.stringify(wins));
+  }
+
+  // The served pages with their real scripts and requests.
+  async function dashboard() {
+    const { JSDOM, VirtualConsole } = dep('jsdom');
+    const screen = await call('brandSeriesSave', { brandId, name: 'Screen', episodes: ['One', 'Two', 'Three'].map((title) => ({ title })) });
+    await call('brandEditorialDelete', { brandId, kind: 'episode', items: refs([screen.episodes[0], screen.episodes[2]]), confirm: true });
+    const picture = await file('Screen picture');
+    const lonely = await channel('mastodon', { name: 'Lonely channel' });
+    await call('brandChannelAssign', { channelId: lonely.id, previousBrandId: null, brandId });
+    const problems = [], virtualConsole = new VirtualConsole();
+    virtualConsole.on('jsdomError', (error) => /CSS stylesheet|Not implemented/.test(error.message) || problems.push(error.message));
+    const { window } = await JSDOM.fromURL(origin + '/hub/#trash', {
+      runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true, virtualConsole,
+      beforeParse(view) {
+        view.fetch = (route, options = {}) => fetch(new URL(route, origin), { ...options, headers: { ...options.headers, origin: process.env.FRONTEND_URL } });
+        Object.assign(view.HTMLDialogElement.prototype, {
+          showModal() { this.open = true; }, close() { this.open = false; this.dispatchEvent(new view.Event('close')); },
+        });
+        view.HTMLElement.prototype.scrollIntoView = () => {};
+        view.scrollTo = () => {};
+        view.matchMedia = () => ({ matches: false, addEventListener() {}, addListener() {} });
+      },
+    });
+    const $ = (selector) => window.document.querySelector(selector);
+    const button = (text, root = window.document) => [...root.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(text) && !b.hidden && !b.disabled);
+    const until = async (check, label) => {
+      for (let i = 0; i < 200; i++) {
+        const value = await check();
+        if (value) return value;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      throw Error(`Dashboard: ${label} · ${problems.join(' | ')} · ${$('#toast')?.textContent} · ${$('#dialog')?.textContent.slice(0, 500)} · ${$('#app')?.textContent.slice(0, 600)}`);
+    };
+    const dialog = (text) => until(() => $('#dialog').open && $('#dialog').textContent.includes(text) && $('#dialog'), text);
+    const submit = () => $('#dialog form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    const clean = () => assert.doesNotMatch(window.document.body.innerHTML, /undefined|\[object Object\]|NaN/);
+    const go = (hash) => { window.location.hash = hash; };
+    const checkbox = (id) => $(`#trash-list input[value="episode:${id}"]`);
+
+    await until(() => checkbox(screen.episodes[0].id), 'trash list');
+    assert.ok($('#trash-restore').disabled && $('#trash-purge').disabled, 'nothing is selected by default');
+    clean();
+    checkbox(screen.episodes[0].id).click();
+    button('Ripristina').click();
+    await dialog('Nessun post verrà programmato');
+    submit();
+    await until(() => !checkbox(screen.episodes[0].id), 'restored');
+    checkbox(screen.episodes[2].id).click();
+    button('Elimina per sempre').click();
+    await dialog('PURGE 1');
+    let state = await dump();
+    $('#dialog [name=phrase]').value = 'PURGE';
+    submit();
+    await until(() => /frase/.test($('#dialog').textContent + $('#toast').textContent), 'wrong phrase');
+    assert.deepEqual(await dump(), state);
+    $('#dialog [name=phrase]').value = 'PURGE 1';
+    submit();
+    await until(async () => !(await dump()).documents.some((d) => d.id === screen.episodes[2].id), 'purged');
+    go('#trash/history');
+    await until(() => /Eliminato per sempre/.test($('#app').textContent), 'history');
+    clean();
+
+    go('#' + brandId + '/contents/series/' + screen.id);
+    (await until(() => button('Ordina episodi'), 'arrange')).click();
+    await dialog('Ordina Screen');
+    $('[data-move="1"][data-by="-1"]').click();
+    submit();
+    await until(async () => (await dump()).documents.find((d) => d.id === screen.episodes[1].id).data.position < (await dump()).documents.find((d) => d.id === screen.episodes[0].id).data.position, 'new order');
+
+    go('#' + brandId + '/files');
+    go('#' + brandId + '/media');
+    go('#' + brandId);
+    (await until(() => $('#retire-' + lonely.id), 'channel action')).click();
+    await dialog('Lonely channel');
+    $('#dialog [value=disconnect]').click();
+    submit();
+    await until(() => button('Conferma', $('#dialog')), 'channel preview');
+    clean();
+    submit();
+    await until(async () => (await db.integration.findUnique({ where: { id: lonely.id } })).token === '', 'channel disconnected');
+    (await until(() => $('#stale-links'), 'links')).click();
+    await dialog('Collegamenti da sistemare');
+    window.eval(`removeMedia({ id: ${JSON.stringify(picture.id)}, version: ${await revision('media', picture.id)} }, ${JSON.stringify(brandId)}, async () => {})`);
+    await dialog('Elimina file');
+    submit();
+    await until(async () => (await db.media.findUnique({ where: { id: picture.id } })).deletedAt, 'media deleted');
+    go('#agents');
+    await until(() => /Agenti e API/.test($('#app').textContent), 'agents');
+    (await until(() => $('#archive-brand') || (go('#' + brandId), $('#archive-brand')), 'archive')).click();
+    await dialog('Operazione non disponibile');
+    assert.ok(!$('#dialog [type=submit]'));
+    clean();
+    assert.deepEqual(problems, []);
+    window.close();
+    console.log('Dashboard: restore, typed purge, history, order, channel, links and media passed');
+  }
+}
+
+test().then(() => process.exit(0), (error) => { console.error(error); process.exit(1); });

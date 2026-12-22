@@ -36,7 +36,7 @@ async function deleteRecords(b, kind, rows, destination) {
       .join('')}</ul>
     ${
       check.deletable
-        ? `<p>Post, media e altri elementi restano invariati.${kind === 'episode' ? ' Gli altri episodi mantengono il loro numero.' : ''} Non puoi annullare questa operazione da Brand Hub.</p><button type="submit" class="btn delete">Elimina ${what}</button>`
+        ? `<p>Post, media e altri elementi restano invariati.${kind === 'episode' ? ' Gli altri episodi mantengono il loro numero.' : ''} Puoi ripristinare dal Cestino.</p><button type="submit" class="btn delete">Elimina ${what}</button>`
         : `<p>Nessun elemento è stato eliminato. ${check.blocked} su ${check.total} ${check.blocked === 1 ? 'è bloccato' : 'sono bloccati'}.</p>`
     }</form>`,
   );
@@ -138,6 +138,7 @@ function editorialContents(single) {
     ${s.cadence ? '<small>' + esc(s.cadence) + '</small>' : ''}</div>
     <div class="inline">${s.paused ? '<span class="badge muted">In pausa</span>' : ''}
     ${detail && !g.episodes.length && !s.source ? button('Elimina rubrica', () => deleteRecords(g.brand, 'series', [g.series], base + '/series'), 'text-link delete') : ''}
+    ${detail && (g.episodes.length > 1 || groups.some((x) => x !== g && x.brand.id === g.brand.id && x.episodes.length)) ? button('Ordina episodi', () => arrangeSeries(g, groups, saved), 'btn secondary') : ''}
     ${detail ? button('Modifica rubrica', () => seriesForm(g.brand, g.series), 'btn secondary') : link('series/' + g.series.id, 'Apri rubrica →')}</div></div>`;
   }
   function progress(g) {

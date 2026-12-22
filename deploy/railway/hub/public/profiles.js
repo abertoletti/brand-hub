@@ -163,8 +163,13 @@ async function profileVersions(account) {
     const clean = v.files.find((f) => f.role === 'clean');
     return `<article class="profile-change"><div class="section-top"><strong>${v.slot === 'avatar' ? 'Immagine profilo' : 'Copertina'} ${v.version}</strong><span class="badge ${v.selected ? 'profile-ok' : 'muted'}">${v.selected ? 'In uso' : v.selectable ? 'Disponibile' : v.passed ? 'Da rifare' : 'Bloccata'}</span></div>
  <img class="profile-image" src="${profileFile(v.artworkId, clean.name)}" alt="${esc(v.name)}" loading="lazy"><p class="small">${esc(v.name)} · ${profileDate(v.createdAt)}${v.transform ? ' · ' + esc(profileFit[v.transform.fit]) : ''}</p>${profileIssues([...v.violations, ...v.warnings])}
- ${v.selectable && !v.selected ? `<button type="button" class="btn secondary" id="use-${v.artworkId}">Usa questa versione</button>` : ''}</article>`;
+ ${v.selectable && !v.selected ? `<button type="button" class="btn secondary" id="use-${v.artworkId}">Usa questa versione</button>` : ''}${v.selected ? '' : `<button type="button" class="text-link delete" id="drop-${v.artworkId}">Elimina</button>`}</article>`;
   }).join('') : '<p>Nessuna immagine preparata per questo account.</p>');
+  for (const v of versions)
+    bind('drop-' + v.artworkId, () => removeArtwork(v, async () => {
+      await profileVersions(account);
+      toast('Versione spostata nel Cestino.');
+    }));
   for (const v of versions)
     bind('use-' + v.artworkId, async () => {
       await profileCall('brandProfileArtworkSelect', { artworkId: v.artworkId });

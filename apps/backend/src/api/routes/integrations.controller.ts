@@ -24,6 +24,7 @@ import { IntegrationTimeDto } from '@gitroom/nestjs-libraries/dtos/integrations/
 import { IntegrationNameDto } from '@gitroom/nestjs-libraries/dtos/integrations/integration.name.dto';
 import { CustomerNameDto } from '@gitroom/nestjs-libraries/dtos/integrations/customer.name.dto';
 import { PlugDto } from '@gitroom/nestjs-libraries/dtos/plugs/plug.dto';
+import { RetireChannelDto } from '@gitroom/nestjs-libraries/dtos/integrations/retire.channel.dto';
 import {
   Disconnect,
   RefreshToken,
@@ -459,9 +460,14 @@ export class IntegrationsController {
   @Post('/disable')
   disableChannel(
     @GetOrgFromRequest() org: Organization,
-    @Body('id') id: string
+    @GetUserFromRequest() user: User,
+    @Body() body: RetireChannelDto
   ) {
-    return this._integrationService.disableChannel(org.id, id);
+    return this._postService.retireChannel(org.id, body.id, {
+      mode: 'archive',
+      queued: body.queued,
+      actor: 'user:' + user.id,
+    });
   }
 
   @Post('/enable')
@@ -478,21 +484,16 @@ export class IntegrationsController {
   }
 
   @Delete('/')
-  async deleteChannel(
+  deleteChannel(
     @GetOrgFromRequest() org: Organization,
-    @Body('id') id: string
+    @GetUserFromRequest() user: User,
+    @Body() body: RetireChannelDto
   ) {
-    const isTherePosts = await this._integrationService.getPostsForChannel(
-      org.id,
-      id
-    );
-    if (isTherePosts.length) {
-      for (const post of isTherePosts) {
-        this._postService.deletePost(org.id, post.group).catch((err) => {});
-      }
-    }
-
-    return this._integrationService.deleteChannel(org.id, id);
+    return this._postService.retireChannel(org.id, body.id, {
+      mode: 'delete',
+      queued: body.queued,
+      actor: 'user:' + user.id,
+    });
   }
 
   @Get('/plug/list')

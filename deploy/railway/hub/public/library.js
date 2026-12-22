@@ -111,6 +111,19 @@ function mediaLibrary() {
         page++;
         return refresh();
       });
+      for (const [key, action] of [
+        ['deleteFile', removeMedia],
+        ['unassignFile', unassignMedia],
+      ])
+        files
+          .querySelectorAll(`[data-${key === 'deleteFile' ? 'delete' : 'unassign'}-file]`)
+          .forEach(
+            (btn) =>
+              (btn.onclick = () => {
+                const media = data.results.find((m) => m.id === btn.dataset[key]);
+                action(media, media.brandId, refresh).catch((e) => toast(e.message, true));
+              }),
+          );
       files.querySelectorAll('[data-assign-file]').forEach(
         (btn) =>
           (btn.onclick = () => {
@@ -166,11 +179,13 @@ function fileCard(m) {
     b,
   )}<strong>${esc(m.originalName || m.name)}</strong>${mediaEpisodeLinks(m)}${
     b
-      ? ''
-      : `<button class="text-link" data-assign-file="${esc(
-          m.id,
-        )}">Assegna al brand</button>`
-  }</article>`;
+      ? `<button class="text-link" data-unassign-file="${esc(m.id)}">Togli dal brand</button>`
+      : m.brandArchived
+        ? '<small>Il suo brand è archiviato</small>'
+        : `<button class="text-link" data-assign-file="${esc(
+            m.id,
+          )}">Assegna al brand</button>`
+  }${m.brandArchived ? '' : `<button class="text-link delete" data-delete-file="${esc(m.id)}">Elimina</button>`}</article>`;
 }
 function assignFile(brandId, mediaId) {
   return api('/library/assign', {
@@ -311,14 +326,14 @@ function analytics(existingWeb = new Map()) {
        ) => `<div class="channel-stats"><div class="section-top">${channelLabel(
          c,
        )}${
-         !c.disabled && !c.refreshNeeded
+         !c.refreshNeeded
            ? ''
            : `<a class="text-link" href="${
                b ? '#' + b.id + '/overview' : '#brands'
              }">Verifica</a>`
        }</div>
  ${
-   !c.disabled && !c.refreshNeeded
+   !c.refreshNeeded
      ? `<div data-metrics="${esc(
          c.id,
        )}"><span class="small">Caricamento…</span></div>`

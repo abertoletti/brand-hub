@@ -356,13 +356,16 @@ function createProfiles({ db, store, dep, app, base }) {
   async function versions(org, brand, kit, channels, slot) {
     const rows = (await store.list(org, 'profile-artwork', brand.id)).filter((r) => channels.some((c) => c.id === r.data.channelId) && (!slot || r.data.slot === slot));
     rows.sort((a, b) => a.data.createdAt.localeCompare(b.data.createdAt));
+    // A version in the trash keeps its number, so the others keep theirs.
+    const trashed = (await store.list(org, 'deletion', brand.id)).filter((r) => r.data.kind === 'profile-artwork').map((r) => r.data.data)
+      .concat((await db.$queryRawUnsafe("SELECT details FROM brand_hub.audit WHERE org_id=$1 AND brand_id=$2 AND action='purge' AND kind='artwork'", org, brand.id)).map((r) => r.details));
     const counts = {}, result = [];
     for (const row of rows) {
       const { channelId, platform, slot: kind, name, options, sources, transform, passed, createdAt, files, violations, warnings } = row.data;
-      const number = (counts[channelId + kind] = (counts[channelId + kind] || 0) + 1);
+      const number = (counts[channelId + kind] = (counts[channelId + kind] || 0) + 1) + trashed.filter((t) => t.channelId === channelId && t.slot === kind && t.createdAt < createdAt).length;
       const current = await artworkCurrent(org, brand, kit, row);
       result.push({
-        artworkId: row.id, channelId, platform, slot: kind, version: number, name, createdAt, template: options.template || (kind === 'avatar' ? 'logo' : 'brand'),
+        artworkId: row.id, revision: row.version, channelId, platform, slot: kind, version: number, name, createdAt, template: options.template || (kind === 'avatar' ? 'logo' : 'brand'),
         sources, ...(transform ? { transform } : {}), passed, current, selected: channelKit(kit, channelId).artwork[kind] === row.id, selectable: passed && current,
         violations, warnings, files: files.map(({ name: file, role, mime, width, height, sha256: hash }) => ({ name: file, role, mime, width, height, sha256: hash })),
       });

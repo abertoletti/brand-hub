@@ -375,8 +375,8 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         ) +
           (existingData.posts?.[0]?.state === 'PUBLISHED'
             ? ` ${t(
-                'delete_this_published_post_note',
-                'It is removed from Brand Hub only and stays live where it was published.'
+                'published_post_stays_note',
+                'A published post stays in the history. If it repeats, only the next repetitions stop.'
               )}`
             : ''),
         t('yes_delete_it', 'Yes, delete it!')
@@ -390,7 +390,8 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       { method: 'DELETE' }
     );
     if (!removed.ok) {
-      toaster.show('Impossibile eliminare il post.', 'warning');
+      const { message } = await removed.json();
+      toaster.show(message || 'Impossibile eliminare il post.', 'warning');
       setLoading(false);
       return;
     }

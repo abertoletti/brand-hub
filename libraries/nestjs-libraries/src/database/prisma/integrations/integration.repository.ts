@@ -219,13 +219,15 @@ export class IntegrationRepository {
         })
       : null;
 
-    if (existing) {
+    // The two rows become one channel: its posts move along, and the row that
+    // leaves does not keep a login.
+    if (existing && existing.id !== id) {
       await this._posts.model.post.updateMany({
         where: {
           integrationId: id,
         },
         data: {
-          deletedAt: new Date(),
+          integrationId: existing.id,
         },
       });
 
@@ -235,6 +237,9 @@ export class IntegrationRepository {
         },
         data: {
           internalId: `deleted_${params.internalId}_${makeId(10)}`,
+          token: '',
+          refreshToken: '',
+          customInstanceDetails: null,
           deletedAt: new Date(),
         },
       });
@@ -307,7 +312,7 @@ export class IntegrationRepository {
     rootInternalId: string
   ) {
     // A soft-deleted channel can still hold the target internalId
-    // (deleteChannel keeps it): rename it out of the way like updateIntegration
+    // (retireChannel keeps it): rename it out of the way like updateIntegration
     // does, otherwise the organizationId_internalId unique constraint rejects
     // the migration. Live channels are rejected by the service before this.
     const existing = await this._integration.model.integration.findUnique({
@@ -456,6 +461,12 @@ export class IntegrationRepository {
             not: upsert.id,
           },
           rootInternalId: rootId,
+          // a channel that was disconnected or deleted never gets a token back
+          // because another account of the same login was connected
+          token: {
+            not: '',
+          },
+          deletedAt: null,
         },
         data: {
           token,
@@ -835,18 +846,6 @@ export class IntegrationRepository {
     });
   }
 
-  async disableChannel(org: string, id: string) {
-    await this._integration.model.integration.update({
-      where: {
-        id,
-        organizationId: org,
-      },
-      data: {
-        disabled: true,
-      },
-    });
-  }
-
   async enableChannel(org: string, id: string) {
     await this._integration.model.integration.update({
       where: {
@@ -855,32 +854,6 @@ export class IntegrationRepository {
       },
       data: {
         disabled: false,
-      },
-    });
-  }
-
-  getPostsForChannel(org: string, id: string) {
-    return this._posts.model.post.groupBy({
-      by: ['group'],
-      where: {
-        organizationId: org,
-        integrationId: id,
-        deletedAt: null,
-      },
-    });
-  }
-
-  deleteChannel(org: string, id: string) {
-    return this._integration.model.integration.update({
-      select: {
-        id: true,
-      },
-      where: {
-        id,
-        organizationId: org,
-      },
-      data: {
-        deletedAt: new Date(),
       },
     });
   }

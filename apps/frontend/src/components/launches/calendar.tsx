@@ -286,12 +286,26 @@ const usePostActions = (onMutate?: () => void) => {
         return;
       }
 
-      await fetch(`/posts/${post.group}`, {
+      const removed = await fetch(`/posts/${post.group}`, {
         method: 'DELETE',
       });
+      const { stopped, message } = await removed.json();
+      if (!removed.ok) {
+        toaster.show(
+          message || t('post_not_deleted', 'The post was not deleted'),
+          'warning'
+        );
+        mutate();
+        return;
+      }
 
       toaster.show(
-        t('post_deleted_successfully', 'Post deleted successfully'),
+        stopped
+          ? t(
+              'post_repetition_stopped',
+              'The post stays in the history and no longer repeats'
+            )
+          : t('post_deleted_successfully', 'Post deleted successfully'),
         'success'
       );
 

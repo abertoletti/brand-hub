@@ -1,7 +1,7 @@
 const { randomBytes, randomUUID, createHash } = require('node:crypto');
 const { fail } = require('./domain.cjs');
 const digest = (key) => createHash('sha256').update(key).digest('hex');
-const version = '1.5.0';
+const version = '1.6.0';
 const authId = (key) => /^bh_[a-f0-9]{64}$/.test(key);
 const admin = (req) =>
   ['ADMIN', 'SUPERADMIN'].includes(req.org?.users?.[0]?.role) &&
@@ -12,7 +12,10 @@ const workspaceOperations = [
   'brandCreate', 'brandChannelAssign', 'brandMediaAssign', 'brandConnectionList',
   'brandConnectionRefresh', 'brandConnectionAssign',
   'brandSearchProperties', 'brandSearchConnect',
+  'brandMediaUnassign', 'brandChannelRetire', 'brandChannelReactivate', 'brandArchive',
 ];
+// Kinds of trash that belong to the workspace, not to one brand.
+const workspaceKinds = ['brand', 'channel', 'file'];
 function available(auth, id) {
   if (!auth.agent) return true;
   if (
@@ -25,6 +28,9 @@ function available(auth, id) {
     ].includes(id)
   )
     return true;
+  if (id === 'brandTrashPurge') return auth.write && auth.purge;
+  if (id === 'brandConnectionRemove')
+    return auth.write && auth.purge && auth.brandIds === null;
   if (workspaceOperations.includes(id))
     return auth.write && auth.brandIds === null;
   if (['brandYouTubeApply', 'brandProfileApply'].includes(id)) return auth.write && auth.publish;
@@ -47,6 +53,10 @@ function available(auth, id) {
         'brandMediaSearch',
         'brandYouTubePreview',
         'brandCalendar',
+        'brandCalendarLinks',
+        'brandTrashList',
+        'brandTrashPreview',
+        'brandTrashHistory',
         'brandAnalytics',
         'brandWebsiteList',
         'brandSearchAnalytics',
@@ -79,6 +89,11 @@ function authorize(auth, id, args) {
     !allowed(auth, args.brandId)
   )
     fail('Brand non autorizzato.', 403);
+  if (
+    auth.brandIds !== null &&
+    args.items?.some((i) => workspaceKinds.includes(i.kind))
+  )
+    fail('Brand, canali e file del cestino richiedono accesso a tutto il workspace.', 403);
   // Spending the owner's credits is more than reading.
   if (args.paidChannelIds?.length && !auth.write)
     fail('paid_access_denied · Le richieste a pagamento richiedono il permesso di modifica.', 403);
@@ -88,18 +103,24 @@ async function initialize(db) {
     id uuid PRIMARY KEY, org_id text NOT NULL, name text NOT NULL,
     digest text UNIQUE NOT NULL, brands jsonb, writable boolean NOT NULL, publish boolean NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(), last_used timestamptz, revoked_at timestamptz)`);
+  // Existing keys never receive the right to erase something forever.
+  await db.$executeRawUnsafe(
+    'ALTER TABLE brand_hub.agent_keys ADD COLUMN IF NOT EXISTS purge boolean NOT NULL DEFAULT false'
+  );
 }
 async function issue(
   db,
   org,
-  { name, brandIds, write = false, publish = false }
+  { name, brandIds, write = false, publish = false, purge = false }
 ) {
   if (
     typeof name !== 'string' ||
     !name.trim() ||
     name.length > 80 ||
     typeof write !== 'boolean' ||
-    typeof publish !== 'boolean'
+    typeof publish !== 'boolean' ||
+    typeof purge !== 'boolean' ||
+    (purge && !write)
   )
     fail('Verifica nome e permessi.');
   if (brandIds !== null) {
@@ -119,14 +140,15 @@ async function issue(
   const key = 'bh_' + randomBytes(32).toString('hex'),
     id = randomUUID();
   await db.$executeRawUnsafe(
-    'INSERT INTO brand_hub.agent_keys (id,org_id,name,digest,brands,writable,publish) VALUES ($1::uuid,$2,$3,$4,$5::jsonb,$6,$7)',
+    'INSERT INTO brand_hub.agent_keys (id,org_id,name,digest,brands,writable,publish,purge) VALUES ($1::uuid,$2,$3,$4,$5::jsonb,$6,$7,$8)',
     id,
     org,
     name.trim(),
     digest(key),
     brandIds === null ? null : JSON.stringify(brandIds),
     write,
-    publish
+    publish,
+    purge
   );
   return { id, key };
 }
@@ -135,7 +157,7 @@ async function resolve(db, key) {
   const [row] = await db.$queryRawUnsafe(
     `UPDATE brand_hub.agent_keys k SET last_used=now()
     FROM "Organization" o WHERE k.digest=$1 AND k.revoked_at IS NULL AND o.id=k.org_id AND o."deletedAt" IS NULL
-    RETURNING k.org_id AS id,k.id AS agent,k.brands AS "brandIds",k.writable AS write,k.publish`,
+    RETURNING k.org_id AS id,k.id AS agent,k.brands AS "brandIds",k.writable AS write,k.publish,k.purge`,
     digest(key)
   );
   return row || null;
@@ -147,7 +169,7 @@ function settings({ router, db, wrap }) {
       const manage = admin(req);
       const keys = manage
         ? await db.$queryRawUnsafe(
-            `SELECT id,name,brands AS "brandIds",writable AS write,publish,last_used AS "lastUsed",created_at AS created FROM brand_hub.agent_keys WHERE org_id=$1 AND revoked_at IS NULL ORDER BY created_at DESC`,
+            `SELECT id,name,brands AS "brandIds",writable AS write,publish,purge,last_used AS "lastUsed",created_at AS created FROM brand_hub.agent_keys WHERE org_id=$1 AND revoked_at IS NULL ORDER BY created_at DESC`,
             req.org.id
           )
         : [];
@@ -176,6 +198,7 @@ function settings({ router, db, wrap }) {
   );
 }
 module.exports = {
+  admin,
   available,
   allowed,
   authorize,

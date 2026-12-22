@@ -4,14 +4,15 @@ Open **Agenti e API** in the sidebar or under Settings. Choose a client and copy
 
 ## Credentials
 
-Under **Chiavi e permessi**, a workspace administrator can issue a key, select its brands, and grant write and publish separately. The secret appears once. Store it in a password manager or a private file. The server persists a SHA-256 digest and records the last authentication time. Revocation applies to subsequent requests.
+Under **Chiavi e permessi**, a workspace administrator can issue a key, select its brands, and grant write, publish and purge separately. The secret appears once. Store it in a password manager or a private file. The server persists a SHA-256 digest and records the last authentication time. Revocation applies to subsequent requests.
 
 | Grant | Capabilities |
 | --- | --- |
 | Read | Inspect permitted brands, channels, assets, editorial plans, tasks, calendar and metrics. Audit social profiles and their permissions, view private profile images and download the manual kit. Prepare approved editions without submitting |
-| Write | Edit identity, series, episodes and channel editions. Delete unused drafts, empty series and unused private images with explicit confirmation. Record reviews, look up channel options, manage images and upload media. Set desired profile values, prepare profile reviews and record the owner's decisions |
-| Write on all brands | Also create brands, manage existing connections and assign channels and unowned media |
+| Write | Edit identity, series, episodes and channel editions. Move unused records to the trash and restore them with explicit confirmation. Record reviews, look up channel options, manage images and upload media. Set desired profile values, prepare profile reviews and record the owner's decisions |
+| Write on all brands | Also create brands, manage existing connections, assign channels and unowned media, archive or disconnect channels and archive unused brands |
 | Publish | Create, edit, schedule, withdraw or remove calendar items on assigned channels with explicit confirmation |
+| Write and purge | Also erase selected trashed records forever. With all brands also stored Meta and Google connections. Off by default |
 | Write and publish | Also apply reviewed YouTube channel branding and approved social profile fields |
 
 All brands includes future brands. Read access includes content on channels assigned to each selected brand. Moving a channel changes the visibility of its history. A restricted agent cannot move channels. Review channel ownership before making a change.
@@ -76,15 +77,22 @@ Start with `brandStatus`. `brandhub tools TOOL` returns the exact installed sche
 | Record an approval or request revisions by ID and version | `brandEditorialReview` | `editorial review --file - --confirm` |
 | Preview and delete unused episodes, editions, empty series or standalone drafts, all or none | `brandEditorialDelete` with dryRun, then confirm | `episodes delete ID:VERSION... --dry-run`, then `--confirm`. Also `editions`, `series`, `drafts` |
 | Preview and delete unused private images | `brandAssetDelete` | `assets delete ID:VERSION... --dry-run`, then `--confirm` |
+| List, preview, restore or erase trashed records and read the history | `brandTrashList`, `brandTrashPreview`, `brandTrashRestore`, `brandTrashPurge`, `brandTrashHistory` | `trash list`, `trash preview`, `trash restore`, `trash purge`, `trash history` |
+| Reorder a series or move episodes into it | `brandEpisodeArrange` | `episodes arrange ID:VERSION... --series ID --dry-run`, then `--confirm` |
+| Find posts that left the calendar and detach them | `brandCalendarLinks`, `brandCalendarLinkDetach` | `links list --stale`, `links detach LINK:VERSION --posts ID,ID` |
+| Unassign or delete unused publishing media | `brandMediaUnassign`, `brandMediaDelete` | `media unassign ID:VERSION...`, `media delete ID:VERSION...` |
+| Archive, disconnect, trash or reactivate a channel | `brandChannelRetire`, `brandChannelReactivate` | `channels archive`, `channels disconnect`, `channels trash`, `channels reactivate` |
+| Archive an unused brand | `brandArchive` | `brands archive ID --version N` |
+| Erase an unused Meta or Google connection | `brandConnectionRemove` | `connections remove ID` |
 | Find and assign final files | `brandMediaList`, `brandMediaSearch`, `brandMediaAssign` | `media list`, `media search`, `media assign ID`, `media upload FILE` |
 | Prepare a specific approved edition without saving | `brandPublicationPrepare`, `integrationSchema`, `brandChannelLookup` | `posts prepare --edition ID --version N --date ISO` |
 | Submit the reviewed payload with its edition reference | `brandPublish` | `posts publish --file - --confirm` |
 | Edit an existing post, reschedule, withdraw, remove or recover a missing link | `brandPublicationGet`, `brandPublicationUpdate` | `posts get ID`, `posts update --file - --confirm` |
 | Calendar, recurring posts, drafts and history | `brandCalendar`, `brandPostList` | `calendar`, `posts list --view recurring` |
 | Metrics per occurrence | `brandAnalytics` | `analytics --channel CHANNEL --post POST --days 30` |
-| Audit profiles and permissions, prepare one review from the brand or custom artwork, apply approved fields, export the outstanding manual steps | `brandProfileInspect`, `brandProfilePermissions`, `brandProfilePrepare`, `brandProfileArtworkSelect`, `brandProfileArtworkHistory`, `brandArtworkCreate`, `brandProfilePlan`, `brandProfileReview`, `brandProfileApply`, `brandProfileKit`, `brandProfileCalibrate` | `profiles inspect`, `profiles permissions`, `profiles prepare`, `profiles select`, `profiles versions`, `profiles artwork`, `profiles plan`, `profiles review`, `profiles apply`, `profiles kit`, `profiles calibrate` |
+| Audit profiles and permissions, prepare one review from the brand or custom artwork, apply approved fields, export the outstanding manual steps | `brandProfileInspect`, `brandProfilePermissions`, `brandProfilePrepare`, `brandProfileArtworkSelect`, `brandProfileArtworkHistory`, `brandProfileArtworkDelete`, `brandArtworkCreate`, `brandProfilePlan`, `brandProfileReview`, `brandProfileApply`, `brandProfileKit`, `brandProfileCalibrate` | `profiles inspect`, `profiles permissions`, `profiles prepare`, `profiles select`, `profiles versions`, `profiles delete`, `profiles artwork`, `profiles plan`, `profiles review`, `profiles apply`, `profiles kit`, `profiles calibrate` |
 
-Use `--brand ID` on each named command. Media listings and uploads report `kind` (`image`, `video` or `unknown`); `type` is the raw upstream column and is not a classification. Keep the approved edition ID and version when scheduling. The [publishing guide](../../skills/brand-hub/references/publishing.md) explains how to preserve the post ID during changes and how to reconcile an uncertain result. The [social profiles guide](../../skills/brand-hub/references/profiles.md) lists every profile operation with its command, statuses and provider limits. See the [connection guide](../../skills/brand-hub/references/connection.md) for existing grants and YouTube channel settings. Interactive consent and initial key issuance remain owner actions.
+Use `--brand ID` on each named command. Media listings and uploads report `kind` (`image`, `video` or `unknown`); `type` is the raw upstream column and is not a classification. Keep the approved edition ID and version when scheduling. The [publishing guide](../../skills/brand-hub/references/publishing.md) explains how to preserve the post ID during changes and how to reconcile an uncertain result. The [lifecycle guide](../../skills/brand-hub/references/lifecycle.md) covers the trash, permissions, blockers and what a restore or purge changes. The [social profiles guide](../../skills/brand-hub/references/profiles.md) lists every profile operation with its command, statuses and provider limits. See the [connection guide](../../skills/brand-hub/references/connection.md) for existing grants and YouTube channel settings. Interactive consent and initial key issuance remain owner actions.
 
 ## JavaScript SDK
 

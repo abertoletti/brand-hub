@@ -937,5 +937,15 @@
   "connect_link_expired_description": "I link di connessione sono validi per un'ora. Chiedine uno nuovo a chi te l'ha inviato.",
   "label_made_with_ai": "Realizzato con l'IA",
   "facebook_made_with_ai": "Realizzato con l'IA (solo per post di testo e foto)",
-  "youtube_made_with_ai": "Realizzato con l'IA (contenuti alterati o sintetici realistici)"
+  "youtube_made_with_ai": "Realizzato con l'IA (contenuti alterati o sintetici realistici)",
+  "post_not_deleted": "Il post non è stato eliminato",
+  "post_repetition_stopped": "Il post resta nello storico e non si ripete più",
+  "media_in_use_not_deleted": "Il file è ancora in uso e non è stato eliminato",
+  "media_in_use_kept": "{{count}} file sono ancora in uso e non sono stati eliminati",
+  "channel_disconnected_posts_kept": "Canale disconnesso. I suoi post restano nel calendario",
+  "channel_has_scheduled_posts": "Questo canale ha {{count}} post programmati o ricorrenti. Tornano in bozza e non vengono pubblicati.",
+  "move_posts_to_drafts": "Sposta in bozze e continua",
+  "channel_not_changed": "Il canale non è stato modificato",
+  "are_you_sure_disconnect_channel": "L’accesso salvato viene cancellato. Un canale con post resta in elenco e li conserva, uno mai usato va nel cestino.",
+  "published_post_stays_note": "Un post pubblicato resta nello storico. Se è ricorrente si fermano solo le prossime ripetizioni."
 }

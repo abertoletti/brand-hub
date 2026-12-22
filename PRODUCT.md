@@ -51,6 +51,8 @@ management of channels. Each workspace's data and credentials must be isolated.
   integration of these drafts is not yet implemented.
 - Google Search Console provides organic Web search performance in Analytics,
   MCP and CLI. Campaigns, additional SEO sources and on-site analytics are future scope.
+- Trash with restore and a separate permanent purge; archive for channels and
+  unused brands. Published posts and required evidence are never erased.
 - Calendar, publishing and MCP remain enabled; internal Postiz AI agents/chat disabled.
 
 ## Brand Commitments
