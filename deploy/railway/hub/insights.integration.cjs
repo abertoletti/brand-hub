@@ -1,0 +1,314 @@
+const assert = require('node:assert/strict');
+async function testInsights({
+  call,
+  cli,
+  browser,
+  reader,
+  writer,
+  manager,
+  foreignId,
+  oauth,
+  callbackPath,
+  brandId,
+  brandVersion,
+  version,
+}) {
+  const original = oauth.request;
+  const scope = { brandId, version };
+  const url = 'https://www.example.org/1';
+  const request = {
+    ...scope,
+    brandVersion,
+    goalVersion: 0,
+    goal: {
+      intent: 'Shopping',
+      country: 'ITA',
+      device: 'MOBILE',
+      queryRegex: '(?i)topic',
+      excludeBrandRegex: '(?i)brand',
+      expectedUrl: url,
+      metric: 'ctr',
+      baseline: 0.01,
+      target: 0.025,
+      deadline: '2027-05-01',
+    },
+  };
+  const get = (name, args) => call(name, args, reader.key);
+  const ui = (name, args) => browser('/web/' + name, args);
+  const readNames = [
+    'brandSeoGoalsList',
+    'brandSeoGoalReport',
+    'brandUrlInspection',
+    'brandAnalyticsStatus',
+    'brandAnalyticsReport',
+  ];
+  const permissions = (await get('brandStatus', {})).tools;
+  for (const name of readNames) assert.ok(permissions.includes(name), name);
+  for (const name of [
+    'brandSeoGoalSave',
+    'brandSeoGoalArchive',
+    'brandAnalyticsStreams',
+    'brandAnalyticsConnect',
+  ])
+    assert.ok(!permissions.includes(name), name);
+  await assert.rejects(get('brandSeoGoalSave', request));
+  await assert.rejects(get('brandSeoGoalsList', { brandId: foreignId }));
+  const saved = await call('brandSeoGoalSave', request, writer.key);
+  const goals = await ui('brandSeoGoalsList', { brandId });
+  assert.deepEqual(goals, await cli('web', 'goals', '--brand', brandId));
+  assert.deepEqual(goals, await get('brandSeoGoalsList', { brandId }));
+  assert.equal(goals.goals.length, 1);
+  const record = {
+    ...scope,
+    goalId: saved.goalId,
+    goalVersion: saved.goalVersion,
+  };
+  const edit = { ...request, ...record };
+  const edited = await ui('brandSeoGoalSave', edit);
+  assert.equal(edited.goalVersion, 2);
+  await assert.rejects(call('brandSeoGoalSave', edit, writer.key));
+  await assert.rejects(get('brandSeoGoalReport', record));
+  record.goalVersion = 2;
+  const gaScope = { brandId, version: 0, brandVersion };
+  let gaConnection;
+  try {
+    oauth.request = async (opts) => {
+      if (opts.url.endsWith('index:inspect')) {
+        assert.equal(opts.data.inspectionUrl, url);
+        assert.equal(opts.data.siteUrl, 'sc-domain:example.org');
+        return {
+          data: {
+            inspectionResult: {
+              indexStatusResult: {
+                coverageState: 'Indicizzata',
+                verdict: 'PASS',
+                googleCanonical: url,
+                ignored: 'hidden',
+              },
+            },
+          },
+        };
+      }
+      if (opts.url.includes('analyticsadmin.googleapis.com')) {
+        if (opts.url.endsWith('/dataStreams'))
+          return {
+            data: {
+              dataStreams: ['www.example.org', 'private.example.net'].map(
+                (host, i) => ({
+                  name: 'properties/123/dataStreams/' + (55 + i),
+                  displayName: 'Web ' + i,
+                  type: 'WEB_DATA_STREAM',
+                  webStreamData: { defaultUri: 'https://' + host },
+                })
+              ),
+            },
+          };
+        if (opts.url.endsWith('/keyEvents'))
+          return { data: { keyEvents: [{ eventName: 'open_store' }] } };
+        return {
+          data: {
+            name: 'properties/123',
+            displayName: 'Test GA',
+            timeZone: 'Europe/Rome',
+          },
+        };
+      }
+      if (opts.url.endsWith('properties/123:runReport')) {
+        const q = opts.data;
+        const filters = Object.fromEntries(
+          q.dimensionFilter.andGroup.expressions.map(({ filter: f }) => [
+            f.fieldName,
+            f.stringFilter.value,
+          ])
+        );
+        assert.deepEqual(filters, {
+          streamId: '55',
+          hostName: 'www.example.org',
+          platform: 'web',
+          countryId: 'IT',
+          sessionSource: 'google',
+          sessionMedium: 'organic',
+        });
+        assert.equal(q.metrics.at(-1).name, 'sessionKeyEventRate:open_store');
+        return {
+          data: {
+            rowCount: 1,
+            metadata: { subjectToThresholding: true },
+            rows: [
+              {
+                dimensionValues: [{ value: '/search' }, { value: 'mobile' }],
+                metricValues: ['1000', '90', '800', '55', '0.04'].map(
+                  (value) => ({ value })
+                ),
+              },
+            ],
+          },
+        };
+      }
+      if (opts.data?.dataState === 'final')
+        assert.deepEqual(
+          opts.data.dimensionFilterGroups[0].filters.map((f) => f.expression),
+          ['ITA', 'MOBILE', '(?i)topic', '(?i)brand']
+        );
+      return original(opts);
+    };
+    const score = await get('brandSeoGoalReport', record);
+    assert.equal(score.progress.value, 0.02);
+    assert.equal(score.progress.reached, false);
+    assert.equal(score.progress.expectedPage.keys.page, url);
+    assert.deepEqual(
+      score.progress,
+      (await ui('brandSeoGoalReport', record)).progress
+    );
+    assert.deepEqual(
+      score.progress,
+      (
+        await cli(
+          'web',
+          'goal-report',
+          record.goalId,
+          '--brand',
+          brandId,
+          '--goal-version',
+          '2'
+        )
+      ).progress
+    );
+    const check = await get('brandUrlInspection', { ...scope, url });
+    assert.equal(check.index.verdict, 'PASS');
+    assert.equal(check.index.ignored, undefined);
+    assert.deepEqual(
+      check.index,
+      (await cli('web', 'inspect', url, '--brand', brandId)).index
+    );
+    assert.deepEqual(
+      check.index,
+      (await ui('brandUrlInspection', { ...scope, url })).index
+    );
+    for (const args of [
+      { ...scope, url: 'https://elsewhere.org/' },
+      { ...scope, url, version: 1 },
+      { ...scope, url, brandId: foreignId },
+    ])
+      await assert.rejects(get('brandUrlInspection', args));
+    const archive = { ...record, brandVersion, confirm: true };
+    await assert.rejects(get('brandSeoGoalArchive', archive));
+    await call('brandSeoGoalArchive', archive, writer.key);
+    assert.equal((await get('brandSeoGoalsList', { brandId })).goals.length, 0);
+    await assert.rejects(get('brandSeoGoalReport', record));
+    await assert.rejects(get('brandAnalyticsStatus', { brandId: foreignId }));
+    assert.equal(
+      (await get('brandAnalyticsStatus', { brandId })).state,
+      'disconnected'
+    );
+    const { url: auth } = await ui('analytics-start', {
+      ...gaScope,
+      propertyId: '123',
+      environment: 'test',
+    });
+    const params = new URL(auth).searchParams;
+    assert.match(params.get('state'), /^hub_ga4_/);
+    assert.equal(
+      params.get('scope'),
+      'https://www.googleapis.com/auth/analytics.readonly'
+    );
+    const callback = () =>
+      fetch(callbackPath + params.get('state') + '&code=code', {
+        redirect: 'manual',
+      }).then((r) => r.headers.get('location'));
+    assert.match(await callback(), /ga4=select/);
+    assert.match(await callback(), /ga4=expired/);
+    await assert.rejects(get('brandAnalyticsStreams', { brandId }));
+    await assert.rejects(
+      call('brandAnalyticsStreams', { brandId }, writer.key)
+    );
+    const streams = await call(
+      'brandAnalyticsStreams',
+      { brandId },
+      manager.key
+    );
+    assert.deepEqual(
+      streams.pending.streams.map((s) => s.streamId),
+      ['55']
+    );
+    assert(!JSON.stringify(streams).includes('grant'));
+    const link = { ...gaScope, version: streams.version, streamId: '55' };
+    await assert.rejects(get('brandAnalyticsConnect', link));
+    await assert.rejects(
+      call('brandAnalyticsConnect', { ...link, streamId: '56' }, manager.key)
+    );
+    gaConnection = await ui('brandAnalyticsConnect', link);
+    await assert.rejects(call('brandAnalyticsConnect', link, manager.key));
+    const status = await get('brandAnalyticsStatus', { brandId });
+    assert.equal(status.environment, 'test');
+    assert.deepEqual(status.keyEvents, ['open_store']);
+    assert.deepEqual(status, await cli('ga4', 'status', '--brand', brandId));
+    const input = {
+      brandId,
+      version: gaConnection.version,
+      group: 'landing',
+      countryId: 'IT',
+      traffic: 'googleOrganic',
+      keyEvent: 'open_store',
+    };
+    const result = await get('brandAnalyticsReport', input);
+    assert.equal(result.coverage.current.thresholding, true);
+    assert.equal(result.totals.current.estimatedSessionsWithKeyEvent, 40);
+    assert.deepEqual(
+      result.rows,
+      (await ui('brandAnalyticsReport', input)).rows
+    );
+    assert.deepEqual(
+      result.rows,
+      (
+        await cli(
+          'ga4',
+          'report',
+          '--brand',
+          brandId,
+          '--group',
+          'landing',
+          '--country',
+          'IT',
+          '--traffic',
+          'googleOrganic',
+          '--key-event',
+          'open_store'
+        )
+      ).rows
+    );
+    for (const patch of [
+      { version: 1 },
+      { brandId: foreignId },
+      { keyEvent: 'unknown' },
+    ])
+      await assert.rejects(get('brandAnalyticsReport', { ...input, ...patch }));
+    assert.equal((await get('brandWebsiteList', { brandId })).version, version);
+    console.log(
+      'SEO goals, Google index inspection, GA4 consent, streams, reports and access checks passed'
+    );
+  } finally {
+    oauth.request = original;
+  }
+  return async (changed) => {
+    assert.equal(
+      (await get('brandAnalyticsStatus', { brandId })).state,
+      'website_changed'
+    );
+    await assert.rejects(
+      get('brandAnalyticsReport', { brandId, version: gaConnection.version })
+    );
+    const off = await call(
+      'brandAnalyticsConnect',
+      {
+        brandId,
+        version: gaConnection.version,
+        brandVersion: changed.version,
+        streamId: null,
+      },
+      manager.key
+    );
+    assert.equal(off.state, 'disconnected');
+  };
+}
+module.exports = { testInsights };

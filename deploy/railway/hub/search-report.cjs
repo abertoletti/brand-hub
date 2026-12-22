@@ -59,6 +59,12 @@ function filtersFor(a) {
     });
   for (const dimension of ['query', 'page'])
     if (a[dimension]) filters.push({ dimension, ...a[dimension] });
+  if (a.excludeBrandRegex)
+    filters.push({
+      dimension: 'query',
+      operator: 'excludingRegex',
+      expression: a.excludeBrandRegex,
+    });
   return filters;
 }
 
@@ -234,4 +240,4 @@ async function report(query, a, now = new Date()) {
     rows: mergeRows(group, { current, previous }, sort),
   };
 }
-module.exports = { inputs, report };
+module.exports = { inputs, report, windows, shift };

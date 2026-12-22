@@ -58,3 +58,50 @@ For `brandhub call brandSearchAnalytics @-`, send a JSON object like the followi
 ## Growth Analyst
 
 Start with non-brand mobile queries by impressions. For stable position and visibility but falling CTR, inspect the exact query grouped by page, then the landing page grouped by query. Estimate the click gap as `current impressions × (previous CTR − current CTR)`. It is an opportunity estimate. Propose a single test and an unchanged comparison group. Recheck after a complete period. A change in the query mix or position can make the result inconclusive. Search Console alone cannot establish conversions or app installs.
+
+## SEO goals and index checks
+
+- Read `brandSeoGoalsList` with `brandId`. Each active goal belongs to the exact brand website and Search Console property. A changed scope hides prior goals. Reconnecting the original website and property restores the list.
+- `brandSeoGoalReport` takes `brandId`, Web `version`, `goalId` and `goalVersion`. It filters queries by intent and optional brand exclusion before aggregating. It measures the whole intent over 28 final days, compared with the prior period. Check `coverage`, `progress.value`, `progress.reached` and `progress.leadingPage`. The expected URL is a diagnostic, not a filter on totals. A missing `expectedPage` is unknown in the first 100 rows. Follow `nextCursor` with `brandSearchAnalytics` to review more pages.
+- `brandUrlInspection` takes `brandId`, Web `version` and an absolute `url` inside the connected property. Inspect individual priority URLs only. Google reports its indexed version, including verdict, coverage, last crawl, robots and fetch status, and declared and Google-selected canonical. The operation never requests indexing. Missing search impressions do not establish an indexing failure.
+- Editors can use `brandSeoGoalSave` with `brandId`, Web `version`, `brandVersion`, `goalVersion` and `goal`. Supply 0 for creation. For edits also pass the existing `goalId` and its latest `goalVersion`. The goal uses a query group in RE2, optional brand exclusion in RE2, a 3-letter country, device (ALL, MOBILE, DESKTOP or TABLET), intended URL, baseline and target for clicks, impressions, ctr (0–1) or position (lower is better). The UI displays CTR as percent. Enter an owner-defined deadline. To archive on explicit request, `brandSeoGoalArchive` needs the same IDs and versions and `confirm: true`, without a goal body. After a conflict re-read all revisions.
+- Growth Analyst reads results. Leave goal changes, adoption definitions and Google consent to the owner.
+
+Example goal file for the CLI with illustrative versions and thresholds
+
+```json
+{
+  "version": 2, "brandVersion": 3, "goalVersion": 0,
+  "goal": {
+    "intent": "Prices near me", "country": "ITA", "device": "MOBILE",
+    "queryRegex": "(?i)prices.*near", "excludeBrandRegex": "(?i)example",
+    "expectedUrl": "https://www.example.org/prices", "metric": "ctr",
+    "baseline": 0.02, "target": 0.03, "deadline": "2027-06-30"
+  }
+}
+```
+
+```sh
+brandhub web goals --brand ID
+brandhub web goal-save --brand ID --file goal.json
+brandhub web goal-report GOAL_ID --brand ID --goal-version 1
+brandhub web inspect https://www.example.org/prices --brand ID
+brandhub web goal-archive GOAL_ID --brand ID --goal-version 1 --brand-version 3 --version 2 --confirm
+```
+
+## GA4 website traffic and key events
+
+`brandAnalyticsStatus` with `brandId` returns the separate GA4 version, property and environment chosen by the owner, time zone, stream, exact hostname and currently configured key events when connected. A Google administrator authorizes read access from the brand card using a numeric GA4 property ID and an explicit production or test label. A workspace-wide editor may call `brandAnalyticsStreams` with `brandId` to list matching streams after that consent. Use `brandAnalyticsConnect` with `brandId`, `brandVersion`, GA4 `version` and the explicitly chosen string `streamId`, or null for a requested local disconnect. Selection expires in 15 minutes. No provider settings are changed.
+
+`brandAnalyticsReport` takes `brandId`, GA4 `version`, optional `days` (1–180) or both `startDate` and `endDate`, two-letter `countryId`, lowercase `device`, `traffic` (all or googleOrganic) and `group`. The default compares 28 completed calendar days through yesterday in the property time zone with the preceding 28. Recent data may change. Reuse filters with the returned `nextOffset` to read subsequent pages of 100. Reports are fetched again and can change. Google may apply thresholds, sampling or aggregation. Check `coverage` and the cap of 5,000 rows per period. Missing rows are unknown. Totals come from separate queries. Never sum users across rows.
+
+Start with `events` for received event names, counts, users and key events in the selected web stream. Use `landing`, `sources` or `daily` for sessions, engaged sessions, users and all key events. A configured `keyEvent` adds its GA4 session rate as a ratio and estimated sessions with at least one such event, rounded from sessions × rate. Do not equate event counts with sessions, installs or adoption. Align calendar dates and label both time zones before comparing GSC and GA4. Do not attribute conversions to individual search queries.
+
+```sh
+brandhub ga4 status --brand ID
+brandhub ga4 streams --brand ID
+brandhub ga4 connect STREAM_ID --brand ID --brand-version 3 --version 1
+brandhub ga4 report --brand ID --country IT --group events
+brandhub ga4 report --brand ID --group landing --traffic googleOrganic --key-event open_store --country IT --device mobile
+brandhub ga4 disconnect --brand ID --brand-version 3 --version 2 --confirm
+```

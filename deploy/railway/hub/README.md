@@ -93,7 +93,7 @@ including separate TikTok daily and lifetime results.
 - Social profile audit, review and kit at `#<brandId>/profiles` for Facebook Pages,
   Instagram, X, TikTok and YouTube. Fields without a write API stay manual.
 - Avatar/name/handle are completed in YouTube Studio.
-- Google Search Console for the primary website per brand. On-site events and conversions remain outside this release.
+- Google Search Console for the primary website per brand. Track goals by intent and inspect selected URLs. GA4 has its own website stream and consent.
 
 ## Web search setup
 
@@ -104,6 +104,14 @@ For a dedicated OAuth application, set both `SEARCH_CONSOLE_CLIENT_ID` and `SEAR
 In Brand, save the public URL or domain. Under Web an administrator connects Google and explicitly chooses an accessible property covering that address. Verify the property in Google first. Domain properties include all subdomains. A URL prefix must include the saved URL. Changing the address outside the associated scope blocks reports until the association is corrected. Google client configuration alone does not grant data access.
 
 The callback checks membership and consumes a ten-minute user and workspace bound state with PKCE. The pending property selection expires in 15 minutes. The encrypted refresh grant is private to the brand connection. Disconnecting removes local access and cached reports. Manage provider-side grants in Google. Analytics loads [Web Search reports](https://developers.google.com/webmaster-tools/v1/searchanalytics/query) on demand. A successful default report saves a rolling overview of 28 days and the preceding 28. No background collection is required. Paginated details expire after 15 minutes and are purged on later requests. See [agent examples](../../../skills/brand-hub/references/web.md).
+
+### Index and GA4 setup
+
+[URL Inspection](https://developers.google.com/webmaster-tools/v1/urlInspection.index/inspect) uses the existing Search Console read permission. It reads Google's indexed version of one URL. No crawl, publishing or indexing request is made.
+
+Enable [Analytics Admin](https://console.cloud.google.com/apis/library/analyticsadmin.googleapis.com) and [Analytics Data](https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com) in the client project and allow the read-only Analytics scope. GA4 uses the same configured Google client and registered redirect as Search Console with a separate user-bound state, verifier, consent and encrypted refresh grant. No additional client secret or database migration is required. Existing Search Console connections remain valid independently of GA4.
+
+The administrator enters the numeric GA4 property ID and labels the environment, consents to reading Analytics and explicitly selects a matching Web stream. Only root websites and streams with the exact same hostname are supported. Each report verifies current property and stream metadata again and filters by stream, platform and hostname. The label is supplied by the administrator. Check production and test property IDs carefully. Either connection can be removed locally without revoking the other. See the [GA4 reporting schema](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema) for session and event scopes.
 
 ## Persistence and security
 

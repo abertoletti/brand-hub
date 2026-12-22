@@ -1,5 +1,7 @@
 # Brand Hub contributor rules
 
+Before designing or changing Analytics, SEO or conversion reports, consult the owner's Growth Analyst bot about the decisions it needs to make, the data it needs through MCP and how to verify the result. Incorporate the feedback and verify the supported read-only workflow. Keep customer data and credentials out of examples.
+
 Every product operation must be usable by agents, including Social Manager, through the Brand Hub MCP server or the official `brandhub` CLI. Treat this as a release requirement for new features and changes to existing ones.
 
 - Provide the operation, inputs, current state, IDs, version checks, results and recoverable errors in the same change as the UI. Reuse the same domain functions and workspace and brand checks. Keep authorization, decision recording and publication separate.

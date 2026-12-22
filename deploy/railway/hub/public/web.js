@@ -322,7 +322,7 @@ function webTable(d) {
     }</div>`;
 }
 async function webAnalytics(el, brandId) {
-  const find = (s) => el.querySelector(s);
+  const find = (s) => search.querySelector(s);
   el.innerHTML = '<p class="small">Web · Verifica del sito…</p>';
   let site;
   try {
@@ -336,9 +336,13 @@ async function webAnalytics(el, brandId) {
     <a class="text-link" href="#${esc(brandId)}/overview">${
     site.state === 'connected' ? 'Gestisci' : 'Collega Search Console'
   } →</a></div>`;
-  el.innerHTML = title;
+  const search = document.createElement('div');
+  const insights = document.createElement('div');
+  el.replaceChildren(search, insights);
+  search.innerHTML = title;
+  webInsights(insights, site, brandId);
   if (site.state !== 'connected') return;
-  el.innerHTML += `<div data-summary aria-live="polite"></div>
+  search.innerHTML += `<div data-summary aria-live="polite"></div>
     <details class="web-detail"><summary>Ricerche, pagine e filtri</summary>
     ${webFilters()}<div data-results></div></details>`;
   const form = find('form'),
@@ -388,6 +392,10 @@ async function webAnalytics(el, brandId) {
       return;
     }
     if (n !== serial || !el.isConnected) return;
+    insights.dataset.startDate = d.dates.current.startDate;
+    insights.dataset.endDate = d.dates.current.endDate;
+    const matchDates = insights.querySelector('[data-match-dates]');
+    if (matchDates) matchDates.hidden = false;
     const { coverage: c } = d;
     const missing = c.missingDays.current + c.missingDays.previous;
     const warnings = [

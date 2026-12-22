@@ -49,8 +49,10 @@ management of channels. Each workspace's data and credentials must be isolated.
 - YouTube description and banner updates exist; public avatar write API is unavailable.
 - Editorial variants currently transfer to Postiz by copying; automatic publishing
   integration of these drafts is not yet implemented.
-- Google Search Console provides organic Web search performance in Analytics,
-  MCP and CLI. Campaigns, additional SEO sources and on-site analytics are future scope.
+- Google Search Console provides organic search performance, goals by intent and
+  individual index inspections. Google Analytics 4 reports website traffic and key
+  events separately. The dashboard, MCP and CLI use the same site and brand checks.
+  A search query cannot be attributed to an individual GA4 conversion.
 - Calendar, publishing and MCP remain enabled; internal Postiz AI agents/chat disabled.
 
 ## Brand Commitments

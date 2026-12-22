@@ -205,6 +205,21 @@ async function testWeb({
     );
     assert.deepEqual(archive.totals, result.totals);
     assert.equal(archive.rows.length, 0);
+    const afterChange =
+      await require('./insights.integration.cjs').testInsights({
+        call,
+        cli,
+        browser,
+        reader,
+        writer,
+        manager,
+        foreignId,
+        oauth,
+        callbackPath,
+        brandId,
+        brandVersion: brand.version,
+        version,
+      });
     const changed = await call(
       'brandUpdate',
       {
@@ -229,6 +244,7 @@ async function testWeb({
       { ...connect, version, property: null },
       409
     );
+    await afterChange(changed);
     const off = await browser('/web/brandSearchConnect', {
       ...connect,
       brandVersion: changed.version,

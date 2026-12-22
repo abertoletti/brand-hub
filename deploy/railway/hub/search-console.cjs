@@ -1,7 +1,8 @@
 const crypto = require('node:crypto');
 const { fail } = require('./domain.cjs');
 const { seal, unseal } = require('./discovery.cjs');
-const scope = 'https://www.googleapis.com/auth/webmasters.readonly';
+const analyticsScope = 'https://www.googleapis.com/auth/analytics.readonly';
+const searchScope = 'https://www.googleapis.com/auth/webmasters.readonly';
 const endpoint = 'https://www.googleapis.com/webmasters/v3/sites';
 const admin = (req) =>
   ['ADMIN', 'SUPERADMIN'].includes(req.org.users[0]?.role) &&
@@ -20,7 +21,8 @@ function covers(property, website) {
     return false;
   }
 }
-function googleProvider(dep, env = process.env) {
+function googleProvider(dep, env = process.env, analytics = false) {
+  const scope = analytics ? analyticsScope : searchScope;
   const dedicated =
     env.SEARCH_CONSOLE_CLIENT_ID || env.SEARCH_CONSOLE_CLIENT_SECRET;
   const id = dedicated ? env.SEARCH_CONSOLE_CLIENT_ID : env.YOUTUBE_CLIENT_ID;
@@ -65,6 +67,11 @@ function googleProvider(dep, env = process.env) {
       )
         throw Error('missing grant');
       auth.setCredentials(tokens);
+      if (analytics)
+        return {
+          grant: seal(tokens.refresh_token, env.JWT_SECRET, context),
+          auth,
+        };
       const { data } = await auth.request({ url: endpoint, timeout: 15000 });
       const properties = (data.siteEntry || [])
         .filter(
@@ -79,15 +86,52 @@ function googleProvider(dep, env = process.env) {
         grant: seal(tokens.refresh_token, env.JWT_SECRET, context),
       };
     },
-    query(grant, context, property) {
+    authorized(grant, context) {
       const auth = client();
       try {
         auth.setCredentials({
           refresh_token: unseal(grant, env.JWT_SECRET, context),
         });
       } catch {
-        fail('Credenziali non disponibili. Ricollega Search Console.', 403);
+        fail('Credenziali non disponibili. Ricollega il servizio Google.', 403);
       }
+      return auth;
+    },
+    async inspect(grant, context, property, url) {
+      const auth = this.authorized(grant, context);
+      try {
+        const { data } = await auth.request({
+          url: 'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect',
+          method: 'POST',
+          data: {
+            siteUrl: property,
+            inspectionUrl: url,
+            languageCode: 'it-IT',
+          },
+          timeout: 15000,
+          retry: false,
+        });
+        const r = data.inspectionResult?.indexStatusResult;
+        if (!r) throw Error('missing result');
+        return Object.fromEntries(
+          [
+            'verdict',
+            'coverageState',
+            'lastCrawlTime',
+            'robotsTxtState',
+            'indexingState',
+            'pageFetchState',
+            'userCanonical',
+            'googleCanonical',
+            'crawledAs',
+          ].map((key) => [key, r[key] ?? null])
+        );
+      } catch (e) {
+        googleFailure(e, 'Controllo URL');
+      }
+    },
+    query(grant, context, property) {
+      const auth = this.authorized(grant, context);
       return async (data) => {
         try {
           const result = await auth.request({
@@ -126,9 +170,34 @@ function googleProvider(dep, env = process.env) {
   };
 }
 
-function mountConsent({ router, db, store, wrap }, web) {
+function googleFailure(error, label) {
+  const code = error.response?.status;
+  if (
+    code === 429 ||
+    /quota|rateLimit/i.test(
+      error.response?.data?.error?.errors?.[0]?.reason || ''
+    )
+  )
+    fail(label + ' · quota raggiunta. Riprova più tardi.', 429);
+  if (
+    code === 401 ||
+    code === 403 ||
+    error.response?.data?.error === 'invalid_grant'
+  )
+    fail(
+      label + ' · verifica i permessi, le API Google e il collegamento.',
+      403
+    );
+  if (code === 404) fail(label + ' · risorsa non trovata.', 404);
+  if (code === 400)
+    fail(label + ' · richiesta non supportata. Verifica proprietà e filtri.');
+  fail(label + ' · servizio non disponibile. Riprova tra poco.', 503);
+}
+function mountConsent({ router, db, store, wrap }, web, analytics = false) {
+  const prefix = analytics ? 'hub_ga4_' : 'hub_web_';
+  const outcome = analytics ? 'ga4' : 'web';
   router.post(
-    '/api/web/start',
+    analytics ? '/api/web/analytics-start' : '/api/web/start',
     wrap(async (req, res) => {
       if (!admin(req))
         fail('Solo gli amministratori possono autorizzare Google.', 403);
@@ -139,7 +208,18 @@ function mountConsent({ router, db, store, wrap }, web) {
       if (!site.website) fail('Salva prima il sito web del brand.');
       if (version !== site.version || brandVersion !== site.brandVersion)
         fail('Brand modificato. Ricarica la pagina.', 409);
-      const state = 'hub_web_' + crypto.randomBytes(32).toString('hex');
+      const extra = {};
+      if (analytics) {
+        const { propertyId, environment } = req.body;
+        if (
+          typeof propertyId !== 'string' ||
+          !/^[1-9]\d{0,19}$/.test(propertyId) ||
+          !['production', 'test'].includes(environment)
+        )
+          fail('Indica ID proprietà GA4 e ambiente.');
+        Object.assign(extra, { propertyId, environment });
+      }
+      const state = prefix + crypto.randomBytes(32).toString('hex');
       const verifier = crypto.randomBytes(48).toString('base64url');
       const url = web.provider.authorize(state, verifier);
       await db.$executeRawUnsafe(
@@ -148,6 +228,7 @@ function mountConsent({ router, db, store, wrap }, web) {
       );
       await store.create(org, state, 'web-oauth', {
         brandId,
+        ...extra,
         version,
         brandVersion,
         userId: req.user.id,
@@ -165,10 +246,9 @@ function mountConsent({ router, db, store, wrap }, web) {
       : '/api/web/callback',
     wrap(async (req, res, next) => {
       const state = String(req.query.state || '');
-      if (web.provider.sharedClient && !state.startsWith('hub_web_'))
-        return next();
+      if (!state.startsWith(prefix)) return next();
       if (!admin(req)) fail('Accesso riservato agli amministratori.', 403);
-      if (!/^hub_web_[a-f0-9]{64}$/.test(state))
+      if (!/^[a-f0-9]{64}$/.test(state.slice(prefix.length)))
         fail('Richiesta di collegamento non valida.');
       const org = req.org.id;
       const [row] = await db.$queryRawUnsafe(
@@ -179,7 +259,9 @@ function mountConsent({ router, db, store, wrap }, web) {
       );
       const back = (code) =>
         res.redirect(
-          '/hub/?web=' +
+          '/hub/?' +
+            outcome +
+            '=' +
             code +
             '#' +
             (row ? row.data.brandId + '/overview' : 'brands')
@@ -190,9 +272,17 @@ function mountConsent({ router, db, store, wrap }, web) {
       try {
         return back(await web.consent(org, row.data, req.query.code));
       } catch (e) {
-        return back(e.status === 409 ? 'expired' : 'failed');
+        return back(
+          e.status === 409
+            ? 'expired'
+            : e.status === 403
+            ? 'denied'
+            : e.status === 404
+            ? 'missing'
+            : 'failed'
+        );
       }
     })
   );
 }
-module.exports = { googleProvider, mountConsent, admin, covers };
+module.exports = { googleProvider, mountConsent, admin, covers, googleFailure };
