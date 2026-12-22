@@ -18,6 +18,9 @@ function register(
 ) {
   const brandId = z.string().uuid();
   const web = require('./web.cjs');
+  const { storeOperations, createStores } = require('./stores.cjs');
+  for (const operation of storeOperations(z, createStores({ db, store, dep })))
+    tool(...operation);
   for (const operation of web.operations(z, web.createWeb({ db, store, dep })))
     tool(...operation);
   const channelId = z.string().min(1).max(200);

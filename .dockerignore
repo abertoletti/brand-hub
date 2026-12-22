@@ -26,6 +26,8 @@ reports
 **/.env
 **/.env.*
 **/.secrets
+**/store-credentials
+**/*.p8
 
 !skills/brand-hub/**/*.md
 !skills/brand-hub/SKILL.md

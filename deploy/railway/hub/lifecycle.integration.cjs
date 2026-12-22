@@ -615,8 +615,8 @@ async function test() {
     await web403('brandArchive', { brandId: id, version: row.version, confirm: true });
     role = 'ADMIN';
     before = await dump();
-    const preview = await call('brandArchive', { brandId: id, version: row.version, dryRun: true });
-    assert.equal(preview.kept['seo-goal'], 1);
+    const archivePreview = await call('brandArchive', { brandId: id, version: row.version, dryRun: true });
+    assert.equal(archivePreview.kept['seo-goal'], 1);
     await cli('brands', 'archive', id, '--version', String(row.version), '--confirm');
     after = await dump();
     same(before, after, [id]);
@@ -638,14 +638,29 @@ async function test() {
     const archive = () => call('brandArchive', { brandId: empty.id, version: empty.version, confirm: true });
     await denied(archive, /409 .*ga_connected/);
     await call('brandAnalyticsConnect', { brandId: empty.id, brandVersion: empty.version, version: 1, streamId: null });
+    const project = await call('brandStoreAssign', { brandId: empty.id, action: 'create', version: 0, project: { name: 'Test', playId: 'org.example.store' }, confirm: true });
+    const blocked = await call('brandArchive', { brandId: empty.id, version: empty.version, dryRun: true });
+    assert.equal(blocked.ready, false);
+    assert.deepEqual(codes(blocked.items[0]), ['store_connected']);
+    await denied(archive, /409 .*store_connected/);
+    const unlinked = await call('brandStoreAssign', { brandId: empty.id, appId: project.appId, action: 'unlink', version: 1, confirm: true });
+    const snapshot = await store.save(org.id, null, 'store-report', { brandId: empty.id });
+    const otherSnapshot = await store.save(org.id, null, 'store-report', { brandId: rival });
     await archive();
+    await call('brandStoreAssign', { brandId: rival, appId: project.appId, action: 'link', version: unlinked.version, confirm: true });
     const [item] = (await call('brandTrashList', { kinds: ['brand'] })).results.map(({ kind, id, version }) => ({ kind, id, version }));
+    const effects = (await preview('purge', [item], {})).items[0].effects;
+    assert(effects.includes('store_reports_erased:1'));
+    assert(effects.includes('web_reports_erased:1'));
     await denied(() => settle('purge', [item], {}, allWriter), /./);
     before = await dump();
     await settle('purge', [item], {});
     const purged = await dump();
     assert.ok(!purged.documents.some((r) => r.id === gaId));
-    same(before, purged, [empty.id, gaId]);
+    assert.ok(!purged.documents.some((r) => r.id === snapshot.id));
+    assert.deepEqual(await store.get(org.id, otherSnapshot.id, 'store-report'), otherSnapshot);
+    assert.equal((await store.get(org.id, project.appId, 'store-project')).data.brandId, rival);
+    same(before, purged, [empty.id, gaId, snapshot.id]);
     console.log('Brands: archive refused while in use, restored with every record, empty brand purged');
   }
 

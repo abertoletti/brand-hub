@@ -42,7 +42,7 @@ const state = {
   ],
   linkedPosts: [],
 };
-async function workspace(t, route, respond) {
+async function workspace(t, route, respond, canManageTeam = false) {
   const dom = new JSDOM(read('index.html'), {
     url: 'https://hub.example.org/hub/' + route,
     runScripts: 'outside-only',
@@ -59,7 +59,8 @@ async function workspace(t, route, respond) {
       ? JSON.parse(opts.body)
       : Object.fromEntries(url.searchParams);
     const name = url.pathname.split('/').at(-1);
-    if (name === 'state') return { ok: true, json: () => state };
+    if (name === 'state')
+      return { ok: true, json: () => ({ ...state, canManageTeam }) };
     calls.push([name, input]);
     return { ok: true, json: () => respond(name, input) };
   };
@@ -186,6 +187,7 @@ test('overview reads only local sources. Opening a report keeps its brand, perio
     t,
     '#analytics',
     (name, input) => {
+      if (name === 'brandStoreApps') return { apps: [] };
       if (name === 'brandAnalyticsStatus')
         return { state: 'connected', environment: 'test', propertyId: '42' };
       if (name === 'brandSeoGoalsList')
@@ -250,9 +252,11 @@ test('overview reads only local sources. Opening a report keeps its brand, perio
   const n = calls.length;
   await go('[data-section="stores"]');
   assert.match($('#analytics-head').textContent, /Google Play Console/);
-  assert.equal($('#reports').hidden, true);
+  assert.equal($('#reports').hidden, false);
+  assert.match($('.store-list').textContent, /Da collegare/);
+  assert.deepEqual(calls.at(-1), ['brandStoreApps', { brandId: 'one' }]);
   await go('[data-section="social"]');
-  assert.equal(calls.length, n);
+  assert.equal(calls.length, n + 1);
   assert.equal($('[data-switch="7"]').getAttribute('aria-pressed'), 'true');
   const select = $('.social-report select');
   select.selectedIndex = 1;
@@ -287,6 +291,7 @@ test('Search Console and GA4 keep independent filters and share dates only withi
     t,
     '#analytics/search/one',
     async (name, input) => {
+      if (name === 'brandStoreApps') return { apps: [] };
       if (name === 'brandSearchAnalytics') {
         const data = await report(
           async (q) =>
@@ -386,17 +391,18 @@ test('Search Console and GA4 keep independent filters and share dates only withi
   assert.equal(calls.length, count);
   assert.equal($('[data-page="goals"]').hash, '#analytics/goals/two');
   await go('[data-section="stores"]');
+  assert.deepEqual(calls.at(-1), ['brandStoreApps', { brandId: 'two' }]);
   await go('[data-section="ga4"]');
   assert.equal(w.location.hash, '#analytics/ga4/two');
-  assert.equal(calls.length, count);
+  assert.equal(calls.length, count + 1);
   $('[data-report-brand="one"] summary').click();
   await go('[data-section="search"]');
-  assert.equal(calls.length, count);
+  assert.equal(calls.length, count + 1);
   assert.equal($('.report-brand[open] [name="query"]').value, 'idea');
   await go('[data-page="goals"]');
   $('[data-section="search"]').click();
   assert.equal(w.location.hash, '#analytics/goals/one');
-  assert.equal(calls.length, count);
+  assert.equal(calls.length, count + 1);
 
   // Both "next" buttons replace their result area while the click bubbles.
   for (const page of ['search', 'ga4']) {
@@ -518,4 +524,243 @@ test('changing the period in a previously open panel focuses that brand before s
   await go('[data-section="ga4"]');
   assert.equal(calls.at(-1)[1].brandId, 'one');
   assert.equal($('.report-brand[open]').dataset.reportBrand, 'one');
+});
+
+test('store overview uses one brand, the earlier complete date and separate native rates, retains filters and paginates locally', async (t) => {
+  const { describe, buildReport, shift } = require('./store-data.cjs');
+  const now = new Date('2026-03-16T18:00:00Z');
+  const fixtures = new Map();
+  const sources = ['apple', 'play'].map((store) => {
+    const timeZone = store === 'apple' ? 'UTC' : 'America/Los_Angeles';
+    const data = { days: {}, lastSuccess: now.toISOString() };
+    for (let i = 0; i < 60; i++) {
+      const d = shift(store === 'play' ? '2026-03-09' : '2026-03-13', -i);
+      for (const type of store === 'apple'
+        ? ['discovery', 'downloads']
+        : ['country', 'traffic']) {
+        (data.days[type] ??= {})[d] = {
+          rows: [
+            {
+              market: 'IT',
+              source: '<img src=x>',
+              ...(type === 'discovery'
+                ? { impressions: 150, views: 20 }
+                : type === 'downloads'
+                  ? { firstDownloads: 5, redownloads: 1 }
+                  : { visitors: 100, acquisitions: 4 }),
+            },
+          ],
+        };
+      }
+    }
+    fixtures.set(store, data);
+    return describe(
+      {
+        brandId: 'one',
+        sourceId: store,
+        store,
+        timeZone,
+        nativeId: store,
+        version: 4,
+      },
+      data,
+      now,
+    );
+  });
+  const { w, $, all, calls, go } = await workspace(
+    t,
+    '#analytics/stores/one',
+    (name, args) => {
+      if (name === 'brandStoreApps')
+        return {
+          apps:
+            args.brandId === 'one'
+              ? [
+                  {
+                    appId: 'org.example',
+                    name: 'Sample',
+                    market: 'IT',
+                    sources,
+                  },
+                ]
+              : [],
+        };
+      if (name === 'brandStoreReport')
+        return buildReport(
+          sources.find((s) => s.store === args.sourceId),
+          fixtures.get(args.sourceId),
+          args,
+        );
+      return [];
+    },
+  );
+  assert.equal(all('.store-report').length, 2);
+  assert.equal($('.store-manage'), null);
+  assert.match($('.store-list').textContent, /4%/);
+  assert(
+    calls
+      .slice(1)
+      .every(
+        ([, a]) =>
+          a.brandId === 'one' &&
+          a.endDate === '2026-03-09' &&
+          a.market === 'IT',
+      ),
+  );
+  $('[data-store="play"]').click();
+  await settle();
+  assert.equal($('[data-group] option[value="source"]'), null);
+  $('[data-next]').click();
+  await settle();
+  assert.equal(calls.at(-1)[1].offset, 14);
+  const market = $('[data-market]');
+  market.value = '';
+  market.dispatchEvent(new w.Event('change', { bubbles: true }));
+  await settle();
+  const group = $('[data-group]');
+  group.value = 'source';
+  group.dispatchEvent(new w.Event('change', { bubbles: true }));
+  await settle();
+  assert.match($('.store-scroll').textContent, /<img src=x>/);
+  assert.equal($('.store-scroll img'), null);
+  await go('[data-section="social"]');
+  await go('[data-section="stores"]');
+  assert.equal($('[data-group]').value, 'source');
+  $('[data-report-brand="two"] summary').click();
+  await new Promise((resolve) => w.setTimeout(resolve, 10));
+  assert.equal(w.location.hash, '#analytics/stores/two');
+  assert.match($('[data-report-brand="two"]').textContent, /Da collegare/);
+});
+
+test('administrators register a project, detach with its version and link a detached project', async (t) => {
+  const projects = [];
+  const { w, $, calls } = await workspace(
+    t,
+    '#analytics/stores/one',
+    (name, args) => {
+      if (name === 'brandStoreApps') return { apps: [] };
+      if (name === 'brandStoreProjects')
+        return { configured: { apple: true, play: true }, projects };
+      if (name === 'brandStoreAssign') {
+        projects[0] = {
+          appId: 'example',
+          project: args.project || projects[0].project,
+          brandId: args.action === 'unlink' ? null : 'one',
+          version: args.version + 1,
+        };
+        return projects[0];
+      }
+      throw Error(name);
+    },
+    true,
+  );
+  w.confirm = () => true;
+  async function open() {
+    $('.store-manage summary').click();
+    await new Promise((resolve) => w.setTimeout(resolve, 12));
+    assert($('[data-new-project]'));
+  }
+  await open();
+  $('[data-new-project]').click();
+  const fill = (key, value) =>
+    ($('.store-editor [name="' + key + '"]').value = value);
+  fill('name', 'Sample <i>');
+  fill('market', 'it');
+  fill('appleId', '123456789');
+  fill('playId', 'org.example.app');
+  fill('requests', 'ongoing, history');
+  $('.store-editor [type=submit]').click();
+  await settle();
+  const last = () =>
+    calls.filter(([name]) => name === 'brandStoreAssign').at(-1)[1];
+  assert.deepEqual(last(), {
+    action: 'create',
+    version: 0,
+    brandId: 'one',
+    confirm: true,
+    project: {
+      name: 'Sample <i>',
+      market: 'IT',
+      appleId: '123456789',
+      playId: 'org.example.app',
+      appleRequests: ['ongoing', 'history'],
+    },
+  });
+  await open();
+  assert.equal($('.store-assignment i'), null);
+  $('[data-unlink]').click();
+  await settle();
+  assert.deepEqual(last(), {
+    action: 'unlink',
+    appId: 'example',
+    version: 1,
+    brandId: 'one',
+    confirm: true,
+  });
+  await open();
+  $('[data-link]').click();
+  await settle();
+  assert.deepEqual(last(), {
+    action: 'link',
+    appId: 'example',
+    version: 2,
+    brandId: 'one',
+    confirm: true,
+  });
+});
+
+test('store cards explain a partial prior period and sync supports non-JSON upstream failures', async (t) => {
+  const source = {
+    store: 'play',
+    sourceId: 'one',
+    version: 3,
+    state: 'ready',
+    lastSuccess: '2026-03-16T12:00:00Z',
+    completeThrough: '2026-03-09',
+    nativeId: 'org.example',
+    timeZone: 'UTC',
+    filters: { groups: ['day'], markets: ['IT'] },
+  };
+  const { w, $ } = await workspace(
+    t,
+    '#analytics/stores/one',
+    (name) => {
+      if (name === 'brandStoreApps')
+        return { apps: [{ appId: 'one', name: 'Sample', sources: [source] }] };
+      const range = { startDate: '2026-02-10', endDate: '2026-03-09' };
+      return {
+        ...source,
+        applied: { days: 28, group: 'day' },
+        dates: { current: range, previous: range },
+        metrics: [
+          {
+            key: 'acquisitions',
+            label: 'Acquisizioni',
+            current: 100,
+            delta: null,
+            state: 'partial',
+            measured: [28, 10],
+          },
+        ],
+        rows: [],
+        totalRows: 28,
+        offset: 0,
+        nextOffset: null,
+      };
+    },
+    true,
+  );
+  $('[data-store="play"]').click();
+  await settle();
+  assert.match($('.store-kpis').textContent, /28\/28 giorni · prima 10\/28/);
+  w.fetch = async () => ({
+    ok: false,
+    status: 504,
+    json: () => {
+      throw new SyntaxError('unexpected HTML');
+    },
+  });
+  $('[data-sync]').click();
+  await settle();
+  assert.match($('[data-body]').textContent, /Aggiorna lo stato/);
 });

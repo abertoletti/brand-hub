@@ -551,6 +551,9 @@ async function test() {
   await require('./web.integration.cjs').testWeb({
     call, cli, browser, hub, brandId, foreignId: b.id, reader, writer, manager, dep,
   });
+  await require('./stores.integration.cjs').testStores({
+    call, cliAs, browser, workspace: org.id, brandId, foreignId: b.id, reader, writer, manager, dep,
+  });
   const orphan = await db.media.create({
     data: {
       organizationId: org.id,

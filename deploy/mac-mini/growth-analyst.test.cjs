@@ -10,6 +10,9 @@ const names = [
   'brandUrlInspection',
   'brandAnalyticsStatus',
   'brandAnalyticsReport',
+  'brandStoreApps',
+  'brandStoreStatus',
+  'brandStoreReport',
 ];
 const selections = ['brandSearchProperties', 'brandAnalyticsStreams'];
 const writes = [
@@ -23,6 +26,9 @@ const all = [
   ...names,
   ...selections,
   ...writes,
+  'brandStoreProjects',
+  'brandStoreAssign',
+  'brandStoreSync',
   'brandUpdate',
   'brandPublish',
   'brandTrashPurge',

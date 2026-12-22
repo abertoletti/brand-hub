@@ -7,6 +7,8 @@ services:
     image: ${BRAND_HUB_APP_IMAGE:?set BRAND_HUB_APP_IMAGE}
     build: !reset null
     restart: unless-stopped
+    volumes:
+      - ./store-credentials:/run/brand-hub-stores:ro
     environment:
       MAIN_URL: ${BRAND_HUB_PUBLIC_URL:?set BRAND_HUB_PUBLIC_URL}
       FRONTEND_URL: ${BRAND_HUB_PUBLIC_URL}

@@ -29,6 +29,7 @@ const trashEffects = {
   credentials_erased: () => 'Le credenziali vengono cancellate',
   other_numbers_kept: () => 'Gli altri episodi mantengono il loro numero',
   web_reports_erased: (n) => 'Cancella anche ' + n + ' elementi Web salvati',
+  store_reports_erased: (n) => 'Cancella anche lo storico e i progetti store del brand (' + n + ' elementi)',
   external_file_kept: () => 'Il file esterno resta dov’è',
   shared_file_kept: () => 'Il file resta: lo usa un altro elemento',
   retry: () => 'Riprova la rimozione del file',

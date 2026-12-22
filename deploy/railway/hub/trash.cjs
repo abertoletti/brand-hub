@@ -386,7 +386,7 @@ function createTrash({ db, store, storage }) {
           if (link && !link.postIds.length && link.detached?.length) {
             if (link.detached.some((d) => d.published)) block('publication_history', m.id);
           } else if (kind === 'brand') {
-            if (['web-site', 'ga-site', 'web-report', 'web-history', 'web-oauth', 'profile-denial'].includes(m.kind)) {
+            if (['web-site', 'ga-site', 'web-report', 'web-history', 'web-oauth', 'profile-denial', 'store-report', 'store-project'].includes(m.kind)) {
               const [site] = ['web-site', 'ga-site'].includes(m.kind) ? await tx.$queryRawUnsafe('SELECT data FROM brand_hub.documents WHERE org_id=$1 AND id=$2', org, m.id) : [];
               if (site?.data.active) block('referenced', m.id);
               else (entry.derived ||= []).push(m.id);
@@ -395,7 +395,11 @@ function createTrash({ db, store, storage }) {
           else if (m.kind.startsWith('profile-')) block('profile_history', m.id);
           else block('referenced', m.id);
         }
-        if (entry.derived) effects.push('web_reports_erased:' + entry.derived.length);
+        if (entry.derived) {
+          const stores = mentioned.filter((m) => ['store-project', 'store-report'].includes(m.kind)).length;
+          if (stores) effects.push('store_reports_erased:' + stores);
+          if (entry.derived.length > stores) effects.push('web_reports_erased:' + (entry.derived.length - stores));
+        }
         if (kind === 'episode') effects.push('other_numbers_kept');
         const name = kind === 'asset' ? `asset/${entry.id}.png` : kind === 'artwork' ? 'artwork/' + data.folder : null;
         if (name) erase(entry, 'private', name, (await measure(privatePath(name)))?.bytes || 0);

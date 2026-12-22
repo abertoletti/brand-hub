@@ -88,8 +88,12 @@ and can reuse the same brand's last Search dates. Reports load on demand and
 retain their filters until the user leaves Analytics or changes brand scope.
 Opening a brand panel updates the current report URL and links to other reports.
 Re-selecting the active tab preserves the current panel without refetching.
-`#analytics/stores` explains that App Store Connect and Google Play Console
-reports are unavailable. No provider credentials or store metrics are collected.
+`#analytics/stores` reads local app snapshots and compares equal periods.
+The owner configures one reporting credential per store and workspace on the [host](../../mac-mini/STORES.md).
+An administrator links the Apple ID and Android package to a brand using **Gestisci progetti**.
+The [store skill](../../../skills/brand-hub/references/stores.md) covers the six operations.
+A source refresh uses an optimistic document version and replaces complete batches.
+Brand purge removes derived snapshots. Removing a binding immediately hides its reports.
 
 ## Scope
 
