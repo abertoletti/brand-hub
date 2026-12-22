@@ -60,8 +60,19 @@ A read-only key for the selected brands is enough for the Growth Analyst. Use th
 | List eligible properties after administrator consent | `brandSearchProperties` | `web properties --brand ID` |
 | Select or remove the Google association | `brandSearchConnect` | `web connect PROPERTY --brand ID --brand-version N --version V` or `web disconnect --brand ID --brand-version N --version V --confirm` |
 | Query Google Web Search, export a CSV page or read the last overview | `brandSearchAnalytics` | `web search --brand ID --group queryPage --country ITA --device MOBILE --sort impressions` |
+| List SEO goals and versions | `brandSeoGoalsList` | `web goals --brand ID` |
+| Create or edit an intent and its threshold | `brandSeoGoalSave` | `web goal-save --brand ID --file goal.json` |
+| Compare an intent with its target | `brandSeoGoalReport` | `web goal-report GOAL_ID --brand ID --goal-version N` |
+| Archive a goal after confirmation | `brandSeoGoalArchive` | `web goal-archive GOAL_ID --brand ID --goal-version N --version V --brand-version B --confirm` |
+| Inspect one indexed URL | `brandUrlInspection` | `web inspect URL --brand ID` |
+| Read GA4 connection, stream and configured events | `brandAnalyticsStatus` | `ga4 status --brand ID` |
+| Choose from permitted streams | `brandAnalyticsStreams` | `ga4 streams --brand ID` |
+| Connect a GA4 stream or disconnect locally | `brandAnalyticsConnect` | `ga4 connect STREAM_ID --brand ID --brand-version B --version V` or `ga4 disconnect --brand ID --brand-version B --version V --confirm` |
+| Compare GA4 periods | `brandAnalyticsReport` | `ga4 report --brand ID --group landing --country IT --traffic googleOrganic --key-event open_store` |
 
-Both property operations require write access on all brands. The owner handles Google sign-in and consent. See the [Web guide](../../skills/brand-hub/references/web.md) for paired periods, filters, exact query-to-URL lookups, cursor expiry, coverage, CSV and recovery.
+Read operations for reports, goal lists and individual URL inspections work with a brand reader. Saving and archiving a goal require brand write permission. Use the independent GA4 version for GA4 operations, the Web version for Search Console operations and the relevant goal version for stored intents. Avoid mixing production and test streams. The two providers can report different dates, users, sessions and clicks.
+
+Property and stream selection, listing eligible properties or streams, and disconnection require write access on all brands. The owner handles Google sign-in and consent. See the [Web guide](../../skills/brand-hub/references/web.md) for paired periods, filters, exact query-to-URL lookups, cursor expiry, coverage, CSV and recovery.
 
 ## Editorial operations
 

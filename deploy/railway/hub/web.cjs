@@ -6,6 +6,8 @@ const {
   admin,
   covers,
 } = require('./search-console.cjs');
+const { seoOperations } = require('./seo.cjs');
+const { createAnalytics, analyticsOperations } = require('./ga.cjs');
 const { csvPage } = require('./public/web-csv.js');
 const { inputs, report } = require('./search-report.cjs');
 const ttl = 15 * 60 * 1000;
@@ -51,14 +53,19 @@ function createWeb({ store, db, dep, provider = googleProvider(dep) }) {
   }
   // Recheck both revisions after the network round trip. Serialize local writes
   // with brand edits and disconnects without holding locks during Google calls.
-  function commit(org, { brandId, brandVersion, version }, fn) {
+  function commit(
+    org,
+    { brandId, brandVersion, version },
+    fn,
+    kind = 'web-site'
+  ) {
     return db.$transaction(async (tx) => {
       const [brand] = await tx.$queryRawUnsafe(
         "SELECT version FROM brand_hub.documents WHERE org_id=$1 AND id=$2 AND kind='brand' FOR UPDATE",
         org,
         brandId
       );
-      const [web] = await store.list(org, 'web-site', brandId, tx);
+      const [web] = await store.list(org, kind, brandId, tx);
       if (brand?.version !== brandVersion || (web?.version || 0) !== version)
         stale();
       return fn(tx);
@@ -269,12 +276,26 @@ function createWeb({ store, db, dep, provider = googleProvider(dep) }) {
           : null,
     };
   }
-  return { status, consent, properties, configure, analytics, provider };
+  return {
+    status,
+    consent,
+    properties,
+    configure,
+    analytics,
+    provider,
+    load,
+    store,
+    commit,
+    stale,
+    ga: createAnalytics({ store, dep, commit, stale }),
+  };
 }
 
 function operations(z, web) {
   const scope = { brandId: z.string().uuid() };
   return [
+    ...seoOperations(z, web),
+    ...analyticsOperations(z, web.ga),
     [
       'brandWebsiteList',
       'Read the primary brand website, Google property, siteId, connection state and versions. Set website with brandUpdate. Google sign-in is an owner action.',
@@ -315,12 +336,18 @@ function mountWeb(runtime) {
   const web = createWeb(runtime);
   const { z } = dep('zod');
   mountConsent(runtime, web);
+  mountConsent(runtime, web.ga, true);
   for (const [name, , fields, , run] of operations(z, web)) {
     router.post(
       '/api/web/' + name,
       wrap(async (req, res) => {
         if (
-          ['brandSearchConnect', 'brandSearchProperties'].includes(name) &&
+          [
+            'brandSearchConnect',
+            'brandSearchProperties',
+            'brandAnalyticsStreams',
+            'brandAnalyticsConnect',
+          ].includes(name) &&
           !admin(req)
         )
           fail('Accesso riservato agli amministratori.', 403);

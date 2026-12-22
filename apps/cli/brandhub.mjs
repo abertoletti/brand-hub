@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { text as readText } from 'node:stream/consumers';
 
-export const version = '1.6.0';
+export const version = '1.7.0';
 const help = `Brand Hub CLI ${version} · Node 22.12+
 brandhub auth login --url https://HOST --key-file PATH
 brandhub status | tools [TOOL] | call TOOL [JSON | @file.json | @-]
@@ -58,7 +58,17 @@ brandhub links detach LINK:VERSION --posts ID,ID --brand ID (--dry-run | --confi
 brandhub calendar --brand ID [--from ISO --to ISO]
 brandhub analytics --brand ID [--channel ID] [--post ID] [--days 30]
 brandhub brands update ID --website www.example.com --version N
-brandhub web status|properties --brand ID
+brandhub web status|properties|goals --brand ID
+brandhub web inspect URL --brand ID [--version N]
+brandhub web goal-save --brand ID --file goal.json
+brandhub web goal-report GOAL_ID --brand ID --goal-version N [--version N]
+brandhub web goal-archive GOAL_ID --brand ID --goal-version N --version N --brand-version N --confirm
+brandhub ga4 status|streams --brand ID
+brandhub ga4 connect STREAM_ID --brand ID --brand-version N --version N
+brandhub ga4 disconnect --brand ID --brand-version N --version N --confirm
+brandhub ga4 report --brand ID [--version N] [--group events|landing|sources|daily]
+  [--traffic all|googleOrganic] [--country IT] [--device mobile|desktop|tablet]
+  [--key-event NAME] [--days N | --from DATE --to DATE] [--offset N]
 brandhub web connect PROPERTY --brand ID --brand-version N --version N
 brandhub web disconnect --brand ID --brand-version N --version N --confirm
 brandhub web search --brand ID [--version N] [--group query|page|queryPage|country|device]
@@ -543,7 +553,69 @@ async function main(argv) {
     if (dryRun && !result.deletable) process.exitCode = 2;
     return result;
   }
+  if (group === 'ga4') {
+    if (action === 'status') return call('brandAnalyticsStatus', { brandId });
+    if (action === 'streams') return call('brandAnalyticsStreams', { brandId });
+    if (action === 'connect' || action === 'disconnect') {
+      if (action === 'disconnect') confirm();
+      if (action === 'connect' && !value) throw Error('Specify STREAM_ID');
+      return call('brandAnalyticsConnect', {
+        brandId,
+        version: Number(opts.version),
+        brandVersion: Number(opts['brand-version']),
+        streamId: action === 'connect' ? value : null,
+      });
+    }
+    if (action === 'report') {
+      const version = Number(
+        opts.version ??
+          (await call('brandAnalyticsStatus', { brandId })).version
+      );
+      if (!version) throw Error('Connect GA4 first.');
+      return call('brandAnalyticsReport', {
+        brandId,
+        version,
+        group: opts.group,
+        countryId: opts.country,
+        device: opts.device,
+        traffic: opts.traffic,
+        keyEvent: opts['key-event'],
+        days: opts.days ? Number(opts.days) : undefined,
+        startDate: opts.from,
+        endDate: opts.to,
+        offset: opts.offset ? Number(opts.offset) : undefined,
+      });
+    }
+  }
   if (group === 'web') {
+    if (action === 'goals') return call('brandSeoGoalsList', { brandId });
+    if (action === 'goal-save')
+      return call('brandSeoGoalSave', await scopedInput());
+    if (action === 'goal-archive') {
+      confirm();
+      return call('brandSeoGoalArchive', {
+        brandId,
+        version: Number(opts.version),
+        brandVersion: Number(opts['brand-version']),
+        goalId: value,
+        goalVersion: Number(opts['goal-version']),
+        confirm: true,
+      });
+    }
+    if (action === 'inspect' || action === 'goal-report') {
+      const version = Number(
+        opts.version ?? (await call('brandWebsiteList', { brandId })).version
+      );
+      if (!version) throw Error('Connect Search Console first.');
+      return action === 'inspect'
+        ? call('brandUrlInspection', { brandId, version, url: value })
+        : call('brandSeoGoalReport', {
+            brandId,
+            version,
+            goalId: value,
+            goalVersion: Number(opts['goal-version']),
+          });
+    }
     if (action === 'status') return call('brandWebsiteList', { brandId });
     if (action === 'properties')
       return call('brandSearchProperties', { brandId });

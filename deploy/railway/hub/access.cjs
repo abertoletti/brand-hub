@@ -1,7 +1,7 @@
 const { randomBytes, randomUUID, createHash } = require('node:crypto');
 const { fail } = require('./domain.cjs');
 const digest = (key) => createHash('sha256').update(key).digest('hex');
-const version = '1.6.0';
+const version = '1.7.0';
 const authId = (key) => /^bh_[a-f0-9]{64}$/.test(key);
 const admin = (req) =>
   ['ADMIN', 'SUPERADMIN'].includes(req.org?.users?.[0]?.role) &&
@@ -11,7 +11,7 @@ const allowed = (auth, id) =>
 const workspaceOperations = [
   'brandCreate', 'brandChannelAssign', 'brandMediaAssign', 'brandConnectionList',
   'brandConnectionRefresh', 'brandConnectionAssign',
-  'brandSearchProperties', 'brandSearchConnect',
+  'brandSearchProperties', 'brandSearchConnect', 'brandAnalyticsStreams', 'brandAnalyticsConnect',
   'brandMediaUnassign', 'brandChannelRetire', 'brandChannelReactivate', 'brandArchive',
 ];
 // Kinds of trash that belong to the workspace, not to one brand.
@@ -60,6 +60,8 @@ function available(auth, id) {
         'brandAnalytics',
         'brandWebsiteList',
         'brandSearchAnalytics',
+        'brandSeoGoalsList', 'brandSeoGoalReport', 'brandUrlInspection',
+        'brandAnalyticsStatus', 'brandAnalyticsReport',
         'brandMediaList',
         'brandProfileInspect',
         'brandProfilePermissions',

@@ -54,7 +54,9 @@ test('Web dashboard pivots between query and page while keeping period and count
       fetchedAt: '2026-03-03T19:00:00Z',
     };
   };
-  w.eval(read('web-csv.js') + '\n' + read('web.js'));
+  w.eval(
+    read('web-csv.js') + '\n' + read('web.js') + '\n' + read('web-insights.js')
+  );
   await w.webAnalytics($('#view'), 'one');
   assert.equal($('[data-measure="clicks"] strong').textContent, '20');
   $('[data-measure="ctr"]').click();
@@ -82,3 +84,141 @@ test('Web dashboard pivots between query and page while keeping period and count
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(requests.at(-1), { brandId: 'one', version: 4 });
 });
+
+test('intent editor uses percent while the API stores ratios and the URL check escapes Google text', async (t) => {
+  const w = insightWindow(t);
+  const el = w.document.querySelector('#view');
+  const calls = [];
+  const brandId = 'example';
+  w.api = async (path, { body }) => {
+    calls.push([path, JSON.parse(body)]);
+    if (path.endsWith('brandUrlInspection'))
+      return { index: { coverageState: '<img src=x>', verdict: 'PASS' } };
+    return { state: 'connected', goals: [], version: 7, brandVersion: 3 };
+  };
+  await w.seoGoals(el, brandId);
+  el.querySelector('[data-create]').click();
+  const form = el.querySelector('form');
+  for (const [k, v] of Object.entries({
+    country: 'ita',
+    intent: 'Near me',
+    queryRegex: 'near',
+    expectedUrl: 'https://example.org/',
+    metric: 'ctr',
+    baseline: 2,
+    target: 3,
+    deadline: '2027-01-01',
+  }))
+    form.elements[k].value = v;
+  form.requestSubmit();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls[1][0], '/web/brandSeoGoalSave');
+  assert.equal(calls[1][1].goal.baseline, 0.02);
+  assert.equal(calls[1][1].goal.target, 0.03);
+  assert.equal(calls[1][1].goal.country, 'ITA');
+  assert.equal(calls[1][1].goalVersion, 0);
+  await w.inspectPage(el, brandId, 7, 'https://example.org/');
+  assert.match(el.textContent, /PASS/);
+  assert.equal(el.querySelector('img'), null);
+});
+
+test('GA4 opens without a Search Console link and sends its own revision, filters and key event', async (t) => {
+  const w = insightWindow(t);
+  const el = w.document.querySelector('#view');
+  const calls = [];
+  const site = {
+    environment: 'test',
+    state: 'connected',
+    keyEvents: ['open_store'],
+    version: 8,
+    host: 'www.example.org',
+    propertyName: 'Example',
+    streamName: 'Main',
+  };
+  w.api = async (path, { body }) => {
+    const args = JSON.parse(body);
+    calls.push([path, args]);
+    if (path.endsWith('brandWebsiteList'))
+      return { state: 'disconnected', version: 0 };
+    if (path.endsWith('brandAnalyticsStatus')) return site;
+    const range = { startDate: '2026-03-01', endDate: '2026-03-28' };
+    return {
+      dates: { current: range, previous: range },
+      timeZone: 'Europe/Rome',
+      group: args.group || 'events',
+      keyEvent: args.keyEvent,
+      rows: [
+        {
+          keys: { eventName: '<img src=x>' },
+          current: { sessionKeyEventRate: 0.04 },
+        },
+      ],
+      rowCount: 1,
+      offset: 0,
+      totals: {},
+      coverage: { current: { thresholding: true }, previous: {} },
+    };
+  };
+  await w.webAnalytics(el, 'abc');
+  assert.equal(el.querySelector('[data-index]'), null);
+  const box = el.querySelector('[data-ga]');
+  box.open = true;
+  box.ontoggle();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(box.querySelector('img'), null);
+  assert.match(box.textContent, /soglie/);
+  const form = box.querySelector('form');
+  assert(form.elements.keyEvent.disabled);
+  form.elements.group.value = 'landing';
+  form.elements.group.onchange();
+  form.elements.keyEvent.value = 'open_store';
+  form.elements.traffic.value = 'googleOrganic';
+  form.elements.countryId.value = 'IT';
+  form.requestSubmit();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls.at(-1), [
+    '/web/brandAnalyticsReport',
+    {
+      brandId: 'abc',
+      version: 8,
+      group: 'landing',
+      countryId: 'IT',
+      traffic: 'googleOrganic',
+      keyEvent: 'open_store',
+    },
+  ]);
+  assert.match(box.textContent, /4%/);
+  const match = box.querySelector('[data-match-dates]');
+  assert(match.hidden);
+  box.parentElement.dataset.startDate = '2026-03-01';
+  box.parentElement.dataset.endDate = '2026-03-28';
+  match.hidden = false;
+  match.click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls.at(-1)[1].startDate, '2026-03-01');
+  assert.equal(calls.at(-1)[1].endDate, '2026-03-28');
+  assert.equal(calls.at(-1)[1].traffic, 'googleOrganic');
+});
+function insightWindow(t) {
+  const dom = new JSDOM('<div id="view"></div>', {
+    runScripts: 'outside-only',
+  });
+  t.after(() => dom.window.close());
+  const w = dom.window;
+  w.esc = (x) =>
+    String(x)
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;');
+  w.toast = (msg) => assert.fail(msg);
+  w.showError = (_, e) => {
+    throw e;
+  };
+  w.eval(
+    ['web-csv.js', 'web.js', 'web-insights.js']
+      .map((file) => fs.readFileSync(__dirname + '/public/' + file, 'utf8'))
+      .join('\n')
+  );
+  return w;
+}

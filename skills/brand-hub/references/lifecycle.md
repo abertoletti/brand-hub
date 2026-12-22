@@ -90,7 +90,7 @@ Scheduled or repeating posts stop the change. Ask the owner, then pass queued=dr
 
 ## Stored connections
 
-`brandConnectionRemove` erases the encrypted login, its grants and the cached channel inventory. It never reaches the trash. It is blocked while a connected channel uses the login. Pass the `revision` from the dry run. The owner revokes the access itself in the Google or Meta account settings. Search Console associations use `brandSearchConnect` with property null.
+`brandConnectionRemove` erases the encrypted login, its grants and the cached channel inventory. It never reaches the trash. It is blocked while a connected channel uses the login. Pass the `revision` from the dry run. The owner revokes the access itself in the Google or Meta account settings. Disconnect a Search Console association with `brandSearchConnect` and property null or a GA4 stream with `brandAnalyticsConnect` and streamId null only when requested. An active connection blocks brand archival. Saved SEO goals survive brand archival and restoration and count as records when checking a permanent purge.
 
 ## Series order
 
@@ -112,5 +112,5 @@ A post removed from the calendar still blocks its content through the link. `bra
 | `parent_in_trash`, `media_in_trash`, `channel_in_trash`, `brand_archived` | Restore the named record first or in the same call |
 | `parent_missing`, `media_missing`, `channel_missing`, `file_missing` | The needed record or file was erased |
 | `linked`, `comments`, `orders`, `active_thread` | The post is linked, has team comments, belongs to an order or to an active thread |
-| `has_channels`, `web_connected`, `has_records` | The brand still has channels, a Search Console property or records |
+| `has_channels`, `web_connected`, `ga_connected`, `has_records` | The brand still has channels, a Search Console property, a GA4 stream or records |
 | `active_scheduled`, `active_pending`, `active_published`, `not_linked` | The post is in the calendar or not part of this link |

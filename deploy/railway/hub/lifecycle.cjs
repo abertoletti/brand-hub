@@ -10,6 +10,7 @@ const messages = {
   not_linked: 'il post non fa parte di questo collegamento',
   has_channels: 'ha canali associati',
   web_connected: 'ha Search Console collegato',
+  ga_connected: 'ha uno stream GA4 collegato',
   scheduled: 'ha uscite programmate',
   pending: 'ha bozze o errori nel calendario',
   active_scheduled: 'il post è ancora programmato',
@@ -122,6 +123,8 @@ function createLifecycle({ db, store, app, storage }) {
       for (const id of row.data.channelIds) add('has_channels', id);
       const [site] = await store.list(org, 'web-site', a.brandId, tx);
       if (site?.data.active) add('web_connected', site.id);
+      const [analytics] = await store.list(org, 'ga-site', a.brandId, tx);
+      if (analytics?.data.active) add('ga_connected', analytics.id);
       const links = await store.list(org, 'composition', a.brandId, tx);
       const posts = await tx.post.findMany({
         where: { organizationId: org, id: { in: links.flatMap((l) => l.data.postIds) }, deletedAt: null, state: { not: 'PUBLISHED' } },
@@ -129,7 +132,7 @@ function createLifecycle({ db, store, app, storage }) {
       });
       for (const post of posts) add(post.state === 'QUEUE' ? 'scheduled' : 'pending', post.id);
       const kept = Object.fromEntries((await tx.$queryRawUnsafe(
-        "SELECT kind,count(*)::int AS n FROM brand_hub.documents WHERE org_id=$1 AND data->>'brandId'=$2 AND kind IN ('series','content','edition','asset','media','composition','profile-artwork','deletion') GROUP BY kind",
+        "SELECT kind,count(*)::int AS n FROM brand_hub.documents WHERE org_id=$1 AND data->>'brandId'=$2 AND kind IN ('series','content','edition','asset','media','composition','profile-artwork','deletion','seo-goal') GROUP BY kind",
         org, a.brandId,
       )).map((r) => [r.kind, r.n]));
       const [keys] = await tx.$queryRawUnsafe('SELECT count(*)::int AS n FROM brand_hub.agent_keys WHERE org_id=$1 AND revoked_at IS NULL AND brands ? $2', org, a.brandId);
@@ -271,7 +274,7 @@ function operations(z, lifecycle, { store, connections }) {
       'Set the order of a series, and move episodes into it from other series of the same brand. Send every episode of the resulting series, in order, with exact versions. IDs, approvals, editions, calendar links and schedules stay. Start with dryRun true to see old and new numbers.',
       { brandId: uuid, seriesId: uuid, items: refs(200, uuid), ...decision }, 'update', (org, a, actor) => store.plan.arrange(org, a, actor)],
     ['brandArchive',
-      'Archive an unused brand by exact version. Blocked by assigned channels, a connected Search Console property and scheduled or pending posts. Its records stay untouched and return with brandTrashRestore. Requires workspace-wide write access. Start with dryRun true.',
+      'Archive an unused brand by exact version. Blocked by assigned channels, a connected Search Console property or GA4 stream and scheduled or pending posts. Its records stay untouched and return with brandTrashRestore. Requires workspace-wide write access. Start with dryRun true.',
       { brandId: uuid, version, ...decision }, 'update', lifecycle.brandArchive],
     ['brandCalendarLinks',
       'List the links between contents and calendar posts, with the state of each post: scheduled, pending, published, in_trash or missing. stale true returns only links to posts that left the calendar.',
