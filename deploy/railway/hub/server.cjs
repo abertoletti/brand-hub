@@ -29,6 +29,7 @@ async function mountHub(app) {
   router.use(express.json({limit:'1mb'}));
   require('./access.cjs').settings({router,db,wrap});
   require('./web.cjs').mountWeb({router,db,store,dep,wrap});
+  require('./stores.cjs').mountStores({router,db,store,dep,wrap});
   require('./lifecycle.cjs').mountLifecycle({router,db,store,app,dep,wrap,connections:()=>require('./agent-connections.cjs').connectionService({db,store,dep})});
   let storageOrigin='';
   if (process.env.STORAGE_PROVIDER==='cloudflare' && process.env.CLOUDFLARE_BUCKET_URL) {

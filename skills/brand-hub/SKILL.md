@@ -1,6 +1,6 @@
 ---
 name: brand-hub
-description: Use Brand Hub through MCP or the brandhub CLI for brands, series, episodes, reviews, tasks, channel editions, publishing files, schedules, repeat publications, Google Search Console, SEO goals, index checks, GA4 analytics and social profiles (bio, avatar, cover and links), trash, restore and archive. Includes connection troubleshooting.
+description: Use Brand Hub through MCP or the brandhub CLI for brands, series, episodes, reviews, tasks, channel editions, publishing files, schedules, repeat publications, Google Search Console, SEO goals, index checks, GA4, App Store Connect and Google Play analytics, and social profiles (bio, avatar, cover and links), trash, restore and archive. Includes connection troubleshooting.
 ---
 
 # Brand Hub
@@ -21,6 +21,6 @@ Call `brandStatus` and `brandList` first. Confirm the workspace and the intended
 - For bios, avatars, covers and profile links follow [Social profiles](references/profiles.md). Start with `brandProfileInspect`. For a new brand, `brandProfilePrepare` turns the logo, identity, website and optional artwork into one review of every account. Use `brandProfilePermissions` to explain why a field cannot be read or written. A missing read is unknown, never empty. X can charge for requests: pass `paidChannelIds` only when the owner has agreed to that call. Prepare one review with `brandProfilePlan`, record only the owner's explicit decisions with `brandProfileReview`, and call `brandProfileApply` for approved fields. Hand over the kit for fields the provider cannot change.
 - For organic Web search follow [Search Console](references/web.md). Use `brandWebsiteList` and `brandSearchAnalytics` with brand read access. Check tracked intents with `brandSeoGoalsList` and `brandSeoGoalReport`, and inspect a priority URL with `brandUrlInspection`. For post-click behaviour use `brandAnalyticsStatus` and `brandAnalyticsReport` with the separate GA4 version. Confirm the environment, filters and time zones before interpreting results. Only workspace managers use `brandSearchProperties` and `brandSearchConnect` after owner consent. Website links on social accounts remain separate.
 - For weekly and monthly calendars, scheduling, publication and social charts follow [Publishing](references/publishing.md). Use `brandCalendar` or `brandhub calendar --brand ID --month YYYY-MM`. Keep drafts private unless the user requested a publishing action.
-- To reproduce **Analytics → Panoramica**, combine `brandChannelList`, `brandSeoGoalsList` and `brandAnalyticsStatus` with `localOnly: true` as described in the [Web guide](references/web.md). Store analytics are unavailable.
+- To reproduce **Analytics → Panoramica**, combine `brandChannelList`, `brandSeoGoalsList` and `brandAnalyticsStatus` with `localOnly: true` as described in the [Web guide](references/web.md). For **Store app** start with `brandStoreApps` and use the [store guide](references/stores.md) for per-source coverage, comparisons and permissions.
 
 Report the brand, changed records, returned IDs and any unresolved errors. Never print tokens or copy keys into chat.

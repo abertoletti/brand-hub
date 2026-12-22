@@ -18,8 +18,8 @@ function analytics() {
   const section = search
     ? 'search'
     : Object.hasOwn(analyticsSections, route)
-    ? route
-    : 'overview';
+      ? route
+      : 'overview';
   const page = search ? route : section;
   const blocks = visibleBrands().map((b) => ({
     id: b.id,
@@ -44,7 +44,7 @@ function analytics() {
       <div id="analytics-head"></div><div class="analysis" id="reports"></div>`;
   }
   document.title = analyticsSections[section][0] + ' · Analytics · Brand Hub';
-  const isReport = !['overview', 'stores'].includes(section);
+  const isReport = section !== 'overview';
   const reports = $('#reports');
   const head = $('#analytics-head');
   reports.hidden = !isReport;
@@ -60,9 +60,7 @@ function analytics() {
       if (current) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
       const keep =
-        active &&
-        !['overview', 'stores'].includes(target) &&
-        (active.b || target === 'social');
+        active && target !== 'overview' && (active.b || target === 'social');
       link.href = current
         ? location.hash
         : '#analytics/' + target + (keep ? '/' + active.id : '');
@@ -70,17 +68,11 @@ function analytics() {
   }
   if (!isReport) updateLinks(reports.dataset.focus);
   if (section === 'overview') return analyticsOverview(head, blocks);
-  if (section === 'stores') {
-    head.innerHTML = `<h2>Distribuzione delle app</h2>
-      <p>Le integrazioni con gli store non sono ancora disponibili. Un clic dal sito verso uno store non conferma un download.</p>
-      <div class="card store-list">
-        <div><h3>App Store</h3><span class="badge muted">Non disponibile</span><p>App Store Connect · Impressioni, visite alla scheda e primi download su iOS.</p></div>
-        <div><h3>Google Play</h3><span class="badge muted">Non disponibile</span><p>Google Play Console · Visitatori della scheda e acquisizioni su Android.</p></div>
-      </div>`;
-    return;
-  }
-  head.innerHTML = search
-    ? `<div class="section-top"><h2>Google Search Console</h2>
+  head.innerHTML =
+    section === 'stores'
+      ? '<h2>Distribuzione delle app</h2><p>App Store Connect e Google Play Console · Confronta periodi completi per app e mercato. Ogni store conta le acquisizioni in modo diverso.</p>'
+      : search
+        ? `<div class="section-top"><h2>Google Search Console</h2>
        <nav class="report-tabs" aria-label="Rapporti di ricerca">${Object.entries(
          searchPages,
        )
@@ -96,15 +88,17 @@ function analytics() {
              'Controlla se Google ha indicizzato un URL e quale versione ha scelto.',
          }[page]
        }</p>`
-    : section === 'social'
-    ? '<h2>Canali social</h2><p>Seleziona un canale per vedere le metriche disponibili e confrontare le rilevazioni nel tempo.</p>'
-    : '<h2>Google Analytics 4</h2><p>Scopri da dove arrivano le visite al sito, su quali pagine iniziano e quali eventi generano.</p>';
+        : section === 'social'
+          ? '<h2>Canali social</h2><p>Seleziona un canale per vedere le metriche disponibili e confrontare le rilevazioni nel tempo.</p>'
+          : '<h2>Google Analytics 4</h2><p>Scopri da dove arrivano le visite al sito, su quali pagine iniziano e quali eventi generano.</p>';
   const eligible = blocks.filter(({ b }) => b || section === 'social');
   updateLinks(focus);
   const first =
     eligible.find(({ id }) => id === focus) ||
     eligible.find(({ b, channels }) =>
-      section === 'social' ? channels.length : b.data.website,
+      section === 'social'
+        ? channels.length
+        : section === 'stores' || b.data.website,
     ) ||
     eligible[0];
   if (!first || (focus && focus !== first.id)) {
@@ -164,6 +158,7 @@ function analytics() {
       body.className = section === 'social' ? 'social-report' : 'web-analytics';
       panel.append(body);
       if (section === 'social') socialPanel(body, block);
+      else if (section === 'stores') storePanel(body, block.id);
       else if (!block.b.data.website)
         body.innerHTML = `<p>Salva il sito nella scheda del brand per collegare ${
           search ? 'Search Console' : 'Google Analytics 4'
@@ -204,8 +199,8 @@ function analyticsOverview(el, blocks) {
       !channels.length
         ? 'Nessun canale'
         : channels.length === 1
-        ? '1 canale'
-        : channels.length + ' canali',
+          ? '1 canale'
+          : channels.length + ' canali',
       unlinked
         ? unlinked + ' da ricollegare'
         : names.join(', ') || 'Collega un profilo',
@@ -214,18 +209,18 @@ function analyticsOverview(el, blocks) {
     const web = b?.data.website
       ? '<small>Verifica…</small>'
       : b
-      ? `<a href="#${esc(
-          id,
-        )}/overview" class="text-link">Aggiungi il sito →</a>`
-      : '<small>Solo social</small>';
+        ? `<a href="#${esc(
+            id,
+          )}/overview" class="text-link">Aggiungi il sito →</a>`
+        : '<small>Solo social</small>';
     return `<div class="source-row"><div>${brandLabel(b)}${
       b?.data.website ? `<small>${esc(b.data.website)}</small>` : ''
-    }</div>
+    }${b ? `<a class="text-link store-link" href="#analytics/stores/${esc(id)}">Store app →</a>` : ''}</div>
       ${social}${
-      b?.data.website
-        ? `<div data-source="search">${web}</div><div data-source="ga4">${web}</div>`
-        : `<div class="source-empty">${web}</div>`
-    }</div>`;
+        b?.data.website
+          ? `<div data-source="search">${web}</div><div data-source="ga4">${web}</div>`
+          : `<div class="source-empty">${web}</div>`
+      }</div>`;
   };
   el.innerHTML = `<h2>Fonti per brand</h2>
     <p>Apri un report per leggere i dati aggiornati. Qui vedi i collegamenti salvati in Brand Hub.</p>
@@ -268,12 +263,12 @@ function analyticsOverview(el, blocks) {
               ? 'Google Analytics 4'
               : 'Search Console'
             : ga
-            ? (info.environment === 'test' ? 'Test' : 'Produzione') +
-              ' · ' +
-              info.propertyId
-            : info.goals.length === 1
-            ? '1 obiettivo SEO'
-            : info.goals.length + ' obiettivi SEO';
+              ? (info.environment === 'test' ? 'Test' : 'Produzione') +
+                ' · ' +
+                info.propertyId
+              : info.goals.length === 1
+                ? '1 obiettivo SEO'
+                : info.goals.length + ' obiettivi SEO';
           box.innerHTML = link(area, brandId, label, detail, !connected);
         } catch (e) {
           showError(box, e, load);

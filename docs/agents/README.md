@@ -54,14 +54,17 @@ Profile commands never send a request to X by default, because X can charge for 
 
 ## Analytics
 
-On the main MCP server, a read-only key for the selected brands is enough to read reports. **Panoramica** uses `brandChannelList`, `brandSeoGoalsList` and `brandAnalyticsStatus` with `localOnly: true` to show saved connections. **Social** uses `brandAnalytics`. **Ricerca e SEO** uses Search Console. **Traffico ed eventi** uses GA4 independently. **Store app** marks both stores as unavailable. Keep website events separate from app acquisitions. The brand's public website and the Google property have separate versions. Search data never grants a publishing channel.
+On the main MCP server, a read-only key for the selected brands is enough to read reports. **Panoramica** uses `brandChannelList`, `brandSeoGoalsList` and `brandAnalyticsStatus` with `localOnly: true` to show saved connections. **Social** uses `brandAnalytics`. **Ricerca e SEO** uses Search Console. **Traffico ed eventi** uses GA4 independently. **Store app** uses [saved App Store Connect and Google Play reports](../../skills/brand-hub/references/stores.md). User-managed credentials stay on the host. See [server setup](../../deploy/mac-mini/STORES.md). Keep website events separate from app acquisitions. The brand's public website and the Google property have separate versions. Search data never grants a publishing channel.
 
-The optional [Growth Analyst adapter](../../deploy/mac-mini/README.md#growth-analyst-mcp-connector) exposes Web reports with a read-only key. Managing SEO goals requires write access. Selecting a Google property or stream requires write access on all brands. Neither publish nor purge is required. Check `brandStatus` before using a tool. Social reports and the publishing calendar require a separate authorized client.
+The optional [Growth Analyst adapter](../../deploy/mac-mini/README.md#growth-analyst-mcp-connector) exposes Web and mobile store reports with a read-only key. Managing SEO goals requires write access. Selecting a Google property or stream requires write access on all brands. Neither publish nor purge is required. Check `brandStatus` before using a tool. Social reports and the publishing calendar require a separate authorized client.
 
 For all profiles, `brandhub analytics --brand ID --days 30` returns the available metrics and marks channels that need reconnection with `refreshNeeded: true` and empty metrics. Direct profile reads via MCP or `--channel` return 409 in this case. Report partial coverage. X snapshots use `aggregation: "postsInPeriod"`. LinkedIn Page engagement uses `unit: "ratio"` on profiles and posts. Facebook Page windows cover up to 90 completed UTC days. See [Social measurement](../../skills/brand-hub/references/publishing.md#measurement).
 
 | Task | MCP | CLI after `brandhub` |
 | --- | --- | --- |
+| Discover store sources and coverage | `brandStoreApps`, `brandStoreStatus` | `stores apps --brand ID`, `stores status --brand ID --source SOURCE_ID` |
+| Compare complete store periods | `brandStoreReport` | `stores report --brand ID --source SOURCE_ID --version N --days 28 --market IT` |
+| Import one source with workspace-wide write | `brandStoreSync` | `stores sync --brand ID --source SOURCE_ID --version N --confirm` |
 | Read site, connection, property and versions | `brandWebsiteList` | `web status --brand ID` |
 | Set website with identity write access | `brandUpdate` | `brands update ID --website www.example.org --version N` |
 | List eligible properties after administrator consent | `brandSearchProperties` | `web properties --brand ID` |

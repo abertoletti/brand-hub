@@ -27,10 +27,14 @@ The script checks the expected tag, the running image ID and the HTTP endpoints 
 
 Do not leave build cache behind either. Build each release in a temporary Colima profile and delete it with `colima delete -f <profile>` once the image is transferred. On a build profile you keep, run `docker builder prune -af` after `docker save`.
 
+## Mobile store analytics
+
+See [App Store Connect and Google Play](STORES.md) for the read-only credential directory, Apple request helper, report bindings and verification. Include the store mount from the tracked Compose file when upgrading an existing installation. Keep local credentials separate from the build context.
+
 ## Growth Analyst MCP connector
 
 The optional [Web adapter](growth-analyst.mjs) is a host configuration file. A container update alone does not install it. During an authorized rollout, keep the existing Orca command and private directory. The host-specific `access.mjs` exports `connect()` returning the official CLI client as `service` and its checked `status`, plus `checked(status)` that pins the workspace, all brands and a key without publish or purge.
 
-The key decides what the bot can do. A read-only key exposes nine Web reads. A key with write on all brands adds `brandSeoGoalSave`, `brandSeoGoalArchive`, `brandSearchProperties`, `brandSearchConnect`, `brandAnalyticsStreams` and `brandAnalyticsConnect`. The adapter always rejects editorial, identity and publishing calls. It can run against the previous four-operation release. An `access.mjs` that requires `write === false` rejects a write key and stops every call, reads included. Update both files before replacing the key.
+The key decides what the bot can do. A read-only key exposes nine Web reads and three local store reads when supported by the server. A key with write on all brands adds `brandSeoGoalSave`, `brandSeoGoalArchive`, `brandSearchProperties`, `brandSearchConnect`, `brandAnalyticsStreams` and `brandAnalyticsConnect`. The adapter always rejects editorial, identity and publishing calls. It can run against the previous four-operation release. An `access.mjs` that requires `write === false` rejects a write key and stops every call, reads included. Update both files before replacing the key.
 
 After verifying the CLI download and installed skill, back up `~/GrowthAnalyst/tools/brandhub-search/server.mjs`, stage the adapter beside it with mode 600, and run a stdio initialize, tools/list and brandStatus check on the staged file. Replace server.mjs atomically when the checks pass. Confirm the available operations through the bot in a new chat. Use brandWebsiteList and brandAnalyticsStatus on an authorized brand, then verify the connected reports. Restore the earlier server.mjs, access.mjs and read-only key for a rollback. Keep the profile and all credentials off the repository.

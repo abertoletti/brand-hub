@@ -70,6 +70,13 @@ brandhub web inspect URL --brand ID [--version N]
 brandhub web goal-save --brand ID --file goal.json
 brandhub web goal-report GOAL_ID --brand ID --goal-version N [--version N]
 brandhub web goal-archive GOAL_ID --brand ID --goal-version N --version N --brand-version N --confirm
+brandhub stores apps --brand ID
+brandhub stores status --brand ID --source ID
+brandhub stores report --brand ID --source ID --version N [--market IT] [--days 28] [--end YYYY-MM-DD]
+  [--group day|market|source|term|campaign] [--offset N] [--limit N]
+  Use the sourceId and version from stores apps. Play traffic excludes the country filter.
+brandhub stores sync --brand ID --source ID --version N --confirm
+  Refresh stored reports. Requires workspace-wide write. Check state and lastSuccess.
 brandhub ga4 status --brand ID [--local-only]
   --local-only reads saved connection details without contacting Google.
 brandhub ga4 streams --brand ID
@@ -565,6 +572,27 @@ async function main(argv) {
     );
     if (dryRun && !result.deletable) process.exitCode = 2;
     return result;
+  }
+  if (group === 'stores') {
+    if (action === 'apps') return call('brandStoreApps', { brandId });
+    const source = { brandId, sourceId: opts.source };
+    if (action === 'status') return call('brandStoreStatus', source);
+    if (!/^\d+$/.test(opts.version || ''))
+      throw Error('Use --version from stores apps.');
+    const version = Number(opts.version);
+    if (action === 'sync') {
+      confirm();
+      return call('brandStoreSync', { ...source, version });
+    }
+    if (action === 'report')
+      return call('brandStoreReport', {
+        ...source, version, market: opts.market?.toUpperCase(),
+        endDate: opts.end, group: opts.group,
+        days: opts.days === undefined ? undefined : Number(opts.days),
+        offset: opts.offset === undefined ? undefined : Number(opts.offset),
+        limit: opts.limit === undefined ? undefined : Number(opts.limit),
+      });
+    throw Error('Use stores apps, status, report or sync.');
   }
   if (group === 'ga4') {
     if (action === 'status')

@@ -65,3 +65,5 @@ apps/frontend/public/g.js
 
 # Workspace-local Jenkins tooling
 /.jenkins-tools/
+**/store-credentials/
+*.p8
