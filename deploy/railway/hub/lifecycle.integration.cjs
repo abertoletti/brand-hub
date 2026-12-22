@@ -356,6 +356,20 @@ async function test() {
   assert.deepEqual([result.files, result.reclaimedBytes, result.failedFiles], [1, 2500, []]);
   await assert.rejects(fs.stat(broken.stored), /ENOENT/);
   assert.equal((await call('brandTrashList', { kinds: ['file'] })).total, 0);
+  // Cloud storage erases by name only, so a path with folders is left alone.
+  const cloud = { STORAGE_PROVIDER: 'cloudflare', CLOUDFLARE_BUCKET_URL: 'https://files.example.org' }, erasedNames = [];
+  const local = { ...process.env };
+  Object.assign(process.env, cloud);
+  const bucket = createTrash({ db, store, storage: () => ({ removeFile: async (name) => { erasedNames.push(name); } }) });
+  for (const [name, effect] of [['flat.png'], ['other/nested.png', 'external_file_kept']]) {
+    const row = await db.media.create({ data: { organizationId: org.id, name, path: 'https://files.example.org/' + name, deletedAt: new Date() } });
+    const items = [await pick('media', row.id)];
+    const answer = await bucket.preview(org.id, { action: 'purge', items }, 'user:owner');
+    assert.deepEqual([answer.items[0].effects, answer.unknownBytes], [effect ? [effect] : [], effect ? 0 : 1]);
+    await bucket.purge(org.id, { items, preview: answer.preview, phrase: answer.phrase, confirm: true }, 'user:owner');
+  }
+  assert.deepEqual(erasedNames, ['https://files.example.org/flat.png']);
+  for (const key of Object.keys(cloud)) if (local[key] === undefined) delete process.env[key]; else process.env[key] = local[key];
   // Someone else starts to use the file before the retry: it stays.
   const reused = await file('Reused');
   gone = await trashMedia(reused.id);
