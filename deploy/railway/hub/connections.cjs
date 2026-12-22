@@ -10,11 +10,13 @@ function connectionContext({db,list,dep}){
  const encrypt=(value,org)=>seal(value,secret,org),decrypt=(value,org)=>unseal(value,secret,org);
  const configured=p=>p==='meta'?!!(process.env.FACEBOOK_APP_ID&&process.env.FACEBOOK_APP_SECRET):!!(process.env.YOUTUBE_CLIENT_ID&&process.env.YOUTUBE_CLIENT_SECRET);
  const safeError=(p,e)=>e.status?e.message:(p==='google'?'Google non restituisce un canale utilizzabile. Se il canale esiste, ricollega Google scegliendo quel canale.':'Accesso Meta non disponibile: ricollega le Pagine da recuperare.');
- async function sources(org){
-  const stored=await list(org,'connection');
-  const existing=await db.integration.findMany({where:{organizationId:org,deletedAt:null,providerIdentifier:{in:['facebook','instagram','youtube']}}});
+ async function sources(org,client=db){
+  const stored=await list(org,'connection',undefined,client);
+  const existing=await client.integration.findMany({where:{organizationId:org,deletedAt:null,providerIdentifier:{in:['facebook','instagram','youtube']}}});
   const all=stored.map(r=>({...decrypt(r.data.credentials,org),id:r.id,provider:r.data.provider,name:r.data.name}));
   for(const row of existing){const provider=row.providerIdentifier==='youtube'?'google':'meta',token=provider==='meta'?(row.refreshToken||row.token):row.token;
+   // A disconnected channel keeps no login of its own.
+   if(!token)continue;
    if(!all.some(s=>s.provider===provider&&(s.refreshToken||s.token)===(row.refreshToken||token)))all.push({id:row.id,provider,name:row.name,token,refreshToken:row.refreshToken,expiresAt:row.tokenExpiration?.getTime(),rootId:row.rootInternalId,existing:true});
   }
   return {all,existing};

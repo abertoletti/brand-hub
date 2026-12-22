@@ -32,5 +32,6 @@ docker run --name "$name-app" --network "$name" --pull never \
     node --test *.test.cjs
     node mcp.integration.cjs
     node deletion.integration.cjs
+    node lifecycle.integration.cjs
     node profiles.integration.cjs
   '

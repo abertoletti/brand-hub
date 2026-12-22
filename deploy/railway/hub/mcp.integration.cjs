@@ -370,6 +370,7 @@ async function test() {
     brandIds: null,
     write: true,
     publish: true,
+    purge: true,
   });
   const managerStatus = await call('brandStatus', {}, manager.key);
   assert.equal(managerStatus.version, require('./access.cjs').version);

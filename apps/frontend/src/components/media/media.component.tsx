@@ -424,12 +424,21 @@ export const MediaBox: FC<{
       ) {
         return;
       }
-      await fetch(`/media/${media.id}`, {
+      const removed = await fetch(`/media/${media.id}`, {
         method: 'DELETE',
       });
+      if (!removed.ok) {
+        toaster.show(
+          t(
+            'media_in_use_not_deleted',
+            'The file is still in use and was not deleted'
+          ),
+          'warning'
+        );
+      }
       mutate();
     },
-    [mutate]
+    [mutate, toaster, t]
   );
 
   // phones have no hover, so the selected media are deleted together
@@ -447,13 +456,24 @@ export const MediaBox: FC<{
     const toDelete = selected;
     setSelected([]);
     try {
-      await Promise.all(
+      const removed = await Promise.all(
         toDelete.map((media: any) =>
           fetch(`/media/${media.id}`, {
             method: 'DELETE',
           })
         )
       );
+      const kept = removed.filter((res) => !res.ok).length;
+      if (kept) {
+        toaster.show(
+          t(
+            'media_in_use_kept',
+            '{{count}} files are still in use and were not deleted',
+            { count: kept }
+          ),
+          'warning'
+        );
+      }
     } finally {
       const result = await mutate();
       // deleting a whole last page leaves nothing to show there
@@ -461,7 +481,7 @@ export const MediaBox: FC<{
         setPage(Math.max(0, (result?.pages || 1) - 1));
       }
     }
-  }, [selected, mutate, page, t]);
+  }, [selected, mutate, page, t, toaster]);
 
   const btn = useMemo(() => {
     return (

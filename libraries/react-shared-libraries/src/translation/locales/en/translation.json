@@ -939,5 +939,15 @@
   "connect_link_expired_description": "Connection links work for one hour. Ask whoever sent it to you for a new one.",
   "label_made_with_ai": "Made with AI",
   "facebook_made_with_ai": "Made with AI (only for text and photo posts)",
-  "youtube_made_with_ai": "Made with AI (realistic altered or synthetic content)"
+  "youtube_made_with_ai": "Made with AI (realistic altered or synthetic content)",
+  "post_not_deleted": "The post was not deleted",
+  "post_repetition_stopped": "The post stays in the history and no longer repeats",
+  "media_in_use_not_deleted": "The file is still in use and was not deleted",
+  "media_in_use_kept": "{{count}} files are still in use and were not deleted",
+  "channel_disconnected_posts_kept": "Channel disconnected. Its posts stay in the calendar",
+  "channel_has_scheduled_posts": "This channel has {{count}} scheduled or repeating posts. They will be moved to drafts and will not be published.",
+  "move_posts_to_drafts": "Move to drafts and continue",
+  "channel_not_changed": "The channel was not changed",
+  "are_you_sure_disconnect_channel": "The stored login is erased. A channel with posts stays in the list and keeps them, an unused one moves to the trash.",
+  "published_post_stays_note": "A published post stays in the history. If it repeats, only the next repetitions stop."
 }

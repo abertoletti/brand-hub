@@ -60,6 +60,9 @@ Each item has an "id", its publish date, state, error (for errored posts), conte
                 .string()
                 .describe('The post id'),
               publishDate: z.string().describe('UTC time'),
+              updatedAt: z
+                .string()
+                .describe('The revision of the post, needed to delete it'),
               state: z.string().describe('QUEUE, DRAFT, PUBLISHED or ERROR'),
               error: z
                 .string()
@@ -98,6 +101,7 @@ Each item has an "id", its publish date, state, error (for errored posts), conte
               publishDate: dayjs(p.publishDate)
                 .utc()
                 .format('YYYY-MM-DDTHH:mm:ss'),
+              updatedAt: new Date(p.updatedAt).toISOString(),
               state: p.state,
               error: p.error ?? null,
               content: p.content || '',

@@ -403,10 +403,6 @@ export class IntegrationService {
     }
   }
 
-  async disableChannel(org: string, id: string) {
-    return this._integrationRepository.disableChannel(org, id);
-  }
-
   async enableChannel(org: string, totalChannels: number, id: string) {
     const integrations = (
       await this._integrationRepository.getIntegrationsList(org)
@@ -419,14 +415,6 @@ export class IntegrationService {
     }
 
     return this._integrationRepository.enableChannel(org, id);
-  }
-
-  async getPostsForChannel(org: string, id: string) {
-    return this._integrationRepository.getPostsForChannel(org, id);
-  }
-
-  async deleteChannel(org: string, id: string) {
-    return this._integrationRepository.deleteChannel(org, id);
   }
 
   async disableIntegrations(org: string, totalChannels: number) {

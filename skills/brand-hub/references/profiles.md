@@ -14,6 +14,7 @@ Each row works from MCP or from the CLI after `brandhub`. Add `--brand ID` to ev
 | Prepare missing images and bios for every account and open one review | `brandProfilePrepare` | `profiles prepare` |
 | Use a library image on several accounts, or select an earlier version | `brandProfileArtworkSelect` | `profiles select` |
 | List every prepared avatar and cover version | `brandProfileArtworkHistory` | `profiles versions` |
+| Move unused image versions to the [trash](lifecycle.md) | `brandProfileArtworkDelete` | `profiles delete` |
 | Propose bios from approved brand fields | `brandProfileCompose` | `profiles compose` |
 | Save desired values, cover style, campaign values, link availability and exceptions | `brandProfileSave` | `profiles save` |
 | Prepare an avatar or cover for one account with device proofs | `brandArtworkCreate` | `profiles artwork` |

@@ -46,6 +46,13 @@ standalone draft and a private image nothing refers to. In a series select one o
 more drafts. The dialog shows the server's answer for the exact versions before
 the confirmation. Remaining episodes keep their number.
 
+**Impostazioni → Cestino** lists everything that was deleted or archived, also
+with earlier versions. Search, filter by brand and kind, then restore or erase
+the selected records. Both start from a preview. Erasing needs an administrator
+and the typed phrase. Nothing expires. A series page has **Ordina episodi**, a
+brand page has **Gestisci** per channel, **Collegamenti da sistemare** and
+**Archivia brand**, and **Accessi social** removes unused credentials.
+
 Opening an approved edition seeds the publishing editor with the chosen
 account, copy and files. Only an explicit YouTube title becomes a public title.
 Each submission links its post IDs and edition version. Reopen an existing post
@@ -132,18 +139,47 @@ rows are classified when read, without a migration. To avoid staging files on th
 `brandhub media upload - --name clip.mp4 --brand ID` over SSH. Keep private
 sources and renders awaiting review outside any public delivery bucket.
 
-`remove` in `plan.cjs` is the only deletion of editorial records and private
-images. The dashboard (`POST /api/delete`), MCP and CLI all call it. It takes the
+`remove` in `plan.cjs` moves editorial records, private images and profile
+artwork to the trash. The dashboard (`POST /api/delete`), MCP and CLI all call it. It takes the
 workspace advisory lock, checks every item and then changes all of them or none.
 Any document in the workspace that contains the ID blocks the deletion, so a new
 kind of reference is safe by default. `linkDraft` and `useAssets` take the same
 lock when they record a use of a draft or an image. Use them for new references.
 A deleted row stays in `brand_hub.documents` with kind `deletion` and its original
-kind, version and data, plus date and actor. No screen or tool returns that copy;
-`deletedEpisodes` exposes only IDs and positions, which keep episode numbers
-stable. Image files stay on the volume, so a deletion does not free disk space.
+kind, version and data, plus date and actor. `deletedEpisodes` exposes only IDs
+and positions, which keep episode numbers stable, also after a purge. Image files
+stay on the volume until a purge.
 An image older than 1.4.0 ignores these rows: after a rollback the records stay
 deleted and the episodes are numbered without gaps until the next upgrade.
+
+### Lifecycle
+
+- `usage.cjs` decides what uses a publishing file or a channel. The upstream
+  media, post and channel services load it through `services/brand.hub.ts` and
+  apply the same answer in their own transaction. Extend it for new references.
+- `trash.cjs` lists, previews, restores and purges. Posts, media and channels stay
+  in their upstream tables with `deletedAt`; Hub records are `deletion` documents.
+  The preview token is an HMAC of workspace, caller, action, selection and result.
+  A confirmed call computes the result again under the workspace lock.
+- `lifecycle.cjs` holds the remaining operations and one definition for MCP, the CLI
+  and `POST /hub/api/lifecycle/TOOL`.
+- `brand_hub.audit` records actor, action, kind, IDs and versions. It never holds
+  titles, texts, paths or credentials and is only appended to.
+- A purge deletes the rows and writes one `brand_hub.reclaim` job per file in the
+  same transaction. Files are erased afterwards, each after a new check for other
+  uses in every workspace. A failure keeps the job, which the trash shows as
+  `file`. No background task retries it.
+
+Startup creates both tables and the `purge` column of `brand_hub.agent_keys`.
+Existing rows stay as they are and existing keys cannot purge. An older image
+ignores these additions. After a rollback archived brands and detached links stay
+as they are, disconnected channels need a new login, and the older code can again
+delete used media. Purged records only come back from a backup, so take one of
+PostgreSQL and the uploads volume before the first purge.
+
+Channels deleted with an earlier version can still hold their login. The trash
+marks them with `credentials`. Restoring or purging them erases it, as does
+`brandChannelRetire` with mode disconnect.
 
 Profile images, proofs and the images last read from each provider live under
 `/uploads/.brand-hub/profiles`. Reviews, snapshots and write records are brand
@@ -246,8 +282,9 @@ manage all its brands. The remote self-hosted relay is unchanged.
 | Templates | `brandArtworkCreate` | Save an `avatar` or `banner` in the library using the current brand version. With `channelId`, prepare a private image, proofs and clean files for that account. |
 | Channels | `brandChannelList`, `brandChannelAssign`, `brandChannelLookup` | Manage assignments and look up provider options from `integrationSchema`. |
 | Existing grants | `brandConnectionList`, `brandConnectionRefresh`, `brandConnectionAssign` | Inspect authorized Meta and Google connections, refresh their inventory and import resources. |
-| Social profiles | `brandProfileRules`, `brandProfileInspect`, `brandProfilePermissions`, `brandProfilePrepare`, `brandProfileArtworkSelect`, `brandProfileArtworkHistory`, `brandProfileCompose`, `brandProfileSave`, `brandProfileCalibrate`, `brandProfileImage`, `brandProfilePlan`, `brandProfilePlanGet`, `brandProfileReview`, `brandProfileApply`, `brandProfileEvidence`, `brandProfileKit`, `brandProfileDrift` | Follow the [profiles guide](../../../skills/brand-hub/references/profiles.md). |
+| Social profiles | `brandProfileRules`, `brandProfileInspect`, `brandProfilePermissions`, `brandProfilePrepare`, `brandProfileArtworkSelect`, `brandProfileArtworkHistory`, `brandProfileArtworkDelete`, `brandProfileCompose`, `brandProfileSave`, `brandProfileCalibrate`, `brandProfileImage`, `brandProfilePlan`, `brandProfilePlanGet`, `brandProfileReview`, `brandProfileApply`, `brandProfileEvidence`, `brandProfileKit`, `brandProfileDrift` | Follow the [profiles guide](../../../skills/brand-hub/references/profiles.md). |
 | YouTube | `brandYouTubePreview`, `brandYouTubeApply` | Review and apply explicitly confirmed channel branding. |
+| Lifecycle | `brandTrashList`, `brandTrashPreview`, `brandTrashRestore`, `brandTrashPurge`, `brandTrashHistory`, `brandMediaDelete`, `brandMediaUnassign`, `brandChannelRetire`, `brandChannelReactivate`, `brandConnectionRemove`, `brandEpisodeArrange`, `brandArchive`, `brandCalendarLinks`, `brandCalendarLinkDetach` | Trash, restore, purge and removal. Follow the [lifecycle guide](../../../skills/brand-hub/references/lifecycle.md). |
 | Deletion | `brandEditorialDelete`, `brandAssetDelete` | Preview with `dryRun`, then delete unused records by exact ID and version with `confirm`. Follow the [editorial guide](../../../skills/brand-hub/references/editorial.md#delete-unused-records). |
 | Editorial | `brandEditorialList`, `brandEditorialTasks`, `brandSeriesSave`, `brandEpisodeGet`, `brandEpisodeSave`, `brandEditionSave`, `brandEditorialReview` | Read the plan, tasks and available formats. Create a series with one draft per idea, review decisions and prepare editions by account and format. |
 | Legacy drafts | `brandContentList`, `brandContentGet`, `brandContentCreate`, `brandContentUpdate` | Read earlier proposals and maintain standalone drafts. |
@@ -278,7 +315,9 @@ The test uses synthetic authentication and channel fixtures, the compiled MCP
 transport, real Prisma queries and private image storage. Discard the test
 container and database afterwards. Run `deletion.integration.cjs` the same way. It
 compares the complete database before and after every refused or partial deletion,
-races deletions against each kind of use and drives the dashboard in jsdom. Run `profiles.integration.cjs` the same way for
+races deletions against each kind of use and drives the dashboard in jsdom. Run
+`lifecycle.integration.cjs` the same way for the trash, media, channels, connections,
+links, series order and brands. It uses the compiled upstream services. Run `profiles.integration.cjs` the same way for
 social profiles. It answers every provider request with synthetic accounts. It also
 runs `profiles.workflow.cjs`: a new brand from setup to rollback, once through the CLI
 and once through plain MCP requests, then the dashboard page in jsdom. Set

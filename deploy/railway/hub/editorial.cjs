@@ -1,5 +1,6 @@
 const { fail, text } = require('./domain.cjs');
 const { mediaKind } = require('./public/plan-model.js');
+const { revision } = require('./usage.cjs');
 
 // A missing selection means the entire workspace, including unassigned channels.
 // Never widen an explicit filter when a brand disappears or the URL is malformed.
@@ -63,6 +64,7 @@ async function library(db, store, org, q) {
   const brands = await selection(store, org, q.brands);
   const links = await store.list(org, 'media');
   const owners = new Map(links.map((l) => [l.data.mediaId, l.data.brandId]));
+  const active = new Set((brands || (await store.list(org, 'brand'))).map((b) => b.id));
   const where = { organizationId: org, deletedAt: null };
   if (q.ready === '1') where.status = { not: 'processing' };
   if (brands) {
@@ -90,6 +92,7 @@ async function library(db, store, org, q) {
         path: true,
         thumbnail: true,
         createdAt: true,
+        updatedAt: true,
         alt: true,
         thumbnailTimestamp: true,
         status: true,
@@ -100,8 +103,10 @@ async function library(db, store, org, q) {
     pages: Math.ceil(count / take),
     results: rows.map((m) => ({
       ...m,
+      version: revision(m),
       kind: mediaKind(m),
       brandId: owners.get(m.id) || null,
+      ...(owners.has(m.id) && !active.has(owners.get(m.id)) && { brandArchived: true }),
     })),
   };
 }
@@ -242,7 +247,8 @@ function routes({ router, db, store, app, base, wrap }) {
       const channel = (await store.channels(req.org.id)).find(
         (c) => c.id === req.params.channel,
       );
-      if (!channel || channel.disabled || channel.refreshNeeded)
+      // An archived channel keeps its login, so its results stay readable.
+      if (!channel || channel.refreshNeeded)
         fail('Canale non disponibile.', 404);
       const { IntegrationService } = require(
         base +
