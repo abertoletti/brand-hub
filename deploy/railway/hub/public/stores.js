@@ -4,6 +4,7 @@ const storeStates = {
   ready: 'Dati disponibili',
   pending: 'In attesa dei report',
   partial: 'Copertura parziale',
+  provisional: 'Dati ancora provvisori',
   delayed: 'Aggiornamento in ritardo',
   empty: 'Nessun dato',
   disconnected: 'Da collegare',

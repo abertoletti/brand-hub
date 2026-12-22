@@ -2,6 +2,7 @@
 // Keep only aggregates. Never persist signed URLs, raw files or credentials.
 const { fail } = require('./domain.cjs');
 const playLag = 7;
+const appleLag = (type) => (type === 'discovery' ? 3 : 2);
 const iso = (s) =>
   /^\d{4}-\d\d-\d\d$/.test(s) &&
   Number.isFinite(Date.parse(s)) &&
@@ -228,8 +229,7 @@ function describe(source, data, now) {
   const available = {};
   for (const type of Object.keys(metrics[source.store])) {
     const dates = Object.keys(days[type] || {}).sort();
-    const lag =
-      source.store === 'play' ? playLag : type === 'discovery' ? 3 : 2;
+    const lag = source.store === 'play' ? playLag : appleLag(type);
     const processingDate = data.processing?.[type];
     const cutoff = shift(
       processingDate && processingDate < asOf ? processingDate : asOf,
@@ -259,9 +259,10 @@ function describe(source, data, now) {
       Object.values(available).some(
         (t) =>
           t.latest &&
-          (t.cutoff < t.expectedThrough ||
-            t.latest < t.cutoff ||
-            (t.completeThrough && t.completeThrough < t.cutoff)),
+          (t.cutoff < shift(t.expectedThrough, -1) ||
+            t.latest < shift(t.expectedThrough, -1) ||
+            (t.completeThrough &&
+              t.completeThrough < shift(t.expectedThrough, -1))),
       ));
   const state =
     error ||
@@ -414,7 +415,9 @@ function buildReport(status, data, input) {
             ? 'previous_zero_denominator'
             : current[k] === null
               ? 'empty'
-              : 'partial';
+              : measured.every((n) => n === days) && cov.some((c) => !c.final)
+                ? 'provisional'
+                : 'partial';
     return {
       key: k,
       label: definitions[k][0],
@@ -480,6 +483,7 @@ function buildReport(status, data, input) {
   };
 }
 module.exports = {
+  appleLag,
   normalizeMarket: market,
   playLag,
   iso,

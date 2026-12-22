@@ -10,6 +10,7 @@ const {
   appleRows,
   playRows,
   playLag,
+  appleLag,
 } = require('./store-data.cjs');
 
 const appleOrigin = 'https://api.appstoreconnect.apple.com';
@@ -78,6 +79,41 @@ async function appleAPI(fetchFn, sign, path) {
   return list;
 }
 const encode = encodeURIComponent;
+async function appleInstance(read, fetchFn, id, appId, type) {
+  const segments = await read(
+    'analyticsReportInstances/' + encode(id) + '/segments',
+  );
+  if (!segments.length) throw stateError('pending');
+  const rows = {};
+  for (const { attributes: a } of segments) {
+    const url = new URL(a.url);
+    requireValid(
+      url.protocol === 'https:' &&
+        !url.username &&
+        !url.password &&
+        !url.port &&
+        ['.amazonaws.com', '.apple.com', '.mzstatic.com'].some((domain) =>
+          url.hostname.endsWith(domain),
+        ),
+    );
+    // A signed segment URL never receives the App Store Connect bearer token.
+    const bytes = await request(fetchFn, url);
+    if (a.sizeInBytes != null) requireValid(bytes.length === a.sizeInBytes);
+    if (a.checksum)
+      requireValid(
+        createHash('md5').update(bytes).digest('hex') ===
+          a.checksum.toLowerCase(),
+      );
+    appleRows(
+      rows,
+      await unzip(bytes, { maxOutputLength: maxBytes }),
+      appId,
+      type,
+    );
+  }
+  return rows;
+}
+
 async function apple({
   config,
   fetchFn,
@@ -96,6 +132,7 @@ async function apple({
         .map((r) => r.id);
   if (!requests.length) throw stateError('needs_request');
   const jobs = new Map();
+  let failure;
   for (const id of requests) {
     const reports = await read(
       'analyticsReportRequests/' + encode(id) + '/reports',
@@ -128,37 +165,15 @@ async function apple({
     a[1].processingDate.localeCompare(b[1].processingDate),
   )) {
     if (imported[id] === processingDate) continue;
-    const segments = await read(
-      'analyticsReportInstances/' + encode(id) + '/segments',
-    );
-    // Keep retrying this instance without discarding complete siblings.
-    if (!segments.length) continue;
-    const rows = {};
-    for (const { attributes: a } of segments) {
-      const url = new URL(a.url);
-      requireValid(
-        url.protocol === 'https:' &&
-          !url.username &&
-          !url.password &&
-          !url.port &&
-          ['.amazonaws.com', '.apple.com', '.mzstatic.com'].some((domain) =>
-            url.hostname.endsWith(domain),
-          ),
-      );
-      // A signed segment URL never receives the App Store Connect bearer token.
-      const bytes = await request(fetchFn, url);
-      if (a.sizeInBytes != null) requireValid(bytes.length === a.sizeInBytes);
-      if (a.checksum)
-        requireValid(
-          createHash('md5').update(bytes).digest('hex') ===
-            a.checksum.toLowerCase(),
-        );
-      appleRows(
-        rows,
-        await unzip(bytes, { maxOutputLength: maxBytes }),
-        config.id,
-        type,
-      );
+    let rows;
+    try {
+      rows = await appleInstance(read, fetchFn, id, config.id, type);
+    } catch (e) {
+      // Authentication and rate limits apply to the whole account. A broken
+      // or pending instance only withholds its own batch from the snapshot.
+      if (['denied', 'limited'].includes(e.state)) throw e;
+      failure = e;
+      continue;
     }
     const table = (days[type] ??= {});
     for (const [date, values] of Object.entries(rows)) {
@@ -173,23 +188,33 @@ async function apple({
   // Old instance IDs are no longer returned. Preserve the normalized history.
   for (const id of Object.keys(imported))
     if (!jobs.has(id)) delete imported[id];
-  if (!Object.keys(imported).length) throw stateError('pending');
+  if (!Object.keys(imported).length) throw failure || stateError('pending');
   let issue = null;
   for (const type of ['discovery', 'downloads']) {
     const finished = [],
       missing = [];
     for (const [id, job] of jobs) {
       if (job.type !== type) continue;
-      (imported[id] === job.processingDate ? finished : missing).push(
-        job.processingDate,
-      );
+      if (imported[id] === job.processingDate)
+        finished.push(job.processingDate);
+      else missing.push([id, job.processingDate]);
     }
     if (!finished.length || missing.length) issue = 'partial';
-    // A newer batch may contain no corrections for an earlier day. An
-    // unfinished batch, however, must never advance the completeness window.
     if (finished.length) processing[type] = finished.sort().at(-1);
-    if (missing.length && processing[type] >= missing.sort()[0])
-      processing[type] = shift(missing[0], -1);
+    // Missing batches can affect the dates in the late-arrival window. Limit
+    // the uncertainty to those dates. A later full replacement starts clean.
+    for (const [date, batch] of Object.entries(days[type] || {})) {
+      if (!missing.length && !batch.pending) continue;
+      const horizon = shift(date, appleLag(type));
+      const pending = new Set(
+        (batch.pending || []).filter((id) => !imported[id]),
+      );
+      for (const [id, d] of missing)
+        if (d >= date && d <= horizon && d >= batch.revision) pending.add(id);
+      batch.provisional = pending.size > 0;
+      if (pending.size) batch.pending = [...pending];
+      else delete batch.pending;
+    }
   }
   return issue;
 }

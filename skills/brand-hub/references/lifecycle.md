@@ -112,5 +112,6 @@ A post removed from the calendar still blocks its content through the link. `bra
 | `parent_in_trash`, `media_in_trash`, `channel_in_trash`, `brand_archived` | Restore the named record first or in the same call |
 | `parent_missing`, `media_missing`, `channel_missing`, `file_missing` | The needed record or file was erased |
 | `linked`, `comments`, `orders`, `active_thread` | The post is linked, has team comments, belongs to an order or to an active thread |
+| `store_connected` | Read `brandStoreProjects` and unlink the project only when authorized. See [store assignments](stores.md#project-assignments). A purge with `store_reports_erased` permanently removes the indicated store records. |
 | `has_channels`, `web_connected`, `ga_connected`, `has_records` | The brand still has channels, a Search Console property, a GA4 stream or records |
 | `active_scheduled`, `active_pending`, `active_published`, `not_linked` | The post is in the calendar or not part of this link |

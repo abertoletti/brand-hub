@@ -94,6 +94,7 @@ async function testStores({
     process.env.BRAND_HUB_STORES_FILE = file;
     const endDate = shift(today(new Date(), 'America/Los_Angeles'), -7);
     let unavailable = false;
+    let duringDownload;
     auth.getAccessToken = async function () {
       assert.deepEqual(this.scopes, [
         'https://www.googleapis.com/auth/devstorage.read_only',
@@ -110,6 +111,11 @@ async function testStores({
         return appleResponse(u, init, endDate);
       if (u.hostname !== 'storage.googleapis.com') return original(url, init);
       assert.equal(init.headers.authorization, 'Bearer test-only');
+      if (duringDownload) {
+        const change = duringDownload;
+        duringDownload = null;
+        await change();
+      }
       if (unavailable) return new Response('fixture-secret', { status: 403 });
       const match = decodeURIComponent(u.pathname).match(
         /store_performance_org\.example\.app_(\d{6})_country\.csv$/,
@@ -409,14 +415,47 @@ async function testStores({
     assert.equal((await catalog()).state, 'disconnected');
     await assert.rejects(call('brandStoreStatus', scope, reader.key), /404/);
     await assert.rejects(call('brandStoreAssign', detach, manager.key), /409/);
+    const restored = await call(
+      'brandStoreAssign',
+      { ...detach, action: 'link', version: detached.version },
+      manager.key,
+    );
+    assert.equal((await catalog()).apps[0].sources[0].sourceId, apple.sourceId);
+    assert.deepEqual(
+      (await call('brandStoreReport', appleQuery, reader.key)).metrics,
+      ios.metrics,
+    );
+    let detachedAgain;
+    duringDownload = async () => {
+      detachedAgain = await browser('/stores/brandStoreAssign', {
+        ...detach,
+        version: restored.version,
+      });
+    };
+    await assert.rejects(
+      call(
+        'brandStoreSync',
+        { ...scope, version: failure.version },
+        manager.key,
+      ),
+      /409/,
+    );
+    assert.equal(detachedAgain.brandId, null);
     const link = {
       ...detach,
       action: 'link',
       brandId: foreignId,
-      version: detached.version,
+      version: detachedAgain.version,
     };
-    await browser('/stores/brandStoreAssign', link);
-    await browser('/stores/brandStoreAssign', link, 409);
+    const competing = await Promise.allSettled([
+      call('brandStoreAssign', link, manager.key),
+      call('brandStoreAssign', link, manager.key),
+    ]);
+    assert.equal(competing.filter((x) => x.status === 'fulfilled').length, 1);
+    assert.match(
+      competing.find((x) => x.status === 'rejected').reason.message,
+      /409/,
+    );
     const moved = (
       await call('brandStoreApps', { brandId: foreignId }, manager.key)
     ).apps[0];

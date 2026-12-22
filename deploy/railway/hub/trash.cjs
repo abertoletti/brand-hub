@@ -395,7 +395,11 @@ function createTrash({ db, store, storage }) {
           else if (m.kind.startsWith('profile-')) block('profile_history', m.id);
           else block('referenced', m.id);
         }
-        if (entry.derived) effects.push('web_reports_erased:' + entry.derived.length);
+        if (entry.derived) {
+          const stores = mentioned.filter((m) => ['store-project', 'store-report'].includes(m.kind)).length;
+          if (stores) effects.push('store_reports_erased:' + stores);
+          if (entry.derived.length > stores) effects.push('web_reports_erased:' + (entry.derived.length - stores));
+        }
         if (kind === 'episode') effects.push('other_numbers_kept');
         const name = kind === 'asset' ? `asset/${entry.id}.png` : kind === 'artwork' ? 'artwork/' + data.folder : null;
         if (name) erase(entry, 'private', name, (await measure(privatePath(name)))?.bytes || 0);

@@ -1,5 +1,5 @@
 const fs = require('node:fs/promises');
-const { createHash, randomUUID } = require('node:crypto');
+const { createHash } = require('node:crypto');
 const { fail } = require('./domain.cjs');
 const { normalizeMarket } = require('./store-data.cjs');
 
@@ -107,7 +107,7 @@ function sources(account, rows) {
   const { workspace } = account;
   const result = [];
   for (const { id: appId, version: projectVersion, data } of rows) {
-    const { brandId, project, assignment } = data;
+    const { brandId, project } = data;
     if (!brandId) continue;
     for (const store of ['apple', 'play']) {
       const nativeId = project[store + 'Id'],
@@ -119,7 +119,6 @@ function sources(account, rows) {
         workspace,
         brandId,
         appId,
-        assignment,
         store,
         nativeId,
         shared.bucket || shared.issuerId,
@@ -151,7 +150,7 @@ const publicRow = ({ id, version, data }) => ({
   project: data.project,
 });
 
-function projectAccess({ store, db, dep }) {
+function projectAccess({ store, dep }) {
   const readAccounts = () => accounts(dep('zod').z);
   const accountFor = async (org) =>
     (await readAccounts()).find((a) => a.workspace === org);
@@ -183,18 +182,9 @@ function projectAccess({ store, db, dep }) {
       if (project.market)
         project = { ...project, market: normalizeMarket(project.market) };
     }
-    return db.$transaction(async (tx) => {
-      // Serialize check-and-insert across different brands of the same workspace.
-      await tx.$queryRawUnsafe(
-        'SELECT 1 FROM pg_advisory_xact_lock(hashtext($1))',
-        'store-projects/' + org,
-      );
-      const [brand] = await tx.$queryRawUnsafe(
-        "SELECT id FROM brand_hub.documents WHERE org_id=$1 AND id=$2 AND kind='brand' FOR UPDATE",
-        org,
-        brandId,
-      );
-      if (!brand) fail('Brand non disponibile.', 404);
+    // Use the same workspace lock as brand archival. A concurrent archive
+    // either sees the link or finishes before the active-brand check.
+    return store.plan.write(org, brandId, async (tx) => {
       const all = await store.list(org, kind, undefined, tx);
       const row = all.find((p) => p.id === appId);
       if (!creating) {
@@ -221,7 +211,6 @@ function projectAccess({ store, db, dep }) {
       const data = {
         brandId: action === 'unlink' ? null : brandId,
         project: next,
-        assignment: action === 'edit' ? row.data.assignment : randomUUID(),
       };
       return publicRow(await store.save(org, appId, kind, data, version, tx));
     });

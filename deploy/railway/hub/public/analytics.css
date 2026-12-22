@@ -567,4 +567,10 @@
 .store-editor input {
   min-width: 0;
   width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font: inherit;
+  color: inherit;
+  background: inherit;
 }

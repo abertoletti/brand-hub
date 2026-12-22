@@ -273,7 +273,7 @@ test('midnight and DST use native dates, absent and incomplete periods have no d
   const status = describe(android, data, instant);
   assert.equal(status.completeThrough, '2026-03-09');
   const report = buildReport(status, data, { days: 1, endDate: '2026-03-10' });
-  assert.equal(report.metrics[0].state, 'partial');
+  assert.equal(report.metrics[0].state, 'provisional');
   assert.equal(report.metrics[0].delta, null);
   const later = describe(
     android,
@@ -368,7 +368,6 @@ test('scheduled refresh skips fresh sources, retries after a failure, and never 
               version: 1,
               data: {
                 brandId,
-                assignment: 'fixture',
                 project: { name: 'Sample', playId: android.nativeId },
               },
             },
@@ -520,4 +519,89 @@ test('UK and GB filters match the Play export and zero visitors in the previous 
   assert.equal(report('UK').metrics[2].state, 'previous_zero_denominator');
   assert.equal(report('UK').metrics[2].current, 0.25);
   assert.equal(report('UK').metrics[2].delta, null);
+});
+
+test('one broken Apple segment leaves other instances available and cannot hold back unrelated recent dates', async () => {
+  const ctx = appleFixture();
+  const original = ctx.fetchFn;
+  let unavailable = true,
+    retries = 0;
+  ctx.fetchFn = async (path, init) => {
+    const u = new URL(path);
+    if (u.pathname.endsWith('/D/instances')) {
+      const page = await (await original(path, init)).json();
+      page.data.push({
+        id: 'recent',
+        attributes: { processingDate: '2026-03-19', granularity: 'DAILY' },
+      });
+      return Response.json(page);
+    }
+    if (u.pathname.endsWith('/recent/segments'))
+      return Response.json({
+        data: [
+          {
+            attributes: {
+              url: 'https://reports.s3.us-east-1.amazonaws.com/recent',
+            },
+          },
+        ],
+      });
+    if (u.pathname === '/recent')
+      return new Response(
+        gzipSync(
+          discovery +
+            '2026-03-16\t123456789\tIT\tSearch\t45\tImpression\tNo page',
+        ),
+      );
+    if (u.pathname === '/d3') {
+      retries++;
+      if (unavailable) return new Response('unavailable', { status: 503 });
+    }
+    return original(path, init);
+  };
+  assert.equal(await apple(ctx), 'partial');
+  assert.deepEqual(Object.keys(ctx.imported).sort(), ['a', 'old', 'recent']);
+  assert.equal(ctx.days.discovery['2026-03-10'].rows[0].impressions, 10);
+  assert(ctx.days.discovery['2026-03-11'].provisional);
+  const data = {
+    days: ctx.days,
+    processing: ctx.processing,
+    lastSuccess: '2026-03-19T13:00:00Z',
+  };
+  const status = describe(ios, data, new Date(data.lastSuccess));
+  assert.equal(status.available.discovery.completeThrough, '2026-03-16');
+  assert.equal(
+    buildReport(status, data, { days: 1, endDate: '2026-03-10' }).coverage
+      .current.discovery.final,
+    false,
+  );
+  unavailable = false;
+  assert.equal(await apple(ctx), null);
+  assert.equal(retries, 2);
+  assert.equal(ctx.days.discovery['2026-03-10'].rows[0].impressions, 18);
+  assert(!ctx.days.discovery['2026-03-11'].provisional);
+});
+test('a normal one-day Apple delivery lag does not relax the cutoff or raise a warning', () => {
+  const day = { rows: [{ market: 'IT', source: 'Search', impressions: 2 }] };
+  const data = {
+    days: {
+      discovery: { '2026-03-12': day, '2026-03-13': day },
+      downloads: {
+        '2026-03-13': {
+          rows: [{ market: 'IT', source: 'Search', firstDownloads: 1 }],
+        },
+      },
+    },
+    processing: { discovery: '2026-03-15', downloads: '2026-03-15' },
+    lastSuccess: instant.toISOString(),
+  };
+  const ready = describe(ios, data, instant);
+  assert.equal(ready.state, 'ready');
+  assert.equal(ready.completeThrough, '2026-03-12');
+  const metric = buildReport(ready, data, { endDate: '2026-03-13', days: 1 })
+    .metrics[0];
+  assert.equal(metric.state, 'provisional');
+  assert.equal(metric.delta, null);
+  data.processing.discovery = '2026-03-12';
+  assert.equal(describe(ios, data, instant).state, 'delayed');
 });
