@@ -521,10 +521,25 @@ test('UK and GB filters match the Play export and zero visitors in the previous 
   assert.equal(report('UK').metrics[2].delta, null);
 });
 
+test('Apple API authorization and quota failures while listing segments stop the import', async () => {
+  for (const [status, state] of [
+    [401, 'denied'],
+    [403, 'denied'],
+    [429, 'limited'],
+  ]) {
+    const ctx = appleFixture();
+    const original = ctx.fetchFn;
+    ctx.fetchFn = async (path, init) =>
+      new URL(path).pathname.endsWith('/new/segments')
+        ? new Response(null, { status })
+        : original(path, init);
+    await assert.rejects(apple(ctx), { state });
+  }
+});
 test('one broken Apple segment leaves other instances available and cannot hold back unrelated recent dates', async () => {
   const ctx = appleFixture();
   const original = ctx.fetchFn;
-  let unavailable = true,
+  let segmentStatus,
     retries = 0;
   ctx.fetchFn = async (path, init) => {
     const u = new URL(path);
@@ -555,14 +570,16 @@ test('one broken Apple segment leaves other instances available and cannot hold 
       );
     if (u.pathname === '/d3') {
       retries++;
-      if (unavailable) return new Response('unavailable', { status: 503 });
+      if (segmentStatus) return new Response(null, { status: segmentStatus });
     }
     return original(path, init);
   };
-  assert.equal(await apple(ctx), 'partial');
-  assert.deepEqual(Object.keys(ctx.imported).sort(), ['a', 'old', 'recent']);
-  assert.equal(ctx.days.discovery['2026-03-10'].rows[0].impressions, 10);
-  assert(ctx.days.discovery['2026-03-11'].provisional);
+  for (segmentStatus of [403, 401, 429, 503]) {
+    assert.equal(await apple(ctx), 'partial');
+    assert.deepEqual(Object.keys(ctx.imported).sort(), ['a', 'old', 'recent']);
+    assert.equal(ctx.days.discovery['2026-03-10'].rows[0].impressions, 10);
+    assert(ctx.days.discovery['2026-03-11'].provisional);
+  }
   const data = {
     days: ctx.days,
     processing: ctx.processing,
@@ -575,9 +592,9 @@ test('one broken Apple segment leaves other instances available and cannot hold 
       .current.discovery.final,
     false,
   );
-  unavailable = false;
+  segmentStatus = null;
   assert.equal(await apple(ctx), null);
-  assert.equal(retries, 2);
+  assert.equal(retries, 5);
   assert.equal(ctx.days.discovery['2026-03-10'].rows[0].impressions, 18);
   assert(!ctx.days.discovery['2026-03-11'].provisional);
 });

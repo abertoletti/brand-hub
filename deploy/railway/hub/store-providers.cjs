@@ -40,6 +40,9 @@ async function request(fetchFn, url, token, optional = false) {
   }
   if (!res.ok) {
     await res.body?.cancel();
+    // Signed segment URLs have their own permissions and limits. Only an
+    // authenticated API response can signal an account-wide failure.
+    if (!token) throw stateError('unavailable');
     throw stateError(
       [401, 403].includes(res.status)
         ? 'denied'

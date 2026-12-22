@@ -615,8 +615,8 @@ async function test() {
     await web403('brandArchive', { brandId: id, version: row.version, confirm: true });
     role = 'ADMIN';
     before = await dump();
-    const preview = await call('brandArchive', { brandId: id, version: row.version, dryRun: true });
-    assert.equal(preview.kept['seo-goal'], 1);
+    const archivePreview = await call('brandArchive', { brandId: id, version: row.version, dryRun: true });
+    assert.equal(archivePreview.kept['seo-goal'], 1);
     await cli('brands', 'archive', id, '--version', String(row.version), '--confirm');
     after = await dump();
     same(before, after, [id]);
