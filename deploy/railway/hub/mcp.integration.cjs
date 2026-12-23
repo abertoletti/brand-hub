@@ -655,6 +655,9 @@ async function test() {
   await assert.rejects(
     call('brandAnalytics', { ...socialInput, brandId: b.id }, reader.key),
   );
+  await require('./social.integration.cjs')({
+    db,org:org.id,call,cliAs,browser,growth,reader,brandId,channelId:ch.id,otherBrand:b.id,
+  });
   const expired = await db.integration.create({
     data: {
       organizationId: org.id,

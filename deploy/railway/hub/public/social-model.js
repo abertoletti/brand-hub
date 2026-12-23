@@ -1,0 +1,201 @@
+const metricsLabels = {
+  'Page followers': 'Nuovi follower',
+  'Follower Count': 'Nuovi follower',
+  'Page Impressions': 'Copertura dei contenuti',
+  'Posts Engagement': 'Interazioni con i post',
+  'Media views': 'Visualizzazioni',
+  'Channel lifetime views': 'Visualizzazioni',
+  Followers: 'Follower',
+  Subscribers: 'Iscritti',
+  Reactions: 'Reazioni',
+  Plays: 'Riproduzioni',
+  Saves: 'Salvataggi',
+  Replies: 'Risposte',
+  Retweets: 'Repost',
+  Favorites: 'Preferiti',
+  Quotes: 'Citazioni',
+  Bookmarks: 'Segnalibri',
+  Reply: 'Risposte',
+  Quote: 'Citazioni',
+  Retweet: 'Repost',
+  Bookmark: 'Segnalibri',
+  Like: 'Mi piace',
+  Views: 'Visualizzazioni',
+  'Profile views': 'Visite al profilo',
+  Impressions: 'Impressioni',
+  Impression: 'Impressioni',
+  'Unique Impressions': 'Impressioni uniche',
+  Reach: 'Copertura',
+  Clicks: 'Clic',
+  'Outbound Clicks': 'Clic in uscita',
+  Engagement: 'Interazioni',
+  Likes: 'Mi piace',
+  Comments: 'Commenti',
+  Shares: 'Condivisioni',
+  'Total Likes': 'Mi piace totali',
+  Videos: 'Video',
+  Following: 'Seguiti',
+  'Estimated Minutes Watched': 'Minuti di visione stimati',
+  'Average View Duration': 'Durata media di visione',
+  'Average View Percentage': 'Percentuale media di visione',
+  'Subscribers Gained': 'Nuovi iscritti',
+  'Subscribers Lost': 'Iscritti persi',
+};
+function socialMetric(row, provider, days) {
+  const periodTotal =
+    row?.aggregation === 'postsInPeriod' || (provider === 'x' && !!days);
+  const points = Array.isArray(row?.data) ? row.data : [];
+  // Older X responses prepended a synthetic zero to the snapshot.
+  const data = (periodTotal ? points.slice(-1) : points).filter(
+    (p) =>
+      ['string', 'number'].includes(typeof p?.total) &&
+      String(p.total).trim() &&
+      Number.isFinite(Number(p.total)),
+  );
+  if (!data.length) return null;
+  if (data.every((p) => /^\d{4}-\d\d-\d\d$/.test(p.date)))
+    data.sort((a, b) => a.date.localeCompare(b.date));
+  const label = String(row.label);
+  const lifetime = label.startsWith('Public videos · lifetime ');
+  const original = label
+    .replace(/^Public videos · lifetime /, '')
+    .replace(/ \((?:last )?[\d/]+ days(?: available)?\)$/, '');
+  const key = Object.keys(metricsLabels).find(
+    (k) => k.toLowerCase() === original.toLowerCase(),
+  );
+  const ratio =
+    row.unit === 'ratio' ||
+    (provider === 'linkedin-page' && key === 'Engagement');
+  const title =
+    provider === 'facebook' && key === 'Profile views'
+      ? 'Visite alla pagina'
+      : ratio
+        ? 'Tasso di interazione'
+        : key
+          ? metricsLabels[key]
+          : original;
+  const additive = {
+    'tiktok-business': [
+      'Views',
+      'Profile views',
+      'Likes',
+      'Comments',
+      'Shares',
+    ],
+    youtube: [
+      'Views',
+      'Likes',
+      'Comments',
+      'Shares',
+      'Subscribers Gained',
+      'Subscribers Lost',
+      'Estimated Minutes Watched',
+    ],
+    facebook: [
+      'Media views',
+      'Posts Engagement',
+      'Page followers',
+      'Profile views',
+    ],
+    instagram: ['Follower Count'],
+    'instagram-standalone': ['Follower Count'],
+  };
+  const daily = !!days && !lifetime && additive[provider]?.includes(original);
+  const instagramTotal =
+    provider?.startsWith('instagram') &&
+    [
+      'Views',
+      'Likes',
+      'Comments',
+      'Shares',
+      'Saves',
+      'Replies',
+      'Profile views',
+    ].includes(original);
+  const profile = [
+    'Subscribers',
+    'Followers',
+    'Following',
+    'Total Likes',
+    'Videos',
+    'Profile views',
+    'Subscribers Gained',
+    'Subscribers Lost',
+    'Page followers',
+    'Follower Count',
+  ].includes(original);
+  const watch = [
+    'Estimated Minutes Watched',
+    'Average View Duration',
+    'Average View Percentage',
+  ].includes(original);
+  const catalog = lifetime || label === 'Channel lifetime views';
+  const group = !days
+    ? 'publication'
+    : catalog
+      ? 'lifetime'
+      : profile
+        ? 'profile'
+        : watch
+          ? 'watch'
+          : 'visibility';
+  const unit = ratio
+    ? 'ratio'
+    : original === 'Average View Duration'
+      ? 'seconds'
+      : original === 'Average View Percentage'
+        ? 'percent'
+        : original === 'Estimated Minutes Watched'
+          ? 'minutes'
+          : 'count';
+  const value = daily
+    ? data.reduce((sum, d) => sum + Number(d.total), 0)
+    : Number(data.at(-1).total);
+  const [aggregation, caption] = !days
+    ? ['post', 'Dato della pubblicazione']
+    : periodTotal
+      ? ['postsInPeriod', 'Totale sui post pubblicati nel periodo']
+      : catalog
+        ? [
+            'lifetime',
+            lifetime ? 'Video pubblici · dall’inizio' : 'Canale · dall’inizio',
+          ]
+        : daily
+          ? [
+              'sum',
+              `Totale · ${data.length} ${data.length === 1 ? 'giorno' : 'giorni'} su ${days}`,
+            ]
+          : instagramTotal
+            ? ['period', 'Totale nel periodo']
+            : profile
+              ? [
+                  'snapshot',
+                  original === 'Subscribers'
+                    ? 'Attuali · dato arrotondato'
+                    : 'Valore attuale',
+                ]
+              : provider === 'tiktok'
+                ? ['recentVideos', 'Ultimi 20 video al massimo']
+                : [
+                    'latest',
+                    data.length === 1
+                      ? 'Ultima rilevazione'
+                      : `Ultimo giorno disponibile · ${data.length} rilevazioni`,
+                  ];
+  return {
+    label,
+    title,
+    value,
+    caption,
+    group,
+    aggregation,
+    data,
+    original,
+    ratio,
+    unit,
+    firstDate: data[0].date,
+    lastDate: data.at(-1).date,
+    observedAt: row.observedAt || null,
+  };
+}
+if (typeof module !== 'undefined') module.exports = { socialMetric };

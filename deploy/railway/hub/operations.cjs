@@ -95,11 +95,15 @@ function register(
   );
   tool(
     'brandAnalytics',
-    'Read a channel or published post. Null brandId selects an unassigned channel for workspace-wide readers only. Empty data means unavailable. A profile needing reconnection returns 409. Continue with other authorized channels. X postsInPeriod is a single snapshot. LinkedIn engagement uses unit ratio. Facebook profiles use up to 90 completed UTC days.',
+    'Read a channel or published post. Use view overview for grouped channel metrics and daily audience history, recent for 5 published posts per page with 24h and 7d samples (optional format, page, assigned brand only). Omit postId with view. Optional channelVersion from brandChannelList. Null brandId selects an unassigned channel for workspace-wide readers only. Empty data means unavailable. A profile needing reconnection returns 409. Continue with other authorized channels. X postsInPeriod is a single snapshot. LinkedIn engagement uses unit ratio. Facebook profiles use up to 90 completed UTC days.',
     {
       brandId: brandId.nullable(),
       channelId,
       postId: channelId.optional(),
+      view: z.enum(['overview', 'recent']).optional(),
+      channelVersion: z.number().int().nonnegative().optional(),
+      page: z.number().int().min(1).max(100000).optional(),
+      format: z.string().trim().min(1).max(100).optional(),
       days: z.number().int().min(1).max(365),
     },
     'read',
@@ -108,6 +112,20 @@ function register(
         (c) => c.id === a.channelId,
       );
       if (!channel) fail('Canale non associato.', 403);
+      const { socialReport, socialReader } = require('./social.cjs');
+      const reader = socialReader(app, base);
+      if (a.view)
+        return socialReport({
+          db,
+          store,
+          reader,
+          org,
+          channel,
+          input: a,
+          media: available(getAuth(), 'brandMediaList'),
+        });
+      if (a.format || a.page || a.channelVersion !== undefined)
+        fail('Specifica la vista del report social.');
       if (a.postId) {
         if (a.brandId === null)
           fail('Seleziona un brand per i risultati del post.');
@@ -123,17 +141,10 @@ function register(
           select: { id: true },
         });
         if (!post) fail('Post non trovato.', 404);
-        return service('posts/posts', 'PostsService').checkPostAnalytics(
-          org,
-          a.postId,
-          a.days,
-        );
+        return reader.post(org, a.postId, a.days);
       }
       if (channel.refreshNeeded) fail('Ricollega il canale.', 409);
-      return service(
-        'integrations/integration',
-        'IntegrationService',
-      ).checkAnalytics({ id: org }, a.channelId, String(a.days));
+      return reader.channel(org, a.channelId, a.days);
     },
   );
   tool(

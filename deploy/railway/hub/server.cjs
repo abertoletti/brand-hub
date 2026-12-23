@@ -19,6 +19,7 @@ async function mountHub(app) {
   await require('./trash.cjs').initialize(db);
   await fs.mkdir(uploadDir,{recursive:true});
   const store=createStore(db,sharp,uploadDir);
+  await require('./social-history.cjs').startHistory({db,store},require('./social.cjs').socialReader(app,base));
   const {list,get,save,asset,artwork,channels:readChannels,createBrand,updateBrand,uploadAsset,saveContent}=store;
   const router=express.Router();
   router.use((req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');res.setHeader('Cache-Control','no-store');next();});

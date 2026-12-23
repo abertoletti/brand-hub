@@ -249,14 +249,10 @@ function routes({ router, db, store, app, base, wrap }) {
         select: { id: true, integrationId: true },
       });
       if (!post) fail('Pubblicazione non disponibile.', 404);
-      const { PostsService } = require(
-        base +
-          '/libraries/nestjs-libraries/src/database/prisma/posts/posts.service.js',
-      );
       try {
-        const data = await app
-          .get(PostsService, { strict: false })
-          .checkPostAnalytics(org, post.id, 30);
+        const data = await require('./social.cjs')
+          .socialReader(app, base)
+          .post(org, post.id);
         res.json(Array.isArray(data) ? data : []);
       } catch {
         fail('Risultati non disponibili per questa pubblicazione.', 502);
@@ -284,14 +280,44 @@ function routes({ router, db, store, app, base, wrap }) {
       // An archived channel keeps its login, so its results stay readable.
       if (!channel || channel.refreshNeeded)
         fail('Canale non disponibile.', 404);
-      const { IntegrationService } = require(
-        base +
-          '/libraries/nestjs-libraries/src/database/prisma/integrations/integration.service.js',
-      );
+      const { socialReader, socialReport } = require('./social.cjs');
+      const reader = socialReader(app, base);
+      if (req.query.view !== undefined) {
+        const { view, format, page, channelVersion } = req.query;
+        if (
+          !brandId ||
+          !['overview', 'recent'].includes(view) ||
+          (format !== undefined &&
+            (typeof format !== 'string' ||
+              !format.trim() ||
+              format.length > 100))
+        )
+          fail('Verifica i filtri del report social.');
+        const input = {
+          view,
+          format: format?.trim(),
+          days,
+          brandId: brandId === 'unassigned' ? null : brandId,
+          channelId: channel.id,
+          page: page === undefined ? undefined : pageNumber(page),
+          channelVersion:
+            channelVersion === undefined ? undefined : Number(channelVersion),
+        };
+        res.json(
+          await socialReport({
+            db,
+            store,
+            reader,
+            org: req.org.id,
+            channel,
+            input,
+            media: true,
+          }),
+        );
+        return;
+      }
       try {
-        const rows = await app
-          .get(IntegrationService, { strict: false })
-          .checkAnalytics(req.org, channel.id, String(days));
+        const rows = await reader.channel(req.org.id, channel.id, days);
         res.json(rows);
       } catch {
         fail('Metriche non disponibili per questo canale.', 502);

@@ -59,6 +59,8 @@ brandhub links list --brand ID [--stale]
 brandhub links detach LINK:VERSION --posts ID,ID --brand ID (--dry-run | --confirm)
 brandhub calendar --brand ID|unassigned [--month YYYY-MM | --from ISO --to ISO]
   --month uses local time (e.g. TZ=Europe/Rome). The end is exclusive.
+brandhub analytics --brand ID --channel ID --view overview|recent [--days N] [--channel-version N]
+  For recent add [--format Reel] [--page N] to read 5 posts with 24h and 7d measurements.
 brandhub analytics --brand ID|unassigned [--channel ID] [--post ID] [--days 7|30|60|90]
   Social metrics. Available dates and lifetime values depend on the provider.
   Without --channel, profiles needing reconnection return refreshNeeded: true
@@ -1091,8 +1093,10 @@ async function main(argv) {
           channelId: c.id,
           days,
           postId: opts.post,
+          view: opts.view, page, format: opts.format,
+          channelVersion: opts['channel-version'] === undefined ? undefined : Number(opts['channel-version']),
         });
-        results.push({ channel: c.id, metrics });
+        results.push(opts.view ? { channel: c.id, report:metrics } : { channel: c.id, metrics });
       } catch (error) {
         // A connection can expire after brandChannelList. Preserve all other
         // errors, including access changes and explicit single-channel reads.
