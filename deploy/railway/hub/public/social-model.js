@@ -66,14 +66,11 @@ function socialMetric(row, provider, days) {
   const ratio =
     row.unit === 'ratio' ||
     (provider === 'linkedin-page' && key === 'Engagement');
-  const title =
-    provider === 'facebook' && key === 'Profile views'
-      ? 'Visite alla pagina'
-      : ratio
-        ? 'Tasso di interazione'
-        : key
-          ? metricsLabels[key]
-          : original;
+  let title = key ? metricsLabels[key] : original;
+  if (ratio) title = 'Tasso di interazione';
+  if (provider === 'facebook' && key === 'Profile views')
+    title = 'Visite alla pagina';
+  if (provider === 'facebook' && key === 'Impressions') title = 'Copertura';
   const additive = {
     'tiktok-business': [
       'Views',
@@ -151,37 +148,38 @@ function socialMetric(row, provider, days) {
   const value = daily
     ? data.reduce((sum, d) => sum + Number(d.total), 0)
     : Number(data.at(-1).total);
-  const [aggregation, caption] = !days
-    ? ['post', 'Dato della pubblicazione']
-    : periodTotal
-      ? ['postsInPeriod', 'Totale sui post pubblicati nel periodo']
-      : catalog
-        ? [
-            'lifetime',
-            lifetime ? 'Video pubblici · dall’inizio' : 'Canale · dall’inizio',
-          ]
-        : daily
-          ? [
-              'sum',
-              `Totale · ${data.length} ${data.length === 1 ? 'giorno' : 'giorni'} su ${days}`,
-            ]
-          : instagramTotal
-            ? ['period', 'Totale nel periodo']
-            : profile
-              ? [
-                  'snapshot',
-                  original === 'Subscribers'
-                    ? 'Attuali · dato arrotondato'
-                    : 'Valore attuale',
-                ]
-              : provider === 'tiktok'
-                ? ['recentVideos', 'Ultimi 20 video al massimo']
-                : [
-                    'latest',
-                    data.length === 1
-                      ? 'Ultima rilevazione'
-                      : `Ultimo giorno disponibile · ${data.length} rilevazioni`,
-                  ];
+  function describe() {
+    if (!days) return ['post', 'Dato della pubblicazione'];
+    if (periodTotal)
+      return ['postsInPeriod', 'Totale sui post pubblicati nel periodo'];
+    if (catalog)
+      return [
+        'lifetime',
+        lifetime ? 'Video pubblici · dall’inizio' : 'Canale · dall’inizio',
+      ];
+    if (daily)
+      return [
+        'sum',
+        `Totale · ${data.length} ${data.length === 1 ? 'giorno' : 'giorni'} su ${days}`,
+      ];
+    if (instagramTotal) return ['period', 'Totale nel periodo'];
+    if (profile)
+      return [
+        'snapshot',
+        original === 'Subscribers'
+          ? 'Attuali · dato arrotondato'
+          : 'Valore attuale',
+      ];
+    if (provider === 'tiktok')
+      return ['recentVideos', 'Ultimi 20 video al massimo'];
+    return [
+      'latest',
+      data.length === 1
+        ? 'Ultima rilevazione'
+        : `Ultimo valore · ${data.length} rilevazioni`,
+    ];
+  }
+  const [aggregation, caption] = describe();
   return {
     label,
     title,
@@ -189,6 +187,7 @@ function socialMetric(row, provider, days) {
     caption,
     group,
     aggregation,
+    coverage: daily ? { reportedDays: data.length, requestedDays: days } : null,
     data,
     original,
     ratio,

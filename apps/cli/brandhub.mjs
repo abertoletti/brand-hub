@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { text as readText } from 'node:stream/consumers';
 
-export const version = '1.8.0';
+export const version = '1.9.0';
 const help = `Brand Hub CLI ${version} · Node 22.12+
 brandhub auth login --url https://HOST --key-file PATH
 brandhub status | tools [TOOL] | call TOOL [JSON | @file.json | @-]
@@ -1093,10 +1093,12 @@ async function main(argv) {
           channelId: c.id,
           days,
           postId: opts.post,
-          view: opts.view, page, format: opts.format,
+          view: opts.view,
+          page,
+          format: opts.format,
           channelVersion: opts['channel-version'] === undefined ? undefined : Number(opts['channel-version']),
         });
-        results.push(opts.view ? { channel: c.id, report:metrics } : { channel: c.id, metrics });
+        results.push(opts.view ? { channel: c.id, report: metrics } : { channel: c.id, metrics });
       } catch (error) {
         // A connection can expire after brandChannelList. Preserve all other
         // errors, including access changes and explicit single-channel reads.

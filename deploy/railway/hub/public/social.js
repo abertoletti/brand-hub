@@ -104,6 +104,33 @@ function socialOverview(body, report, provider, days, selection) {
     (Array.isArray(report)
       ? report.map((r) => socialMetric(r, provider, days)).filter(Boolean)
       : []);
+  const ordered = [
+    'Followers',
+    'Subscribers',
+    'Profile views',
+    'Views',
+    'Media views',
+  ];
+  const rank = (m) =>
+    ordered.includes(m.original) ? ordered.indexOf(m.original) : ordered.length;
+  metrics.sort((a, b) => rank(a) - rank(b));
+  const saved = report.audience || [];
+  const counter = provider === 'youtube' ? 'Subscribers' : 'Followers';
+  if (!metrics.some((m) => m.original === counter) && saved.length) {
+    const historical = socialMetric(
+      {
+        label: counter,
+        data: saved.map((s) => ({ date: s.slot, total: s.counters[counter] })),
+      },
+      provider,
+      days,
+    );
+    if (historical) {
+      historical.caption =
+        'Ultima rilevazione · ' + webDate(historical.lastDate);
+      metrics.unshift(historical);
+    }
+  }
   if (!metrics.length) {
     body.innerHTML =
       '<p>Nessuna metrica disponibile per il canale nel periodo.</p>';
@@ -113,7 +140,7 @@ function socialOverview(body, report, provider, days, selection) {
     ['Followers', 'Subscribers'].includes(m.original),
   );
   if (audience) {
-    const points = (report.audience || []).flatMap((s) =>
+    const points = saved.flatMap((s) =>
       s.counters[audience.original] == null
         ? []
         : [{ date: s.slot, total: s.counters[audience.original] }],
@@ -154,6 +181,24 @@ function socialOverview(body, report, provider, days, selection) {
       : provider === 'tiktok'
         ? 'Video recenti'
         : 'Visibilità dei contenuti';
+  const profileFields =
+    provider === 'youtube'
+      ? ['Subscribers']
+      : [
+            'facebook',
+            'instagram',
+            'instagram-standalone',
+            'tiktok-business',
+          ].includes(provider)
+        ? ['Followers', 'Profile views']
+        : [];
+  const missing = profileFields
+    .filter((label) => !metrics.some((m) => m.original === label))
+    .map((label) =>
+      provider === 'facebook' && label === 'Profile views'
+        ? 'Visite alla pagina'
+        : metricsLabels[label],
+    );
   const profile = group(
     'profile',
     provider === 'facebook' ? 'Pagina e pubblico' : 'Profilo e pubblico',
@@ -169,6 +214,9 @@ function socialOverview(body, report, provider, days, selection) {
   body.innerHTML =
     stamp +
     profile +
+    (missing.length
+      ? `<p class="social-note">${missing.join(' · ')} — dati non disponibili per questo account.</p>`
+      : '') +
     group('visibility', activity, range) +
     group('lifetime', 'Visualizzazioni e interazioni complessive') +
     (watch
@@ -257,7 +305,7 @@ function socialPanel(el, { b, channels }) {
           .querySelector('[aria-pressed="true"]')
           .focus({ preventScroll: true });
       };
-    body.innerHTML = `<div data-overview><p class="small">Lettura del canale…</p></div>${b ? '<section class="social-recent"><h3>Ultime pubblicazioni</h3><div data-recent></div></section>' : ''}`;
+    body.innerHTML = `<div data-overview><p class="small">Lettura del canale…</p></div>${b ? '<section class="social-recent" tabindex="-1"><h3>Ultime pubblicazioni</h3><div data-recent></div></section>' : ''}`;
     const overview = body.querySelector('[data-overview]');
     const windowDays = days;
     const read = (view, extra = {}) => {
@@ -269,8 +317,19 @@ function socialPanel(el, { b, channels }) {
       });
       return api(`/analytics/${encodeURIComponent(c.id)}?${query}`);
     };
-    if (b)
+    if (b) {
+      const shortcut = document.createElement('button');
+      shortcut.type = 'button';
+      shortcut.className = 'text-link social-jump';
+      shortcut.textContent = 'Vai alle ultime pubblicazioni ↓';
+      shortcut.onclick = () => {
+        const section = body.querySelector('.social-recent');
+        section.focus({ preventScroll: true });
+        section.scrollIntoView({ block: 'start' });
+      };
+      body.prepend(shortcut);
       recentSocial(body.querySelector('[data-recent]'), read, c, b, windowDays);
+    }
     async function summary() {
       try {
         const report = await read('overview');
@@ -319,7 +378,7 @@ function recentSocial(box, read, channel, brand, days) {
     'Saves',
     'Clicks',
   ];
-  const when = { now: 'Attuali', 24: 'Dopo 24 ore', 168: 'Dopo 7 giorni' };
+  const when = { now: 'Attuali', h24: 'Dopo 24 ore', h168: 'Dopo 7 giorni' };
   const provider = channel.providerIdentifier;
   const unavailable = {
     pending: 'In attesa',
@@ -330,7 +389,7 @@ function recentSocial(box, read, channel, brand, days) {
   function values(post) {
     if (age === 'now')
       return { metrics: post.metrics, stamp: post.readAt, state: post.state };
-    const sample = post.history.find((s) => s.hours === Number(age));
+    const sample = post.history.find((s) => s.hours === Number(age.slice(1)));
     const metrics = Object.entries(sample.counters || {})
       .map(([label, total]) =>
         socialMetric({ label, data: [{ total }] }, provider),
@@ -374,7 +433,7 @@ function recentSocial(box, read, channel, brand, days) {
           ? columns
               .map((k) => {
                 const m = metrics.find((m) => m.label === k);
-                return `<div class="social-count"><small>${esc(metricsLabels[k])}</small><strong>${m ? socialNumber(m.value, m.ratio, m.unit) : '—'}</strong></div>`;
+                return `<div class="social-count"><small>${esc(m?.title || metricsLabels[k])}</small><strong>${m ? socialNumber(m.value, m.ratio, m.unit) : '—'}</strong></div>`;
               })
               .join('')
           : `<small class="social-empty">${unavailable[status] || 'Dati non disponibili'}</small>`
@@ -398,7 +457,7 @@ function recentSocial(box, read, channel, brand, days) {
       report.metricWindow === 'sincePublication'
         ? 'Contatori dalla pubblicazione'
         : 'Dati del social con finestra richiesta di 30 giorni';
-    box.innerHTML = `<p class="social-note">Uscite degli ultimi ${days} giorni in Brand Hub · ${scope}. Le rilevazioni storiche iniziano dall’attivazione della raccolta.</p>
+    box.innerHTML = `<p class="social-note">Uscite degli ultimi ${days} giorni in Brand Hub · ${scope}. ${age === 'now' ? 'I valori possono includere le attività di oggi.' : 'Prima lettura entro due ore dalla scadenza. Apri i dettagli per vedere l’orario effettivo.'}</p>
       <div class="section-top social-filters">
       <label>Formato <select>${['', ...report.formats].map((f) => `<option value="${esc(f)}" ${format === f ? 'selected' : ''}>${esc(f || 'Tutti')}</option>`).join('')}</select></label>
       ${switcher(when, age)}

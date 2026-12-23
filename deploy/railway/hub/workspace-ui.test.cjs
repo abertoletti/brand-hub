@@ -875,9 +875,9 @@ test('Social keeps recent counters separate from closed days, even when a slower
   assert.equal($('.social-post a'), null);
   assert.equal($('.social-post script'), null);
   assert.match($('[data-overview]').textContent, /01\/03\/2026/);
-  $('.social-filters [data-switch="24"]').click();
+  $('.social-filters [data-switch="h24"]').click();
   assert.equal($('.social-count strong').textContent, '0');
-  $('.social-filters [data-switch="168"]').click();
+  $('.social-filters [data-switch="h168"]').click();
   assert.match($('.social-post').textContent, /In attesa/);
   const filter = $('.social-filters select');
   filter.value = 'Short';

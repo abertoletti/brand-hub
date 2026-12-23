@@ -18,6 +18,22 @@ function checkpoint(published, hours, now) {
   const lag = now - new Date(published).getTime() - hours * hour;
   return lag < 0 ? 'pending' : lag < 2 * hour ? 'due' : 'missed';
 }
+// A stalled provider must not stop other channels from reaching their slot.
+async function boundedRead(read, timeout = 30000) {
+  let timer;
+  try {
+    return await Promise.race([
+      read(),
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve([]), timeout);
+      }),
+    ]);
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
 function createHistory(db, store, reader, clock = Date.now) {
   const initialize = () =>
     db.$executeRawUnsafe(`
@@ -93,7 +109,7 @@ function createHistory(db, store, reader, clock = Date.now) {
         recorded.some((s) => s.postId === post.id && s.slot === String(h))
       )
         continue;
-      const rows = await reader.post(org, post.id).catch(() => []);
+      const rows = await boundedRead(() => reader.post(org, post.id));
       const at = clock();
       if (!Array.isArray(rows) || checkpoint(post.publishDate, h, at) !== 'due')
         continue;
@@ -110,7 +126,7 @@ function createHistory(db, store, reader, clock = Date.now) {
       recorded.some((s) => !s.postId && s.slot === utcDay(now))
     )
       return;
-    const rows = await reader.channel(org, id, 30);
+    const rows = await boundedRead(() => reader.channel(org, id, 30));
     const audience = rows?.find((r) =>
       ['Followers', 'Subscribers'].includes(r.label),
     );
@@ -174,6 +190,7 @@ async function startHistory({ db, store }, reader) {
 }
 module.exports = {
   createHistory,
+  boundedRead,
   startHistory,
   checkpoint,
   milestones,

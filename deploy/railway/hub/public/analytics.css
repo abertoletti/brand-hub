@@ -156,7 +156,7 @@
   padding: 18px 0 22px;
 }
 .ga-toolbar label,
-.social-tools label {
+.social-filters label {
   display: flex;
   gap: 10px;
   align-items: center;
@@ -165,7 +165,7 @@
   font-weight: 600;
 }
 .ga-toolbar select,
-.social-tools select {
+.social-filters select {
   font: inherit;
   font-size: 16px;
   font-weight: 450;
@@ -314,7 +314,7 @@
   .ga-toolbar label,
   .social-tools > *,
   .ga-toolbar select,
-  .social-tools select {
+  .social-filters select {
     width: 100%;
   }
   .report-tabs a {
@@ -322,7 +322,7 @@
     padding-inline: 6px;
   }
   .ga-toolbar label,
-  .social-tools label {
+  .social-filters label {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 4px;
@@ -613,6 +613,13 @@
 }
 .social-tools {
   margin-bottom: 18px;
+}
+.social-jump {
+  display: block;
+  margin-bottom: 8px;
+}
+.social-recent {
+  scroll-margin-top: 20px;
 }
 .social-note {
   margin: 6px 0 14px;

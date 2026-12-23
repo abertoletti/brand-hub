@@ -4,6 +4,7 @@ const { socialMetric } = require('./public/social-model.js');
 const { mediaKind } = require('./public/plan-model.js');
 const {
   createHistory,
+  boundedRead,
   milestones,
   checkpoint,
   day,
@@ -125,36 +126,40 @@ async function recent({
     }),
     history.samples(org, brandId, channel.id, ids),
   ]);
-  const publications = [];
-  for (const p of selected) {
-    const post = details.find((d) => d.id === p.postId);
-    if (!post) continue;
-    const rows = await reader.post(org, p.postId).catch(() => []);
-    const metrics = (Array.isArray(rows) ? rows : [])
-      .map((r) => socialMetric(r, channel.providerIdentifier))
-      .filter(Boolean);
-    publications.push({
-      ...p,
-      title: (post.title || post.content || '').slice(0, 120),
-      url: post.releaseURL,
-      state: metrics.length ? 'available' : 'unavailable',
-      readAt: new Date(),
-      metrics,
-      history: milestones.map((hours) => {
-        const sample = saved.find(
-          (s) => s.postId === p.postId && s.slot === String(hours),
-        );
-        return sample
-          ? {
-              hours,
-              state: 'measured',
-              observedAt: sample.observedAt,
-              counters: sample.counters,
-            }
-          : { hours, state: checkpoint(p.publishedAt, hours, now) };
+  // At most five publications per page. Preserve chronological order even
+  // if one post is slower or its provider returns no data.
+  const publications = await Promise.all(
+    selected
+      .filter((p) => details.some((d) => d.id === p.postId))
+      .map(async (p) => {
+        const post = details.find((d) => d.id === p.postId);
+        const rows = await boundedRead(() => reader.post(org, p.postId), 20000);
+        const metrics = (Array.isArray(rows) ? rows : [])
+          .map((r) => socialMetric(r, channel.providerIdentifier))
+          .filter(Boolean);
+        return {
+          ...p,
+          title: (post.title || post.content || '').slice(0, 120),
+          url: post.releaseURL,
+          state: metrics.length ? 'available' : 'unavailable',
+          readAt: new Date(),
+          metrics,
+          history: milestones.map((hours) => {
+            const sample = saved.find(
+              (s) => s.postId === p.postId && s.slot === String(hours),
+            );
+            return sample
+              ? {
+                  hours,
+                  state: 'measured',
+                  observedAt: sample.observedAt,
+                  counters: sample.counters,
+                }
+              : { hours, state: checkpoint(p.publishedAt, hours, now) };
+          }),
+        };
       }),
-    });
-  }
+  );
   return {
     from,
     to: new Date(now),
@@ -220,7 +225,7 @@ async function socialReport({
     };
   const since = utcDay(now - days * day);
   const [rows, audience] = await Promise.all([
-    reader.channel(org, channelId, days),
+    boundedRead(() => reader.channel(org, channelId, days)),
     history.samples(org, brandId, channelId, [''], Date.parse(since)),
   ]);
   const metrics = (Array.isArray(rows) ? rows : [])
@@ -229,13 +234,18 @@ async function socialReport({
   const current = metrics.find((m) =>
     ['Subscribers', 'Followers'].includes(m.original),
   );
-  const baseline = audience.find((s) => s.slot === since);
+  // The clock can move between requests. A previously cached value may
+  // belong to yesterday, so compare against the day of the actual reading.
+  const currentDay = current?.observedAt ? Date.parse(current.observedAt) : now;
+  const baselineDay = utcDay(currentDay - days * day);
+  const baseline = audience.find((s) => s.slot === baselineDay);
   const initial = baseline?.counters[current?.original];
   return {
     ...meta,
     metrics,
     audience,
     audienceChange: Number.isFinite(initial) ? current.value - initial : null,
+    audienceBaseline: Number.isFinite(initial) ? baseline.observedAt : null,
     timeZone:
       provider === 'youtube'
         ? 'America/Los_Angeles'

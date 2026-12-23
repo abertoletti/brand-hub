@@ -89,3 +89,27 @@ test('daily averages and reach are never added. Missed milestones are not recons
   assert.equal(checkpoint(0, 24, day), 'due');
   assert.equal(checkpoint(0, 24, day + 7200000), 'missed');
 });
+
+test('a provider timeout is unavailable and daily audience change requires the correct baseline', async () => {
+  const { boundedRead } = require('./social-history.cjs');
+  assert.deepEqual(await boundedRead(() => new Promise(() => {}), 10), []);
+  const baseline = {
+    slot: '2026-03-01',
+    observedAt: new Date('2026-03-01T04:30Z'),
+    counters: { Subscribers: 9 },
+  };
+  const run = (audience) =>
+    socialReport({
+      db: { $queryRawUnsafe: async () => audience },
+      org: 'o',
+      channel: { id: 'c', providerIdentifier: 'youtube' },
+      reader: { channel: async () => [points('Subscribers', [10])] },
+      input: { brandId: 'b', channelId: 'c', days: 7, view: 'overview' },
+      now: Date.parse('2026-03-08T12:00Z'),
+    });
+  assert.equal((await run([baseline])).audienceChange, 1);
+  assert.equal(
+    (await run([{ ...baseline, slot: '2026-03-02' }])).audienceChange,
+    null,
+  );
+});
