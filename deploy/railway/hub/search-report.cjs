@@ -286,4 +286,4 @@ async function report(query, a, now = new Date()) {
     },
   };
 }
-module.exports = { inputs, report, windows, shift };
+module.exports = { inputs, report, windows, shift, metrics };

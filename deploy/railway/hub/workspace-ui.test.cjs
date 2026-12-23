@@ -562,7 +562,7 @@ test('X post counters are snapshots, including cached responses with a synthetic
   assert.equal(items.length, 2);
   assert.match(
     items[0].textContent,
-    /Impressioni.*Totale sui post pubblicati nel periodo/,
+    /Impressioni.*Post usciti · 22 nov.*22 dic 2026/,
   );
   assert.equal(
     items[0].querySelector('strong').textContent,

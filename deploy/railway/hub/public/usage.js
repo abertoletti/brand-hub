@@ -31,6 +31,8 @@ const featureNames = {
   os_update: 'Aggiornamento sistema',
 };
 const reportMemory = new WeakMap();
+// The open event belongs to one brand panel and survives a filter change.
+const eventMemory = new WeakMap();
 function featureLabel(key) {
   return Object.hasOwn(featureNames, key)
     ? featureNames[key]
@@ -181,7 +183,26 @@ function productTrend(box, d, measure, mode, segment) {
     series: sets,
   });
 }
-function activityView(box, d) {
+// Google omits rows without data. Name the platform where they are missing and
+// never show the gap as a zero.
+function eventCoverage(d, eventName) {
+  const name = esc(featureLabel(eventName));
+  const platforms = [...new Set(d.selectedStreams.map((s) => s.platform))];
+  const list = (keys) => keys.map((p) => gaPlatforms[p]).join(', ');
+  const note = (text) => `<div class="data-note" role="status">${text}</div>`;
+  if (d.totals.current?.eventCount == null)
+    return note(
+      `Nessuna misurazione di «${name}» su ${list(platforms)} nel periodo ${rangeLabel(d.dates.current)} con questi filtri. GA4 non ha restituito dati: l’evento può non essere previsto in questa versione, non essere stato usato o essere nascosto dalle soglie di privacy. Non equivale a zero.`,
+    );
+  const missing = platforms.filter(
+    (p) =>
+      d.rows.find((r) => r.keys.platform === p)?.current?.eventCount == null,
+  );
+  return missing.length
+    ? note(`Nessuna misurazione dell’evento su ${list(missing)} nel periodo.`)
+    : '';
+}
+function activityView(box, d, feature) {
   const windows = d.activeWindows;
   const measures = d.filters.eventName
     ? ['activeUsers', 'totalUsers', 'eventCount']
@@ -214,7 +235,19 @@ function activityView(box, d) {
         extra: k === 'activeUsers' ? periods : '',
       }),
     )
-    .join('')}</div>
+    .join('')}${
+    feature?.current?.activeShare != null
+      ? metricCard({
+          label: gaMeasures.activeShare,
+          description:
+            'Utenti attivi che hanno generato l’evento / utenti attivi nel periodo filtrato.',
+          value: feature.current.activeShare,
+          before: feature.previous?.activeShare,
+          dates: d.dates,
+          kind: 'ctr',
+        })
+      : ''
+  }</div>
   <div data-series></div>
   <details class="report-breakdown"><summary>Dati per piattaforma</summary>
  ${productTable(
@@ -264,7 +297,7 @@ function eventView(box, d, drill, rerank) {
       rows.map((r, i) => {
         const name = r.keys.eventName;
         return gaRow(
-          `<button type="button" class="text-link" data-event="${i}">${esc(featureLabel(name))}</button>`,
+          `<button type="button" class="text-link" data-event="${i}" data-name="${esc(name)}">${esc(featureLabel(name))}</button>`,
           r,
           ['totalUsers', 'eventCount', 'activeShare'],
           d.dates,
@@ -615,36 +648,57 @@ async function productPanel(el, brandId, page) {
         liveView(box, d);
         find('[data-refresh]').onclick = () => load(0, true);
       } else if (group === 'usage') activityView(box, d);
-      else if (group === 'features')
-        eventView(
-          box,
-          d,
-          async function drill(eventName, target) {
-            const n = ++detailId;
-            target.innerHTML = reportSkeleton('usage', {
-              label: featureLabel(eventName),
-              count: 3,
-            });
+      else if (group === 'features') {
+        const mark = (eventName) => {
+          for (const b of box.querySelectorAll('[data-event]'))
+            b.setAttribute(
+              'aria-pressed',
+              String(b.dataset.name === eventName),
+            );
+        };
+        async function drill(eventName, target, restored = false) {
+          const n = ++detailId;
+          eventMemory.set(parent, eventName);
+          mark(eventName);
+          target.innerHTML = reportSkeleton('usage', {
+            label: featureLabel(eventName),
+            count: 3,
+          });
+          if (!restored) target.scrollIntoView?.({ block: 'nearest' });
+          try {
+            const detail = await request('usage', { eventName });
+            if (!target.isConnected || detailId !== n) return;
+            target.innerHTML = `<div class="report-tools"><h3>${esc(featureLabel(eventName))}</h3><button type="button" class="text-link" data-close-event>Chiudi dettaglio</button></div>${reportNotes(detail)}${eventCoverage(detail, eventName)}<div></div>`;
+            if (detail.totals.current?.eventCount != null)
+              activityView(
+                target.lastElementChild,
+                detail,
+                d.rows.find((r) => r.keys.eventName === eventName),
+              );
+            target.querySelector('[data-close-event]').onclick = () => {
+              eventMemory.delete(parent);
+              mark();
+              target.replaceChildren();
+              box
+                .querySelector('[data-event],[data-kind]')
+                .focus({ preventScroll: true });
+            };
+            if (restored) return;
+            target.tabIndex = -1;
+            target.focus({ preventScroll: true });
             target.scrollIntoView?.({ block: 'nearest' });
-            try {
-              const detail = await request('usage', { eventName });
-              if (!target.isConnected || detailId !== n) return;
-              target.innerHTML = `<h3>${esc(featureLabel(eventName))}</h3>${reportNotes(detail)}<div></div>`;
-              activityView(target.lastElementChild, detail);
-              target.tabIndex = -1;
-              target.focus({ preventScroll: true });
-              target.scrollIntoView?.({ block: 'nearest' });
-            } catch (e) {
-              if (detailId === n)
-                showError(target, e, () => drill(eventName, target));
-            }
-          },
-          (params) => {
-            Object.assign(ranking, params);
-            load();
-          },
-        );
-      else reportBreakdown(box, d);
+          } catch (e) {
+            if (detailId === n && target.isConnected)
+              showError(target, e, () => drill(eventName, target));
+          }
+        }
+        eventView(box, d, drill, (params) => {
+          Object.assign(ranking, params);
+          load();
+        });
+        const selected = eventMemory.get(parent);
+        if (selected) drill(selected, box.querySelector('[data-drill]'), true);
+      } else reportBreakdown(box, d);
       const pager = find('[data-pager]');
       for (const [k, text] of [
         ['previousOffset', '← Precedenti'],
@@ -999,7 +1053,7 @@ function growthPanel(el, { id: brandId, b, channels }) {
             ? m.value - d.audienceChange
             : null,
           'social',
-          m ? m.title + ' · ' + m.caption : 'Metrica non disponibile',
+          m ? m.title + ' · ' + socialPeriod(m) : 'Metrica non disponibile',
         );
       },
     );

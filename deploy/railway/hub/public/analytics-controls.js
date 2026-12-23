@@ -397,7 +397,7 @@ function reportChart(
             dots[j].style.left = x(index) / 6 + '%';
             dots[j].style.top = y(p.value) / 1.1 + '%';
           }
-          return `<span class="line-${j}">${esc(sameDate ? s.label : date(p?.date))} <b>${p?.value == null ? '—' : esc(format(p.value))}</b></span>`;
+          return `<span class="line-${j}">${esc(sameDate ? s.label : date(p?.date))} <b>${p?.value == null ? '—' : esc(format(p.value))}</b>${p?.detail ? ` <small>${esc(p.detail)}</small>` : ''}</span>`;
         })
         .join(' ');
     zone.setAttribute('aria-valuenow', index + 1);

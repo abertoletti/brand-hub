@@ -101,6 +101,20 @@ test('Web dashboard pivots between query and page while keeping period and count
   $('form').reset();
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(requests.at(-1), { brandId: 'one', version: 4 });
+  // Sorting the table keeps the metric, scale and selected day of the chart.
+  $('[data-measure="ctr"]').click();
+  const chart = $('.trend-hit');
+  chart.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Home' }));
+  const reading = chart.getAttribute('aria-valuetext');
+  const scale = $('.web-chart small').textContent;
+  const sort = $('[name="sort"]');
+  sort.value = 'impressions';
+  sort.dispatchEvent(new w.Event('change'));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(requests.at(-1).sort, 'impressions');
+  assert.equal($('.trend-hit'), chart);
+  assert.equal(chart.getAttribute('aria-valuetext'), reading);
+  assert.equal($('.web-chart small').textContent, scale);
 });
 
 test('SEO grouping, sort, paging and retry only replace the rows of the applied report', async (t) => {
@@ -530,6 +544,56 @@ test('SEO CTR uses one fractional scale for both periods, with zero and missing 
   assert.equal(render([0], []), '1%');
   assert.doesNotMatch(el.innerHTML, /NaN|Infinity/);
   assert.equal(render([1], []), '100%');
+});
+
+test('the CTR reading gives clicks and impressions, with 0/0 unavailable, and survives a table change', (t) => {
+  const w = insightWindow(t);
+  const el = w.document.querySelector('#view');
+  const { metrics } = require('./search-report.cjs');
+  const day = (date, clicks, impressions) => ({
+    date,
+    metrics: metrics({ clicks, impressions }),
+  });
+  w.webChart(
+    el,
+    {
+      dates: {
+        current: { startDate: '2026-03-04', endDate: '2026-03-06' },
+        previous: { startDate: '2026-03-01', endDate: '2026-03-03' },
+      },
+      trend: {
+        current: [
+          day('2026-03-04', 1, 100),
+          day('2026-03-05', 0, 100),
+          day('2026-03-06', 0, 0),
+        ],
+        previous: [
+          day('2026-03-01', 2, 100),
+          day('2026-03-02', 1, 50),
+          { date: '2026-03-03', metrics: null },
+        ],
+      },
+    },
+    'ctr',
+    true,
+  );
+  const slider = el.querySelector('[role=slider]');
+  const read = (key) => {
+    slider.dispatchEvent(new w.KeyboardEvent('keydown', { key }));
+    return slider.getAttribute('aria-valuetext');
+  };
+  assert.match(
+    read('Home'),
+    /04\/03\/2026 1% 1 clic · 100 impressioni.*01\/03\/2026 2% 2 clic · 100 impressioni/,
+  );
+  assert.match(read('ArrowRight'), /05\/03\/2026 0% 0 clic · 100 impressioni/);
+  assert.match(
+    read('End'),
+    /06\/03\/2026 — CTR non disponibile · 0 clic · 0 impressioni.*03\/03\/2026 —$/,
+  );
+  slider.getBoundingClientRect = () => ({ left: 0, width: 200 });
+  slider.onpointerdown({ clientX: 0, pointerType: 'touch' });
+  assert.match(slider.getAttribute('aria-valuetext'), /1 clic · 100/);
 });
 
 test('GA4 setup uses the server defaults. The switch draft can be undone and sends reviewed IDs once', async (t) => {
