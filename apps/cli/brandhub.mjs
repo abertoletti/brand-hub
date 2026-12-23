@@ -7,10 +7,12 @@ import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { text as readText } from 'node:stream/consumers';
 
-export const version = '1.7.0';
+export const version = '1.8.0';
 const help = `Brand Hub CLI ${version} · Node 22.12+
 brandhub auth login --url https://HOST --key-file PATH
 brandhub status | tools [TOOL] | call TOOL [JSON | @file.json | @-]
+brandhub access list | access update --file policy.json --confirm
+  Requires explicit delegation. Use the full policy, keyId and current revision.
 brandhub brands list | get ID | create NAME | update ID --tone TEXT [--version N]
 brandhub brands archive ID --version N (--dry-run | --confirm)
 brandhub channels list | assign CHANNEL --brand ID --from ID_OR_null
@@ -117,6 +119,10 @@ brandhub profiles evidence PLAN --brand ID --item ITEM --observed ISO --note TEX
 brandhub profiles kit PLAN --brand ID [--all] [--output DIR]
 brandhub profiles drift --brand ID [--channels ID,ID] [--cached] [--allow-paid ID,ID]
  --allow-paid authorizes charged X requests for the listed accounts, for that command only.
+One agent key works for CLI and direct MCP. The owner sets its brands and permissions in Brand Hub.
+Use brandhub status for keyId, revision, permissions, transfers and allowed tools.
+Check the exact tool before writing. A write flag can mean SEO goals alone.
+For example, brandhub tools brandStoreReport checks access to saved store reports.
 Use --file - for JSON on stdin. Check the schema with brandhub tools TOOL.
 Preparing a post never saves it. Keep editionId and editionVersion for an episode.
 BRANDHUB_URL and BRANDHUB_KEY_FILE or BRANDHUB_API_KEY override the saved profile.`;
@@ -349,6 +355,11 @@ async function main(argv) {
   }
   function confirm() {
     if (opts.confirm !== true) throw Error('Explicit --confirm required.');
+  }
+  if (group === 'access' && action === 'list') return call('brandKeyPolicies');
+  if (group === 'access' && action === 'update') {
+    confirm();
+    return call('brandKeyPolicyUpdate', { ...(await jsonFile(opts.file)), confirm: true });
   }
   // Every change of state is either a rehearsal or a confirmed call.
   function decision() {

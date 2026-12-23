@@ -72,7 +72,9 @@ function mcpTools(app,getAuth,agentTools) {
   const runtime={app,db,base,dep,agentTools,getAuth,store,wrap};
   const tools=require('./mcp.cjs').buildTools(store,getAuth,dep,runtime);
   require('./transport.cjs').install(runtime,tools);
-  return tools;
+  // Workspace API keys and OAuth must never inherit delegated key management.
+  const {dedicatedTools}=require('./permissions.cjs');
+  return Object.fromEntries(Object.entries(tools).filter(([id])=>!dedicatedTools.has(id)));
 }
 // The media and posts services of the calendar check their changes with this.
 const usage=require('./usage.cjs');

@@ -162,7 +162,17 @@ function agentConnection(view) {
     }
   });
 }
-function agentKeys(view, { keys, manage }) {
+function agentProfile(info, permissions) {
+  return (
+    Object.keys(info.presets).find((id) =>
+      info.catalog.every(
+        (f) => info.presets[id].permissions[f.id] === permissions[f.id]
+      )
+    ) || 'custom'
+  );
+}
+function agentKeys(view, info) {
+  const { keys, manage, presets, catalog } = info;
   if (!manage) {
     view.innerHTML =
       '<section class="card">Solo gli amministratori possono gestire le chiavi.</section>';
@@ -170,94 +180,247 @@ function agentKeys(view, { keys, manage }) {
   }
   view.innerHTML = `<section class="card"><div class="heading"><div><h2>Chiavi attive · ${
     keys.length
-  }</h2><p>Usa una chiave per agente. La revoca blocca le richieste successive.</p></div><button class="btn" id="new-agent">Crea chiave</button></div>
-  ${
-    keys
-      .map(
-        (k) =>
-          `<div class="agent-entry"><div><strong>${esc(k.name)}</strong><p>${
-            k.brandIds
-              ? k.brandIds
-                  .map((id) =>
-                    esc(
-                      state.brands.find((b) => b.id === id)?.data.name ||
-                        'Brand non disponibile'
-                    )
+  }</h2>
+    <p>Usa una chiave per agente. MCP e CLI condividono gli stessi permessi.</p></div>
+    <button class="btn" id="new-agent">Crea chiave</button></div>
+    ${
+      keys
+        .map((k) => {
+          const profile = agentProfile(info, k.permissions);
+          const writes = catalog.filter((f) => k.permissions[f.id] === 'write');
+          return `<div class="agent-entry">
+        <div><strong>${esc(k.name)}</strong>
+        <span class="agent-preset">${
+          k.legacy
+            ? 'Permessi precedenti'
+            : esc(presets[profile]?.label || 'Personalizzato')
+        }</span>
+        <p>${
+          k.brandIds
+            ? k.brandIds
+                .map((id) =>
+                  esc(
+                    state.brands.find((b) => b.id === id)?.data.name ||
+                      'Brand non disponibile'
                   )
-                  .join(', ')
-              : 'Tutti i brand'
-          } · Lettura${k.write ? ' · Scrittura' : ''}${
-            k.publish ? ' · Pubblicazione' : ''
-          }${k.purge ? ' · Eliminazione definitiva' : ''}</p><small>Ultimo utilizzo · ${
-            k.lastUsed ? new Date(k.lastUsed).toLocaleString('it-IT') : 'Mai'
-          }</small></div><button class="btn secondary revoke" id="revoke-${esc(
-            k.id
-          )}">Revoca</button></div>`
-      )
-      .join('') ||
-    '<p>Nessuna chiave attiva. Inizia con la sola lettura dei brand necessari.</p>'
-  }</section>`;
-  for (const key of keys)
+                )
+                .join(', ')
+            : 'Tutti i brand'
+        }
+        · ${
+          writes.length === 1
+            ? 'Modifica consentita per ' + esc(writes[0].label)
+            : writes.length
+            ? writes.length + ' aree modificabili'
+            : 'Sola lettura'
+        }${k.publish ? ' · Pubblicazione' : ''}${
+            k.purge ? ' · Eliminazione definitiva' : ''
+          }</p>
+        <small>Ultimo utilizzo · ${
+          k.lastUsed ? esc(new Date(k.lastUsed).toLocaleString('it-IT')) : 'Mai'
+        }</small>
+        <details><summary>Dettagli della chiave</summary><small>ID ${esc(
+          k.id
+        )} · versione ${k.revision}</small>
+        <ul>${catalog
+          .filter((f) => k.permissions[f.id])
+          .map(
+            (f) =>
+              `<li>${esc(f.label)} · ${
+                k.permissions[f.id] === 'read'
+                  ? 'Lettura'
+                  : f.read
+                  ? 'Modifica'
+                  : 'Consentito'
+              }</li>`
+          )
+          .join('')}</ul></details>
+        </div><div class="agent-buttons">
+        <button class="btn secondary" id="edit-${k.id}">Modifica</button>
+        <button class="btn secondary revoke" id="revoke-${
+          k.id
+        }">Revoca</button></div>
+      </div>`;
+        })
+        .join('') ||
+      '<p>Nessuna chiave attiva. Inizia con i soli brand necessari.</p>'
+    }
+  </section>`;
+  for (const key of keys) {
     bind('revoke-' + key.id, async () => {
-      if (!confirm('Revocare la chiave di ' + key.name + '?')) return;
+      if (!confirm('Revocare la chiave «' + key.name + '»?')) return;
       await api('/agents/' + key.id, { method: 'DELETE' });
       await renderAgents('access');
     });
-  bind('new-agent', () => {
-    dialog(
-      'Nuova chiave agente',
-      `<form id="key-form">${field('name', 'Nome agente')}
-      <label class="agent-check"><input type="checkbox" name="all">Tutti i brand, anche futuri</label>
-      <div class="agent-checks">${
-        state.brands
+    bind('edit-' + key.id, () => agentKeyForm(view, info, key));
+  }
+  bind('new-agent', () => agentKeyForm(view, info));
+}
+
+function agentKeyForm(view, info, key) {
+  const { catalog, presets } = info;
+  const formatRow = (f) => {
+    const choices = [
+      ['', 'Nessuno'],
+      ...(f.read ? [['read', 'Lettura']] : []),
+      ...(f.write ? [['write', f.read ? 'Modifica' : 'Consenti']] : []),
+    ];
+    return `<label class="agent-right"><span>${esc(f.label)}
+      ${
+        f.allBrands || f.writeAllBrands
+          ? '<small>' +
+            (f.allBrands
+              ? 'Richiede tutti i brand'
+              : 'Modifica solo con tutti i brand') +
+            '</small>'
+          : ''
+      }
+      </span><select name="${f.id}" data-permission>
+      ${choices
+        .map(([value, name]) => `<option value="${value}">${name}</option>`)
+        .join('')}
+      </select></label>`;
+  };
+  dialog(
+    key ? 'Modifica permessi' : 'Nuova chiave agente',
+    `
+    <form id="key-form">
+      <div class="pair">${field('name', 'Nome agente', key?.name)}
+        <div class="field"><label for="agent-preset">Profilo</label><select id="agent-preset">
+          ${Object.entries(presets)
+            .map(([id, p]) => `<option value="${id}">${esc(p.label)}</option>`)
+            .join('')}
+          <option value="custom">Personalizzato</option></select></div>
+      </div>
+      <fieldset><legend>Brand accessibili</legend>
+        <label class="agent-check"><input type="checkbox" name="all">Tutti i brand, anche futuri</label>
+        <div class="agent-checks">${state.brands
           .map(
             (b) =>
               `<label class="agent-check"><input type="checkbox" name="brand" value="${esc(
                 b.id
-              )}">${esc(b.data.name)}</label>`
+              )}" ${key?.brandIds?.includes(b.id) ? 'checked' : ''}>${esc(
+                b.data.name
+              )}</label>`
           )
-          .join('') || 'Crea un brand o scegli tutti i brand.'
-      }</div>
-      <p>La lettura è inclusa.</p>
-      <label class="agent-check"><input type="checkbox" name="write">Scrittura e caricamento materiali</label>
-      <label class="agent-check"><input type="checkbox" name="publish">Programmazione e pubblicazione sui social</label>
-      <label class="agent-check"><input type="checkbox" name="purge">Eliminazione definitiva dal Cestino e delle credenziali</label>
-      <p class="small">Senza eliminazione definitiva l’agente può solo spostare nel Cestino e ripristinare. Richiede la scrittura. Con scrittura su tutti i brand è possibile creare brand e spostare canali.</p>
-      <p role="alert" id="key-error"></p><button class="btn" type="submit">Genera chiave</button></form>`
+          .join('')}
+        </div>
+      </fieldset>
+      <div class="agent-rights-head"><h3>Permessi</h3><span id="agent-count"></span></div>
+      <p class="small">Sono sempre visibili lo stato della chiave e l’elenco dei brand consentiti. La modifica include la lettura della stessa area.</p>
+      ${catalog.map(formatRow).join('')}
+      <div class="agent-submit">
+        <div><span class="small" id="agent-note"></span><p role="alert" id="key-error"></p></div>
+        <button type="submit" class="btn">${
+          key ? 'Salva permessi' : 'Genera chiave'
+        }</button>
+      </div>
+    </form>`
+  );
+  const form = $('#key-form');
+  const control = (name) => form.elements.namedItem(name);
+  const preset = $('#agent-preset');
+  const all = control('all');
+  const button = form.querySelector('button[type=submit]');
+  control('name').maxLength = 80;
+  control('name').required = true;
+  all.checked = key?.brandIds === null;
+  const grants = () =>
+    Object.fromEntries(
+      catalog.map(({ id }) => [id, control(id).value]).filter(([, v]) => v)
     );
-    const form = $('#key-form');
-    form.elements.all.onchange = () =>
-      form
-        .querySelectorAll('[name=brand]')
-        .forEach((el) => (el.disabled = form.elements.all.checked));
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      const fd = new FormData(form),
-        button = form.querySelector('button');
-      if (button.disabled) return;
-      button.disabled = true;
-      try {
-        const { key } = await api('/agents', {
-          method: 'POST',
-          body: JSON.stringify({
-            name: fd.get('name'),
-            brandIds: fd.has('all') ? null : fd.getAll('brand'),
-            write: fd.has('write'),
-            publish: fd.has('publish'),
-            purge: fd.has('purge'),
-          }),
-        });
-        form.innerHTML =
-          '<p>Salva la chiave in un gestore di segreti. Sarà visibile solo qui, fino alla chiusura.</p><pre class="agent-code" id="new-token"></pre><button type="button" class="btn" id="copy-token">Copia chiave</button>';
-        $('#new-token').textContent = key;
-        copyAgentText('copy-token', '#new-token');
-        if (view.isConnected) await renderAgents('access');
-      } catch (error) {
-        button.disabled = false;
-        form.querySelector('[role=alert]').textContent = error.message;
+  function refresh() {
+    form.querySelector('.agent-checks').hidden = all.checked;
+    for (const f of catalog) {
+      const item = control(f.id);
+      item.disabled = f.allBrands && !all.checked;
+      if (item.disabled) item.value = '';
+      if (f.writeAllBrands) {
+        item.querySelector('[value=write]').disabled = !all.checked;
+        if (!all.checked && item.value === 'write') item.value = 'read';
       }
+    }
+    const p = grants();
+    preset.value = agentProfile(info, p);
+    const total = Object.values(p).length;
+    const edits = Object.values(p).filter((v) => v === 'write').length;
+    $('#agent-count').textContent =
+      total +
+      (total === 1 ? ' area' : ' aree') +
+      ' · ' +
+      edits +
+      (edits === 1 ? ' modificabile' : ' modificabili');
+    $('#agent-note').textContent = [
+      p.publish && 'Può pubblicare.',
+      p.purge && 'Può eliminare definitivamente.',
+      p.keyPolicies &&
+        'Può modificare altre chiavi entro i propri permessi. Solo un amministratore può assegnare questa delega.',
+      key
+        ? 'La stessa chiave avrà i nuovi permessi al prossimo utilizzo.'
+        : 'Una sola chiave per MCP e CLI.',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    $('#key-error').textContent = '';
+  }
+  function apply(p) {
+    for (const f of catalog) control(f.id).value = p[f.id] || '';
+    refresh();
+  }
+  apply(key?.permissions || presets.reader.permissions);
+  form.onchange = (event) => {
+    if (event.target === preset) {
+      if (preset.value === 'custom') return apply({});
+      if (preset.value === 'admin') {
+        if (
+          !confirm(
+            'Il profilo Amministratore include tutti i brand, anche futuri, la pubblicazione e l’eliminazione definitiva. Continuare?'
+          )
+        )
+          return refresh();
+        all.checked = true;
+      }
+      apply(presets[preset.value].permissions);
+    } else refresh();
+  };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (button.disabled) return;
+    const brandIds = all.checked ? null : new FormData(form).getAll('brand');
+    if (brandIds?.length === 0) {
+      $('#key-error').textContent = 'Seleziona almeno un brand.';
+      return;
+    }
+    const body = {
+      name: control('name').value,
+      brandIds,
+      permissions: grants(),
     };
-  });
+    if (key) body.revision = key.revision;
+    button.disabled = true;
+    try {
+      const result = await api(key ? '/agents/' + key.id : '/agents', {
+        method: key ? 'PUT' : 'POST',
+        body: JSON.stringify(body),
+      });
+      if (form.isConnected) {
+        if (key) {
+          $('#dialog').close();
+          toast('Permessi aggiornati.');
+        } else {
+          form.innerHTML =
+            '<p>Salva la chiave in un gestore di segreti. Sarà visibile solo qui, fino alla chiusura.</p><pre class="agent-code" id="new-token"></pre><button type="button" class="btn" id="copy-token">Copia chiave</button>';
+          $('#new-token').textContent = result.key;
+          copyAgentText('copy-token', '#new-token');
+        }
+      }
+      if (view.isConnected) await renderAgents('access');
+    } catch (error) {
+      button.disabled = false;
+      if (form.isConnected)
+        form.querySelector('[role=alert]').textContent = error.message;
+    }
+  };
 }
 function agentDownloads(view, info) {
   const url = location.origin + '/hub/static/';

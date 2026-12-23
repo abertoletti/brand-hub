@@ -14,7 +14,7 @@ function registerConnections(
   const youtube = youtubeBranding({ db, store, dep });
   tool(
     'brandConnectionList',
-    'List authorized Meta and Google connections and their cached resources. Workspace editors only. Credentials and tokens are never returned.',
+    'List authorized Meta and Google connections and their cached resources. Requires the connections grant on all brands. Credentials and tokens are never returned.',
     {},
     'read',
     (org) => service().read(org),
@@ -54,7 +54,7 @@ function registerConnections(
   );
   tool(
     'brandYouTubeApply',
-    'Apply the explicitly approved description and/or banner to YouTube after brandYouTubePreview. Requires both write and publish.',
+    'Apply the explicitly approved description and/or banner to YouTube after brandYouTubePreview. Requires profile edit and publishing access.',
     {
       brandId,
       channelId,

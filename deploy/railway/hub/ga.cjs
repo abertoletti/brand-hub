@@ -221,14 +221,14 @@ function analyticsOperations(z, ga) {
     ],
     [
       'brandAnalyticsStreams',
-      'List authorized matching GA4 Web streams after owner consent. Requires write on all brands.',
+      'List authorized matching GA4 Web streams after owner consent. Requires the google connection grant on all brands.',
       scope,
       'read',
       ga.streams,
     ],
     [
       'brandAnalyticsConnect',
-      'Choose a pending streamId or disconnect with null. Requires write on all brands and both GA4 and brand versions.',
+      'Choose a pending streamId or disconnect with null. Requires the google connection grant on all brands and both GA4 and brand versions.',
       {
         ...scope,
         version: z.number().int().nonnegative(),

@@ -42,6 +42,11 @@ function buildTools(store, getAuth, dep, runtime) {
             if (id === 'brandChannelList')
               result = result.filter((c) => access.allowed(auth, c.brandId));
           }
+          if (['brandGet', 'brandUpdate', 'brandCreate'].includes(id) &&
+              result.data && !access.available(auth, 'brandChannelList')) {
+            const { channelIds, ...identityData } = result.data;
+            result = { ...result, data: identityData };
+          }
           return outputSchema ? result : { output: result };
         } catch (error) {
           if ([400, 403, 404, 409].includes(error.status) ||
@@ -95,13 +100,14 @@ function buildTools(store, getAuth, dep, runtime) {
         id,
         version,
         name: data.name,
-        website: data.website,
-        channelIds: data.channelIds,
+        ...(access.available(getAuth(), 'brandGet') || access.available(getAuth(), 'brandWebsiteList')
+          ? { website: data.website } : {}),
+        ...(access.available(getAuth(), 'brandChannelList') ? { channelIds: data.channelIds } : {}),
       }))
   );
   tool(
     'brandGet',
-    'Read identity, official logo ID, assigned channel IDs and current version.',
+    'Read identity, official logo ID and current version. Channel IDs require channel access.',
     scope,
     'read',
     (org, a) => store.get(org, a.brandId, 'brand')

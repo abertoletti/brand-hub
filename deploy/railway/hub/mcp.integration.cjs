@@ -523,6 +523,9 @@ async function test() {
     (await cli('media', 'list', '--brand', brandId))[0].id,
     media.id,
   );
+  const growth = await require('./permissions.integration.cjs').testPermissions({
+    dep, createKey, cliAs, call, hub, brandId, foreignId: b.id, pngFile,
+  });
   await require('node:fs/promises').unlink(pngFile);
 
   // Exercise the same endpoints used by the browser against the disposable DB.
@@ -549,10 +552,10 @@ async function test() {
     return result;
   }
   await require('./web.integration.cjs').testWeb({
-    call, cli, browser, hub, brandId, foreignId: b.id, reader, writer, manager, dep,
+    call, cli, browser, hub, brandId, foreignId: b.id, reader, writer, manager, dep, growth,
   });
   await require('./stores.integration.cjs').testStores({
-    call, cliAs, browser, workspace: org.id, brandId, foreignId: b.id, reader, writer, manager, dep,
+    call, cliAs, browser, workspace: org.id, brandId, foreignId: b.id, reader, writer, manager, dep, growth, createKey,
   });
   const orphan = await db.media.create({
     data: {

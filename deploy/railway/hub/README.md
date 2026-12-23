@@ -300,9 +300,12 @@ This extension is distributed under the repository's AGPL-3.0 license.
 ## Managing brands through MCP
 
 The production Dockerfile installs the Brand Hub tools on the existing authenticated MCP
-server. Use the organization's bearer key at `/api/mcp` through Nginx. The
-organization comes from the authenticated request. Anyone with that key can
-manage all its brands. The remote self-hosted relay is unchanged.
+server. Use the same dedicated agent key at `/api/mcp` and with the CLI.
+The server resolves the organization, current policy and brand scope for each
+request. The optional JSON policy and revision on `brand_hub.agent_keys` are
+additive. Unconverted keys retain their legacy rights. See [Agenti e API](../../../docs/agents/README.md)
+for profiles, operator delegation and migration. Standard workspace API keys
+and OAuth have broad access and must stay out of restricted agent setups.
 
 | Area | Tools | Usage |
 | --- | --- | --- |

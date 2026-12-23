@@ -59,6 +59,8 @@ async function testStores({
   writer,
   manager,
   dep,
+  growth,
+  createKey,
 }) {
   assert.equal(process.env.BRAND_HUB_TEST_DB, 'disposable');
   const root = await fs.mkdtemp(join(tmpdir(), 'store-fixture-'));
@@ -251,6 +253,23 @@ async function testStores({
     const update = { ...scope, version: 0 };
     for (const key of [reader.key, writer.key])
       await assert.rejects(call('brandStoreSync', update, key));
+    await assert.rejects(call('brandStoreSync', update, growth.key));
+    await assert.rejects(call('brandStoreAssign', create, growth.key));
+    await assert.rejects(cliAs(growth.key, 'stores', 'sync', '--brand', brandId,
+      '--source', play.sourceId, '--version', '0', '--confirm'));
+    const appleImporter = await createKey({ brandIds: null, permissions: { apple: 'read', storeSync: 'write' } });
+    const android = await createKey({ permissions: { play: 'read' } });
+    for (const [key, visible, hidden] of [[appleImporter.key, apple, play], [android.key, play, apple]]) {
+      const result = await call('brandStoreApps', { brandId }, key);
+      assert.deepEqual(result.apps[0].sources, [visible]);
+      assert.deepEqual(result, await cliAs(key, 'stores', 'apps', '--brand', brandId));
+      assert.ok(!JSON.stringify(result).includes(hidden.nativeId));
+      const forbidden = { brandId, sourceId: hidden.sourceId };
+      await assert.rejects(call('brandStoreStatus', forbidden, key), /404/);
+      await assert.rejects(call('brandStoreReport', { ...forbidden, version: 0 }, key), /404/);
+    }
+    await assert.rejects(call('brandStoreSync', update, appleImporter.key), /404/);
+    await assert.rejects(call('brandStoreApps', { brandId: foreignId }, android.key), /403/);
     const sync = await call('brandStoreSync', update, manager.key);
     assert.equal(sync.state, 'ready');
     assert.equal(sync.completeThrough, endDate);
@@ -277,6 +296,8 @@ async function testStores({
     };
     const report = await call('brandStoreReport', q, reader.key);
     assert.deepEqual(report, await browser('/stores/brandStoreReport', q));
+    assert.deepEqual(report, await call('brandStoreReport', q, growth.key));
+    assert.deepEqual(report, await call('brandStoreReport', q, android.key));
     assert.deepEqual(
       report,
       await cliAs(

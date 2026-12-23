@@ -1,86 +1,24 @@
 const { randomBytes, randomUUID, createHash } = require('node:crypto');
 const { fail } = require('./domain.cjs');
 const digest = (key) => createHash('sha256').update(key).digest('hex');
-const version = '1.7.0';
+const policy = require('./permissions.cjs');
+const { available, fromKey } = policy;
+const version = '1.8.0';
 const authId = (key) => /^bh_[a-f0-9]{64}$/.test(key);
 const admin = (req) =>
   ['ADMIN', 'SUPERADMIN'].includes(req.org?.users?.[0]?.role) &&
   !req.org.users[0].disabled;
 const allowed = (auth, id) =>
   auth.brandIds === null || auth.brandIds.includes(id);
-const workspaceOperations = [
-  'brandStoreProjects', 'brandStoreAssign', 'brandStoreSync',
-  'brandCreate', 'brandChannelAssign', 'brandMediaAssign', 'brandConnectionList',
-  'brandConnectionRefresh', 'brandConnectionAssign',
-  'brandSearchProperties', 'brandSearchConnect', 'brandAnalyticsStreams', 'brandAnalyticsConnect',
-  'brandMediaUnassign', 'brandChannelRetire', 'brandChannelReactivate', 'brandArchive',
-];
-// Kinds of trash that belong to the workspace, not to one brand.
 const workspaceKinds = ['brand', 'channel', 'file'];
-function available(auth, id) {
-  if (!auth.agent) return true;
-  if (
-    [
-      'brandList',
-      'brandChannelList',
-      'brandStatus',
-      'integrationSchema',
-      'brandProfileRules',
-    ].includes(id)
-  )
-    return true;
-  if (id === 'brandTrashPurge') return auth.write && auth.purge;
-  if (id === 'brandConnectionRemove')
-    return auth.write && auth.purge && auth.brandIds === null;
-  if (workspaceOperations.includes(id))
-    return auth.write && auth.brandIds === null;
-  if (['brandYouTubeApply', 'brandProfileApply'].includes(id)) return auth.write && auth.publish;
-  if (['brandPublish', 'brandPublicationUpdate'].includes(id)) return auth.publish;
-  return (
-    id.startsWith('brand') &&
-    (auth.write ||
-      [
-        'brandGet',
-        'brandAssetList',
-        'brandAssetPreview',
-        'brandContentList',
-        'brandContentGet',
-        'brandEditorialList',
-        'brandEditorialTasks',
-        'brandEpisodeGet',
-        'brandPublicationPrepare',
-        'brandPublicationGet',
-        'brandPostList',
-        'brandMediaSearch',
-        'brandYouTubePreview',
-        'brandCalendar',
-        'brandCalendarLinks',
-        'brandTrashList',
-        'brandTrashPreview',
-        'brandTrashHistory',
-        'brandAnalytics',
-        'brandStoreApps', 'brandStoreStatus', 'brandStoreReport',
-        'brandWebsiteList',
-        'brandSearchAnalytics',
-        'brandSeoGoalsList', 'brandSeoGoalReport', 'brandUrlInspection',
-        'brandAnalyticsStatus', 'brandAnalyticsReport',
-        'brandMediaList',
-        'brandProfileInspect',
-        'brandProfilePermissions',
-        'brandProfileArtworkHistory',
-        'brandProfileCompose',
-        'brandProfileImage',
-        'brandProfilePlanGet',
-        'brandProfileKit',
-        'brandProfileDrift',
-      ].includes(id))
-  );
-}
 function authorize(auth, id, args) {
-  if (!auth.agent) return;
   if (!available(auth, id)) fail('Permesso insufficiente.', 403);
+  if (!auth.agent) return;
   if (id === 'brandMediaSearch' && args.unassigned && auth.brandIds !== null)
-    fail('La ricerca di media senza brand richiede accesso a tutto il workspace.', 403);
+    fail(
+      'La ricerca di media senza brand richiede accesso a tutto il workspace.',
+      403
+    );
   if (
     ![
       'brandList',
@@ -97,10 +35,38 @@ function authorize(auth, id, args) {
     auth.brandIds !== null &&
     args.items?.some((i) => workspaceKinds.includes(i.kind))
   )
-    fail('Brand, canali e file del cestino richiedono accesso a tutto il workspace.', 403);
+    fail(
+      'Brand, canali e file del cestino richiedono accesso a tutto il workspace.',
+      403
+    );
+  const p = fromKey(auth);
+  if (id === 'brandConnectionAssign' && args.newName && p.identity !== 'write')
+    fail('La creazione di un brand richiede la modifica dell’identità.', 403);
+  if (id === 'brandArtworkCreate' && args.channelId && p.profiles !== 'write')
+    fail('Per questo canale occorre la modifica dei profili.', 403);
+  if (id === 'brandTrashRestore' || id === 'brandTrashPurge') {
+    const areas = {
+      brand: 'identity',
+      series: 'editorial',
+      episode: 'editorial',
+      edition: 'editorial',
+      draft: 'editorial',
+      asset: 'assets',
+      artwork: 'profiles',
+      post: 'calendar',
+      media: 'media',
+      channel: 'channels',
+      file: 'trash',
+    };
+    if (args.items.some(({ kind }) => p[areas[kind]] !== 'write'))
+      fail('Manca il permesso di modifica per un elemento del cestino.', 403);
+  }
   // Spending the owner's credits is more than reading.
-  if (args.paidChannelIds?.length && !auth.write)
-    fail('paid_access_denied · Le richieste a pagamento richiedono il permesso di modifica.', 403);
+  if (args.paidChannelIds?.length && p.profiles !== 'write')
+    fail(
+      'paid_access_denied · Le richieste a pagamento richiedono il permesso di modifica.',
+      403
+    );
 }
 async function initialize(db) {
   await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS brand_hub.agent_keys(
@@ -109,14 +75,27 @@ async function initialize(db) {
     created_at timestamptz NOT NULL DEFAULT now(), last_used timestamptz, revoked_at timestamptz)`);
   // Existing keys never receive the right to erase something forever.
   await db.$executeRawUnsafe(
-    'ALTER TABLE brand_hub.agent_keys ADD COLUMN IF NOT EXISTS purge boolean NOT NULL DEFAULT false'
+    `ALTER TABLE brand_hub.agent_keys
+      ADD COLUMN IF NOT EXISTS purge boolean NOT NULL DEFAULT false,
+      ADD COLUMN IF NOT EXISTS permissions jsonb,
+      ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 1`
   );
 }
-async function issue(
-  db,
-  org,
-  { name, brandIds, write = false, publish = false, purge = false }
-) {
+async function checkInput(db, org, input, edit = false) {
+  const {
+    name,
+    brandIds,
+    write = false,
+    publish = false,
+    purge = false,
+  } = input;
+  const scoped = edit || Object.hasOwn(input, 'permissions');
+  const fields = scoped ? ['permissions'] : ['write', 'publish', 'purge'];
+  if (edit) fields.push('revision');
+  if (
+    Object.keys(input).some((k) => !['name', 'brandIds', ...fields].includes(k))
+  )
+    fail('Controlla i campi della chiave.');
   if (
     typeof name !== 'string' ||
     !name.trim() ||
@@ -141,10 +120,21 @@ async function issue(
     if (!brandIds.every((id) => brands.some((b) => b.id === id)))
       fail('Brand non disponibile.');
   }
+  return scoped ? policy.validate(input.permissions, brandIds) : null;
+}
+async function issue(db, org, input) {
+  const permissions = await checkInput(db, org, input);
+  const {
+    name,
+    brandIds,
+    write = false,
+    publish = false,
+    purge = false,
+  } = input;
   const key = 'bh_' + randomBytes(32).toString('hex'),
     id = randomUUID();
   await db.$executeRawUnsafe(
-    'INSERT INTO brand_hub.agent_keys (id,org_id,name,digest,brands,writable,publish,purge) VALUES ($1::uuid,$2,$3,$4,$5::jsonb,$6,$7,$8)',
+    'INSERT INTO brand_hub.agent_keys (id,org_id,name,digest,brands,writable,publish,purge,permissions) VALUES ($1::uuid,$2,$3,$4,$5::jsonb,$6,$7,$8,$9::jsonb)',
     id,
     org,
     name.trim(),
@@ -152,32 +142,128 @@ async function issue(
     brandIds === null ? null : JSON.stringify(brandIds),
     write,
     publish,
-    purge
+    purge,
+    permissions ? JSON.stringify(permissions) : null
   );
-  return { id, key };
+  return { id, key, revision: 1 };
+}
+async function update(db, org, id, input, actor) {
+  if (!Number.isSafeInteger(input.revision) || input.revision < 1)
+    fail('Indica la versione della chiave.');
+  const permissions = await checkInput(db, org, input, true);
+  if (actor) {
+    const target = (await inventory(db, org, actor)).find((k) => k.id === id);
+    if (!target || !canManage(actor, permissions))
+      fail('Chiave o permessi fuori ambito.', 403);
+    if (target.revision !== input.revision)
+      fail('Versione superata. Rileggi brandKeyPolicies.', 409);
+  }
+  // Never reuse a previous blanket write/publish grant on a scoped key.
+  const [row] = await db.$queryRawUnsafe(
+    `UPDATE brand_hub.agent_keys
+     SET name=$4, brands=$5::jsonb, permissions=$6::jsonb,
+         writable=false, publish=false, purge=false, revision=revision+1
+     WHERE org_id=$1 AND id::text=$2 AND revision=$3 AND revoked_at IS NULL
+     RETURNING id, revision`,
+    org,
+    id,
+    input.revision,
+    input.name.trim(),
+    input.brandIds === null ? null : JSON.stringify(input.brandIds),
+    JSON.stringify(permissions)
+  );
+  if (!row)
+    fail(
+      'Chiave modificata o revocata. Ricarica le chiavi e verifica i permessi.',
+      409
+    );
+  return row;
+}
+function describe(row) {
+  const permissions = fromKey(row);
+  return {
+    ...row,
+    ...policy.summary(permissions),
+    permissions,
+    legacy: row.permissions == null,
+  };
+}
+function canManage(actor, permissions) {
+  const own = fromKey(actor);
+  return (
+    available(actor, 'brandKeyPolicyUpdate') &&
+    !permissions.keyPolicies &&
+    Object.entries(permissions).every(
+      ([area, level]) => own[area] === 'write' || own[area] === level
+    )
+  );
+}
+async function inventory(db, org, actor) {
+  const rows = await db.$queryRawUnsafe(
+    `SELECT id,name,brands AS "brandIds",writable AS write,publish,purge,permissions,revision,last_used AS "lastUsed",created_at AS created FROM brand_hub.agent_keys WHERE org_id=$1 AND revoked_at IS NULL ORDER BY created_at DESC`,
+    org
+  );
+  return rows
+    .map(describe)
+    .filter(
+      (row) =>
+        !actor || (row.id !== actor.agent && canManage(actor, row.permissions))
+    );
+}
+
+// Only an explicitly delegated key can use these tools. Issuance, revocation
+// and delegation itself remain with the signed-in workspace administrator.
+function registerPolicies({ db, getAuth }, tool, z) {
+  tool(
+    'brandKeyPolicies',
+    'List manageable keys, versions and permitted areas without credentials. Only available with explicit delegation across all brands. Other delegates and keys with broader rights are excluded.',
+    {},
+    'read',
+    async (org) => ({
+      keys: await inventory(db, org, getAuth()),
+      catalog: policy.catalog.filter((f) => f.id !== 'keyPolicies'),
+      presets: policy.presets,
+    })
+  );
+  tool(
+    'brandKeyPolicyUpdate',
+    'Replace a managed key policy after owner approval. Pass its exact keyId, revision, name, brandIds (null for all) and complete permissions. Missing areas are removed. Check brandKeyPolicies again after any conflict.',
+    {
+      keyId: z.string().uuid(),
+      revision: z.number().int().positive(),
+      name: z.string().trim().min(1).max(80),
+      brandIds: z.array(z.string().uuid()).min(1).nullable(),
+      permissions: z.record(z.string(), z.enum(['read', 'write'])),
+      confirm: z.literal(true),
+    },
+    'update',
+    (org, { keyId, confirm, ...input }) =>
+      update(db, org, keyId, input, getAuth())
+  );
 }
 async function resolve(db, key) {
   if (!authId(key)) return null;
   const [row] = await db.$queryRawUnsafe(
     `UPDATE brand_hub.agent_keys k SET last_used=now()
     FROM "Organization" o WHERE k.digest=$1 AND k.revoked_at IS NULL AND o.id=k.org_id AND o."deletedAt" IS NULL
-    RETURNING k.org_id AS id,k.id AS agent,k.brands AS "brandIds",k.writable AS write,k.publish,k.purge`,
+    RETURNING k.org_id AS id,k.id AS agent,k.brands AS "brandIds",k.writable AS write,k.publish,k.purge,k.permissions,k.revision`,
     digest(key)
   );
-  return row || null;
+  return row ? describe(row) : null;
 }
 function settings({ router, db, wrap }) {
   router.get(
     '/api/agents',
     wrap(async (req, res) => {
       const manage = admin(req);
-      const keys = manage
-        ? await db.$queryRawUnsafe(
-            `SELECT id,name,brands AS "brandIds",writable AS write,publish,purge,last_used AS "lastUsed",created_at AS created FROM brand_hub.agent_keys WHERE org_id=$1 AND revoked_at IS NULL ORDER BY created_at DESC`,
-            req.org.id
-          )
-        : [];
-      res.json({ manage, keys, version });
+      const keys = manage ? await inventory(db, req.org.id) : [];
+      res.json({
+        manage,
+        keys,
+        version,
+        catalog: policy.catalog,
+        presets: policy.presets,
+      });
     })
   );
   router.post(
@@ -185,6 +271,13 @@ function settings({ router, db, wrap }) {
     wrap(async (req, res) => {
       if (!admin(req)) fail('Accesso riservato agli amministratori.', 403);
       res.json(await issue(db, req.org.id, req.body));
+    })
+  );
+  router.put(
+    '/api/agents/:id',
+    wrap(async (req, res) => {
+      if (!admin(req)) fail('Accesso riservato agli amministratori.', 403);
+      res.json(await update(db, req.org.id, req.params.id, req.body));
     })
   );
   router.delete(
@@ -209,6 +302,7 @@ module.exports = {
   initialize,
   settings,
   issue,
+  registerPolicies,
   resolve,
   version,
 };
