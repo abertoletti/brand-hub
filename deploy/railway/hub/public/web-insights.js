@@ -222,6 +222,139 @@ async function seoGoals(el, brandId) {
     };
   }
 }
+function gaPlatformRows(data, manager) {
+  const { pending, defaults } = data;
+  const apps =
+    pending?.appStreams || data.availableApps || data.appStreams || [];
+  const selected = new Set(
+    defaults?.appStreamIds ?? (data.appStreams || []).map((s) => s.streamId),
+  );
+  const labels = {
+    saved: data.automaticApps
+      ? 'Inclusa automaticamente per questo brand.'
+      : 'Scelta salvata.',
+    excluded: 'Esclusa dalla selezione manuale.',
+    test: 'Verifica l’ambiente di prova.',
+    duplicate: 'Più flussi hanno lo stesso identificativo.',
+    changed: 'Identificativo cambiato. Controlla il flusso.',
+    store: 'Identificativo associato al brand nello store.',
+    domain: 'Identificativo coerente con il dominio del brand.',
+    approved_id: 'Identificativo già approvato per il brand.',
+    review: 'Controlla che l’app appartenga al brand.',
+  };
+  function row(icon, name, subtitle, info, input, on, review = false) {
+    return `<div class="ga-platform">
+      <span class="ga-symbol">${uiIcon(icon)}</span>
+      <div class="ga-name"><div><strong>${name}</strong>${reportInfo(name, info)}</div>
+        <small>${esc(subtitle)}${review ? ' · Da verificare' : ''}</small>
+      </div>
+      ${manager ? `<label class="ga-toggle"><input type="checkbox" role="switch" aria-label="${name} · ${esc(subtitle)}" ${input} ${on ? 'checked' : ''}><span></span></label>` : `<small>${on ? 'Attivo' : 'Disattivato'}</small>`}
+    </div>`;
+  }
+  const host = new URL(data.website).hostname;
+  const web = row(
+    'web',
+    'Web in tempo reale',
+    host,
+    '<span>Include l’intero flusso web. Disattivalo se raccoglie anche altri domini. Lo storico del sito resta disponibile.</span>',
+    'data-live-web',
+    defaults?.realtimeWeb ?? data.realtimeWeb,
+  );
+  const native = apps
+    .map((s) => {
+      const reason = defaults?.reasons?.[s.streamId];
+      const review = ['review', 'duplicate', 'changed', 'test'].includes(
+        reason,
+      );
+      return row(
+        s.platform,
+        s.platform === 'ios' ? 'iOS' : 'Android',
+        s.streamName || s.appId,
+        `<span>${labels[reason] || 'Inclusa nei report del brand.'}</span><span>${esc(s.appId)} · ID ${esc(s.streamId)}</span>`,
+        `data-native value="${esc(s.streamId)}"`,
+        selected.has(s.streamId),
+        review,
+      );
+    })
+    .join('');
+  return `<div class="ga-platforms" role="group" aria-label="Piattaforme di Google Analytics">${web}${native}</div>`;
+}
+
+function bindGaPlatforms(el, data) {
+  const find = (sel) => el.querySelector(sel);
+  const live = find('[data-live-web]');
+  const apps = [...el.querySelectorAll('[data-native]')];
+  const choices = [live, ...apps];
+  const initial = choices.map((input) => input.checked);
+  const setup = !!data.pending || data.platformsConfigured === false;
+  const stream = find('[data-stream]');
+  const defaults = data.defaults;
+  let automatic = !!defaults?.automaticApps;
+  const update = () => {
+    const dirty =
+      choices.some((input, i) => input.checked !== initial[i]) ||
+      automatic !== !!defaults?.automaticApps ||
+      (!!stream && stream.value !== (defaults?.webStreamId || ''));
+    const count = choices.filter((input) => input.checked).length;
+    const msg = setup || dirty ? 'selezionate' : 'attive';
+    find('[data-count]').textContent =
+      choices.length === 1
+        ? 'Tempo reale Web ' + (live.checked ? 'attivo' : 'disattivato')
+        : `${count} su ${choices.length} ${msg}`;
+    find('[data-ga-actions]').hidden = !dirty && !setup;
+    find('[data-undo]').hidden = !dirty;
+    if (stream) find('[data-link]').disabled = !stream.value;
+  };
+  for (const input of choices) input.onchange = update;
+  if (stream) {
+    stream.value = defaults?.webStreamId || '';
+    stream.onchange = () => {
+      live.checked = stream.value === defaults?.webStreamId && initial[0];
+      update();
+    };
+  }
+  find('[data-undo]').onclick = () => {
+    choices.forEach((input, i) => (input.checked = initial[i]));
+    if (stream) stream.value = defaults?.webStreamId || '';
+    automatic = !!defaults?.automaticApps;
+    update();
+    live.focus();
+  };
+  const reset = find('[data-auto-apps]');
+  if (reset)
+    reset.onclick = () => {
+      automatic = true;
+      for (const input of apps)
+        input.checked = data.automaticAppStreamIds.includes(input.value);
+      reset.closest('details').open = false;
+      update();
+      (apps[0] || live).focus();
+    };
+  update();
+  return () => {
+    if (
+      !setup &&
+      automatic === !!defaults?.automaticApps &&
+      apps.every((input, i) => input.checked === initial[i + 1])
+    )
+      return { realtimeWeb: live.checked };
+    const matchesAuto = apps.every(
+      (input) =>
+        input.checked ===
+        (data.automaticAppStreamIds || defaults?.appStreamIds || []).includes(
+          input.value,
+        ),
+    );
+    return {
+      appStreamIds: apps
+        .filter((input) => input.checked)
+        .map((input) => input.value),
+      ...(automatic && matchesAuto ? { automaticApps: true } : {}),
+      realtimeWeb: live.checked,
+    };
+  };
+}
+
 async function gaSettings(el, brandId, guarded) {
   const title = '<h2>Google Analytics 4</h2>';
   const here = new URL(location.href);
@@ -230,7 +363,7 @@ async function gaSettings(el, brandId, guarded) {
     here.searchParams.delete('ga4');
     history.replaceState(null, '', here);
     const messages = {
-      select: 'Scegli lo stream web da associare.',
+      select: 'Verifica le piattaforme da associare.',
       cancelled: 'Collegamento annullato.',
       unavailable:
         'Nessuno stream web con lo stesso hostname del sito. Verifica gli indirizzi in GA4 e Brand Hub.',
@@ -268,92 +401,78 @@ async function gaSettings(el, brandId, guarded) {
     const scope = { brandId, version, brandVersion };
     const env = { production: 'Produzione', test: 'Test' };
     const live = data.state === 'connected';
-    el.innerHTML =
-      title +
-      `<p class="small">${
-        live
-          ? 'Proprietà ' +
-            esc(data.propertyId) +
-            ' · ' +
-            env[data.environment] +
-            ' · Stream ' +
-            esc(data.streamId)
-          : !data.website
+    const manager = state.canManageTeam;
+    const showPlatforms = (pending || live) && !linkError;
+    const source = pending || data;
+    el.innerHTML = `<div class="ga-heading"><div>${title}
+        ${showPlatforms ? `<div class="ga-meta">${env[source.environment]}${manager ? ' · <span role="status" data-count></span>' : ''}</div>` : ''}
+      </div>${live && !pending ? `<button class="text-link" data-open>Apri Utilizzo ${uiIcon('next')}</button>` : ''}</div>`;
+    const add = (html) => el.insertAdjacentHTML('beforeend', html);
+    if (!live && !pending)
+      add(
+        `<p class="small">${
+          !data.website
             ? 'Salva prima il sito del brand.'
             : data.state === 'website_changed'
               ? 'Sito modificato. Ricollega lo stream.'
               : 'Collega sito e app per misurare acquisizione e utilizzo.'
-      }</p>`;
-    if (live) {
-      el.insertAdjacentHTML(
-        'beforeend',
-        '<button class="text-link" data-open>Apri Utilizzo →</button>',
+        }</p>`,
       );
+    if (live && !pending)
       el.querySelector('[data-open]').onclick = guarded(() => {
         setSelection([brandId]);
         navigate('analytics/usage');
       });
-    }
-    if (!state.canManageTeam) return;
     if (linkError)
-      el.insertAdjacentHTML(
-        'beforeend',
+      add(
         `<p role="alert">${esc(linkError.message)} Verifica le autorizzazioni e ricollega Google.</p>`,
       );
     if (pending)
-      el.insertAdjacentHTML(
-        'beforeend',
-        `
-    <p>${esc(pending.propertyName)} · ${env[pending.environment]} · ${esc(
-      pending.timeZone,
-    )}</p>
-    <div class="web-filters"><label>Stream web<select data-stream><option value="">Scegli stream…</option>${webOptions(
-      Object.fromEntries(
-        pending.streams.map((s) => [
-          s.streamId,
-          s.streamName + ' · ' + s.host + ' · ' + s.streamId,
-        ]),
-      ),
-    )}</select></label>
-    </div>`,
-      );
-    if (pending || (live && !linkError)) {
-      const apps = pending?.appStreams || data.availableApps || [];
-      const selected = new Set(
-        pending ? [] : (data.appStreams || []).map((s) => s.streamId),
-      );
-      el.insertAdjacentHTML(
-        'beforeend',
-        `<fieldset class="ga-streams"><legend>Piattaforme del brand</legend>
-        <p>Seleziona solo le app di questo brand e di questo ambiente. Controlla gli identificativi ed escludi i flussi di prova.</p>
-        ${apps.map((s) => `<label><input type="checkbox" data-native value="${esc(s.streamId)}" ${selected.has(s.streamId) ? 'checked' : ''}><span><b>${s.platform === 'ios' ? 'iOS' : 'Android'} · ${esc(s.streamName)}</b><small>${esc(s.appId)} · ID ${esc(s.streamId)}</small></span></label>`).join('') || '<small>Nessuna app in questa proprietà.</small>'}
-        <label><input type="checkbox" data-live-web ${!pending && data.realtimeWeb ? 'checked' : ''}><span>Includi il sito nel tempo reale<small>Google restituisce l’intero flusso web senza filtro sul dominio. Attiva solo se è dedicato al brand.</small></span></label>
-        ${!pending ? '<button class="btn secondary" data-save-platforms>Salva piattaforme</button>' : '<button class="btn" data-link>Associa piattaforme</button>'}</fieldset>`,
-      );
+      add(`<div class="web-filters"><label>Flusso web · ${esc(pending.propertyName || pending.propertyId)}
+      <select data-stream><option value="">Scegli flusso…</option>${webOptions(
+        Object.fromEntries(
+          pending.streams.map((s) => [
+            s.streamId,
+            [s.streamName, s.host, s.streamId].filter(Boolean).join(' · '),
+          ]),
+        ),
+      )}</select></label></div>`);
+    if (showPlatforms) {
+      add(gaPlatformRows(data, manager));
+      if (data.unavailableStreamIds?.length)
+        add(
+          '<p role="alert">Alcune app collegate non sono più disponibili in GA4. Controlla i flussi prima di salvare.</p>',
+        );
     }
-    if (data.website && data.configured)
-      el.insertAdjacentHTML(
-        'beforeend',
-        `<details ${!live && !pending ? 'open' : ''}><summary>${
-          live || pending ? 'Cambia connessione' : 'Collega GA4'
-        }</summary>
-    <form class="web-filters"><label>ID proprietà GA4<input required pattern="[1-9][0-9]{0,19}" name="propertyId" inputmode="numeric" placeholder="123456789"></label>
-    <label>Ambiente<select required name="environment"><option value="">Scegli…</option>${webOptions(
-      env,
-    )}</select></label>
-    <button class="btn secondary">Autorizza Google ↗</button></form>
-    <small>Usa l’ID numerico della proprietà. Lo stream web deve avere lo stesso dominio, incluso l’eventuale www.</small></details>`,
-      );
-    else if (data.website)
-      el.insertAdjacentHTML(
-        'beforeend',
-        '<small>Configura il client Google sul server.</small>',
-      );
-    if (data.propertyId || pending)
-      el.insertAdjacentHTML(
-        'beforeend',
-        '<button class="text-link" data-unlink>Scollega GA4</button>',
-      );
+    if (!manager) return;
+    if (showPlatforms) {
+      if (pending || data.platformsConfigured === false)
+        add(
+          '<p class="small">Verifica le piattaforme del brand. Usa il tempo reale Web solo se il flusso è dedicato a questo sito.</p>',
+        );
+      add(`<div class="ga-actions" data-ga-actions hidden>
+        <button type="button" class="text-link" data-undo>Annulla</button>
+        ${pending ? '<button class="btn" data-link>Associa piattaforme</button>' : '<button class="btn" data-save-platforms>Salva modifiche</button>'}
+      </div>`);
+    }
+    if (data.website || data.propertyId || pending)
+      add(`<details class="ga-connection" ${(!live && !pending) || linkError ? 'open' : ''}>
+        <summary>${live || pending ? 'Gestisci connessione' : 'Collega GA4'} ${uiIcon('down')}</summary>
+        ${live ? `<p class="small">Proprietà ${esc(data.propertyId)} · Flusso web ${esc(data.streamId)}${data.timeZone ? ' · ' + esc(data.timeZone) : ''}</p>` : ''}
+        ${data.automaticAppStreamIds ? '<button type="button" class="text-link" data-auto-apps>Ripristina selezione automatica delle app</button>' : ''}
+        ${
+          data.website && data.configured
+            ? `<form class="web-filters"><label>ID proprietà GA4<input required pattern="[1-9][0-9]{0,19}" name="propertyId" inputmode="numeric" placeholder="123456789"></label>
+          <label>Ambiente<select required name="environment"><option value="">Scegli…</option>${webOptions(env)}</select></label>
+          <button class="btn secondary">Autorizza Google ↗</button></form>
+          <small>Il flusso web deve avere lo stesso dominio del sito, incluso l’eventuale www.</small>`
+            : data.website
+              ? '<small>Configura il client Google sul server.</small>'
+              : ''
+        }
+        ${data.propertyId || pending ? '<button class="text-link" data-unlink>Scollega GA4</button>' : ''}
+      </details>`);
+    const selection = showPlatforms ? bindGaPlatforms(el, data) : null;
     const form = el.querySelector('form');
     if (form)
       form.onsubmit = (e) => {
@@ -378,24 +497,31 @@ async function gaSettings(el, brandId, guarded) {
       if (btn) btn.onclick = guarded(fn);
     };
     const apply = async (streamId) => {
+      if (el.hasAttribute('aria-busy')) return;
+      el.setAttribute('aria-busy', 'true');
+      const controls = [
+        ...el.querySelectorAll('button:enabled, input:enabled, select:enabled'),
+      ];
       try {
-        const selection = streamId
-          ? {
-              appStreamIds: [
-                ...el.querySelectorAll('[data-native]:checked'),
-              ].map((e) => e.value),
-              realtimeWeb: el.querySelector('[data-live-web]').checked,
-            }
-          : {};
+        controls.forEach((control) => (control.disabled = true));
         await webCall('brandAnalyticsConnect', {
           ...scope,
           streamId,
-          ...selection,
+          ...(streamId ? selection() : {}),
         });
         await gaSettings(el, brandId, guarded);
-        toast(streamId ? 'GA4 collegato.' : 'GA4 scollegato.');
+        toast(
+          !streamId
+            ? 'GA4 scollegato.'
+            : pending
+              ? 'GA4 collegato.'
+              : 'Piattaforme aggiornate.',
+        );
       } catch (e) {
         toast(e.message, true);
+      } finally {
+        controls.forEach((control) => (control.disabled = false));
+        el.removeAttribute('aria-busy');
       }
     };
     bind('[data-save-platforms]', () => apply(data.streamId));

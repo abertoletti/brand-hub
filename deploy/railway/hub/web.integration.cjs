@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 async function testWeb({
   call,
   cli,
+  cliAs,
   browser,
   hub,
   brandId,
@@ -210,6 +211,7 @@ async function testWeb({
       await require('./insights.integration.cjs').testInsights({
         call,
         cli,
+        cliAs,
         browser,
         reader,
         growth,

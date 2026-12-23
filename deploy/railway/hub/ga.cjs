@@ -1,6 +1,7 @@
 const { randomUUID } = require('node:crypto');
 const { fail } = require('./domain.cjs');
 const { googleProvider, googleFailure } = require('./search-console.cjs');
+const { platformPlan } = require('./ga-platforms.cjs');
 const { gaReport, parameters } = require('./ga-report.cjs');
 const { productReport, productGroups } = require('./ga-product.cjs');
 
@@ -146,6 +147,12 @@ function createAnalytics({ store, dep, commit, stale }) {
       connectionId: active?.id ?? null,
       appStreams: connected ? active.appStreams || [] : [],
       realtimeWeb: connected && !!active.realtimeWeb,
+      automaticApps: !!(connected && active.automaticApps),
+      platformsConfigured: !!(
+        connected &&
+        active.appStreams &&
+        active.realtimeWeb !== undefined
+      ),
     };
     return { status, pending: waiting, active };
   }
@@ -186,26 +193,90 @@ function createAnalytics({ store, dep, commit, stale }) {
     });
     return 'select';
   }
+  function prior(active, source) {
+    return active &&
+      active.website === source.website &&
+      active.environment === source.environment &&
+      active.propertyId === source.propertyId
+      ? active
+      : null;
+  }
+  async function linkedPackages(org, brandId) {
+    return (await store.list(org, 'store-project', brandId))
+      .map((row) => row.data.project.playId)
+      .filter(Boolean);
+  }
+  async function choices(org, brandId, info, environment, previous) {
+    const packages = await linkedPackages(org, brandId);
+    const defaults = platformPlan(info, environment, previous, packages);
+    if (defaults.automaticApps) return { defaults };
+    const automatic = platformPlan(info, environment, null, packages);
+    return { defaults, automaticAppStreamIds: automatic.appStreamIds };
+  }
+  function observed(
+    site,
+    active,
+    info,
+    plan = platformPlan(info, active.environment, active),
+  ) {
+    const stream = info.streams.find((s) => s.streamId === site.streamId);
+    if (!stream) fail('Stream non più valido per il sito. Ricollega GA4.', 409);
+    const ids = active.appStreams ? plan.appStreamIds : [];
+    return {
+      ...site,
+      ...stream,
+      propertyName: info.propertyName,
+      timeZone: info.timeZone,
+      keyEvents: info.keyEvents,
+      appStreams: info.appStreams.filter((s) => ids.includes(s.streamId)),
+      unavailableStreamIds: site.appStreams
+        .filter((s) => !ids.includes(s.streamId))
+        .map((s) => s.streamId),
+    };
+  }
   async function streams(org, { brandId }) {
     const { status, pending, active } = await load(org, brandId);
     if (!pending) {
       if (status.state !== 'connected') return { ...status, pending: null };
       const auth = provider.authorized(active.grant, context(org, brandId));
       const info = await metadata(auth, status.propertyId, status.website);
-      if (!info.streams.some((s) => s.streamId === status.streamId))
-        fail('Stream web cambiato. Ricollega GA4.', 409);
+      const options = await choices(
+        org,
+        brandId,
+        info,
+        active.environment,
+        active,
+      );
+      const current = observed(status, active, info, options.defaults);
       await guard(org, status, async () => {});
-      return { ...status, pending: null, availableApps: info.appStreams };
+      return {
+        ...current,
+        pending: null,
+        availableApps: info.appStreams,
+        ...options,
+      };
     }
     const { grant, ...info } = pending;
-    return { ...status, pending: info };
+    const options = await choices(
+      org,
+      brandId,
+      info,
+      pending.environment,
+      prior(active, pending),
+    );
+    await guard(org, status, async () => {});
+    return { ...status, pending: info, ...options };
   }
   async function configure(org, a) {
     const { status: site, pending, active } = await load(org, a.brandId);
     if (site.version !== a.version || site.brandVersion !== a.brandVersion)
       stale();
     if (a.streamId === null) {
-      if (a.appStreamIds || a.realtimeWeb !== undefined)
+      if (
+        a.appStreamIds ||
+        a.automaticApps !== undefined ||
+        a.realtimeWeb !== undefined
+      )
         fail('Scollega senza filtri.');
       await save(org, site, {});
     } else {
@@ -213,44 +284,91 @@ function createAnalytics({ store, dep, commit, stale }) {
         !pending &&
         site.state === 'connected' &&
         a.streamId === site.streamId &&
-        !!a.appStreamIds;
+        (!!a.appStreamIds ||
+          a.automaticApps === true ||
+          a.realtimeWeb !== undefined);
       const source = editing ? active : pending;
       if (!source) fail('Consenso scaduto. Ricollega GA4.', 409);
       const { propertyId, website, grant, environment } = source;
-      const checked =
-        editing || a.appStreamIds?.length
-          ? await metadata(
-              provider.authorized(grant, context(org, a.brandId)),
-              propertyId,
-              website,
-            )
-          : source;
-      if (!checked.streams.some((s) => s.streamId === a.streamId))
+      const checked = await metadata(
+        provider.authorized(grant, context(org, a.brandId)),
+        propertyId,
+        website,
+      );
+      if (
+        !checked.streams.some((s) => s.streamId === a.streamId) ||
+        (!editing && !source.streams.some((s) => s.streamId === a.streamId))
+      )
         fail('Stream non autorizzato per il sito.', 403);
-      const ids = a.appStreamIds || [];
+      const previous = prior(active, source);
+      const packages = await linkedPackages(org, a.brandId);
+      const reset =
+        a.automaticApps === true &&
+        previous?.appStreams &&
+        !previous.automaticApps;
+      const plan = platformPlan(
+        checked,
+        environment,
+        reset
+          ? { streamId: previous.streamId, realtimeWeb: previous.realtimeWeb }
+          : previous,
+        packages,
+      );
+      const automaticApps =
+        a.automaticApps ?? (a.appStreamIds ? false : plan.automaticApps);
+      if (
+        automaticApps &&
+        a.appStreamIds &&
+        (a.appStreamIds.length !== plan.appStreamIds.length ||
+          a.appStreamIds.some((id) => !plan.appStreamIds.includes(id)))
+      )
+        fail(
+          'Le piattaforme sono cambiate. Ricarica e verifica la selezione.',
+          409,
+        );
+      const ids = a.appStreamIds ?? plan.appStreamIds;
+      if (ids.length > 20) fail('Seleziona al massimo 20 app.');
       if (new Set(ids).size !== ids.length) fail('Stream duplicato.');
-      const appStreams = ids.map((id) => {
-        const found = checked.appStreams?.find((s) => s.streamId === id);
-        if (
-          !found ||
-          (!editing &&
-            !source.appStreams?.some(
-              (s) =>
-                s.streamId === id &&
-                s.appId === found.appId &&
-                s.platform === found.platform,
-            ))
-        )
-          fail('Verifica gli stream app autorizzati nella proprietà.', 403);
-        return found;
-      });
+      // A Web-only edit must not erase a temporarily unavailable native stream.
+      const keepApps =
+        editing &&
+        !a.appStreamIds &&
+        a.automaticApps === undefined &&
+        active.appStreams;
+      const appStreams =
+        keepApps ||
+        ids.map((id) => {
+          const found = checked.appStreams?.find((s) => s.streamId === id);
+          if (
+            !found ||
+            (!editing &&
+              !source.appStreams?.some(
+                (s) =>
+                  s.streamId === id &&
+                  s.appId === found.appId &&
+                  s.platform === found.platform,
+              ))
+          )
+            fail('Verifica gli stream app autorizzati nella proprietà.', 403);
+          return found;
+        });
       await save(org, site, {
         active: {
           id: randomUUID(),
           propertyId,
           streamId: a.streamId,
           appStreams,
-          realtimeWeb: a.realtimeWeb ?? (editing && site.realtimeWeb),
+          automaticApps,
+          ...(automaticApps
+            ? {
+                automaticAppIds: previous?.automaticAppIds ?? [
+                  ...new Set([...packages, ...appStreams.map((s) => s.appId)]),
+                ],
+              }
+            : {}),
+          realtimeWeb:
+            a.realtimeWeb ??
+            (plan.webStreamId === a.streamId && plan.realtimeWeb),
           website,
           grant,
           environment,
@@ -267,30 +385,8 @@ function createAnalytics({ store, dep, commit, stale }) {
       return site;
     }
     const auth = provider.authorized(active.grant, context(org, a.brandId));
-    const { streams, appStreams, ...info } = await metadata(
-      auth,
-      site.propertyId,
-      site.website,
-    );
-    const stream = streams.find((s) => s.streamId === site.streamId);
-    if (!stream) fail('Stream non più valido per il sito. Ricollega GA4.', 409);
-    const available = site.appStreams.filter((s) =>
-      appStreams.some(
-        (x) =>
-          x.streamId === s.streamId &&
-          x.platform === s.platform &&
-          x.appId === s.appId,
-      ),
-    );
-    const scope = {
-      ...site,
-      ...info,
-      ...stream,
-      appStreams: available,
-      unavailableStreamIds: site.appStreams
-        .filter((s) => !available.includes(s))
-        .map((s) => s.streamId),
-    };
+    const info = await metadata(auth, site.propertyId, site.website);
+    const scope = observed(site, active, info);
     const result = !report
       ? scope
       : productGroups.includes(a.group)
@@ -306,27 +402,28 @@ function analyticsOperations(z, ga) {
   return [
     [
       'brandAnalyticsStatus',
-      'Read GA4 environment, version, verified website and selected appStreams, unavailableStreamIds, timezone and configured events. Use localOnly for saved configuration without contacting Google or verifying access.',
+      'Read GA4 environment, version, verified website, automaticApps, selected appStreams, unavailableStreamIds, realtimeWeb, timezone and configured events. Use localOnly for saved configuration without contacting Google or verifying access.',
       { ...scope, localOnly: z.boolean().optional() },
       'read',
       (org, a) => (a.localOnly ? ga.status(org, a) : ga.observe(org, a)),
     ],
     [
       'brandAnalyticsStreams',
-      'Admin. List matching web and native candidates in pending, or availableApps on the current property. Verify appId and environment before selecting.',
+      'Admin. List pending or current candidates and defaults (appStreamIds, automaticApps, realtimeWeb, webStreamId, reasons). Check brand, environment and identifiers before approving.',
       scope,
       'read',
       ga.streams,
     ],
     [
       'brandAnalyticsConnect',
-      'Admin. Select streamId and verified appStreamIds, or replace apps on the existing web stream with no pending consent. realtimeWeb authorizes whole-stream real time. Null disconnects. Requires both revisions.',
+      'Admin. Select web streamId with verified production defaults or prior choices. appStreamIds replaces apps and fixes the list. automaticApps true restores defaults. realtimeWeb covers the entire chosen stream. Null disconnects. Requires both revisions.',
       {
         ...scope,
         version: z.number().int().nonnegative(),
         brandVersion: z.number().int().positive(),
         streamId: z.string().regex(/^\d+$/).nullable(),
         appStreamIds: z.array(z.string().regex(/^\d+$/)).max(20).optional(),
+        automaticApps: z.boolean().optional(),
         realtimeWeb: z.boolean().optional(),
       },
       'update',

@@ -126,11 +126,17 @@ JSON
 
 ### Authorize app streams
 
-Only a workspace-wide Google connection manager can list candidates or change associations. The owner handles Google consent. Inspect `brandAnalyticsStreams` for `pending.streams` and `pending.appStreams` after consent or `availableApps` on an existing connection. Check names, exact native identifiers and environment against the product. Exclude unrelated and test streams. On request, send `brandAnalyticsConnect` with both current versions, the matching web `streamId` and the entire replacement array of native `appStreamIds`. With no pending consent this edits the existing connection. An empty list drops app associations. Use `realtimeWeb: true` only for an explicitly authorized dedicated web stream. Realtime cannot restrict by hostname. Historical website reports always filter by the exact hostname. Confirm the new version and selected streams before reading again.
+Only a workspace-wide Google connection manager can list candidates or change associations. The owner handles Google consent. Readers use `brandAnalyticsStatus` and `brandAnalyticsReport`. A regular status checks Google for the effective selection. `localOnly` returns the last saved configuration and cannot verify later streams or access. Check `unavailableStreamIds` and `selectedStreams` on each report. Inclusion alone says nothing about recent activity.
+
+1. Inspect `brandAnalyticsStreams` for `pending.streams` and `pending.appStreams` after consent or `availableApps` on an existing connection. Compare `defaults.webStreamId`, `appStreamIds`, `realtimeWeb`, `automaticApps` and `reasons` with the exact brand, property and environment. If `platformsConfigured` is false, review and save the proposed selection before relying on it.
+2. On production setup an unambiguous matching web stream and qualifying apps start selected. A native ID must match a linked package or, without linked packages, the site's reverse domain with an optional app, mobile, ios or android suffix. Review test, duplicate, changed and unmatched candidates individually. Confirm the web stream is dedicated to this site. Realtime covers that whole stream. Use `realtimeWeb: false` for shared streams. Historical Web always filters by exact hostname.
+3. On request, send `brandAnalyticsConnect` with `brandId`, current `brandVersion`, GA4 `version` and the matching web `streamId`. After consent omitted options use the proposed defaults, preserving saved choices on same-property reconnection for the same site and environment. Automatic mode can include another platform with an approved native identifier. An explicit `appStreamIds` array pins the entire selection, including an empty array for no apps. To restore automatic selection, review `automaticAppStreamIds` first and request `automaticApps: true`. With that flag an optional ID list must match the proposal. Changing only `realtimeWeb` preserves the app mode.
+4. Verify the new version and selected streams. On a conflict, reread the status and candidates and review any changes before retrying. An expired consent or revoked access requires owner reconnection. Missing permission requires a Google connection manager.
 
 ```sh
 brandhub ga4 streams --brand ID
 brandhub ga4 connect WEB_STREAM_ID --apps IOS_ID,ANDROID_ID --brand ID --version 3 --brand-version 5 --realtime-web off
+brandhub ga4 connect WEB_STREAM_ID --apps auto --brand ID --version 4 --brand-version 5
 ```
 
 ## GA4 website traffic and key events
