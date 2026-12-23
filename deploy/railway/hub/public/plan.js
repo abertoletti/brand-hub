@@ -24,7 +24,8 @@ async function deleteRecords(b, kind, rows, destination) {
     items: rows.map(({ id, version }) => ({ id, version })),
   };
   const check = await planPost('delete', { ...request, dryRun: true });
-  const what = rows.length + ' ' + deleteLabels[kind][rows.length === 1 ? 0 : 1];
+  const what =
+    rows.length + ' ' + deleteLabels[kind][rows.length === 1 ? 0 : 1];
   dialog(
     check.deletable ? 'Elimina ' + what : 'Eliminazione non disponibile',
     `<form id="delete-records"><p>${esc(b.data.name)} · ${what}</p>
@@ -46,7 +47,11 @@ async function deleteRecords(b, kind, rows, destination) {
     $('#dialog').close();
     await load();
     if (destination) navigate(destination);
-    toast(result.deleted === 1 ? 'Elemento eliminato.' : result.deleted + ' elementi eliminati.');
+    toast(
+      result.deleted === 1
+        ? 'Elemento eliminato.'
+        : result.deleted + ' elementi eliminati.',
+    );
   });
 }
 function episodePostLink(id) {
@@ -736,29 +741,32 @@ function editorialContents(single) {
     }
     el.setAttribute('aria-expanded', 'true');
     box.hidden = false;
-    if (box.dataset.loaded) return;
-    box.textContent = 'Caricamento delle metriche…';
-    try {
-      const rows = await api(
-        '/publications/' +
-          encodeURIComponent(post.postId) +
-          '/analytics?brandId=' +
-          e.group.brand.id,
-      );
-      const provider =
-        state.channels.find((c) => c.id === post.channelId)
-          ?.providerIdentifier ||
-        model.byEdition.get(post.editionId)?.row.data.provider;
-      const output = rows
-        .map((row) => publicationMetric(row, provider))
-        .join('');
-      box.innerHTML = output
-        ? `<div class="metric-grid">${output}</div>`
-        : '<p class="small">Nessun risultato disponibile per questo post.</p>';
-      box.dataset.loaded = '1';
-    } catch (error) {
-      box.textContent = error.message;
+    if (box.dataset.loaded || box.querySelector('[data-skeleton]')) return;
+    async function read() {
+      box.innerHTML = reportSkeleton('publication');
+      try {
+        const rows = await analyticsRead(
+          '/publications/' +
+            encodeURIComponent(post.postId) +
+            '/analytics?brandId=' +
+            e.group.brand.id,
+        );
+        const provider =
+          state.channels.find((c) => c.id === post.channelId)
+            ?.providerIdentifier ||
+          model.byEdition.get(post.editionId)?.row.data.provider;
+        const output = rows
+          .map((row) => publicationMetric(row, provider))
+          .join('');
+        box.innerHTML = output
+          ? `<div class="metric-grid">${output}</div>`
+          : '<p class="small">Nessun risultato disponibile per questo post.</p>';
+        box.dataset.loaded = '1';
+      } catch (error) {
+        showError(box, error, read);
+      }
     }
+    return read();
   }
   async function episodeFiles(e) {
     const box = $('#episode-files'),

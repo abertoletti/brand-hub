@@ -305,7 +305,7 @@ function socialPanel(el, { b, channels }) {
           .querySelector('[aria-pressed="true"]')
           .focus({ preventScroll: true });
       };
-    body.innerHTML = `<div data-overview><p class="small">Lettura del canale…</p></div>${b ? '<section class="social-recent" tabindex="-1"><h3>Ultime pubblicazioni</h3><div data-recent></div></section>' : ''}`;
+    body.innerHTML = `<div data-overview></div>${b ? '<section class="social-recent" tabindex="-1"><h3>Ultime pubblicazioni</h3><div data-recent></div></section>' : ''}`;
     const overview = body.querySelector('[data-overview]');
     const windowDays = days;
     const read = (view, extra = {}) => {
@@ -315,7 +315,7 @@ function socialPanel(el, { b, channels }) {
         view,
         ...extra,
       });
-      return api(`/analytics/${encodeURIComponent(c.id)}?${query}`);
+      return analyticsRead(`/analytics/${encodeURIComponent(c.id)}?${query}`);
     };
     if (b) {
       const shortcut = document.createElement('button');
@@ -331,6 +331,9 @@ function socialPanel(el, { b, channels }) {
       recentSocial(body.querySelector('[data-recent]'), read, c, b, windowDays);
     }
     async function summary() {
+      overview.innerHTML = reportSkeleton('channel', {
+        label: 'canale ' + providerName(c),
+      });
       try {
         const report = await read('overview');
         if (overview.isConnected)
@@ -363,6 +366,8 @@ function recentSocial(box, read, channel, brand, days) {
   let page = 1,
     format = '',
     age = 'now',
+    requestId = 0,
+    receivedAt,
     report;
   const keys = [
     'Views',
@@ -470,7 +475,7 @@ function recentSocial(box, read, channel, brand, days) {
       page = 1;
       load();
     };
-    box.querySelector('[data-refresh]').onclick = load;
+    box.querySelector('[data-refresh]').onclick = () => load(true);
     for (const button of box.querySelectorAll('[data-switch]'))
       button.onclick = () => {
         age = button.dataset.switch;
@@ -488,18 +493,29 @@ function recentSocial(box, read, channel, brand, days) {
       };
     }
   }
-  async function load() {
-    box.innerHTML = '<p class="small">Lettura dei risultati…</p>';
+  async function load(refresh = false) {
+    const id = ++requestId;
+    const stale =
+      refresh &&
+      reportRefresh(
+        box.querySelector('[data-refresh]'),
+        ' · Ultima lettura ' + receivedAt,
+      );
+    if (!refresh) box.innerHTML = reportSkeleton('recent');
     try {
-      report = await read('recent', { page, ...(format && { format }) });
-      if (!box.isConnected) return;
+      const next = await read('recent', { page, ...(format && { format }) });
+      if (!box.isConnected || id !== requestId) return;
+      report = next;
+      receivedAt = new Date().toLocaleTimeString('it-IT');
       if (!report?.publications) {
         box.textContent = 'Risultati non disponibili.';
         return;
       }
       render();
     } catch (error) {
-      showError(box, error, load);
+      if (id !== requestId || !box.isConnected) return;
+      if (stale && !reportInvalidated(error)) stale(error);
+      else showError(box, error, () => load());
     }
   }
   load();

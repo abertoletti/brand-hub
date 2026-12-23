@@ -17,7 +17,7 @@ function indexPanel(el, brandId, site) {
 async function inspectPage(el, brandId, version, url) {
   const run = document.createElement('div');
   el.replaceChildren(run);
-  run.textContent = 'Verifica dell’indice Google…';
+  run.innerHTML = reportSkeleton('index');
   try {
     const { index: r } = await webCall('brandUrlInspection', {
       brandId,
@@ -50,7 +50,7 @@ async function inspectPage(el, brandId, version, url) {
   }
 }
 async function seoGoals(el, brandId) {
-  el.textContent = 'Lettura degli obiettivi…';
+  el.innerHTML = reportSkeleton('goals');
   let data;
   try {
     data = await webCall('brandSeoGoalsList', { brandId });
@@ -187,7 +187,9 @@ async function seoGoals(el, brandId) {
     const measure = item.querySelector('[data-check]');
     measure.onclick = async () => {
       const dest = item.querySelector('[data-progress]');
-      dest.textContent = 'Lettura da Search Console…';
+      dest.innerHTML = reportSkeleton('progress', {
+        label: 'risultati dell’obiettivo',
+      });
       measure.disabled = true;
       try {
         const d = await webCall('brandSeoGoalReport', record);
@@ -379,7 +381,7 @@ async function gaSettings(el, brandId, guarded) {
       result !== 'select',
     );
   }
-  el.innerHTML = title + '<p class="small">Verifica GA4…</p>';
+  el.innerHTML = title + reportSkeleton('settings');
   try {
     let data, linkError;
     try {
@@ -658,7 +660,7 @@ function gaRowLabel(group, keys) {
 }
 
 async function gaPanel(el, brandId) {
-  el.textContent = 'Verifica Google Analytics…';
+  el.innerHTML = reportSkeleton('ga4', { controls: true });
   let site;
   try {
     site = await webCall('brandAnalyticsStatus', { brandId });
@@ -748,7 +750,10 @@ async function gaPanel(el, brandId) {
   let serial = 0;
   async function run(params) {
     const n = ++serial;
-    result.textContent = 'Lettura di Google Analytics…';
+    result.innerHTML = reportSkeleton('ga4', {
+      count:
+        (params.group || 'events') === 'events' ? 3 : params.keyEvent ? 6 : 4,
+    });
     try {
       const d = await webCall('brandAnalyticsReport', {
         brandId,

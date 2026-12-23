@@ -621,7 +621,10 @@ test('store overview uses one brand, the earlier complete date and separate nati
       ),
   );
   $('[data-store="play"]').click();
+  assert.equal(all('[data-skeleton=store] .store-kpis > div').length, 3);
+  assert($('[data-skeleton=store] .sk-table'));
   await settle();
+  assert.equal($('[data-skeleton]'), null);
   assert.equal($('[data-group] option[value="source"]'), null);
   $('[data-next]').click();
   await settle();
@@ -888,6 +891,8 @@ test('Social keeps recent counters separate from closed days, even when a slower
       return [{ label: 'Views', data: [{ date: '2026-03-01', total: 0 }] }];
     },
   );
+  assert($('[data-recent] [data-skeleton=recent] .sk-post'));
+  assert.equal($('[data-overview] [data-skeleton]'), null);
   $('[data-channel="1"]').click();
   await settle();
   finish({ publications: [], formats: [] });
@@ -1005,12 +1010,16 @@ test('Usage keeps compatible filters by brand, ignores old responses and drills 
   assert(find('[data-advanced]').hidden);
   find('[data-days-choice="7"]').click();
   await settle();
+  assert(find('[data-skeleton="usage"] .sk-plot'));
+  assert.equal(find('[data-stat]'), null);
+  assert.equal(find('[data-platform=ios]').disabled, false);
   find('[data-days-choice="90"]').click();
   await settle();
   find('[data-platform=ios]').click();
   await settle();
   slow();
   await settle();
+  assert.equal(find('[data-skeleton]'), null);
   assert.equal(
     find('[data-platform=ios]').getAttribute('aria-pressed'),
     'true',
@@ -1211,4 +1220,180 @@ test('Opening an action definition preserves the list and avoids fetching a dril
   assert(!$('.product-table img'));
   assert.equal($('[data-drill]').childElementCount, 0);
   assert.equal(calls.length, callsBefore);
+});
+
+test('Analytics placeholders cover connection checks, shapes, retry and real results', async (t) => {
+  let check, finish;
+  const { $, all } = await workspace(
+    t,
+    '#analytics/usage/one',
+    (name, params) => {
+      if (name === 'brandAnalyticsStatus')
+        return new Promise((resolve) => {
+          check = () => resolve(productSite);
+        });
+      return new Promise((resolve, reject) => {
+        finish = (ok) =>
+          ok
+            ? resolve(sampleProduct(params))
+            : reject(Error('Temporarily offline'));
+      });
+    },
+  );
+  assert($('[data-skeleton="usage"] .sk-tools'));
+  assert.match($('.sk-status').textContent, /Caricamento utenti attivi/);
+  assert.equal(all('[data-skeleton] .sk-card').length, 4);
+  assert($('[data-skeleton] [aria-busy=true] [aria-hidden=true] .sk-plot'));
+  assert.equal(
+    $('[data-skeleton] :is(button,input,select,strong,a,table)'),
+    null,
+  );
+  check();
+  await settle();
+  assert.equal($('[data-skeleton] .sk-tools'), null);
+  assert($('[data-skeleton] [role="status"]'));
+  finish(false);
+  await settle();
+  assert.equal($('[data-skeleton]'), null);
+  assert.match($('.problem').textContent, /offline/);
+  $('.problem button').click();
+  assert($('[data-skeleton]'));
+  await settle();
+  check();
+  await settle();
+  finish(true);
+  await settle();
+  assert.equal($('[aria-busy=true]'), null);
+  assert.equal($('[data-stat=activeUsers] strong').textContent, '17');
+});
+
+test('Slow sources and failed secondary requests do not block other Growth cards', async (t) => {
+  let finish,
+    retry = false;
+  const { $, all, calls } = await workspace(
+    t,
+    '#analytics/overview/one',
+    (name, params) => {
+      if (name === 'brandWebsiteList')
+        return { state: 'connected', version: 4 };
+      if (name === 'brandSearchAnalytics')
+        return new Promise((_, reject) => {
+          finish = reject;
+        });
+      if (name === 'brandAnalyticsStatus') return productSite;
+      if (name === 'brandAnalyticsReport') {
+        if (params.group === 'features' && !retry)
+          throw Error('Events offline');
+        return sampleProduct(params);
+      }
+      if (name === 'brandStoreApps') return { apps: [] };
+      return { metrics: [] };
+    },
+  );
+  await settle();
+  assert.equal(all('[data-source-box=seo] .sk-card').length, 2);
+  assert.equal(all('[data-source-box=ga] .stat-tile').length, 3);
+  assert.match($('[data-source-box=ga]').textContent, /Utenti attivi/);
+  assert.match($('[data-source-box=stores]').textContent, /Nessuna app/);
+  retry = true;
+  const old = calls.length;
+  $('[data-feature-card] .problem button').click();
+  await settle();
+  assert.equal(calls.length, old + 1);
+  assert.equal(calls.at(-1)[1].group, 'features');
+  assert.equal(all('[data-source-box=ga] .stat-tile').length, 4);
+  finish(Error('Search offline'));
+  await settle();
+  assert.equal($('[data-skeleton]'), null);
+  assert.match($('[data-source-box=seo]').textContent, /Search offline/);
+});
+
+test('Realtime keeps a measured zero and timestamp on failed refresh but clears them on a new scope', async (t) => {
+  let next;
+  const { $ } = await workspace(
+    t,
+    '#analytics/realtime/one',
+    (name, params) => {
+      if (name === 'brandAnalyticsStatus') return productSite;
+      if (next) return next;
+      return {
+        ...productSite,
+        minutes: params.minutes,
+        totals: { activeUsers: 0, eventCount: null },
+        platforms: [],
+        events: [],
+        countries: [],
+        trend: [],
+        coverage: { failed: [] },
+        fetchedAt: '2026-03-01T10:00:00Z',
+      };
+    },
+  );
+  const stamp = $('.live-status span').textContent;
+  let fail;
+  next = new Promise((_, reject) => {
+    fail = reject;
+  });
+  $('[data-refresh]').click();
+  assert.match($('.report-refresh').textContent, /Aggiornamento in corso/);
+  assert.equal($('[data-skeleton]'), null);
+  assert.equal($('[data-main] strong').textContent, '0');
+  fail(Error('Temporary error'));
+  await settle();
+  assert.equal($('.live-status span').textContent, stamp);
+  assert.equal($('[data-refresh]').textContent, 'Riprova');
+  assert.equal($('[data-main] strong').textContent, '0');
+  assert.match($('[data-main]').textContent, /—/);
+  next = null;
+  $('[data-refresh]').click();
+  await settle();
+  assert.equal($('.report-refresh'), null);
+  let stop;
+  next = new Promise((_, reject) => {
+    stop = reject;
+  });
+  $('[data-min="30"]').click();
+  assert($('[data-skeleton=realtime]'));
+  assert.equal($('[data-main] strong'), null);
+  stop(Error('Unavailable'));
+  await settle();
+  assert.equal($('[data-skeleton]'), null);
+  assert($('.problem'));
+});
+
+test('A stalled read is aborted and offers a retry without timing out writes', async (t) => {
+  const { w, $ } = await workspace(t, '#analytics/usage/one', (name, params) =>
+    name === 'brandAnalyticsStatus' ? productSite : sampleProduct(params),
+  );
+  const later = w.setTimeout;
+  let expire,
+    aborted = false;
+  w.setTimeout = (fn, ms, ...args) =>
+    ms === 90000 ? ((expire = fn), 0) : later(fn, ms, ...args);
+  const api = w.api;
+  w.api = (_, { signal }) =>
+    new Promise((_, reject) =>
+      signal.addEventListener('abort', () => {
+        aborted = true;
+        reject(Error('Aborted'));
+      }),
+    );
+  $('[data-platform=android]').click();
+  assert($('[data-skeleton=usage]'));
+  expire();
+  await settle();
+  assert(aborted);
+  w.api = (_, { signal }) => {
+    assert.equal(signal, undefined);
+    return {};
+  };
+  await w.webCall('brandAnalyticsConnect', {});
+  await w.storeCall('brandStoreSync', {});
+  assert.match($('.problem').textContent, /non ha risposto in tempo/);
+  w.api = api;
+  w.setTimeout = later;
+  $('.problem button').click();
+  await settle();
+  assert.equal($('[data-skeleton]'), null);
+  assert($('[data-stat=activeUsers]'));
 });

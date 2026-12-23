@@ -57,6 +57,8 @@ test('Web dashboard pivots between query and page while keeping period and count
   w.eval(
     read('ui.js') +
       '\n' +
+      read('analytics-loading.js') +
+      '\n' +
       read('analytics-controls.js') +
       '\n' +
       read('web-csv.js') +
@@ -65,14 +67,22 @@ test('Web dashboard pivots between query and page while keeping period and count
       '\n' +
       read('web-insights.js'),
   );
-  await w.webAnalytics($('#view'), 'one');
+  const first = w.webAnalytics($('#view'), 'one');
+  assert($('[data-skeleton=search] .sk-tools'));
+  await first;
+  assert.equal($('[data-skeleton]'), null);
   assert.equal($('[data-measure="clicks"] strong').textContent, '20');
   $('[data-measure="ctr"]').click();
   assert.match($('.trend-hit svg').getAttribute('aria-label'), /^CTR/);
   assert.equal($('img'), null);
   $('input[name="country"]').value = 'ITA';
   $('[data-key="query"]').click();
+  assert($('[data-summary] [data-skeleton=search] .sk-plot'));
+  assert($('[data-results] [data-skeleton=searchRows] .sk-row'));
+  assert.match($('[data-results]').textContent, /pagine/);
+  assert.equal($('[data-measure]'), null);
   await new Promise((resolve) => setImmediate(resolve));
+  assert.equal($('[data-skeleton]'), null);
   assert.deepEqual(requests[1], {
     brandId: 'one',
     version: 4,
@@ -251,6 +261,7 @@ function insightWindow(t) {
     [
       'ui.js',
       'analytics-controls.js',
+      'analytics-loading.js',
       'web-csv.js',
       'web.js',
       'web-insights.js',

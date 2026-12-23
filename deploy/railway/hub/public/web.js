@@ -1,5 +1,18 @@
 function webCall(name, data) {
-  return api('/web/' + name, { method: 'POST', body: JSON.stringify(data) });
+  const send = [
+    'brandWebsiteList',
+    'brandSearchProperties',
+    'brandSearchAnalytics',
+    'brandSeoGoalsList',
+    'brandSeoGoalReport',
+    'brandUrlInspection',
+    'brandAnalyticsStatus',
+    'brandAnalyticsStreams',
+    'brandAnalyticsReport',
+  ].includes(name)
+    ? analyticsRead
+    : api;
+  return send('/web/' + name, { method: 'POST', body: JSON.stringify(data) });
 }
 function sourceSetup(site, brandId, source) {
   const message = {
@@ -40,7 +53,7 @@ async function webSettings(el, b, guarded) {
     }[outcome];
     if (typeof message === 'string') toast(message, outcome !== 'select');
   }
-  el.innerHTML = title + '<p>Verifica del sito…</p>';
+  el.innerHTML = title + reportSkeleton('source', { label: 'Search Console' });
   try {
     const site = await webCall(
       state.canManageTeam ? 'brandSearchProperties' : 'brandWebsiteList',
@@ -301,7 +314,7 @@ function webTable(d) {
 }
 async function webAnalytics(el, brandId, page = 'search') {
   const find = (s) => search.querySelector(s);
-  el.innerHTML = '<p class="small">Web · Verifica del sito…</p>';
+  el.innerHTML = reportSkeleton(page, { controls: true });
   let site;
   try {
     site = await webCall('brandWebsiteList', { brandId });
@@ -411,17 +424,26 @@ async function webAnalytics(el, brandId, page = 'search') {
     const n = ++serial;
     const scope = { brandId, version: site.version };
     controls.close();
-    currentReport = null;
-    results.replaceChildren();
-    summary.innerHTML = '<p class="small">Lettura dei dati consolidati…</p>';
+    // Pagination only replaces the detail table. Different filters invalidate both.
+    if (!params.cursor) {
+      currentReport = null;
+      summary.innerHTML = reportSkeleton('search');
+    }
+    results.innerHTML = params.saved
+      ? ''
+      : reportSkeleton('searchRows', {
+          label: webGroups[form.elements.group.value].toLowerCase(),
+          count: form.elements.group.value === 'queryPage' ? 6 : 5,
+        });
     let d;
     try {
       d = await webCall('brandSearchAnalytics', { ...scope, ...params });
     } catch (e) {
       if (n !== serial || !el.isConnected) return;
-      showError(summary, e, () =>
-        params.cursor ? form.requestSubmit() : run(params),
-      );
+      if (params.cursor)
+        return showError(results, e, () => form.requestSubmit());
+      results.replaceChildren();
+      showError(summary, e, () => run(params));
       if (!params.saved) {
         const button = document.createElement('button');
         button.className = 'text-link';
