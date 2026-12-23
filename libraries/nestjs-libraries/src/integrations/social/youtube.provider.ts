@@ -959,87 +959,62 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
     accessToken: string,
     date: number
   ): Promise<AnalyticsData[]> {
-    try {
-      const endDate = dayjs().format('YYYY-MM-DD');
-      const startDate = dayjs().subtract(date, 'day').format('YYYY-MM-DD');
-
-      const { client, youtubeAnalytics } = clientAndYoutube();
-      client.setCredentials({ access_token: accessToken });
-
-      const youtubeClient = youtubeAnalytics(client);
-      const { data } = await youtubeClient.reports.query({
+    const { client, youtube, youtubeAnalytics } = clientAndYoutube();
+    client.setCredentials({ access_token: accessToken });
+    // YouTube defines days in Pacific time. Use calendar arithmetic across DST.
+    const today = new Intl.DateTimeFormat('sv-SE', {
+      timeZone: 'America/Los_Angeles',
+    }).format(new Date());
+    const ago = (days: number) =>
+      new Date(Date.parse(today) - days * 86400000).toISOString().slice(0, 10);
+    const labels: Record<string, string> = {
+      views: 'Views',
+      likes: 'Likes',
+      comments: 'Comments',
+      shares: 'Shares',
+      subscribersGained: 'Subscribers Gained',
+      subscribersLost: 'Subscribers Lost',
+      estimatedMinutesWatched: 'Estimated Minutes Watched',
+      averageViewDuration: 'Average View Duration',
+      averageViewPercentage: 'Average View Percentage',
+    };
+    const [report, channel] = await Promise.allSettled([
+      youtubeAnalytics(client).reports.query({
         ids: 'channel==MINE',
-        startDate,
-        endDate,
-        metrics:
-          'views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,likes,subscribersLost',
+        startDate: ago(date),
+        endDate: ago(1),
+        metrics: Object.keys(labels).join(','),
         dimensions: 'day',
         sort: 'day',
-      });
-
-      const columns = data?.columnHeaders?.map((p) => p.name)!;
-      const mappedData = data?.rows?.map((p) => {
-        return columns.reduce((acc, curr, index) => {
-          acc[curr!] = p[index];
-          return acc;
-        }, {} as any);
-      });
-
-      const acc = [] as any[];
-      acc.push({
-        label: 'Estimated Minutes Watched',
-        data: mappedData?.map((p: any) => ({
-          total: p.estimatedMinutesWatched,
-          date: p.day,
-        })),
-      });
-
-      acc.push({
-        label: 'Average View Duration',
-        average: true,
-        data: mappedData?.map((p: any) => ({
-          total: p.averageViewDuration,
-          date: p.day,
-        })),
-      });
-
-      acc.push({
-        label: 'Average View Percentage',
-        average: true,
-        data: mappedData?.map((p: any) => ({
-          total: p.averageViewPercentage,
-          date: p.day,
-        })),
-      });
-
-      acc.push({
-        label: 'Subscribers Gained',
-        data: mappedData?.map((p: any) => ({
-          total: p.subscribersGained,
-          date: p.day,
-        })),
-      });
-
-      acc.push({
-        label: 'Subscribers Lost',
-        data: mappedData?.map((p: any) => ({
-          total: p.subscribersLost,
-          date: p.day,
-        })),
-      });
-
-      acc.push({
-        label: 'Likes',
-        data: mappedData?.map((p: any) => ({
-          total: p.likes,
-          date: p.day,
-        })),
-      });
-
-      return acc;
-    } catch (err) {
-      return [];
+      }),
+      youtube(client).channels.list({ part: ['statistics'], id: [id] }),
+    ]);
+    const result: AnalyticsData[] = [];
+    if (report.status === 'fulfilled') {
+      const { columnHeaders, rows } = report.value.data;
+      const columns = columnHeaders?.map((column) => column.name) || [];
+      const day = columns.indexOf('day');
+      for (const [field, label] of Object.entries(labels)) {
+        const index = columns.indexOf(field);
+        const data = (rows || []).flatMap((row) =>
+          row[day] && Number.isFinite(row[index])
+            ? [{ date: row[day], total: String(row[index]) }] : []
+        );
+        if (data.length) result.push({ label, data });
+      }
     }
+    if (channel.status === 'fulfilled') {
+      const stats = channel.value.data.items?.[0]?.statistics;
+      const counters = {
+        Subscribers: stats?.hiddenSubscriberCount ? undefined : stats?.subscriberCount,
+        'Channel lifetime views': stats?.viewCount,
+        Videos: stats?.videoCount,
+      };
+      for (const [label, total] of Object.entries(counters)) {
+        if (total != null) result.push({ label, data: [{ date: today, total }] });
+      }
+    }
+    return result;
   }
 
   async postAnalytics(
