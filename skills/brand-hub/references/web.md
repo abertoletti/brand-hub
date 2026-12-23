@@ -116,7 +116,7 @@ For parity with the dashboard, use the actual date range shown in the period pic
 | Acquisizione | `acquisition` groups sessions by source, medium and default channel. `starts` separates first visits and first app opens by platform. `versions` breaks down stream and app version. A first open does not prove a specific store conversion. |
 | Tempo reale | `realtime` takes `minutes` 5 or 30 (default) instead of historical dates, comparison, event filter or offset. Check aggregate `totals`, `platforms`, `trend` by minutes ago, `countries`, `events` (event counts only), `coverage.failed` and `coverage.webExcluded`. It measures recent activity, without individual presence. |
 
-For a growth summary request `usage` and `features`, `brandSearchAnalytics` grouped by query, and `brandStoreApps` then `brandStoreStatus` and `brandStoreReport` by source. Keep Apple first downloads and Play acquisitions separate. Use the channel overview where permitted with its supported interval (7 or 30 days). Check the actual date range of every source. Do not attribute a download to a campaign without evidence.
+For a growth summary request `usage` and `features`, `brandSearchAnalytics` grouped by query, and `brandStoreApps` then `brandStoreStatus` and `brandStoreReport` by source. Use [the same app, all markets and common store dates](stores.md) as Panoramica. Keep Apple first downloads and Play acquisitions separate. Read the channel overview with the specific card’s `channelId` and supported interval (7 or 30 days). Check the actual date range of every source. Do not attribute a download to a campaign without evidence.
 
 ```sh
 brandhub ga4 report --brand ID --group usage --platform all --days 28

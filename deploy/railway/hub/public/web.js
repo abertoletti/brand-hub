@@ -220,6 +220,7 @@ function webChart(box, data, key, compare) {
     series,
     format: (v) => webNumber(key, v),
     reverse: key === 'position',
+    ratio: key === 'ctr',
   });
 }
 function webOptions(items, selected) {

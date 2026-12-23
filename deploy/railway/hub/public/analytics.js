@@ -228,7 +228,12 @@ function analytics() {
       }
       const body = document.createElement('div');
       body.dataset.area = page;
-      if (fromSummary) body.initialDays = link.days;
+      if (fromSummary) {
+        body.initialDays = link.days;
+        if (section === 'social') body.initialChannelId = link.channelId;
+        if (section === 'stores')
+          body.initialStore = { appId: link.appId, market: '' };
+      }
       body.className = section === 'social' ? 'social-report' : 'web-analytics';
       panel.append(body);
       if (section === 'social') socialPanel(body, block);

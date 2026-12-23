@@ -58,6 +58,12 @@ function storeOptions(items, current) {
     )
     .join('');
 }
+function storeEndDate(sources) {
+  return sources
+    .map((s) => s.completeThrough)
+    .filter(Boolean)
+    .sort()[0];
+}
 function storeSummary(source) {
   const name = storeNames[source.store];
   const updated = source.lastSuccess
@@ -169,7 +175,10 @@ async function storePanel(el, brandId) {
       function selectApp(id) {
         const app = data.apps.find((a) => a.appId === id) || data.apps[0];
         if (appId !== app.appId) {
-          market = app.market || '';
+          market =
+            !appId && el.initialStore
+              ? el.initialStore.market
+              : app.market || '';
           end = '';
           active = 'both';
         }
@@ -218,12 +227,7 @@ async function storePanel(el, brandId) {
           const selected = app.sources.filter(
             (s) => both || s.store === active,
           );
-          const endDate =
-            end ||
-            selected
-              .map((s) => s.completeThrough)
-              .filter(Boolean)
-              .sort()[0];
+          const endDate = end || storeEndDate(selected);
           find('[data-end]').value = endDate || '';
           for (const btn of el.querySelectorAll('[data-store]'))
             btn.setAttribute(
@@ -240,7 +244,9 @@ async function storePanel(el, brandId) {
               days +
               ' giorni precedenti'
             : 'Ultimo periodo disponibile per fonte';
-          if (market) note.textContent += ' · Mercato ' + market;
+          note.textContent += market
+            ? ' · Mercato ' + market
+            : ' · Tutti i mercati';
           if (end) {
             const reset = document.createElement('button');
             reset.className = 'text-link';
@@ -337,6 +343,16 @@ async function storePanel(el, brandId) {
                 .then((report) => {
                   if (seq !== serial) return;
                   if (endDate) period.display(report.dates);
+                  if (source.state === 'ready') {
+                    const badge = box.querySelector('.store-heading .badge');
+                    const empty = report.metrics.every(
+                      (m) => m.current == null,
+                    );
+                    badge.textContent = empty
+                      ? 'Nessun dato con questi filtri'
+                      : storeStates.ready;
+                    badge.classList.toggle('muted', empty);
+                  }
                   body.innerHTML =
                     (endDate
                       ? ''
@@ -364,7 +380,7 @@ async function storePanel(el, brandId) {
         }
         show();
       }
-      selectApp(appId);
+      selectApp(appId || el.initialStore?.appId);
     } catch (e) {
       if (done && keep.isConnected && (n !== serial || !reportInvalidated(e)))
         done(n === serial ? e : null);

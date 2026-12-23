@@ -13,7 +13,7 @@ TZ=Europe/Rome brandhub calendar --brand ID --month 2026-03
 brandhub calendar --brand ID --from 2026-02-28T23:00:00Z --to 2026-03-31T22:00:00Z
 ```
 
-For `brandCalendar` pass the same `brandId`, `from` and `to` instants. For weeks use local Monday midnight through the following Monday midnight. Fetch all pages before counting. For each local day, group variants only when brand, nonempty `batchId`, `publishDate` and `state` all match. Otherwise count each `id` separately. Keep the individual IDs, `integrationId`, `title`, `updatedAt` and episode links. A repeat interval describes the stored record. Do not generate additional occurrences. If access is denied, check the selected brand and `brandStatus`. For invalid dates, correct the range and restart at offset 0.
+For `brandCalendar` pass the same `brandId`, `from` and `to` instants. For weeks use local Monday midnight through the following Monday midnight. Fetch all pages before counting. Calendar and archive previews render editor markup as plain text and abbreviate long captions. Compare the complete original post by ID when reviewing copy. For each local day, group variants only when brand, nonempty `batchId`, `publishDate` and `state` all match. Otherwise count each `id` separately. Keep the individual IDs, `integrationId`, `title`, `updatedAt` and episode links. A repeat interval describes the stored record. Do not generate additional occurrences. If access is denied, check the selected brand and `brandStatus`. For invalid dates, correct the range and restart at offset 0.
 
 ## Prepare an approved edition
 

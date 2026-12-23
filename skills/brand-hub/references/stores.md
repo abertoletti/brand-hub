@@ -9,9 +9,12 @@ Use the authorized MCP server or CLI for one workspace, brand, app and market at
 3. `brandStoreReport` takes `brandId`, `sourceId`, `version`, optional `days` (1–180, default 28), inclusive `endDate` (YYYY-MM-DD), `market`, `group`, `offset` and `limit` (1–100). The UI uses the earlier complete date for a paired overview and the source’s own date for an individual report. For an exact repeat, send the same explicit end date, filters and version. Keep the two native time zones visible.
 4. Iterate `nextOffset` with all other arguments unchanged. The metrics include every matching row before pagination. Day rows align the previous date by position. Report the visible count, `totalRows` and unavailable data. Never add the totals across pages or across cuts. For a 409, refresh the app list and restart at offset zero. For 403 or 404 verify scope and the binding with the owner.
 
+To reproduce a **Crescita → Panoramica** card, use its app and all markets. Omit `market`, set `group` to `day` and use the earliest available `completeThrough` among that app’s sources as `endDate`. Following a card keeps that app, market scope and period. Opening **Store e download** directly starts with the project's configured market if present. A synchronized source can have no observations for that filter. Read each metric’s state and measured days. Preserve nulls and measured zeros separately.
+
 ```sh
 brandhub stores apps --brand ID
 brandhub stores status --brand ID --source SOURCE_ID
+brandhub stores report --brand ID --source SOURCE_ID --version 5 --days 28 --end 2026-03-28 --group day
 brandhub stores report --brand ID --source SOURCE_ID --version 5 --days 28 --market IT --end 2026-03-28 --group day --offset 0 --limit 14
 brandhub call brandStoreApps @- <<'JSON'
 {"brandId":"11111111-2222-4333-a444-555555555555"}

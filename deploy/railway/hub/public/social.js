@@ -251,7 +251,9 @@ function socialPanel(el, { b, channels }) {
     return;
   }
   let channel =
-      channels.find((c) => !c.refreshNeeded && !c.disabled) || channels[0],
+      channels.find((c) => c.id === el.initialChannelId) ||
+      channels.find((c) => !c.refreshNeeded && !c.disabled) ||
+      channels[0],
     days = el.initialDays === 7 ? 7 : 30,
     selection = {};
   el.innerHTML = `<div class="section-top social-tools">

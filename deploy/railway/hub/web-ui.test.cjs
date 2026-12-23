@@ -496,6 +496,42 @@ test('SEO daily chart resolves nearest date with pointer or keyboard, including 
   assert.equal(w.deltaLabel(7, 0), '+7 · % n.d.');
 });
 
+test('SEO CTR uses one fractional scale for both periods, with zero and missing separately', (t) => {
+  const w = insightWindow(t);
+  const el = w.document.querySelector('#view');
+  const current = { startDate: '2026-03-04', endDate: '2026-03-06' };
+  const previous = { startDate: '2026-03-01', endDate: '2026-03-03' };
+  const points = (values, start) =>
+    values.map((ctr, i) => ({
+      date: '2026-03-0' + (i + start),
+      metrics: { ctr },
+    }));
+  function render(now, before) {
+    w.webChart(
+      el,
+      {
+        dates: { current, previous },
+        trend: { current: points(now, 4), previous: points(before, 1) },
+      },
+      'ctr',
+      !!before.length,
+    );
+    return el.querySelector('.web-chart small').textContent;
+  }
+  assert.equal(render([0.008, null, 0], [0.012, 0.004, 0]), '1,32%');
+  const slider = el.querySelector('[role=slider]');
+  slider.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Home' }));
+  assert.match(slider.getAttribute('aria-valuetext'), /0,8%.*1,2%/);
+  slider.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowRight' }));
+  assert.equal(el.querySelector('.trend-point').hidden, true);
+  slider.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'End' }));
+  assert.match(slider.getAttribute('aria-valuetext'), /0%/);
+  assert.equal(w.compactChange(0.012, 0.008, 'ctr'), '+0,4 pp');
+  assert.equal(render([0], []), '1%');
+  assert.doesNotMatch(el.innerHTML, /NaN|Infinity/);
+  assert.equal(render([1], []), '100%');
+});
+
 test('GA4 setup uses the server defaults. The switch draft can be undone and sends reviewed IDs once', async (t) => {
   const w = insightWindow(t);
   const el = w.document.querySelector('#view');

@@ -42,7 +42,13 @@ const state = {
   ],
   linkedPosts: [],
 };
-async function workspace(t, route, respond, canManageTeam = false) {
+async function workspace(
+  t,
+  route,
+  respond,
+  canManageTeam = false,
+  fixtures = {},
+) {
   const dom = new JSDOM(read('index.html'), {
     url: 'https://hub.example.org/hub/' + route,
     runScripts: 'outside-only',
@@ -60,7 +66,10 @@ async function workspace(t, route, respond, canManageTeam = false) {
       : Object.fromEntries(url.searchParams);
     const name = url.pathname.split('/').at(-1);
     if (name === 'state')
-      return { ok: true, json: () => ({ ...state, canManageTeam }) };
+      return {
+        ok: true,
+        json: () => ({ ...state, canManageTeam, ...fixtures }),
+      };
     calls.push([name, input]);
     return { ok: true, json: () => respond(name, input) };
   };
@@ -80,6 +89,100 @@ async function workspace(t, route, respond, canManageTeam = false) {
   }
   return { w, $, all, calls, go };
 }
+
+test('calendar and archive summaries show plain text without clipping words or executing markup', async (t) => {
+  const post = {
+    id: 'one',
+    integrationId: 'a',
+    state: 'PUBLISHED',
+    publishDate: new Date().toISOString(),
+    content:
+      '<p>A &amp; B<br>Due</p><p>Tre &lt;img&gt;</p><img src=x><script>window.bad = 1</script>',
+  };
+  const { w, $ } = await workspace(t, '#calendar', () => ({
+    results: [post],
+    more: false,
+  }));
+  assert.equal($('.entry h3').textContent, 'A & B Due Tre <img>');
+  assert.equal($('.post-variant p').textContent, 'A & B\nDue\nTre <img>');
+  assert.equal($('.post-variant p img, .post-variant script'), null);
+  const title = w.postTitle({ content: 'Titolo '.repeat(22) });
+  assert.match(title, /Titolo…$/);
+  assert(title.length <= 111);
+  assert.equal(w.postTitle({ content: '<p><br></p>' }), 'Post multimediale');
+  assert.equal(w.postTitle({ title: 'Titolo', content: 'Testo' }), 'Titolo');
+});
+
+test('Media restores search and page on Safari Back from an episode, scoped by brand', async (t) => {
+  const media = {
+    id: 'image',
+    originalName: 'notizie.png',
+    path: '/image.png',
+    type: 'image',
+  };
+  const { w, $, calls, go } = await workspace(
+    t,
+    '#media',
+    (name) => {
+      if (name === 'mediaSelection') return [media];
+      return { results: [{ ...media, brandId: 'one', version: 5 }], pages: 2 };
+    },
+    false,
+    {
+      series: [{ id: 'series', data: { name: 'Brina', brandId: 'one' } }],
+      contents: [
+        {
+          id: 'episode',
+          data: { brandId: 'one', title: 'Notizie', seriesId: 'series' },
+        },
+      ],
+      editions: [
+        {
+          id: 'edition',
+          data: {
+            brandId: 'one',
+            episodeId: 'episode',
+            channelId: 'a',
+            provider: 'tiktok-business',
+            format: 'Video',
+            mediaIds: ['image'],
+          },
+        },
+      ],
+    },
+  );
+  const input = $('#find-file');
+  input.value = 'notizie';
+  input.dispatchEvent(new w.Event('input'));
+  await new Promise((resolve) => w.setTimeout(resolve, 270));
+  $('#next-page').click();
+  await settle();
+  assert.equal(calls.at(-1)[1].page, '2');
+  await go('.file-card a[href*="/episode/"]');
+  assert($('#episode-files .file-card'));
+  assert.equal($('brand-navigation').getAttribute('current'), 'contents');
+  assert.equal(
+    $('#episode-files [data-delete-file], #episode-files [data-unassign-file]'),
+    null,
+  );
+  await new Promise((resolve) => {
+    w.addEventListener('hashchange', resolve, { once: true });
+    w.history.back();
+  });
+  await settle();
+  assert.equal($('brand-navigation').getAttribute('current'), 'media');
+  assert.equal($('#find-file').value, 'notizie');
+  assert.equal(calls.at(-1)[1].page, '2');
+  assert.equal(calls.at(-1)[1].search, 'notizie');
+  assert.equal(typeof $('[data-delete-file]').onclick, 'function');
+  assert.equal(typeof $('[data-unassign-file]').onclick, 'function');
+  w.setSelection(['two']);
+  w.render();
+  await settle();
+  assert.equal($('#find-file').value, '');
+  assert.equal(calls.at(-1)[1].page, '1');
+  assert.equal(calls.at(-1)[1].brands, 'two');
+});
 
 test('month uses local boundaries, groups across pages and keeps the selected day through week and composer', async (t) => {
   const tz = process.env.TZ;
@@ -537,6 +640,109 @@ test('changing the period in a previously open panel focuses that brand before s
   await go('[data-section="ga4"]');
   assert.equal(calls.at(-1)[1].brandId, 'one');
   assert.equal($('.report-brand[open]').dataset.reportBrand, 'one');
+});
+
+test('Growth opens the exact social account clicked even with two accounts on the same platform', async (t) => {
+  const channels = ['a', 'b'].map((id) => ({
+    id,
+    providerIdentifier: 'youtube',
+    name: 'Studio ' + id,
+  }));
+  const { $, go, calls } = await workspace(
+    t,
+    '#analytics/overview/one',
+    (name, args) => {
+      if (name === 'brandStoreApps') return { apps: [] };
+      if (name === 'brandWebsiteList' || name === 'brandAnalyticsStatus')
+        return { state: 'disconnected' };
+      if (args.view === 'recent') return { formats: [], publications: [] };
+      return [];
+    },
+    false,
+    { channels },
+  );
+  $('.growth-report [data-days-choice="7"]').click();
+  await settle();
+  const count = calls.length;
+  await go('[data-channel-id="b"] a');
+  assert.equal($('.social-channels [aria-pressed=true]').dataset.channel, '1');
+  assert.deepEqual(
+    calls.slice(count).map(([id, a]) => [id, a.view, a.brandId, a.days]),
+    [
+      ['b', 'recent', 'one', '7'],
+      ['b', 'overview', 'one', '7'],
+    ],
+  );
+});
+
+test('Growth store cards open the clicked project with the same markets and shared end date', async (t) => {
+  const sources = ['play', 'apple'].map((store, i) => ({
+    store,
+    sourceId: store,
+    version: 3,
+    state: 'ready',
+    lastSuccess: '2026-03-16T12:00:00Z',
+    completeThrough: i ? '2026-03-10' : '2026-03-09',
+    filters: { groups: ['day'], markets: ['IT'] },
+    timeZone: 'UTC',
+  }));
+  const { $, go, calls, w } = await workspace(
+    t,
+    '#analytics/overview/one',
+    (name, args) => {
+      if (name === 'brandStoreApps')
+        return {
+          apps: [
+            { appId: 'first', name: 'A', sources: [], market: 'FR' },
+            { appId: 'second', name: 'B', sources, market: 'IT' },
+          ],
+        };
+      if (name === 'brandStoreReport')
+        return {
+          store: args.sourceId,
+          dates: {
+            current: { startDate: '2026-02-10', endDate: args.endDate },
+          },
+          applied: args,
+          rows: [],
+          totalRows: 28,
+          metrics: [
+            {
+              key: args.sourceId === 'play' ? 'acquisitions' : 'firstDownloads',
+              label: 'Downloads',
+              current: args.market ? null : 0,
+              previous: null,
+              measured: [args.market ? 0 : 28, 0],
+              delta: null,
+              state: 'partial',
+            },
+          ],
+        };
+      if (name === 'brandWebsiteList' || name === 'brandAnalyticsStatus')
+        return { state: 'disconnected' };
+      return [];
+    },
+  );
+  assert.match($('[data-source-box=stores]').textContent, /Tutti i mercati/);
+  await go('[data-store-app="second"] a');
+  assert.equal($('[data-app]').value, 'second');
+  assert.equal($('[data-market]').value, '');
+  const reports = calls.filter(([n]) => n === 'brandStoreReport');
+  assert.equal(reports.length, 4);
+  for (const [, args] of reports) {
+    assert.equal(args.market, undefined);
+    assert.equal(args.endDate, '2026-03-09');
+    assert.equal(args.days, 28);
+  }
+  assert.equal($('.store-heading .badge').textContent, 'Dati disponibili');
+  const market = $('[data-market]');
+  market.value = 'IT';
+  market.dispatchEvent(new w.Event('change'));
+  await settle();
+  assert.match(
+    $('.store-heading .badge').textContent,
+    /Nessun dato con questi filtri/,
+  );
 });
 
 test('store overview uses one brand, the earlier complete date and separate native rates, retains filters and paginates locally', async (t) => {
