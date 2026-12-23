@@ -919,7 +919,7 @@ function editorialContents(single) {
       return '<p class="small">Nessuna pubblicazione per i canali scelti.</p>';
     const medians = report.comparable.map(
       (g) =>
-        `<div class="section-top"><span>${name(g)} · ${esc(g.title)}<small>${g.count} pubblicazioni</small></span><b>${socialNumber(g.median)}</b></div>`,
+        `<div class="section-top"><span>${name(g)} · ${esc(g.title)} <small>· ${g.count} pubblicazioni</small></span> <b>${socialNumber(g.median)}</b></div>`,
     );
     return `<table class="plan-results-table"><thead><tr><th scope="col">Pubblicazione</th><th scope="col">Visualizzazioni</th><th scope="col">Mi piace</th></tr></thead>
       <tbody>${published.join('')}${waiting.join('')}</tbody></table>

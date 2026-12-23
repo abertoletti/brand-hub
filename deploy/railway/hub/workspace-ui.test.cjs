@@ -1726,6 +1726,16 @@ test('episode results open on saved 24h samples and keep zero, missing and forei
               format: 'Video',
             },
           ],
+          comparable: [
+            {
+              provider: 'youtube',
+              format: 'Short',
+              metric: 'views',
+              title: 'Visualizzazioni',
+              count: 3,
+              median: 640,
+            },
+          ],
         },
       ),
     false,
@@ -1756,6 +1766,10 @@ test('episode results open on saved 24h samples and keep zero, missing and forei
     /Impressioni 900 · Reazioni 12/,
   );
   assert.deepEqual(cells(4), ['Non pubblicato']);
+  assert.match(
+    $('.social-values').textContent,
+    /Short · Visualizzazioni · 3 pubblicazioni 640/,
+  );
   assert($('.plan-event [data-plan]'), 'history keeps its actions');
 });
 
