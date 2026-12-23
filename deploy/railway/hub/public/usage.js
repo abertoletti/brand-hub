@@ -8,6 +8,7 @@ const gaMeasures = {
   activeUsers: 'Utenti attivi',
   totalUsers: 'Utenti distinti',
   eventCount: 'Eventi',
+  activeShare: 'Quota sugli attivi',
   newUsers: 'Nuovi utenti',
   sessions: 'Sessioni',
   engagedSessions: 'Sessioni con interazione',
@@ -43,13 +44,33 @@ const gaTime = (iso) =>
     dateStyle: 'short',
     timeStyle: 'short',
   });
-function gaChange(row, key, compare, rate = false) {
-  const n = row.current?.[key],
-    b = row.previous?.[key];
-  const format = (x) => (rate ? webNumber('ctr', x) : gaNumber(x));
-  if (compare && (n == null || b == null))
-    return `<strong>${format(n)}</strong><small>Prima ${format(b)}</small>`;
-  return `<strong>${format(n)}</strong>${compare ? `<small>Prima ${format(b)} <span class="${n == null || b == null ? '' : n > b ? 'up' : n < b ? 'down' : ''}">${deltaLabel(n, b, rate)}</span></small>` : ''}`;
+function gaRow(label, row, keys, dates, title, raw = '') {
+  const values = keys.map((k) => {
+    const kind = k === 'activeShare' ? 'ctr' : 'count',
+      n = row.current?.[k],
+      b = row.previous?.[k];
+    const tone =
+      n == null || b == null ? '' : n > b ? 'up' : n < b ? 'down' : '';
+    const diff = dates.previous
+      ? `<small class="${tone}">${compactChange(n, b, kind)}</small>`
+      : '';
+    return `<strong>${webNumber(kind, n)}</strong>${diff}`;
+  });
+  const comparison = dates.previous
+    ? `<span>Prima · ${rangeLabel(dates.previous)}</span>${keys
+        .map((k) => {
+          const rate = k === 'activeShare',
+            n = row.current?.[k],
+            b = row.previous?.[k];
+          return `<span>${gaMeasures[k]} <b>${webNumber(rate ? 'ctr' : 'count', b)}</b></span><span class="change-line">Variazione ${deltaLabel(n, b, rate)}</span>`;
+        })
+        .join('')}`
+    : '';
+  const info =
+    raw || comparison
+      ? reportInfo(title, (raw ? `<span>${esc(raw)}</span>` : '') + comparison)
+      : '';
+  return [`<span class="table-name">${label}${info}</span>`, ...values];
 }
 function reportNotes(d) {
   const parts = d.minutes
@@ -104,10 +125,14 @@ function reportNotes(d) {
   }
   if (d.coverage.current?.windowsUnavailable)
     warnings.push('Attivi a 1, 7 e 28 giorni non disponibili.');
-  if (d.coverage.recentDataMayChange)
-    warnings.push('I giorni più recenti possono cambiare.');
-  return `<div class="web-meta">${d.minutes ? `Ultimi ${d.minutes} minuti` : rangeLabel(d.dates.current) + (d.dates.previous ? ' · confronto ' + rangeLabel(d.dates.previous) : '')} · ${esc(d.timeZone)} · Aggiornato ${gaTime(d.fetchedAt)}</div>
- ${warnings.length ? `<p class="data-note">${warnings.join(' · ')}</p>` : ''}`;
+  if (d.coverage.recentDataMayChange) warnings.push('Dati recenti provvisori.');
+  const fresh = d.minutes
+    ? `<div class="live-status"><span>Aggiornato ${new Date(d.fetchedAt).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</span>${reportInfo('Tempo reale', '<span>Attività negli ultimi minuti, inclusi gli utenti già usciti. Aggiornamento ogni minuto mentre la scheda è visibile.</span><span>Primi 10 eventi e paesi. Per il sito viene considerato tutto il flusso autorizzato.</span>')}<button type="button" class="text-link" data-refresh>Aggiorna</button></div>`
+    : '';
+  return `${fresh}${warnings.length ? `<div class="data-note" role="status">${warnings.join(' · ')}</div>` : ''}`;
+}
+function reportSource(d) {
+  return `<p>${d.dates ? rangeLabel(d.dates.current) + (d.dates.previous ? ' · confronto ' + rangeLabel(d.dates.previous) : '') + ' · ' : ''}${esc(d.timeZone)} · Aggiornato ${gaTime(d.fetchedAt)}</p>`;
 }
 function productTable(columns, rows) {
   if (!rows.length)
@@ -144,12 +169,19 @@ function productTrend(box, d, measure, mode, segment) {
     }
   }
   reportChart(box, {
+    tools: segment
+      ? reportInfo(
+          'Utenti di ritorno',
+          '<span>Google rileva una sessione successiva alla prima. La stessa persona può essere nuova e tornare nel periodo. Questo grafico misura gli utenti di ritorno, indipendentemente dalla data di acquisizione.</span>',
+        )
+      : new Set(d.selectedStreams.map((s) => s.platform)).size > 1
+        ? '<div class="chart-mode" role="group" aria-label="Visualizzazione giornaliera"><button type="button" data-mode-chart="platforms">Per piattaforma</button><button type="button" data-mode-chart="total">Totale</button></div>'
+        : '',
     title: (segment ? 'Di ritorno · ' : '') + gaMeasures[measure],
     series: sets,
   });
 }
 function activityView(box, d) {
-  const compare = !!d.dates.previous;
   const windows = d.activeWindows;
   const measures = d.filters.eventName
     ? ['activeUsers', 'totalUsers', 'eventCount']
@@ -157,17 +189,43 @@ function activityView(box, d) {
   const platforms = new Set(d.selectedStreams.map((s) => s.platform));
   let metric = measures[0],
     mode = platforms.size > 1 ? 'platforms' : 'total';
-  box.innerHTML = `${windows ? `<div class="active-windows"><small>Attivi al ${webDate(windows.endDate)}</small>${[1, 7, 28].map((n) => `<span>${n === 1 ? 'Nel giorno' : n + ' giorni'} <b>${gaNumber(windows['active' + n + 'DayUsers'])}</b></span>`).join('')}</div>` : ''}<div class="metric-grid product-kpis">${measures.map((k) => `<button type="button" class="metric-item" data-stat="${k}">${gaMeasures[k]}${gaChange(d.totals, k, compare)}</button>`).join('')}</div>
- ${platforms.size > 1 ? '<div class="period-pills" role="group" aria-label="Visualizzazione giornaliera"><button data-mode-chart="platforms">Per piattaforma</button><button data-mode-chart="total">Totale nel tempo</button></div>' : ''}
- <div data-series></div><p class="small">I totali degli utenti sono calcolati da Google sull’intero periodo. Uno stesso utente può apparire in più righe.</p>
+  const definitions = {
+    activeUsers:
+      'Utenti distinti attivi nel periodo secondo GA4. Una persona può usare più piattaforme e viene conteggiata una sola volta nel totale se Google la riconosce.',
+    totalUsers: 'Utenti distinti che hanno generato l’evento nel periodo.',
+    sessions: 'Sessioni iniziate sul sito o nelle app selezionate.',
+    newUsers:
+      'Utenti con una prima visita al sito o un primo avvio dell’app nel periodo.',
+    eventCount:
+      'Numero di volte in cui è stato registrato un evento, incluse le ripetizioni.',
+  };
+  const periods = windows
+    ? `<span class="active-windows">Attivi al ${webDate(windows.endDate)}${[1, 7, 28].map((n) => `<span>${n === 1 ? 'Nel giorno' : 'Ultimi ' + n + ' giorni'} <b>${gaNumber(windows['active' + n + 'DayUsers'])}</b></span>`).join('')}</span>`
+    : '';
+  box.innerHTML = `<div class="metric-grid product-kpis">${measures
+    .map((k) =>
+      metricCard({
+        label: gaMeasures[k],
+        description: definitions[k],
+        button: `data-stat="${k}"`,
+        value: d.totals.current?.[k],
+        before: d.totals.previous?.[k],
+        dates: d.dates,
+        extra: k === 'activeUsers' ? periods : '',
+      }),
+    )
+    .join('')}</div>
+  <div data-series></div>
+  <details class="report-breakdown"><summary>Dati per piattaforma</summary>
  ${productTable(
    ['Piattaforma', ...measures.map((k) => gaMeasures[k])],
    [...platforms].map((p) => {
      const row = d.rows.find((r) => r.keys.platform === p) || {};
-     return [gaPlatforms[p], ...measures.map((k) => gaChange(row, k, compare))];
+     return gaRow(gaPlatforms[p], row, measures, d.dates, gaPlatforms[p]);
    }),
- )}`;
+ )}</details>`;
   const plot = () => {
+    productTrend(box.querySelector('[data-series]'), d, metric, mode);
     for (const button of box.querySelectorAll(
       '[data-stat],[data-mode-chart]',
     )) {
@@ -180,20 +238,22 @@ function activityView(box, d) {
         if (stat) metric = stat;
         else mode = button.dataset.modeChart;
         plot();
+        if (!stat)
+          box
+            .querySelector('[data-mode-chart="' + mode + '"]')
+            ?.focus({ preventScroll: true });
       };
     }
-    productTrend(box.querySelector('[data-series]'), d, metric, mode);
   };
   plot();
 }
 function eventView(box, d, drill, rerank) {
-  const compare = !!d.dates.previous;
-  box.innerHTML = `<div class="report-tools"><div class="period-pills" role="group" aria-label="Tipo di evento">
+  box.innerHTML = `<div class="report-tools event-sort"><div class="period-pills" role="group" aria-label="Tipo di evento">
  <button data-kind="actions" aria-pressed="true">Azioni</button><button data-kind="all" aria-pressed="false">Tutti gli eventi</button></div>
+ ${reportInfo('Utilizzo delle funzionalità', `<span>Le azioni escludono gli eventi automatici noti. Seleziona un evento per aprire il dettaglio giornaliero.</span><span>Gli utenti distinti includono anche chi non rientra tra gli attivi.</span><span>Quota sugli attivi = utenti attivi che hanno generato l’evento / ${gaNumber(d.totals.current?.activeUsers)} attivi nel periodo filtrato.</span><span>Adozione non definita.</span>`)}
  <label class="inline-sort">Ordina per <select><option value="totalUsers">Utenti distinti</option><option value="eventCount">Utilizzi</option></select></label></div>
  <div data-ranking></div>
- <p class="small">Quota sugli attivi = utenti attivi che hanno generato l’evento / ${gaNumber(d.totals.current?.activeUsers)} attivi nel periodo filtrato. Gli utenti distinti includono anche chi non rientra tra gli attivi. Adozione non definita.</p>
- <p class="small">Le azioni escludono gli eventi automatici noti. Seleziona un evento per vedere giorni e piattaforme.</p><div data-drill></div>`;
+ <div data-drill></div>`;
   const all = d.filters.eventKind === 'all';
   const select = box.querySelector('select'),
     ranking = box.querySelector('[data-ranking]');
@@ -203,18 +263,20 @@ function eventView(box, d, drill, rerank) {
       ['Evento', 'Utenti distinti', 'Utilizzi', 'Quota sugli attivi'],
       rows.map((r, i) => {
         const name = r.keys.eventName;
-        return [
-          `<button type="button" class="text-link" data-event="${i}">${esc(featureLabel(name))}</button><small>${esc(name)}</small>`,
-          gaChange(r, 'totalUsers', compare),
-          gaChange(r, 'eventCount', compare),
-          gaChange(r, 'activeShare', compare, true),
-        ];
+        return gaRow(
+          `<button type="button" class="text-link" data-event="${i}">${esc(featureLabel(name))}</button>`,
+          r,
+          ['totalUsers', 'eventCount', 'activeShare'],
+          d.dates,
+          featureLabel(name),
+          name,
+        );
       }),
     );
     if (!rows.length && !all)
       ranking.textContent =
         'Nessuna azione in questa pagina. Prova “Tutti gli eventi”.';
-    for (const b of ranking.querySelectorAll('button'))
+    for (const b of ranking.querySelectorAll('[data-event]'))
       b.onclick = () =>
         drill(
           rows[+b.dataset.event].keys.eventName,
@@ -233,7 +295,6 @@ function eventView(box, d, drill, rerank) {
   list();
 }
 function reportBreakdown(box, d) {
-  const compare = !!d.dates.previous;
   const audience = d.group === 'audience',
     starts = d.group === 'starts',
     versions = d.group === 'versions';
@@ -253,9 +314,7 @@ function reportBreakdown(box, d) {
           ? gaPlatforms[k.platform] + ' · ' + k.appVersion + ' · ' + k.streamId
           : k.sessionDefaultChannelGroup + ' · ' + k.sessionSourceMedium;
   box.innerHTML =
-    (audience
-      ? '<div data-series></div><p class="small">Di ritorno indica una sessione successiva alla prima secondo Google. Una persona può essere nuova e tornare nello stesso periodo. Non è una percentuale di fidelizzazione per coorte.</p>'
-      : '') +
+    (audience ? '<div data-series></div>' : '') +
     productTable(
       [
         audience
@@ -267,10 +326,7 @@ function reportBreakdown(box, d) {
               : 'Canale · sorgente / mezzo',
         ...keys.map((k) => gaMeasures[k]),
       ],
-      d.rows.map((r) => [
-        esc(label(r)),
-        ...keys.map((k) => gaChange(r, k, compare)),
-      ]),
+      d.rows.map((r) => gaRow(esc(label(r)), r, keys, d.dates, label(r))),
     );
   if (audience)
     productTrend(
@@ -283,26 +339,43 @@ function reportBreakdown(box, d) {
 }
 function liveView(box, d) {
   const table = (title, rows, key, label = (x) => x) =>
-    productTable(
-      [title, 'Attivi', 'Eventi'],
-      rows.map((r) => [
-        esc(label(r.keys[key])),
-        gaNumber(r.values.activeUsers),
-        gaNumber(r.values.eventCount),
-      ]),
-    );
+    !rows.length
+      ? ''
+      : productTable(
+          [title, 'Attivi', 'Eventi'],
+          rows.map((r) => [
+            esc(label(r.keys[key])),
+            gaNumber(r.values.activeUsers),
+            gaNumber(r.values.eventCount),
+          ]),
+        );
+  if (
+    !d.platforms.length &&
+    !d.events.length &&
+    !d.countries.length &&
+    !d.trend.length &&
+    !d.totals
+  ) {
+    box.innerHTML =
+      '<p class="small">Nessun dato disponibile nella finestra selezionata.</p>';
+    return;
+  }
   box.innerHTML = `<div class="metric-grid product-kpis"><div class="metric-item">Utenti attivi<strong>${gaNumber(d.totals?.activeUsers)}</strong></div><div class="metric-item">Eventi<strong>${gaNumber(d.totals?.eventCount)}</strong></div></div>
  <div data-series></div>${table('Piattaforma', d.platforms, 'platform', (x) => gaPlatforms[x] || x)}
- <div class="live-columns"><div>${productTable(
-   ['Azione', 'Eventi'],
-   d.events
-     .slice(0, 10)
-     .map((r) => [
-       esc(featureLabel(r.keys.eventName)),
-       gaNumber(r.values.eventCount),
-     ]),
- )}</div><div>${table('Paese', d.countries.slice(0, 10), 'country')}</div></div>
- <small>Aggiornamento ogni minuto mentre la scheda è visibile · Primi 10 eventi e paesi. Per il sito il tempo reale copre tutto il flusso autorizzato.</small>`;
+ <div class="live-columns"><div>${
+   !d.events.length
+     ? ''
+     : productTable(
+         ['Azione', 'Eventi'],
+         d.events
+           .slice(0, 10)
+           .map((r) => [
+             esc(featureLabel(r.keys.eventName)),
+             gaNumber(r.values.eventCount),
+           ]),
+       )
+ }</div><div>${table('Paese', d.countries.slice(0, 10), 'country')}</div></div>
+`;
   const points = Array.from({ length: d.minutes }, (_, i) => {
     const n = d.minutes - 1 - i;
     return {
@@ -370,11 +443,11 @@ async function productPanel(el, brandId, page) {
         `<button type="button" data-platform="${k}">${gaPlatforms[k]}</button>`,
     )
     .join('');
-  el.innerHTML = `<div class="report-tools"><div class="period-pills" role="group" aria-label="Piattaforma">${platformButtons}</div>
- <small>${site.environment === 'test' ? '<b>Ambiente di test</b> · ' : ''}<span class="desktop-source">${esc(site.propertyName)} · ${manage}</span></small></div>
- ${!apps.length ? '<p class="data-note">Solo sito. Le app native non sono incluse. Per aggiungerle seleziona i flussi nella scheda del brand.</p>' : ''}
- <form class="product-controls">
- ${live ? `<div class="report-tools"><div class="period-pills" role="group" aria-label="Finestra"><button type="button" data-min="5">5 minuti</button><button type="button" data-min="30">30 minuti</button></div><button type="button" class="filter-toggle" data-more aria-expanded="false">Filtri avanzati</button><button type="button" class="text-link" data-refresh>Aggiorna</button></div>` : reportPeriod({ days: current.days })}
+  const selector = `<div class="platform-switch" role="group" aria-label="Piattaforma">${platformButtons}</div>`;
+  el.innerHTML = `<form class="product-controls">
+    ${live ? `<div class="report-bar">${selector}<div class="period-pills" role="group" aria-label="Finestra"><button type="button" data-min="5">5 minuti</button><button type="button" data-min="30">30 minuti</button></div>${reportFilterButton()}</div>` : reportPeriod({ days: current.days, leading: selector })}
+    ${site.environment === 'test' ? '<b class="data-note">Ambiente di test</b>' : ''}
+    ${!apps.length ? `<div class="data-note">Solo sito. ${manage}</div>` : ''}
  <div data-advanced class="web-filters advanced-grid" hidden>
  <label>Paese · 2 lettere<input name="countryId" pattern="[A-Za-z]{2}" maxlength="2" placeholder="Es. IT"></label>
  <label>Dispositivo<select name="device">${webOptions({ '': 'Tutti', mobile: 'Mobile', desktop: 'Computer', tablet: 'Tablet' })}</select></label>
@@ -383,7 +456,7 @@ async function productPanel(el, brandId, page) {
  <div class="web-actions"><button class="btn" type="submit">Applica filtri</button><button type="button" class="text-link" data-reset>Azzera filtri</button></div></div></form>
  <div data-applied class="web-meta"></div>
  <div data-output aria-live="polite"></div>
- <details class="report-info"><summary>Fonte e copertura</summary>${manage}<p>Google Analytics 4 · ${esc(site.propertyName)} · ${esc(site.timeZone)}. I dati dipendono dal consenso e dalla versione installata. Il browser su telefono rientra in Web. — indica un dato non disponibile.</p>
+ <details class="report-info"><summary>Fonte e copertura</summary><div data-updated></div>${manage}<p>Google Analytics 4 · ${esc(site.propertyName)}. I dati dipendono dal consenso e dalla versione installata. Il browser su telefono rientra in Web. — indica un dato non disponibile.</p>
  ${supported.map((s) => `<p>${gaPlatforms[s.platform]} · ${esc(s.appId || site.host)} · ${esc(s.streamId)}</p>`).join('')}</details>`;
   const form = find('form'),
     result = find('[data-output]'),
@@ -503,7 +576,7 @@ async function productPanel(el, brandId, page) {
       sync();
       load();
     };
-  if (live) find('[data-refresh]').onclick = () => load();
+
   function request(g, params = {}) {
     const { startDate, endDate, compare, days, ...common } = current;
     return webCall('brandAnalyticsReport', {
@@ -520,20 +593,26 @@ async function productPanel(el, brandId, page) {
     clearTimeout(timer);
     const id = ++serial;
     detailId++;
-    if (!background)
+    if (!background) {
+      find('[data-updated]').replaceChildren();
       result.innerHTML = '<p role="status">Lettura di Google Analytics…</p>';
+    }
     try {
       const d = await request(group, offset ? { offset } : {});
       if (!el.isConnected || id !== serial) return;
       if (!live)
         for (const k of ['startDate', 'endDate'])
           form.elements[k].value = d.dates.current[k];
+      controls.display(d.dates);
+      find('[data-updated]').innerHTML = reportSource(d);
       result.innerHTML =
         reportNotes(d) +
         '<div data-main></div><div class="web-actions" data-pager></div>';
       const box = find('[data-main]');
-      if (live) liveView(box, d);
-      else if (group === 'usage') activityView(box, d);
+      if (live) {
+        liveView(box, d);
+        find('[data-refresh]').onclick = () => load();
+      } else if (group === 'usage') activityView(box, d);
       else if (group === 'features')
         eventView(
           box,
@@ -587,12 +666,6 @@ async function productPanel(el, brandId, page) {
         };
         pager.append(b);
       }
-      if (page === 'usage') {
-        const extra = document.createElement('div');
-        extra.className = 'report-tools shortcuts-usage';
-        extra.innerHTML = `<a class="text-link" href="#analytics/features/${esc(brandId)}">Funzioni più usate →</a><a class="text-link" href="#analytics/realtime/${esc(brandId)}">Tempo reale →</a>`;
-        pager.append(extra);
-      }
     } catch (e) {
       if (id === serial) showError(result, e, status);
     } finally {
@@ -629,8 +702,7 @@ document.addEventListener('visibilitychange', () => {
 });
 function growthPanel(el, { id: brandId, b, channels }) {
   let days = 28;
-  el.innerHTML = `<div class="report-tools">${brandLabel(b)}${reportPeriod({ custom: false, advanced: false, compare: false })}</div>
- <small>Finestre diverse per fonte · Date indicate in ogni sezione</small>
+  el.innerHTML = `${reportPeriod({ custom: false, advanced: false, compare: false, leading: brandLabel(b) })}
  <div data-sources></div>`;
   const main = el.querySelector('[data-sources]');
   main.onclick = (e) => {
@@ -653,11 +725,27 @@ function growthPanel(el, { id: brandId, b, channels }) {
       )
       .join('');
     const part = (k) => main.querySelector('[data-source-box="' + k + '"]');
-    const stat = (label, current, previous, area, note = '') =>
-      `<a class="metric-item" href="${href(area)}">${esc(label)}${gaChange({ current: { n: current }, previous: { n: previous } }, 'n', previous != null)}${note ? `<small>${esc(note)}</small>` : ''}</a>`;
+    const stat = (
+      label,
+      current,
+      previous,
+      area,
+      note = '',
+      dates,
+      description = '',
+    ) =>
+      metricCard({
+        label,
+        value: current,
+        before: previous,
+        href: href(area),
+        dates,
+        note,
+        description,
+      });
     const grid = (s) => `<div class="metric-grid product-kpis">${s}</div>`;
-    const dateLine = (d) =>
-      `<small>${rangeLabel(d.dates.current)} · prima ${rangeLabel(d.dates.previous)} · ${esc(d.timeZone || 'ora del Pacifico')}</small>`;
+    const dateLine = (d, source) =>
+      `<div class="summary-context">${shortRange(d.dates.current)} ${reportInfo(source, `<span>${esc(d.timeZone || 'Ora del Pacifico')}</span><span>Aggiornato ${gaTime(d.fetchedAt)}</span><span>Confronto ${rangeLabel(d.dates.previous)}</span>`)}</div>`;
     function fill(box, fn) {
       const read = async () => {
         box.innerHTML = '<small>Lettura…</small>';
@@ -681,7 +769,7 @@ function growthPanel(el, { id: brandId, b, channels }) {
       });
       const top = d.rows.filter((r) => r.current?.clicks > 0).slice(0, 3);
       return (
-        dateLine(d) +
+        dateLine(d, 'Search Console') +
         grid(
           ['impressions', 'clicks']
             .map((k) =>
@@ -690,6 +778,8 @@ function growthPanel(el, { id: brandId, b, channels }) {
                 d.totals.current?.[k],
                 d.totals.previous?.[k],
                 'search',
+                '',
+                d.dates,
               ),
             )
             .join(''),
@@ -718,7 +808,7 @@ function growthPanel(el, { id: brandId, b, channels }) {
       const focus = events.value?.rows.find((r) => r.current);
       const web = d.rows.find((r) => r.keys.platform === 'web');
       return (
-        `<small>${site.environment === 'test' ? 'Test · ' : ''}${[...new Set(d.selectedStreams.map((s) => gaPlatforms[s.platform]))].join(' · ')}</small>` +
+        `<div class="summary-scope">${dateLine(d, 'Google Analytics 4')}<small>${site.environment === 'test' ? 'Test · ' : ''}${[...new Set(d.selectedStreams.map((s) => gaPlatforms[s.platform]))].join(' · ')}</small></div>` +
         reportNotes(d) +
         grid(
           stat(
@@ -726,18 +816,24 @@ function growthPanel(el, { id: brandId, b, channels }) {
             web?.current?.sessions,
             web?.previous?.sessions,
             'ga4',
+            '',
+            d.dates,
           ) +
             stat(
               'Nuovi utenti',
               d.totals.current?.newUsers,
               d.totals.previous?.newUsers,
               'acquisition',
+              '',
+              d.dates,
             ) +
             stat(
               'Utenti attivi',
               d.totals.current?.activeUsers,
               d.totals.previous?.activeUsers,
               'usage',
+              '',
+              d.dates,
             ) +
             (focus
               ? stat(
@@ -745,7 +841,9 @@ function growthPanel(el, { id: brandId, b, channels }) {
                   focus.current.totalUsers,
                   focus.previous?.totalUsers,
                   'features',
-                  'Utenti distinti · azione più diffusa',
+                  '',
+                  d.dates,
+                  'Utenti distinti che hanno compiuto l’azione più diffusa.',
                 )
               : ''),
         ) +
@@ -797,11 +895,9 @@ function growthPanel(el, { id: brandId, b, channels }) {
                 m.current,
                 m.previous,
                 'stores',
-                rangeLabel(d.dates.current) +
-                  ' · ' +
-                  source.timeZone +
-                  ' · ' +
-                  (storeStates[m.state] || m.state),
+                shortRange(d.dates.current),
+                d.dates,
+                source.timeZone + ' · ' + (storeStates[m.state] || m.state),
               ),
             );
           } catch {

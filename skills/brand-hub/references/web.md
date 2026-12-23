@@ -97,9 +97,11 @@ brandhub web goal-archive GOAL_ID --brand ID --goal-version 1 --brand-version 3 
 
 ## Product reports
 
+For parity with the dashboard, use the actual date range shown in the period picker. Shortcuts cover 7, 28 (default) or 90 days. The GA4 usage and Search Console panels also accept custom dates. The comparison switch in the picker hides Search Console comparisons locally and controls GA4 prior queries. An information icon shows the prior value and exact dates from the same response. The active user card also reads `activeWindows`, independently of the selected period length. No additional permission or UI interaction is needed for these fields.
+
 1. Check `brandStatus`, `brandList` and the chosen brand. With GA4 read access, call `brandAnalyticsStatus` without `localOnly`. Verify production or test environment, property, hostname, web `streamId`, selected `appStreams`, timezone, version and any `unavailableStreamIds`. A website-only connection has no app coverage. No new client installation or backfill is required for history Google already holds.
 2. Call `brandAnalyticsReport` with `brandId`, GA4 `version` and a group below. Use `platform` all (default), web, ios or android. Optionally select an authorized `streamId`, `countryId` (two letters), `device` (desktop, tablet, mobile) or `appVersion` (native apps only). Web on a phone is Web. Keep `filters` and `selectedStreams` with results. Each native stream is checked by platform, stream ID and bundle or package ID.
-3. Historical requests accept 1–180 `days` or both inclusive ISO dates `startDate`, `endDate`. Default 28 days through yesterday versus the equal prior interval in property time. `compare: false` omits prior queries. Pass identical inputs and `nextOffset` as `offset` for 100-row pages. Read `dates`, `fetchedAt`, `totals`, `rows`, `coverage` and when present `trend` and `breakdown`. Counts can change for recent days. Report sampling, privacy thresholds, grouped rows, access restrictions, row caps, empty periods and consent limitations. Gaps are unknown. Preserve measured zero. Show absolute changes and percentage changes only with a nonzero reference. Rate differences use percentage points.
+3. Historical requests accept 1–180 `days` or both inclusive ISO dates `startDate`, `endDate`. Default 28 days through yesterday versus the equal prior interval in property time. `compare: false` omits prior queries. Pass identical inputs and `nextOffset` as `offset` for 100-row pages. Read `dates`, `fetchedAt`, `totals`, `rows`, `coverage` and when present `trend` and `breakdown`. Counts can change for recent days. Report sampling, privacy thresholds, grouped rows, access restrictions, row caps, empty periods and consent limitations. Gaps are unknown. Preserve measured zero. Use current minus previous for absolute changes and report a percentage change only with a nonzero reference. Rate differences use percentage points.
 4. On conflict, re-read status, confirm environment and restart at offset 0. Stop for a different property, denied brand or missing grant. Have an administrator review disconnected or changed streams. Retry transient provider errors later. Keep healthy sources readable.
 
 | View | Group and interpretation |
@@ -113,7 +115,7 @@ brandhub web goal-archive GOAL_ID --brand ID --goal-version 1 --brand-version 3 
 For a growth summary request `usage` and `features`, `brandSearchAnalytics` grouped by query, and `brandStoreApps` then `brandStoreStatus` and `brandStoreReport` by source. Keep Apple first downloads and Play acquisitions separate. Use the channel overview where permitted with its supported interval (7 or 30 days). Check the actual date range of every source. Do not attribute a download to a campaign without evidence.
 
 ```sh
-brandhub ga4 report --brand ID --group usage --platform all --days 30
+brandhub ga4 report --brand ID --group usage --platform all --days 28
 brandhub ga4 report --brand ID --group features --event-kind actions --rank-by eventCount --platform android --country IT
 brandhub ga4 report --brand ID --group usage --event item_viewed --days 7 --no-compare
 brandhub ga4 report --brand ID --group realtime --minutes 5

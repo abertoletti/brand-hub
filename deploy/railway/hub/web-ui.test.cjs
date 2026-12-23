@@ -55,7 +55,9 @@ test('Web dashboard pivots between query and page while keeping period and count
     };
   };
   w.eval(
-    read('analytics-controls.js') +
+    read('ui.js') +
+      '\n' +
+      read('analytics-controls.js') +
       '\n' +
       read('web-csv.js') +
       '\n' +
@@ -66,7 +68,7 @@ test('Web dashboard pivots between query and page while keeping period and count
   await w.webAnalytics($('#view'), 'one');
   assert.equal($('[data-measure="clicks"] strong').textContent, '20');
   $('[data-measure="ctr"]').click();
-  assert.match($('svg').getAttribute('aria-label'), /^CTR/);
+  assert.match($('.trend-hit svg').getAttribute('aria-label'), /^CTR/);
   assert.equal($('img'), null);
   $('input[name="country"]').value = 'ITA';
   $('[data-key="query"]').click();
@@ -187,7 +189,7 @@ test('GA4 opens without a Search Console link and sends its own revision, filter
   assert.match(box.textContent, /soglie/);
   const form = box.querySelector('form');
   assert(form.elements.keyEvent.disabled);
-  const filters = form.querySelector('[data-filters]');
+  const filters = form.querySelector('[data-more]');
   assert(form.querySelector('[data-options]').hidden);
   filters.click();
   assert.equal(filters.getAttribute('aria-expanded'), 'true');
@@ -213,7 +215,11 @@ test('GA4 opens without a Search Console link and sends its own revision, filter
   const totals = box.querySelectorAll('.metric-grid .metric-item');
   assert.equal(totals[1].querySelector('strong').textContent, '0');
   assert.equal(totals[2].querySelector('strong').textContent, '—');
-  assert.match(totals[4].textContent, /4%\s+da 2% \(\+2 pp\)/);
+  assert.match(totals[4].textContent, /4%\s*\+2 pp/);
+  assert.match(
+    totals[4].parentElement.querySelector('[role=tooltip]').textContent,
+    /2%/,
+  );
   const match = box.querySelector('[data-match-dates]');
   assert(match.hidden);
   box.parentElement.dataset.startDate = '2026-03-01';
@@ -242,7 +248,13 @@ function insightWindow(t) {
     throw e;
   };
   w.eval(
-    ['analytics-controls.js', 'web-csv.js', 'web.js', 'web-insights.js']
+    [
+      'ui.js',
+      'analytics-controls.js',
+      'web-csv.js',
+      'web.js',
+      'web-insights.js',
+    ]
       .map((file) => fs.readFileSync(__dirname + '/public/' + file, 'utf8'))
       .join('\n'),
   );

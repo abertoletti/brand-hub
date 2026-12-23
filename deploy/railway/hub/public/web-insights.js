@@ -457,15 +457,20 @@ function gaResults(d) {
     const previous = d.totals.previous?.[k];
     const rate = k === 'sessionKeyEventRate';
     const key = rate ? 'ctr' : k;
-    const delta =
-      current == null || previous == null
-        ? null
-        : (current - previous) * (rate ? 100 : 1);
-    return `<div class="metric-item">${names[k]}
-      <strong>${webNumber(key, current)}</strong>
-      <small>da ${webNumber(key, previous)}${
-        delta == null ? '' : ' (' + webNumber(key, delta, true) + ')'
-      }</small></div>`;
+    return metricCard({
+      label: names[k],
+      value: current,
+      before: previous,
+      kind: key,
+      dates,
+      description: rate
+        ? 'Quota di sessioni con almeno un evento ' +
+          d.keyEvent +
+          '. Variazione in punti percentuali.'
+        : k === 'estimatedSessionsWithKeyEvent'
+          ? 'Sessioni stimate dal tasso GA4 per ' + d.keyEvent + '.'
+          : 'Totale calcolato da GA4 sul sito. Una persona può comparire in più righe.',
+    });
   }
   function row(entry, title) {
     return `<tr><th scope="row" class="web-key">${esc(title)}</th>${columns
@@ -478,25 +483,20 @@ function gaResults(d) {
       })
       .join('')}</tr>`;
   }
-  const range = (r) => webDate(r.startDate) + ' – ' + webDate(r.endDate);
-  return `<p class="web-meta"><strong>${range(
-    dates.current,
-  )}</strong> rispetto a ${range(dates.previous)} · ${esc(d.timeZone)}</p>
-  <p class="web-meta">${[
-    d.fetchedAt &&
-      'Aggiornato il ' + new Date(d.fetchedAt).toLocaleString('it-IT'),
-    d.traffic === 'googleOrganic' ? 'Google / organico' : 'Tutto il traffico',
+  const filters = [
+    d.traffic === 'googleOrganic' ? 'Google / organico' : '',
     d.filters?.countryId,
     d.filters?.deviceCategory,
+    d.keyEvent,
   ]
     .filter(Boolean)
-    .map(esc)
-    .join(' · ')}</p>
+    .map(esc);
+  return `${filters.length ? `<p class="web-meta">${filters.join(' · ')}</p>` : ''}
  ${notes.size ? '<p class="web-warning">' + [...notes].join(' ') + '</p>' : ''}
  <div class="metric-grid" aria-label="Totali">${columns
    .map(summary)
    .join('')}</div>
- <small>Il secondo valore in ogni cella si riferisce al periodo precedente.</small>
+ <small>Periodo selezionato / precedente ${reportInfo('Dati web', `<span>${rangeLabel(dates.current)} e ${rangeLabel(dates.previous)}</span><span>${esc(d.timeZone)} · ${d.fetchedAt ? 'Aggiornato ' + new Date(d.fetchedAt).toLocaleString('it-IT') : ''}</span><span>Il secondo valore si riferisce al periodo precedente. Il trattino indica un dato assente.</span>`)}</small>
  <div class="web-scroll" tabindex="0"><table><thead><tr><th>${
    label[d.group]
  }</th>${columns
@@ -520,14 +520,7 @@ function gaResults(d) {
      ? '<button class="text-link" data-next>Successive →</button>'
      : ''
  }</div>
- ${
-   d.keyEvent
-     ? `<small>Evento scelto · ${esc(
-         d.keyEvent,
-       )}. Il tasso è la quota di sessioni con almeno un evento scelto. La variazione è in punti percentuali. Il conteggio delle sessioni con evento è stimato dal tasso GA4.</small>`
-     : ''
- }
- <small>GA4 calcola i totali separatamente. Uno stesso utente può comparire in più righe. Il trattino indica un dato assente.</small>`;
+ `;
 }
 function gaRowLabel(group, keys) {
   if (group === 'events') return keys.eventName;
@@ -552,24 +545,17 @@ async function gaPanel(el, brandId) {
     return;
   }
   const events = site.keyEvents || [];
-  el.innerHTML = `<div class="section-top"><div><span class="badge">${
-    site.environment === 'test' ? 'Test' : 'Produzione'
-  }</span> ${esc(site.propertyName)} · ${esc(site.streamName)} · ${esc(
-    site.host,
-  )}</div><a class="text-link" href="#${esc(
-    brandId,
-  )}/overview">Gestisci →</a></div>
- <form>
- ${reportPeriod({ custom: false, compare: false, advanced: false })}
- <div class="section-top ga-toolbar">
- <label>Rapporto<select name="group">${webOptions({
-   events: 'Eventi ricevuti',
-   landing: 'Pagine di ingresso',
-   sources: 'Sorgenti',
-   daily: 'Giorni',
- })}</select></label>
- <div class="inline"><button class="text-link" type="button" data-match-dates hidden>Usa date Search Console</button>
- <button type="button" class="btn secondary" data-filters aria-expanded="false">Filtri avanzati</button></div></div>
+  const group = `<label class="inline-sort">Rapporto<select name="group">${webOptions(
+    {
+      events: 'Eventi ricevuti',
+      landing: 'Pagine di ingresso',
+      sources: 'Sorgenti',
+      daily: 'Giorni',
+    },
+  )}</select></label>`;
+  el.innerHTML = `${site.environment === 'test' ? '<div class="data-note">Ambiente di test</div>' : ''}
+ <form>${reportPeriod({ custom: false, compare: false, leading: group })}
+ <button class="text-link" type="button" data-match-dates hidden>Usa date Search Console</button>
  <div data-options hidden>
  <small>Eventi chiave configurati · ${esc(
    events.join(', ') || 'Nessuno',
@@ -591,28 +577,29 @@ async function gaPanel(el, brandId) {
  )}</select></label>
  <label>Dal<input name="startDate" type="date"></label><label>Al<input name="endDate" type="date"></label>
  <button class="btn">Applica</button><button type="reset" class="text-link">Azzera filtri</button></div>
- <small>Con le date vuote confronti gli ultimi 28 giorni terminati con i 28 precedenti, nel fuso GA4. Le stesse date in Search Console seguono l’ora del Pacifico.</small></div></form><div data-report aria-live="polite"></div>`;
+ <small>Con le date vuote confronti gli ultimi 28 giorni terminati con i 28 precedenti, nel fuso GA4. Le stesse date in Search Console seguono l’ora del Pacifico.</small></div></form><div data-report aria-live="polite"></div>
+ <details class="report-info"><summary>Fonte e copertura</summary>
+ <p>${esc(site.propertyName)} · ${esc(site.streamName)} · ${esc(site.host)}</p><a class="text-link" href="#${esc(brandId)}/overview">Gestisci →</a></details>`;
   const form = el.querySelector('form'),
     result = el.querySelector('[data-report]');
-  const filters = form.querySelector('[data-filters]');
+  const filters = form.querySelector('[data-more]');
   const options = form.querySelector('[data-options]');
   let quickDays;
   const period = bindPeriod(form, {
+    advanced: options,
     onPeriod: (n) => {
       quickDays = n;
       form.elements.startDate.value = form.elements.endDate.value = '';
       form.requestSubmit();
     },
   });
-  function toggleFilters(open) {
-    filters.setAttribute('aria-expanded', String(open));
-    options.hidden = !open;
-  }
-  filters.onclick = () => {
-    if (options.hidden) toggleFilters(true);
-    else form.requestSubmit();
-  };
-  form.addEventListener('invalid', () => toggleFilters(true), true);
+  form.addEventListener(
+    'invalid',
+    () => {
+      if (options.hidden) filters.click();
+    },
+    true,
+  );
   form.onreset = () => {
     form.elements.keyEvent.disabled = true;
     quickDays = undefined;
@@ -643,6 +630,7 @@ async function gaPanel(el, brandId) {
         ...params,
       });
       if (n !== serial) return;
+      period.display(d.dates);
       result.innerHTML = gaResults(d);
       for (const [sel, offset] of [
         ['[data-prev]', d.previousOffset],
@@ -658,7 +646,7 @@ async function gaPanel(el, brandId) {
   form.onsubmit = (e) => {
     e.preventDefault();
     if (!options.hidden) {
-      toggleFilters(false);
+      period.close();
       filters.focus({ preventScroll: true });
     }
     const params = Object.fromEntries(

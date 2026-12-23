@@ -11,6 +11,18 @@ const analyticsSections = {
   realtime: ['Tempo reale', 'trend'],
   ga4: ['Dettagli web', 'search'],
 };
+const shortSections = {
+  overview: 'Sintesi',
+  social: 'Social',
+  search: 'SEO',
+  acquisition: 'Acquisizione',
+  stores: 'Store',
+  usage: 'Attivi',
+  features: 'Funzioni',
+  audience: 'Ritorno',
+  realtime: 'In diretta',
+  ga4: 'Web',
+};
 const usageSections = ['usage', 'features', 'audience', 'realtime', 'ga4'];
 const searchPages = {
   search: 'Rendimento',
@@ -42,13 +54,12 @@ function analytics() {
      <div class="analysis-tabs">${Object.entries(analyticsSections)
        .map(
          ([id, [label, icon]]) =>
-           `<a href="#analytics/${id}" data-section="${id}">${uiIcon(icon)}${label}</a>`,
+           `<a href="#analytics/${id}" data-section="${id}">${uiIcon(icon)}<span class="tab-full">${label}</span><span class="tab-compact">${shortSections[id]}</span></a>`,
        )
        .join('')}</div></nav>
       <div id="analytics-head"></div><div class="analysis" id="reports"></div>`;
   }
   const inUsage = usageSections.includes(section);
-  view.dataset.analyticsSection = section;
   for (const a of view.querySelectorAll('[data-section]'))
     a.hidden = usageSections.includes(a.dataset.section) !== inUsage;
   for (const a of view.querySelectorAll('[data-mode]')) {
@@ -110,39 +121,15 @@ function analytics() {
   }
   head.innerHTML =
     section === 'stores'
-      ? '<h2>Distribuzione delle app</h2><p>App Store Connect e Google Play Console · Confronta periodi completi per app e mercato. Ogni store conta le acquisizioni in modo diverso.</p>'
+      ? `<h2 class="store-intro">Distribuzione delle app ${reportInfo('Acquisizioni', '<span>App Store Connect e Google Play Console misurano le acquisizioni in modo diverso. Confronta periodi completi per app e mercato.</span>')}</h2>`
       : search
         ? `<div class="section-top"><h2>Google Search Console</h2>
        <nav class="report-tabs" aria-label="Rapporti di ricerca">${Object.entries(
          searchPages,
        )
          .map(([id, label]) => `<a data-page="${id}">${label}</a>`)
-         .join('')}</nav></div>
-       <p>${
-         {
-           search:
-             'Scopri quali ricerche e pagine portano clic dai risultati di Google.',
-           goals:
-             'Confronta i risultati di un gruppo di ricerche con il traguardo e la pagina attesa.',
-           index:
-             'Controlla se Google ha indicizzato un URL e quale versione ha scelto.',
-         }[page]
-       }</p>`
-        : section === 'social'
-          ? '<h2>Canali social</h2><p>Scegli un canale per seguire il pubblico, la visibilità e le ultime pubblicazioni.</p>'
-          : `<h2>${analyticsSections[section][0]}</h2><p>${
-              {
-                ga4: 'Solo sito · Pagine di ingresso, sorgenti e conversioni delle sessioni web.',
-                acquisition:
-                  'Da quali canali arrivano le persone? Confronta sessioni, nuovi utenti e primi accessi.',
-                features:
-                  'Scopri quali azioni coinvolgono più utenti e quante volte le ripetono.',
-                usage: 'Confronta l’attività giornaliera sul sito e nelle app.',
-                audience: 'Quanti utenti tornano dopo una prima sessione?',
-                realtime:
-                  'Attività recente aggregata. La finestra include anche chi ha già chiuso l’app.',
-              }[section]
-            }</p>`;
+         .join('')}</nav></div>`
+        : `<h2 class="report-heading">${analyticsSections[section][0]}</h2>`;
   const eligible = blocks.filter(({ b }) => b || section === 'social');
   updateLinks(focus);
   const first =

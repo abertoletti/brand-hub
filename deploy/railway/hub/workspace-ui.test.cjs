@@ -372,7 +372,7 @@ test('Search Console and GA4 keep independent filters and share dates only withi
   assert.equal(calls.at(-1)[1].startDate, '2026-02-01');
   assert.equal(calls.at(-1)[1].endDate, '2026-02-28');
   assert.equal(calls.at(-1)[1].query, undefined);
-  $('[data-filters]').click();
+  $('[data-area="ga4"] [data-more]').click();
   const country = $('[name="countryId"]');
   country.value = 'IT';
   country.form.requestSubmit();
@@ -1005,7 +1005,7 @@ test('Usage keeps compatible filters by brand, ignores old responses and drills 
   assert(find('[data-advanced]').hidden);
   find('[data-days-choice="7"]').click();
   await settle();
-  find('[data-days-choice="30"]').click();
+  find('[data-days-choice="90"]').click();
   await settle();
   find('[data-platform=ios]').click();
   await settle();
@@ -1027,7 +1027,7 @@ test('Usage keeps compatible filters by brand, ignores old responses and drills 
   const params = calls.at(-1)[1];
   assert.equal(params.platform, 'ios');
   assert.equal(params.countryId, 'IT');
-  assert.equal(params.days, 30);
+  assert.equal(params.days, 90);
   assert(
     $('[data-area=features] [data-ranking]').textContent.includes(
       'test_action',
@@ -1074,13 +1074,13 @@ test('Growth keeps the other indicators readable if search fails, with no brand 
   assert.match($('[data-source-box=ga]').textContent, /Utenti attivi/);
   assert(calls.every(([, input]) => input.brandId === 'one'));
   assert.equal($('[data-mode=usage]').hash, '#analytics/usage/one');
-  $('.growth-report [data-days-choice="30"]').click();
+  $('.growth-report [data-days-choice="90"]').click();
   await settle();
   await go('[data-source-box=ga] a[href="#analytics/usage/one"]');
-  assert.equal(calls.at(-1)[1].days, 30);
+  assert.equal(calls.at(-1)[1].days, 90);
   assert.equal(calls.at(-1)[1].group, 'usage');
   assert.equal(
-    $('[data-area=usage] [data-days-choice="30"]').getAttribute('aria-pressed'),
+    $('[data-area=usage] [data-days-choice="90"]').getAttribute('aria-pressed'),
     'true',
   );
 });
@@ -1111,4 +1111,104 @@ test('Realtime has its own windows and no past-period filters', async (t) => {
   assert.equal(calls.at(-1)[1].days, undefined);
   assert.match($('[data-output]').textContent, /paesi/);
   assert.equal($('[data-output] strong').textContent, '0');
+});
+test('Period, comparison and active windows stay on demand without changing the selected metric', async (t) => {
+  const { w, $, all, calls } = await workspace(
+    t,
+    '#analytics/usage/one',
+    (name, a) => {
+      if (name === 'brandAnalyticsStatus') return productSite;
+      return {
+        ...sampleProduct(a),
+        activeWindows: {
+          endDate: '2026-03-03',
+          active1DayUsers: 0,
+          active7DayUsers: 9,
+          active28DayUsers: null,
+        },
+      };
+    },
+  );
+  const picker = $('.range-picker');
+  const trigger = picker.querySelector('summary');
+  const escape = () =>
+    w.document.dispatchEvent(
+      new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+  assert.deepEqual(
+    all('[data-days-choice]').map((x) => Number(x.dataset.daysChoice)),
+    [7, 28, 90],
+  );
+  assert.equal(picker.open, false);
+  assert.equal($('[data-compare]').closest('.range-picker'), picker);
+  assert.match($('[data-date-label]').textContent, /mar 2026/);
+  assert.equal($('.report-breakdown').open, false);
+  assert.equal($('.report-info').open, false);
+  const loads = calls.length;
+  const stat = $('[data-stat=activeUsers]');
+  const card = stat.parentElement;
+  const button = card.querySelector('.info-trigger');
+  const tip = card.querySelector('[role=tooltip]');
+  assert.equal(button.getAttribute('aria-describedby'), tip.id);
+  assert(tip.hidden);
+  assert(!stat.contains(button));
+  assert.equal(stat.querySelector('small').textContent, '0%');
+  assert(!stat.textContent.includes('Attivi al'));
+  assert.deepEqual(
+    all('.active-windows b').map((el) => el.textContent),
+    ['0', '9', '—'],
+  );
+  assert.match(tip.textContent, /Attivi al 03\/03\/2026/);
+  assert.match(tip.textContent, /26\/02\/2026/);
+  $('[data-stat=sessions]').click();
+  button.dispatchEvent(new w.MouseEvent('pointerover', { bubbles: true }));
+  assert(!tip.hidden);
+  escape();
+  assert(tip.hidden);
+  button.focus();
+  assert.equal(button.getAttribute('aria-expanded'), 'true');
+  escape();
+  assert(tip.hidden);
+  button.click();
+  assert(!tip.hidden);
+  button.click();
+  assert(tip.hidden);
+  button.click();
+  w.document.body.dispatchEvent(
+    new w.MouseEvent('pointerdown', { bubbles: true }),
+  );
+  assert(tip.hidden);
+  assert.equal($('[data-stat=sessions]').getAttribute('aria-pressed'), 'true');
+  assert.equal(calls.length, loads);
+  trigger.click();
+  assert(picker.open);
+  $('[data-custom]').click();
+  assert(!$('[data-dates]').hidden);
+  escape();
+  assert(!picker.open);
+  assert.equal(w.document.activeElement, trigger);
+  trigger.click();
+  $('[data-compare]').click();
+  await settle();
+  assert.equal(picker.open, false);
+  assert.equal(calls.at(-1)[1].compare, false);
+  assert.equal($('[data-stat=activeUsers] small'), null);
+  assert($('.active-windows'));
+});
+test('Opening an action definition preserves the list and avoids fetching a drilldown', async (t) => {
+  const { $, calls } = await workspace(
+    t,
+    '#analytics/features/one',
+    (name, a) =>
+      name === 'brandAnalyticsStatus' ? productSite : sampleProduct(a),
+  );
+  const callsBefore = calls.length;
+  const b = $('[data-ranking] .info-trigger');
+  b.click();
+  const tip = $('[data-ranking] [role=tooltip]');
+  assert(!tip.hidden);
+  assert.match(tip.textContent, /test_action/);
+  assert(!$('.product-table img'));
+  assert.equal($('[data-drill]').childElementCount, 0);
+  assert.equal(calls.length, callsBefore);
 });

@@ -53,10 +53,11 @@ function storeOptions(items, current) {
 }
 function storeSummary(source) {
   const name = storeNames[source.store];
-  return `<div class="store-heading"><h3>${name}</h3><span class="badge ${source.state === 'ready' ? '' : 'muted'}">${esc(storeStates[source.state] || 'Verifica la fonte')}</span></div>
-   <div class="web-meta">${esc(source.nativeId)} · ${esc(source.timeZone)}<br>
-   Ultima sincronizzazione riuscita · ${source.lastSuccess ? esc(new Date(source.lastSuccess).toLocaleString('it-IT')) : '—'}<br>
-   Completo fino al ${webDate(source.completeThrough)}</div>`;
+  const updated = source.lastSuccess
+    ? esc(new Date(source.lastSuccess).toLocaleString('it-IT'))
+    : '—';
+  return `<div class="store-heading"><h3>${name}${reportInfo(name, `<span>${esc(source.nativeId)} · ${esc(source.timeZone)}</span><span>Ultima sincronizzazione riuscita · ${updated}</span>`)}</h3><span class="badge ${source.state === 'ready' ? '' : 'muted'}">${esc(storeStates[source.state] || 'Verifica la fonte')}</span></div>
+  <div class="web-meta">Completo fino al ${webDate(source.completeThrough)}</div>`;
 }
 function storeTrend(report, metric) {
   const values = report.rows.map((r) => r.current[metric.key]);
@@ -75,8 +76,10 @@ function storeCards(report) {
   ]
     .map((m) => {
       const ratio = m.unit === 'ratio';
-      return `<div><span>${esc(m.label)}</span><strong>${storeValue(m.current, ratio)}</strong>
-    <small>${m.delta !== null ? storeValue(m.delta, ratio, true) + ' · prima ' + storeValue(m.previous, ratio) : esc(storeStates[m.state]) + ' · ' + m.measured[0] + '/' + report.applied.days + ' giorni · prima ' + m.measured[1] + '/' + report.applied.days}</small></div>`;
+      return `<div><span class="stat-label">${esc(m.label)}</span><strong>${storeValue(m.current, ratio)}</strong>
+        <small>${m.delta !== null ? storeValue(m.delta, ratio, true) : esc(storeStates[m.state]) + ' · ' + m.measured[0] + '/' + report.applied.days + ' giorni · prima ' + m.measured[1] + '/' + report.applied.days}</small>
+        ${reportInfo(m.label, `<span>${esc(m.definition)}</span><span>${rangeLabel(report.dates.current)} <b>${storeValue(m.current, ratio)}</b></span><span>${rangeLabel(report.dates.previous)} <b>${storeValue(m.previous, ratio)}</b></span>`)}
+      </div>`;
     })
     .join('')}</div>
   ${report.applied.group === 'day' && report.totalRows === report.rows.length && primary.current !== null ? storeTrend(report, primary) : ''}
@@ -162,13 +165,15 @@ async function storePanel(el, brandId) {
         if (!app.sources.some((s) => s.store === active)) active = 'both';
         const markets = new Set(app.sources.flatMap((s) => s.filters.markets));
         if (market) markets.add(market);
-        find('[data-setup]').innerHTML =
-          `<div class="store-controls web-filters">
-          <label>App<select data-app>${storeOptions(
+        find('[data-setup]').innerHTML = `${reportPeriod({
+          days,
+          custom: false,
+          compare: false,
+          leading: `<label class="inline-sort">App<select data-app>${storeOptions(
             data.apps.map((a) => [a.appId, a.name]),
             appId,
-          )}</select></label>
-          </div>${reportPeriod({ days, custom: false, compare: false })}<div class="web-filters advanced-grid" data-advanced hidden>
+          )}</select></label>`,
+        })}<div class="web-filters advanced-grid" data-advanced hidden>
           <label>Mercato<select data-market>${storeOptions([['', 'Tutti i mercati'], ...[...markets].sort().map((m) => [m, m === 'ZZ' ? 'Non attribuito' : m])], market)}</select></label>
           <label>Fine periodo<input data-end type="date" value="${esc(end)}"></label></div>
           <div class="web-actions store-switch">${[['both', 'Riepilogo'], ...app.sources.map((s) => [s.store, s.store === 'apple' ? 'App Store' : 'Google Play'])].map(([key, label]) => `<button type="button" class="btn secondary" data-store="${key}">${label}</button>`).join('')}</div>
@@ -178,7 +183,7 @@ async function storePanel(el, brandId) {
           market = e.target.value;
           show();
         };
-        bindPeriod(find('[data-setup]'), {
+        const period = bindPeriod(find('[data-setup]'), {
           days,
           advanced: find('[data-advanced]'),
           onPeriod: (n) => {
@@ -313,9 +318,11 @@ async function storePanel(el, brandId) {
             })
               .then((report) => {
                 if (seq !== serial) return;
-                const { current, previous } = report.dates;
+                if (endDate) period.display(report.dates);
                 body.innerHTML =
-                  `<p class="web-meta">${webDate(current.startDate)} – ${webDate(current.endDate)}<br>Prima · ${webDate(previous.startDate)} – ${webDate(previous.endDate)}</p>` +
+                  (endDate
+                    ? ''
+                    : `<p class="web-meta">${shortRange(report.dates.current)}</p>`) +
                   storeCards(report) +
                   (both ? '' : storeTable(report));
                 const prev = body.querySelector('[data-prev]'),

@@ -226,13 +226,13 @@ const webOperators = {
   includingRegex: 'Regex inclusa',
   excludingRegex: 'Regex esclusa',
 };
-function webFilters() {
+function webFilters(site) {
   const match = (
     key,
   ) => `<label>${webKeys[key]} · regola<select name="${key}Op">${webOptions(webOperators)}</select></label>
     <label>${webKeys[key]} · testo<input name="${key}" maxlength="4096"></label>`;
   return `<form class="seo-controls">
-    ${reportPeriod()}
+    ${reportPeriod({ leading: `<strong>${esc(site.property?.replace(/^sc-domain:/, '') || site.website)}</strong>` })}
     <div data-advanced hidden class="web-filters advanced-grid">
       <label>Paese · 3 lettere<input name="country" pattern="[a-zA-Z]{3}" maxlength="3" placeholder="Es. ITA"></label>
       <label>Dispositivo<select name="device">${webOptions({ '': 'Tutti', MOBILE: 'Mobile', DESKTOP: 'Computer', TABLET: 'Tablet' })}</select></label>
@@ -266,7 +266,7 @@ function webTable(d) {
           key === 'query' ? 'Vedi le pagine' : 'Vedi le ricerche'
         }">${esc(value)}</button>`
       : esc(value);
-  return `<div class="section-top"><h3>${webGroups[d.group]} · ${
+  return `<div class="section-top"><h3>${webGroups[d.group]} ${reportInfo('Dettaglio delle ricerche', '<span>Seleziona una ricerca per vedere le pagine corrispondenti o una pagina per vedere le ricerche.</span><span>Google restituisce le righe principali e omette le ricerche anonime. La somma può differire dai totali.</span>')} · ${
     d.offset + 1
   }–${d.offset + d.rows.length} di ${d.rowCount}</h3>
     <button type="button" class="text-link" data-csv>CSV di questa pagina ↓</button></div>
@@ -313,16 +313,15 @@ async function webAnalytics(el, brandId, page = 'search') {
     el.innerHTML = sourceSetup(site, brandId, 'Search Console');
     return;
   }
-  el.innerHTML = `<div class="section-top"><strong>${esc(
-    webScope(site),
-  )}</strong>
+  const source = `<div class="section-top"><strong>${esc(webScope(site))}</strong>
     <a class="text-link" href="#${esc(brandId)}/overview">Gestisci →</a></div>`;
+  el.innerHTML = page === 'search' ? '' : source;
   const search = document.createElement('div');
   el.append(search);
   if (page === 'index') return indexPanel(search, brandId, site);
   if (page === 'goals') return seoGoals(search, brandId);
   const insights = el.parentElement;
-  search.innerHTML = webFilters();
+  search.innerHTML = webFilters(site);
   const form = find('form'),
     summary = find('[data-summary]'),
     results = find('[data-results]');
@@ -344,8 +343,10 @@ async function webAnalytics(el, brandId, page = 'search') {
     onCompare: (checked) => {
       compare = checked;
       form.classList.toggle('without-comparison', !checked);
-      if (currentReport)
+      if (currentReport) {
+        controls.display(currentReport.dates);
         webChart(find('[data-chart]'), currentReport, selected, compare);
+      }
     },
     onPeriod: (days) => {
       form.elements.startDate.value = form.elements.endDate.value = '';
@@ -473,31 +474,38 @@ async function webAnalytics(el, brandId, page = 'search') {
           ].toLowerCase()} “${esc(f.expression)}”`,
       )
       .join(' · ');
-    summary.innerHTML = `<div class="web-meta">
-      ${
-        d.saved ? '<b>Riepilogo salvato · senza filtri</b> ' : ''
-      }Aggiornato il ${new Date(d.fetchedAt).toLocaleString(
-        'it-IT',
-      )} · Ultimo dato consolidato ${webDate(d.lastFinalDate)} · Ora del Pacifico
-      ${description ? `<p>${description}</p>` : ''}</div>
+    controls.display(d.dates);
+    const explanations = {
+      clicks: 'Clic sui risultati di ricerca che portano al sito.',
+      impressions: 'Quante volte il sito è apparso nei risultati di ricerca.',
+      ctr: 'Percentuale di impressioni che hanno generato un clic. La variazione è in punti percentuali.',
+      position:
+        'Posizione media del risultato più in alto. Un numero più basso indica una posizione migliore.',
+    };
+    summary.innerHTML = `${d.saved ? '<b>Riepilogo salvato · senza filtri</b>' : ''}
+      ${description ? `<div class="web-meta">${description}</div>` : ''}
       ${
         warnings.length
           ? `<p class="note warning">${warnings.join(' ')}</p>`
           : ''
       }
-      <div class="metric-grid">${Object.entries(webLabels)
-        .map(
-          ([k, label]) =>
-            `<button type="button" class="metric-item" data-measure="${k}">${label}${webValue(
-              d.totals,
-              k,
-            )}</button>`,
+      <div class="metric-grid product-kpis">${Object.entries(webLabels)
+        .map(([k, label]) =>
+          metricCard({
+            label,
+            description: explanations[k],
+            button: `data-measure="${k}"`,
+            value: d.totals.current?.[k],
+            before: d.totals.previous?.[k],
+            dates: d.dates,
+            kind: k,
+          }),
         )
         .join('')}</div>
       <div data-chart></div>
-      <p class="small">Totali per ${
-        d.totalAggregation === 'byPage' ? 'pagina' : 'proprietà'
-      } · Il CTR varia in punti percentuali. La posizione migliora quando il numero scende.</p>
+      <details class="report-info"><summary>Fonte e copertura</summary>${source}
+      <p>Ultimo dato consolidato ${webDate(d.lastFinalDate)} · Ora del Pacifico · Aggiornato ${new Date(d.fetchedAt).toLocaleString('it-IT')}</p>
+      <p>Totali per ${d.totalAggregation === 'byPage' ? 'pagina' : 'proprietà'}</p></details>
       ${
         d.saved
           ? '<button type="button" class="text-link" data-live>Ricarica da Google</button>'
@@ -525,9 +533,7 @@ async function webAnalytics(el, brandId, page = 'search') {
       form.elements.startDate.value = d.dates.current.startDate;
       form.elements.endDate.value = d.dates.current.endDate;
     }
-    results.innerHTML = `<p class="small">Seleziona una ricerca per vedere le pagine corrispondenti o una pagina per vedere le ricerche. Google restituisce le righe principali e omette le ricerche anonime. La somma può differire dai totali.</p>${webTable(
-      d,
-    )}`;
+    results.innerHTML = webTable(d);
     for (const btn of results.querySelectorAll('[data-key]'))
       btn.onclick = () => {
         const k = btn.dataset.key;
