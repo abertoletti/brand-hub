@@ -15,15 +15,23 @@ The check requires postgres:17-alpine already present in the selected context. I
 
 Transfer the tested image with docker save and docker load. Compare the image ID and revision label. Back up PostgreSQL and uploads before switching. Update only BRAND_HUB_APP_IMAGE in the host environment and run `./bh up -d --no-deps --no-build --pull never app`. Verify PM2, service health, authenticated tool discovery, the login redirect, OAuth metadata and downloads. To roll back, restore the previous image setting and run the same app-only command. The new agent key table is additive in brand_hub. Do not restore a database dump over newer user data during an image rollback.
 
-## Image retention
+## Finish a deploy or rollback
 
-Each image is about 6.8 GB and the Mac mini disk is 228 GiB, so every deployment ends with the cleanup below, run from the build checkout after the production checks above pass. Pass the image that was running before the switch as the second argument. Without it the script keeps the newest other revision.
+After the live checks pass, run this single command from the build Mac's full Git checkout. Use the running tag first and the tag that was running before the switch second. Reverse them after a rollback. Use the current release tooling even when restoring an older image.
 
 ```sh
-ssh mac-mini "export PATH=/opt/homebrew/bin:/usr/local/bin:\$PATH; sh -s -- $image $previous" < deploy/mac-mini/clean-after-deploy.sh
+./deploy/mac-mini/finish-deploy.py "$image" "$previous"
 ```
 
-The script checks the expected tag, the running image ID and the HTTP endpoints first. It keeps the running Brand Hub image and at most one earlier revision for a rollback, and removes every other `brand-hub-app` tag with `docker image rm`. Then it prunes dangling images (never `--all`) and the build cache. A failed check stops it before anything is removed. It never removes volumes (postgres, redis, temporal, uploads) or the service images. Finally `colima ssh -p brand-hub -- sudo fstrim -av` hands the freed blocks back to the Mac, because the VM disk file does not shrink on its own. To roll back further than the retained image, transfer or rebuild that revision before switching the image setting.
+The command uses the existing SSH alias `mac-mini` and Python 3 on both Macs. It checks the running image ID, tag, health and Git revision, then compares every file in the served `brand-hub.zip` with that commit. It uses no Brand Hub credentials.
+
+Both hosts are checked before changes. The script discovers existing `brand-hub` installations under each `~/.orca/bots/*` in `skills`, `.agents/skills`, `.claude/skills` and `.codex/skills`. It counts aliases once and leaves other bots and skills alone. It upgrades recognized official releases, including standalone downloads, by swapping the complete directory and keeping a private backup outside skill discovery. The output shows each backup path. Already current copies stay untouched.
+
+Use `--check` for a read-only comparison (exit 0 for current, 3 for pending, 1 for a failure) or `--sync-only` to synchronize without cleanup. Unrecognized edits, unavailable hosts and verification failures stop the release before cleanup. Preserve and reconcile any local edits, then repeat the command. A retry skips successful copies. Start a fresh bot session if the current one still has the previous skill in context.
+
+## Image retention
+
+The final step runs `clean-after-deploy.sh` on the Mac mini. It verifies the served package again, keeps the running image and at most one earlier revision for rollback, then prunes unused Brand Hub images, dangling layers and the build cache. It never deletes volumes or service images. Finally `colima ssh -p brand-hub -- sudo fstrim -av` returns the freed blocks to the Mac disk.
 
 Do not leave build cache behind either. Build each release in a temporary Colima profile and delete it with `colima delete -f <profile>` once the image is transferred. On a build profile you keep, run `docker builder prune -af` after `docker save`.
 

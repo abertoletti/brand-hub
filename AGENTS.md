@@ -8,3 +8,9 @@ Every product operation must be usable by agents, including Social Manager, thro
 - Agents use MCP or CLI. Never require browser automation, dashboard cookies, direct database access or a copied workspace key. Leave interactive sign-in, provider consent and human editorial decisions to the owner.
 - Document every operation in `skills/brand-hub/` and update `docs/agents/README.md`, the CLI help and examples when relevant. `brandhub call TOOL @-` is the generic CLI path to an MCP tool. Keep large binary transfers on the streaming CLI path.
 - Exercise the supported agent path with synthetic data, including denied access and stale revisions. For editorial changes compare agent results to the UI model. Run `deploy/mac-mini/test-image.sh IMAGE` on the production image. Verify downloads and the installed skill after an authorized rollout. Use read-only checks on real brands unless the owner requested a specific change.
+
+## Skill review and release
+
+At the end of every implementation, review `skills/brand-hub/SKILL.md` and the relevant references against the behavior you verified. Check that an agent can discover the operation, use the right inputs and permissions, interpret the result and recover from errors. Correct stale instructions and examples in the same change. If the workflow is unchanged, leave the skill as is and briefly explain why in your handoff.
+
+Finish every authorized Mac mini deploy and rollback with `deploy/mac-mini/finish-deploy.py IMAGE PREVIOUS_IMAGE` from the build Mac after the live checks. It synchronizes the released skill on both Macs before image cleanup. Report failures and retry after resolving them. See [the release procedure](deploy/mac-mini/README.md#finish-a-deploy-or-rollback).

@@ -1,11 +1,12 @@
 #!/bin/sh
-# Run on the Mac mini after the production checks of every deployment.
+# Remote phase of finish-deploy.py, streamed to the Mac mini over SSH.
 # Keeps the running Brand Hub image and at most one earlier revision for a
 # rollback, removes every other brand-hub-app image, dangling layers and build
 # cache, then returns the freed blocks to the Mac disk. Volumes (postgres,
 # redis, temporal, uploads) and the service images are never touched.
-# Usage: clean-after-deploy.sh CURRENT_TAG [ROLLBACK_TAG]
+# Use finish-deploy.py on the build Mac to include both hosts' bots.
 set -eu
+export PATH=$PATH:/opt/homebrew/bin:/usr/local/bin
 cd "$HOME/Services/brand-hub"
 export DOCKER_CONTEXT=colima-brand-hub
 profile=${BRAND_HUB_COLIMA_PROFILE:-brand-hub}
@@ -17,6 +18,14 @@ echo "$current" | grep -Eq "$revision"
 test "$(docker inspect --format '{{.State.Running}} {{.Image}}' "$app")" = "true $(docker image inspect --format '{{.Id}}' "$current")"
 curl -fsS --max-time 10 http://127.0.0.1:4007/api/ >/dev/null
 curl -fsS --max-time 10 http://127.0.0.1:4007/auth >/dev/null
+skill=http://127.0.0.1:4007/hub/static/brand-hub.zip
+if [ "${2:-}" = --package ]; then
+  docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$app"
+  exec curl -fsS --max-time 15 --max-filesize 2097152 "$skill"
+fi
+# Refuse the old cleanup-only workflow and a switch during synchronization.
+expected=${BRAND_HUB_SKILL_SHA256:?Run deploy/mac-mini/finish-deploy.py from the build checkout}
+test "$(curl -fsS --max-time 15 --max-filesize 2097152 "$skill" | shasum -a 256 | cut -d' ' -f1)" = "$expected"
 # The rollback image is the one named, otherwise the newest other revision.
 tags() { docker image ls --format '{{.CreatedAt}}	{{.Repository}}:{{.Tag}}' brand-hub-app | sort -r | cut -f2; }
 previous=${2:-$(tags | grep -E "$revision" | grep -vxF "$current" | head -n 1 || true)}
