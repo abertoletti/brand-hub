@@ -514,11 +514,61 @@ a.plan-state:hover {
 .plan-results-table small {
   display: block;
 }
+/* One block for each post: identity on the full width, then its two values or
+   its state. The column headers stay available to screen readers. */
 @container (max-width:580px) {
-  .plan-results-table :is(th, td) {
-    padding-left: 8px;
+  .plan-results-table,
+  .plan-results-table tbody {
+    display: block;
   }
-  .plan-results-table thead th {
-    font-size: 12px;
+  .plan-results-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .plan-results-table tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding: 12px 0;
+    border-top: 1px solid #e2e7dd;
+  }
+  .plan-results-table tbody :is(th, td) {
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+  .plan-results-table tbody :is(th, td[colspan]) {
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+  .plan-results-table tbody td {
+    flex: 1 1 40%;
+    overflow-wrap: normal;
+  }
+  .plan-results-table td strong {
+    white-space: nowrap;
+  }
+  /* The header already names the column, so the visible label stays silent. */
+  .plan-results-table td[data-label]::before {
+    content: attr(data-label);
+    content: attr(data-label) / '';
+    display: block;
+    color: #526358;
+    font-size: 13px;
+  }
+  .plan .social-values .section-top {
+    flex-wrap: nowrap;
+    align-items: baseline;
+  }
+  .social-values .section-top > span {
+    flex: 1;
+    min-width: 0;
+  }
+  .social-values .section-top > b {
+    flex: none;
+    white-space: nowrap;
   }
 }

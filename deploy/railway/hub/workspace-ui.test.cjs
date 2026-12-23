@@ -1770,6 +1770,24 @@ test('episode results open on saved 24h samples and keep zero, missing and forei
     $('.social-values').textContent,
     /Short · Visualizzazioni · 3 pubblicazioni 640/,
   );
+  // Stacked cells keep their label and the table roles on narrow screens.
+  const table = $('.plan-results-table');
+  assert.equal(table.getAttribute('role'), 'table');
+  assert.deepEqual(
+    [...table.querySelectorAll('[role="columnheader"]')].map(
+      (c) => c.textContent,
+    ),
+    ['Pubblicazione', 'Visualizzazioni', 'Mi piace'],
+  );
+  for (const row of rows) {
+    assert.equal(row.getAttribute('role'), 'row');
+    assert(row.querySelector('th[scope="row"][role="rowheader"]'));
+    const values = [...row.querySelectorAll('td[role="cell"]')];
+    assert.deepEqual(
+      values.map((c) => c.dataset.label || c.colSpan),
+      values.length === 1 ? [2] : ['Visualizzazioni', 'Mi piace'],
+    );
+  }
   assert($('.plan-event [data-plan]'), 'history keeps its actions');
 });
 

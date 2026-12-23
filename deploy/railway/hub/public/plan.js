@@ -842,15 +842,14 @@ function editorialContents(single) {
           ' · ' +
           (p.format || 'Post'),
       );
-    const cell = (m) =>
-      m
-        ? `<td><strong>${socialNumber(m.value)}</strong></td>`
-        : '<td><span aria-label="Non disponibile">—</span></td>';
+    // Narrow screens stack the cells. The explicit roles keep it a table there.
+    const cell = (m, label) =>
+      `<td role="cell" data-label="${label}">${m ? `<strong>${socialNumber(m.value)}</strong>` : '<span role="img" aria-label="Non disponibile">—</span>'}</td>`;
     function row(p, detail, status, info = '') {
-      return `<tr><th scope="row"><div>${platform({ providerIdentifier: p.provider })}<span>${name(p)}${info}<small>${esc([p.account, ...detail].filter(Boolean).join(' · '))}</small></span></div></th>${
+      return `<tr role="row"><th scope="row" role="rowheader"><div>${platform({ providerIdentifier: p.provider })}<span>${name(p)}${info}<small>${esc([p.account, ...detail].filter(Boolean).join(' · '))}</small></span></div></th>${
         status
-          ? `<td colspan="2">${status}</td>`
-          : cell(p.views) + cell(p.likes)
+          ? `<td role="cell" colspan="2">${status}</td>`
+          : cell(p.views, 'Visualizzazioni') + cell(p.likes, 'Mi piace')
       }</tr>`;
     }
     // The reading time comes from the server. The clock on this device can differ.
@@ -921,8 +920,8 @@ function editorialContents(single) {
       (g) =>
         `<div class="section-top"><span>${name(g)} · ${esc(g.title)} <small>· ${g.count} pubblicazioni</small></span> <b>${socialNumber(g.median)}</b></div>`,
     );
-    return `<table class="plan-results-table"><thead><tr><th scope="col">Pubblicazione</th><th scope="col">Visualizzazioni</th><th scope="col">Mi piace</th></tr></thead>
-      <tbody>${published.join('')}${waiting.join('')}</tbody></table>
+    return `<table class="plan-results-table" role="table"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Pubblicazione</th><th scope="col" role="columnheader">Visualizzazioni</th><th scope="col" role="columnheader">Mi piace</th></tr></thead>
+      <tbody role="rowgroup">${published.join('')}${waiting.join('')}</tbody></table>
       ${report.nextPage ? `<button type="button" class="btn secondary" data-next>Altre pubblicazioni · ${report.publications.length} di ${report.total}</button>` : ''}
       <p>${current ? 'Età diverse: i post usciti prima hanno avuto più tempo.' : 'Letture salvate a parità di età, entro due ore dalla scadenza.'} Ogni social conta le visualizzazioni a modo suo. Il confronto è indicativo, senza somme fra canali.${current ? ' <button type="button" class="text-link" data-refresh>Rileggi</button>' : ''}</p>
       ${medians.length ? `<details class="social-values"><summary>Mediane per formato</summary><div>${medians.join('')}</div></details>` : ''}`;
