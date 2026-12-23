@@ -266,6 +266,11 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       return;
     }
 
+    if (composer && !composer.changed()) {
+      composer.close();
+      return;
+    }
+
     if (
       await deleteDialog(
         composer
