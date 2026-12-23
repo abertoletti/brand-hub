@@ -4,9 +4,9 @@ Call `brandStatus` and `brandList` first. Use one permitted brand at a time. A G
 
 ## Analytics overview
 
-**Panoramica** reads the saved configuration without polling providers. For each authorized brand, use `brandSeoGoalsList` for the Search Console connection and active goals, and `brandAnalyticsStatus` with `{ "brandId": "ID", "localOnly": true }` or `brandhub ga4 status --brand ID --local-only` for the GA4 property, stream ID, environment, state and versions. A connected configuration can still require renewed access. Omit `localOnly` to verify Google access and fetch the time zone, stream metadata and configured key events before reading a live report. Social channel IDs and connection flags come from `brandChannelList` on the full Brand Hub client. The Web-only Growth Analyst adapter intentionally excludes social channels.
+**Fonti e collegamenti** reads saved configuration. The brand growth overview loads live metrics using the operations below. For each authorized brand, use `brandSeoGoalsList` for the Search Console connection and active goals, and `brandAnalyticsStatus` with `{ "brandId": "ID", "localOnly": true }` or `brandhub ga4 status --brand ID --local-only` for the GA4 property, stream ID, environment, state and versions. A connected configuration can still require renewed access. Omit `localOnly` to verify Google access and fetch the time zone, stream metadata and configured key events before reading a live report. Social channel IDs and connection flags come from `brandChannelList` on the full Brand Hub client. The Web-only Growth Analyst adapter intentionally excludes social channels.
 
-**Ricerca e SEO** separates search performance, goals and URL inspection. **Traffico ed eventi** reads GA4 independently. To match a Search Console report, pass its actual current date pair to GA4 for the same brand, preserving GA4's own version and filters. Check both time zones. Compare totals from the API, with changes in session rates expressed in percentage points. **Store app** reads the [dedicated store reports](stores.md) for each configured app. A website event cannot establish an install or retention.
+**Ricerca e SEO** separates search performance, goals and URL inspection. **Dettagli web** reads GA4 independently. To match a Search Console report, pass its actual current date pair to GA4 for the same brand, preserving GA4's own version and filters. Check both time zones. Compare totals from the API, with changes in session rates expressed in percentage points. **Store e download** reads the [dedicated store reports](stores.md) for each configured app. A website event cannot establish an install or retention.
 
 ## Site and authorization
 
@@ -95,9 +95,45 @@ brandhub web inspect https://www.example.org/prices --brand ID
 brandhub web goal-archive GOAL_ID --brand ID --goal-version 1 --brand-version 3 --version 2 --confirm
 ```
 
+## Product reports
+
+1. Check `brandStatus`, `brandList` and the chosen brand. With GA4 read access, call `brandAnalyticsStatus` without `localOnly`. Verify production or test environment, property, hostname, web `streamId`, selected `appStreams`, timezone, version and any `unavailableStreamIds`. A website-only connection has no app coverage. No new client installation or backfill is required for history Google already holds.
+2. Call `brandAnalyticsReport` with `brandId`, GA4 `version` and a group below. Use `platform` all (default), web, ios or android. Optionally select an authorized `streamId`, `countryId` (two letters), `device` (desktop, tablet, mobile) or `appVersion` (native apps only). Web on a phone is Web. Keep `filters` and `selectedStreams` with results. Each native stream is checked by platform, stream ID and bundle or package ID.
+3. Historical requests accept 1–180 `days` or both inclusive ISO dates `startDate`, `endDate`. Default 28 days through yesterday versus the equal prior interval in property time. `compare: false` omits prior queries. Pass identical inputs and `nextOffset` as `offset` for 100-row pages. Read `dates`, `fetchedAt`, `totals`, `rows`, `coverage` and when present `trend` and `breakdown`. Counts can change for recent days. Report sampling, privacy thresholds, grouped rows, access restrictions, row caps, empty periods and consent limitations. Gaps are unknown. Preserve measured zero. Show absolute changes and percentage changes only with a nonzero reference. Rate differences use percentage points.
+4. On conflict, re-read status, confirm environment and restart at offset 0. Stop for a different property, denied brand or missing grant. Have an administrator review disconnected or changed streams. Retry transient provider errors later. Keep healthy sources readable.
+
+| View | Group and interpretation |
+| --- | --- |
+| Utenti attivi | `usage` gives period totals, per-platform rows, daily aggregate trend and current daily breakdown. `activeWindows` reports distinct active users over 1, 7 and 28 days ending on its date when available. Ask for `eventName` to drill into a single action. Never add users across streams, platforms, days or events. |
+| Funzionalità | `features` pairs event names and provides the current platform breakdown. Compare distinct `totalUsers`, `eventCount` and `activeShare` (active users triggering the event divided by all measured active users with the same filters). An absent or zero denominator has no rate. The UI can hide known automatic events. Adoption is undefined until the owner selects an outcome. |
+| Ritorno | `audience` reports Google's new and returning segments and their daily trend. A user can appear in both. This measures returning activity, without a cohort denominator. |
+| Acquisizione | `acquisition` groups sessions by source, medium and default channel. `starts` separates first visits and first app opens by platform. `versions` breaks down stream and app version. A first open does not prove a specific store conversion. |
+| Tempo reale | `realtime` takes `minutes` 5 or 30 (default) instead of historical dates, comparison, event filter or offset. Check aggregate `totals`, `platforms`, `trend` by minutes ago, `countries`, `events` (event counts only), `coverage.failed` and `coverage.webExcluded`. It measures recent activity, without individual presence. |
+
+For a growth summary request `usage` and `features`, `brandSearchAnalytics` grouped by query, and `brandStoreApps` then `brandStoreStatus` and `brandStoreReport` by source. Keep Apple first downloads and Play acquisitions separate. Use the channel overview where permitted with its supported interval (7 or 30 days). Check the actual date range of every source. Do not attribute a download to a campaign without evidence.
+
+```sh
+brandhub ga4 report --brand ID --group usage --platform all --days 30
+brandhub ga4 report --brand ID --group features --platform android --country IT
+brandhub ga4 report --brand ID --group usage --event item_viewed --days 7 --no-compare
+brandhub ga4 report --brand ID --group realtime --minutes 5
+brandhub call brandAnalyticsReport @- <<'JSON'
+{"brandId":"ID","version":4,"group":"audience","platform":"ios","days":28}
+JSON
+```
+
+### Authorize app streams
+
+Only a workspace-wide Google connection manager can list candidates or change associations. The owner handles Google consent. Inspect `brandAnalyticsStreams` for `pending.streams` and `pending.appStreams` after consent or `availableApps` on an existing connection. Check names, exact native identifiers and environment against the product. Exclude unrelated and test streams. On request, send `brandAnalyticsConnect` with both current versions, the matching web `streamId` and the entire replacement array of native `appStreamIds`. With no pending consent this edits the existing connection. An empty list drops app associations. Use `realtimeWeb: true` only for an explicitly authorized dedicated web stream. Realtime cannot restrict by hostname. Historical website reports always filter by the exact hostname. Confirm the new version and selected streams before reading again.
+
+```sh
+brandhub ga4 streams --brand ID
+brandhub ga4 connect WEB_STREAM_ID --apps IOS_ID,ANDROID_ID --brand ID --version 3 --brand-version 5 --realtime-web off
+```
+
 ## GA4 website traffic and key events
 
-`brandAnalyticsStatus` with `brandId` returns the separate GA4 version, property and environment chosen by the owner, time zone, stream, exact hostname and currently configured key events when connected. A Google administrator authorizes read access from the brand card using a numeric GA4 property ID and an explicit production or test label. A workspace-wide editor may call `brandAnalyticsStreams` with `brandId` to list matching streams after that consent. Use `brandAnalyticsConnect` with `brandId`, `brandVersion`, GA4 `version` and the explicitly chosen string `streamId`, or null for a requested local disconnect. Selection expires in 15 minutes. No provider settings are changed.
+`brandAnalyticsStatus` with `brandId` returns the separate GA4 version, property and environment chosen by the owner, time zone, stream, exact hostname and currently configured key events when connected. A Google administrator authorizes read access from the brand card using a numeric GA4 property ID and an explicit production or test label. A workspace-wide Google connection manager may call `brandAnalyticsStreams` with `brandId` to list matching streams after that consent. Use `brandAnalyticsConnect` with `brandId`, `brandVersion`, GA4 `version` and the explicitly chosen string `streamId`, or null for a requested local disconnect. Selection expires in 15 minutes. No provider settings are changed.
 
 `brandAnalyticsReport` takes `brandId`, GA4 `version`, optional `days` (1–180) or both `startDate` and `endDate`, two-letter `countryId`, lowercase `device`, `traffic` (all or googleOrganic) and `group`. The default compares 28 completed calendar days through yesterday in the property time zone with the preceding 28. Recent data may change. Reuse filters with the returned `nextOffset` to read subsequent pages of 100. Reports are fetched again and can change. Google may apply thresholds, sampling or aggregation. Check `coverage` and the cap of 5,000 rows per period. Missing rows are unknown. Totals come from separate queries. Never sum users across rows.
 

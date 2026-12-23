@@ -40,12 +40,12 @@ test('Web dashboard pivots between query and page while keeping period and count
         if (q.dataState === 'all')
           return { metadata: { first_incomplete_date: '2026-03-01' } };
         const keys = q.dimensions?.map(
-          (k) => ({ date: q.startDate, query: term, page }[k])
+          (k) => ({ date: q.startDate, query: term, page })[k],
         );
         return { rows: [{ ...metric, keys }] };
       },
       input,
-      new Date('2026-03-03T19:00:00Z')
+      new Date('2026-03-03T19:00:00Z'),
     );
     return {
       ...data,
@@ -55,7 +55,13 @@ test('Web dashboard pivots between query and page while keeping period and count
     };
   };
   w.eval(
-    read('web-csv.js') + '\n' + read('web.js') + '\n' + read('web-insights.js')
+    read('analytics-controls.js') +
+      '\n' +
+      read('web-csv.js') +
+      '\n' +
+      read('web.js') +
+      '\n' +
+      read('web-insights.js'),
   );
   await w.webAnalytics($('#view'), 'one');
   assert.equal($('[data-measure="clicks"] strong').textContent, '20');
@@ -236,9 +242,9 @@ function insightWindow(t) {
     throw e;
   };
   w.eval(
-    ['web-csv.js', 'web.js', 'web-insights.js']
+    ['analytics-controls.js', 'web-csv.js', 'web.js', 'web-insights.js']
       .map((file) => fs.readFileSync(__dirname + '/public/' + file, 'utf8'))
-      .join('\n')
+      .join('\n'),
   );
   return w;
 }

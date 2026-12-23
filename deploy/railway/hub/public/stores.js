@@ -168,11 +168,8 @@ async function storePanel(el, brandId) {
             data.apps.map((a) => [a.appId, a.name]),
             appId,
           )}</select></label>
+          </div>${reportPeriod({ days, custom: false, compare: false })}<div class="web-filters advanced-grid" data-advanced hidden>
           <label>Mercato<select data-market>${storeOptions([['', 'Tutti i mercati'], ...[...markets].sort().map((m) => [m, m === 'ZZ' ? 'Non attribuito' : m])], market)}</select></label>
-          <label>Periodo<select data-days>${storeOptions(
-            [7, 28, 90].map((d) => [d, d + ' giorni']),
-            days,
-          )}</select></label>
           <label>Fine periodo<input data-end type="date" value="${esc(end)}"></label></div>
           <div class="web-actions store-switch">${[['both', 'Riepilogo'], ...app.sources.map((s) => [s.store, s.store === 'apple' ? 'App Store' : 'Google Play'])].map(([key, label]) => `<button type="button" class="btn secondary" data-store="${key}">${label}</button>`).join('')}</div>
           <div data-period class="web-meta"></div><div data-results aria-live="polite"></div>`;
@@ -181,10 +178,14 @@ async function storePanel(el, brandId) {
           market = e.target.value;
           show();
         };
-        find('[data-days]').onchange = (e) => {
-          days = Number(e.target.value);
-          show();
-        };
+        bindPeriod(find('[data-setup]'), {
+          days,
+          advanced: find('[data-advanced]'),
+          onPeriod: (n) => {
+            days = n;
+            show();
+          },
+        });
         find('[data-end]').onchange = (e) => {
           end = e.target.value;
           show();
@@ -222,6 +223,7 @@ async function storePanel(el, brandId) {
               days +
               ' giorni precedenti'
             : 'Ultimo periodo disponibile per fonte';
+          if (market) note.textContent += ' · Mercato ' + market;
           if (end) {
             const reset = document.createElement('button');
             reset.className = 'text-link';

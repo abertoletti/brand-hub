@@ -2,7 +2,7 @@
 
 Use the authorized MCP server or CLI for one workspace, brand, app and market at a time. Provider setup and consent belong to the owner. Never request signing keys, service account files, signed links or login sessions in chat.
 
-## Read the same data as Analytics → Store app
+## Read the same data as Analytics → Crescita → Store e download
 
 1. Call `brandStatus` and `brandList`. Pass the exact `brandId` to `brandStoreApps`. Each configured app has a stable `appId`, optional default market and sources. Use the returned `sourceId` and `version` separately for each source. A source also carries its native Apple ID or Android package. A disconnected brand has no apps.
 2. `brandStoreStatus` takes `brandId` and `sourceId`. Read `state`, `lastAttempt`, `lastSuccess`, `timeZone`, `available`, `completeThrough` and `filters`. Only use identifiers returned for this brand.

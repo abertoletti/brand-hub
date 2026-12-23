@@ -3,7 +3,7 @@ const { fail } = require('./domain.cjs');
 const digest = (key) => createHash('sha256').update(key).digest('hex');
 const policy = require('./permissions.cjs');
 const { available, fromKey } = policy;
-const version = '1.9.0';
+const version = '1.10.0';
 const authId = (key) => /^bh_[a-f0-9]{64}$/.test(key);
 const admin = (req) =>
   ['ADMIN', 'SUPERADMIN'].includes(req.org?.users?.[0]?.role) &&

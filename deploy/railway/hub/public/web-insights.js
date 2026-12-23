@@ -1,6 +1,6 @@
 function indexPanel(el, brandId, site) {
   el.innerHTML = `<form class="web-filters"><label class="web-wide">URL della proprietà<input required name="url" type="url" maxlength="2048" placeholder="${esc(
-    site.website || 'https://'
+    site.website || 'https://',
   )}"></label><button class="btn">Controlla URL</button></form>
  <small>Stato dell’ultima versione nota a Google. Il controllo non avvia una scansione.</small><div data-check aria-live="polite"></div>`;
   const form = el.querySelector('form');
@@ -10,7 +10,7 @@ function indexPanel(el, brandId, site) {
       el.querySelector('[data-check]'),
       brandId,
       site.version,
-      form.elements.url.value
+      form.elements.url.value,
     );
   };
 }
@@ -41,8 +41,8 @@ async function inspectPage(el, brandId, version, url) {
           `<dt>${label}</dt><dd>${esc(
             k === 'lastCrawlTime' && r[k]
               ? new Date(r[k]).toLocaleString('it-IT')
-              : r[k] ?? '—'
-          )}</dd>`
+              : (r[k] ?? '—'),
+          )}</dd>`,
       )
       .join('')}</dl>`;
   } catch (e) {
@@ -73,38 +73,38 @@ async function seoGoals(el, brandId) {
   function edit(g = {}) {
     const field = (name, label, attrs = '') =>
       `<label>${label}<input name="${name}" value="${esc(
-        g[name] ?? ''
+        g[name] ?? '',
       )}" ${attrs}></label>`;
     editor.innerHTML = `<form class="web-filters web-editor">
     ${field('intent', 'Intento', 'required maxlength="120"')}
     ${field(
       'country',
       'Paese · 3 lettere',
-      'required placeholder="ITA" pattern="[A-Za-z]{3}"'
+      'required placeholder="ITA" pattern="[A-Za-z]{3}"',
     )}
     <label>Dispositivo<select name="device">${webOptions(
       { ALL: 'Tutti', MOBILE: 'Mobile', DESKTOP: 'Desktop', TABLET: 'Tablet' },
-      g.device
+      g.device,
     )}</select></label>
     ${field('queryRegex', 'Ricerche · regex RE2', 'required maxlength="4096"')}
     ${field(
       'excludeBrandRegex',
       'Escludi marchio · regex facoltativa',
-      'maxlength="4096"'
+      'maxlength="4096"',
     )}
     ${field(
       'expectedUrl',
       'Pagina attesa',
-      'type="url" required maxlength="2048"'
+      'type="url" required maxlength="2048"',
     )}
     <label>Metrica<select name="metric">${webOptions(
       webLabels,
-      g.metric
+      g.metric,
     )}</select></label>
     ${field(
       'baseline',
       'Valore iniziale',
-      'type="number" step="any" min="0" required'
+      'type="number" step="any" min="0" required',
     )}
     ${field('target', 'Traguardo', 'type="number" step="any" min="0" required')}
     ${field('deadline', 'Scadenza', 'type="date" required')}
@@ -146,11 +146,11 @@ async function seoGoals(el, brandId) {
     item.className = 'web-goal';
     const metric = g.metric;
     item.innerHTML = `<h4>${esc(g.intent)}</h4><small>${esc(g.country)} · ${esc(
-      g.device
+      g.device,
     )} · entro il ${webDate(g.deadline)}</small>
     <p>${webLabels[metric]} · ${webNumber(
       metric,
-      g.baseline
+      g.baseline,
     )} → <strong>${webNumber(metric, g.target)}</strong></p>
     <small>Pagina attesa · ${esc(g.expectedUrl)}</small>
     <div class="web-actions"><button class="btn secondary" data-check>Misura</button>
@@ -182,7 +182,7 @@ async function seoGoals(el, brandId) {
         item.querySelector('[data-inspection]'),
         brandId,
         version,
-        g.expectedUrl
+        g.expectedUrl,
       );
     const measure = item.querySelector('[data-check]');
     measure.onclick = async () => {
@@ -196,12 +196,12 @@ async function seoGoals(el, brandId) {
           p.reached == null
             ? 'Dati insufficienti'
             : p.reached
-            ? 'Traguardo raggiunto'
-            : 'Traguardo da raggiungere'
+              ? 'Traguardo raggiunto'
+              : 'Traguardo da raggiungere'
         }</p>
          <small>${webDate(d.dates.current.startDate)} – ${webDate(
-          d.dates.current.endDate
-        )} · Prima pagina per impressioni · ${esc(p.leadingPage || '—')}</small>
+           d.dates.current.endDate,
+         )} · Prima pagina per impressioni · ${esc(p.leadingPage || '—')}</small>
          <p>${
            p.expectedPage?.current
              ? 'Pagina attesa · ' +
@@ -243,14 +243,14 @@ async function gaSettings(el, brandId, guarded) {
       Object.hasOwn(messages, result)
         ? messages[result]
         : 'Collegamento GA4 non riuscito.',
-      result !== 'select'
+      result !== 'select',
     );
   }
   el.innerHTML = title + '<p class="small">Verifica GA4…</p>';
   try {
     const data = await webCall(
       state.canManageTeam ? 'brandAnalyticsStreams' : 'brandAnalyticsStatus',
-      { brandId }
+      { brandId },
     );
     if (!el.isConnected) return;
     const { version, brandVersion, pending } = data;
@@ -268,19 +268,19 @@ async function gaSettings(el, brandId, guarded) {
             ' · Stream ' +
             esc(data.streamId)
           : !data.website
-          ? 'Salva prima il sito del brand.'
-          : data.state === 'website_changed'
-          ? 'Sito modificato. Ricollega lo stream.'
-          : 'Scopri quali pagine portano visite ed eventi chiave.'
+            ? 'Salva prima il sito del brand.'
+            : data.state === 'website_changed'
+              ? 'Sito modificato. Ricollega lo stream.'
+              : 'Collega sito e app per misurare acquisizione e utilizzo.'
       }</p>`;
     if (live) {
       el.insertAdjacentHTML(
         'beforeend',
-        '<button class="text-link" data-open>Apri Traffico ed eventi →</button>'
+        '<button class="text-link" data-open>Apri Utilizzo →</button>',
       );
       el.querySelector('[data-open]').onclick = guarded(() => {
         setSelection([brandId]);
-        navigate('analytics/ga4');
+        navigate('analytics/usage');
       });
     }
     if (!state.canManageTeam) return;
@@ -289,18 +289,32 @@ async function gaSettings(el, brandId, guarded) {
         'beforeend',
         `
     <p>${esc(pending.propertyName)} · ${env[pending.environment]} · ${esc(
-          pending.timeZone
-        )}</p>
+      pending.timeZone,
+    )}</p>
     <div class="web-filters"><label>Stream web<select data-stream><option value="">Scegli stream…</option>${webOptions(
       Object.fromEntries(
         pending.streams.map((s) => [
           s.streamId,
           s.streamName + ' · ' + s.host + ' · ' + s.streamId,
-        ])
-      )
+        ]),
+      ),
     )}</select></label>
-    <button class="btn" data-link>Associa stream</button></div>`
+    <button class="btn" data-link>Associa stream</button></div>`,
       );
+    if (pending || live) {
+      const apps = pending?.appStreams || data.availableApps || [];
+      const selected = new Set(
+        pending ? [] : (data.appStreams || []).map((s) => s.streamId),
+      );
+      el.insertAdjacentHTML(
+        'beforeend',
+        `<fieldset class="ga-streams"><legend>Piattaforme del brand</legend>
+        <p>Seleziona solo le app di questo brand e di questo ambiente. Controlla gli identificativi ed escludi i flussi di prova.</p>
+        ${apps.map((s) => `<label><input type="checkbox" data-native value="${esc(s.streamId)}" ${selected.has(s.streamId) ? 'checked' : ''}><span><b>${s.platform === 'ios' ? 'iOS' : 'Android'} · ${esc(s.streamName)}</b><small>${esc(s.appId)} · ID ${esc(s.streamId)}</small></span></label>`).join('') || '<small>Nessuna app in questa proprietà.</small>'}
+        <label><input type="checkbox" data-live-web ${!pending && data.realtimeWeb ? 'checked' : ''}><span>Includi il sito nel tempo reale<small>Google restituisce l’intero flusso web senza filtro sul dominio. Attiva solo se è dedicato al brand.</small></span></label>
+        ${!pending ? '<button class="btn secondary" data-save-platforms>Salva piattaforme</button>' : ''}</fieldset>`,
+      );
+    }
     if (data.website && data.configured)
       el.insertAdjacentHTML(
         'beforeend',
@@ -309,20 +323,20 @@ async function gaSettings(el, brandId, guarded) {
         }</summary>
     <form class="web-filters"><label>ID proprietà GA4<input required pattern="[1-9][0-9]{0,19}" name="propertyId" inputmode="numeric" placeholder="123456789"></label>
     <label>Ambiente<select required name="environment"><option value="">Scegli…</option>${webOptions(
-      env
+      env,
     )}</select></label>
     <button class="btn secondary">Autorizza Google ↗</button></form>
-    <small>Usa l’ID numerico della proprietà. Lo stream web deve avere lo stesso dominio, incluso l’eventuale www.</small></details>`
+    <small>Usa l’ID numerico della proprietà. Lo stream web deve avere lo stesso dominio, incluso l’eventuale www.</small></details>`,
       );
     else if (data.website)
       el.insertAdjacentHTML(
         'beforeend',
-        '<small>Configura il client Google sul server.</small>'
+        '<small>Configura il client Google sul server.</small>',
       );
     if (data.propertyId || pending)
       el.insertAdjacentHTML(
         'beforeend',
-        '<button class="text-link" data-unlink>Scollega GA4</button>'
+        '<button class="text-link" data-unlink>Scollega GA4</button>',
       );
     const form = el.querySelector('form');
     if (form)
@@ -336,7 +350,7 @@ async function gaSettings(el, brandId, guarded) {
                   ...scope,
                   ...Object.fromEntries(new FormData(form)),
                 })
-              ).url
+              ).url,
             );
           } catch (e) {
             toast(e.message, true);
@@ -349,13 +363,26 @@ async function gaSettings(el, brandId, guarded) {
     };
     const apply = async (streamId) => {
       try {
-        await webCall('brandAnalyticsConnect', { ...scope, streamId });
+        const selection = streamId
+          ? {
+              appStreamIds: [
+                ...el.querySelectorAll('[data-native]:checked'),
+              ].map((e) => e.value),
+              realtimeWeb: el.querySelector('[data-live-web]').checked,
+            }
+          : {};
+        await webCall('brandAnalyticsConnect', {
+          ...scope,
+          streamId,
+          ...selection,
+        });
         await gaSettings(el, brandId, guarded);
         toast(streamId ? 'GA4 collegato.' : 'GA4 scollegato.');
       } catch (e) {
         toast(e.message, true);
       }
     };
+    bind('[data-save-platforms]', () => apply(data.streamId));
     bind('[data-link]', () => {
       const id = el.querySelector('[data-stream]').value;
       return id ? apply(id) : toast('Scegli uno stream.', true);
@@ -421,8 +448,8 @@ function gaResults(d) {
     return `<div class="metric-item">${names[k]}
       <strong>${webNumber(key, current)}</strong>
       <small>da ${webNumber(key, previous)}${
-      delta == null ? '' : ' (' + webNumber(key, delta, true) + ')'
-    }</small></div>`;
+        delta == null ? '' : ' (' + webNumber(key, delta, true) + ')'
+      }</small></div>`;
   }
   function row(entry, title) {
     return `<tr><th scope="row" class="web-key">${esc(title)}</th>${columns
@@ -430,14 +457,14 @@ function gaResults(d) {
         const format = (v) =>
           webNumber(k === 'sessionKeyEventRate' ? 'ctr' : k, v);
         return `<td><strong>${format(
-          entry.current?.[k]
+          entry.current?.[k],
         )}</strong><br><small>${format(entry.previous?.[k])}</small></td>`;
       })
       .join('')}</tr>`;
   }
   const range = (r) => webDate(r.startDate) + ' – ' + webDate(r.endDate);
   return `<p class="web-meta"><strong>${range(
-    dates.current
+    dates.current,
   )}</strong> rispetto a ${range(dates.previous)} · ${esc(d.timeZone)}</p>
   <p class="web-meta">${[
     d.fetchedAt &&
@@ -457,8 +484,8 @@ function gaResults(d) {
  <div class="web-scroll" tabindex="0"><table><thead><tr><th>${
    label[d.group]
  }</th>${columns
-    .map((k) => '<th>' + names[k] + '</th>')
-    .join('')}</tr></thead><tbody>
+   .map((k) => '<th>' + names[k] + '</th>')
+   .join('')}</tr></thead><tbody>
  ${d.rows
    .map((r) => row(r, gaRowLabel(d.group, r.keys)))
    .join('')}</tbody></table></div>
@@ -480,7 +507,7 @@ function gaResults(d) {
  ${
    d.keyEvent
      ? `<small>Evento scelto · ${esc(
-         d.keyEvent
+         d.keyEvent,
        )}. Il tasso è la quota di sessioni con almeno un evento scelto. La variazione è in punti percentuali. Il conteggio delle sessioni con evento è stimato dal tasso GA4.</small>`
      : ''
  }
@@ -508,15 +535,16 @@ async function gaPanel(el, brandId) {
     el.innerHTML = sourceSetup(site, brandId, 'Google Analytics 4');
     return;
   }
-  const events = site.keyEvents;
+  const events = site.keyEvents || [];
   el.innerHTML = `<div class="section-top"><div><span class="badge">${
     site.environment === 'test' ? 'Test' : 'Produzione'
   }</span> ${esc(site.propertyName)} · ${esc(site.streamName)} · ${esc(
-    site.host
+    site.host,
   )}</div><a class="text-link" href="#${esc(
-    brandId
+    brandId,
   )}/overview">Gestisci →</a></div>
  <form>
+ ${reportPeriod({ custom: false, compare: false, advanced: false })}
  <div class="section-top ga-toolbar">
  <label>Rapporto<select name="group">${webOptions({
    events: 'Eventi ricevuti',
@@ -525,10 +553,10 @@ async function gaPanel(el, brandId) {
    daily: 'Giorni',
  })}</select></label>
  <div class="inline"><button class="text-link" type="button" data-match-dates hidden>Usa date Search Console</button>
- <button type="button" class="btn secondary" data-filters aria-expanded="false">Periodo e filtri</button></div></div>
+ <button type="button" class="btn secondary" data-filters aria-expanded="false">Filtri avanzati</button></div></div>
  <div data-options hidden>
  <small>Eventi chiave configurati · ${esc(
-   events.join(', ') || 'Nessuno'
+   events.join(', ') || 'Nessuno',
  )}. Dati del sito, senza attribuzione alle singole ricerche.</small>
  <div class="web-filters">
  <label>Traffico<select name="traffic">${webOptions({
@@ -543,7 +571,7 @@ async function gaPanel(el, brandId) {
    tablet: 'Tablet',
  })}</select></label>
  <label>Evento per sessione<select name="keyEvent" disabled><option value="">Nessuno</option>${webOptions(
-   Object.fromEntries(events.map((e) => [e, e]))
+   Object.fromEntries(events.map((e) => [e, e])),
  )}</select></label>
  <label>Dal<input name="startDate" type="date"></label><label>Al<input name="endDate" type="date"></label>
  <button class="btn">Applica</button><button type="reset" class="text-link">Azzera filtri</button></div>
@@ -552,6 +580,14 @@ async function gaPanel(el, brandId) {
     result = el.querySelector('[data-report]');
   const filters = form.querySelector('[data-filters]');
   const options = form.querySelector('[data-options]');
+  let quickDays;
+  const period = bindPeriod(form, {
+    onPeriod: (n) => {
+      quickDays = n;
+      form.elements.startDate.value = form.elements.endDate.value = '';
+      form.requestSubmit();
+    },
+  });
   function toggleFilters(open) {
     filters.setAttribute('aria-expanded', String(open));
     options.hidden = !open;
@@ -563,6 +599,8 @@ async function gaPanel(el, brandId) {
   form.addEventListener('invalid', () => toggleFilters(true), true);
   form.onreset = () => {
     form.elements.keyEvent.disabled = true;
+    quickDays = undefined;
+    period.active(28);
     run({});
   };
   const matchDates = form.querySelector('[data-match-dates]');
@@ -607,7 +645,15 @@ async function gaPanel(el, brandId) {
       toggleFilters(false);
       filters.focus({ preventScroll: true });
     }
-    run(Object.fromEntries([...new FormData(form)].filter(([, v]) => v)));
+    const params = Object.fromEntries(
+      [...new FormData(form)].filter(([, v]) => v),
+    );
+    if (params.startDate || params.endDate) {
+      quickDays = undefined;
+      period.active(0);
+    }
+    if (quickDays) params.days = quickDays;
+    run(params);
   };
   await run({});
 }

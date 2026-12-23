@@ -780,16 +780,32 @@ test('store cards explain a partial prior period and sync supports non-JSON upst
 
 test('agent keys use the server catalog, edit in place and never retain hidden global grants', async (t) => {
   const { catalog, presets } = require('./permissions.cjs');
-  const key = { id: 'existing', name: 'Example', permissions: presets.admin.permissions,
-    revision: 3, legacy: true, brandIds: null };
-  const { w, $, calls } = await workspace(t, '#agents/access', (name, body) => {
-    if (name === 'existing') return { id: name, revision: body.revision + 1 };
-    if (body.name) return { key: 'synthetic-only' };
-    return { manage: true, keys: [key], catalog, presets };
-  }, true);
+  const key = {
+    id: 'existing',
+    name: 'Example',
+    permissions: presets.admin.permissions,
+    revision: 3,
+    legacy: true,
+    brandIds: null,
+  };
+  const { w, $, calls } = await workspace(
+    t,
+    '#agents/access',
+    (name, body) => {
+      if (name === 'existing') return { id: name, revision: body.revision + 1 };
+      if (body.name) return { key: 'synthetic-only' };
+      return { manage: true, keys: [key], catalog, presets };
+    },
+    true,
+  );
   const modal = $('#dialog');
-  modal.showModal = () => { modal.open = true; };
-  modal.close = () => { modal.open = false; modal.dispatchEvent(new w.Event('close')); };
+  modal.showModal = () => {
+    modal.open = true;
+  };
+  modal.close = () => {
+    modal.open = false;
+    modal.dispatchEvent(new w.Event('close'));
+  };
   const change = (el, value) => {
     el.value = value;
     el.dispatchEvent(new w.Event('change', { bubbles: true }));
@@ -806,7 +822,10 @@ test('agent keys use the server catalog, edit in place and never retain hidden g
   $('#key-form button[type=submit]').click();
   await settle();
   assert.deepEqual(calls.find(([name]) => name === 'existing')[1], {
-    name: 'Example', brandIds: ['one'], permissions: presets.growth.permissions, revision: 3,
+    name: 'Example',
+    brandIds: ['one'],
+    permissions: presets.growth.permissions,
+    revision: 3,
   });
   assert.equal($('#new-token'), null);
   $('#new-agent').click();
@@ -820,7 +839,9 @@ test('agent keys use the server catalog, edit in place and never retain hidden g
   $('#key-form button[type=submit]').click();
   await settle();
   assert.deepEqual(calls.find(([, data]) => data.name === 'Test')[1], {
-    name: 'Test', brandIds: null, permissions: { ...presets.social.permissions, publish: 'write' },
+    name: 'Test',
+    brandIds: null,
+    permissions: { ...presets.social.permissions, publish: 'write' },
   });
   assert.equal($('#new-token').textContent, 'synthetic-only');
   modal.close();
@@ -884,4 +905,197 @@ test('Social keeps recent counters separate from closed days, even when a slower
   filter.dispatchEvent(new w.Event('change'));
   assert.equal(calls.at(-1)[1].format, 'Short');
   assert.equal(all('.social-tools select').length, 0);
+});
+
+const productSite = {
+  version: 3,
+  state: 'connected',
+  environment: 'production',
+  timeZone: 'Europe/Rome',
+  streamId: '11',
+  host: 'www.example.org',
+  propertyName: 'Example',
+  realtimeWeb: true,
+  appStreams: [
+    {
+      streamId: '12',
+      streamName: 'Example iOS',
+      appId: 'org.example.mobile',
+      platform: 'ios',
+    },
+    {
+      streamId: '13',
+      streamName: 'Example Android',
+      appId: 'org.example.mobile',
+      platform: 'android',
+    },
+  ],
+};
+function sampleProduct(a) {
+  const values = {
+    activeUsers: 17,
+    sessions: 30,
+    newUsers: 5,
+    totalUsers: 18,
+    eventCount: 74,
+  };
+  const dates = {
+    current: { startDate: '2026-03-01', endDate: '2026-03-03' },
+    previous:
+      a.compare === false
+        ? null
+        : { startDate: '2026-02-26', endDate: '2026-02-28' },
+  };
+  const days = [
+    { keys: { date: '2026-03-01' }, values },
+    { keys: { date: '2026-03-03' }, values: { ...values, activeUsers: 0 } },
+  ];
+  const streams = [{ platform: 'web' }, ...productSite.appStreams].filter(
+    (s) => !a.platform || a.platform === 'all' || a.platform === s.platform,
+  );
+  return {
+    ...productSite,
+    selectedStreams: streams,
+    filters: a,
+    group: a.group,
+    dates,
+    coverage: { current: {}, previous: {} },
+    fetchedAt: '2026-03-04T10:00:00Z',
+    totals: { current: values, previous: dates.previous ? values : null },
+    trend: { current: days, previous: [] },
+    breakdown: streams.flatMap((s) =>
+      days.map((r) => ({ ...r, keys: { ...r.keys, platform: s.platform } })),
+    ),
+    rows:
+      a.group === 'features'
+        ? ['session_start', 'test_action', '<img src=x>'].map((eventName) => ({
+            keys: { eventName },
+            current: { ...values, activeShare: 0.5 },
+          }))
+        : streams.map(({ platform }) => ({
+            keys: { platform },
+            current: values,
+            previous: values,
+          })),
+  };
+}
+test('Usage keeps compatible filters by brand, ignores old responses and drills into feature days', async (t) => {
+  let slow;
+  const { w, $, go, calls } = await workspace(
+    t,
+    '#analytics/usage/one',
+    (name, input) => {
+      if (name === 'brandAnalyticsStatus') return productSite;
+      if (input.days === 7)
+        return new Promise((resolve) => {
+          slow = () => resolve(sampleProduct(input));
+        });
+      return sampleProduct(input);
+    },
+  );
+  const find = (sel) => $('[data-area="usage"] ' + sel);
+  assert.equal(
+    find('[data-platform=all]').getAttribute('aria-pressed'),
+    'true',
+  );
+  assert(find('[data-advanced]').hidden);
+  find('[data-days-choice="7"]').click();
+  await settle();
+  find('[data-days-choice="30"]').click();
+  await settle();
+  find('[data-platform=ios]').click();
+  await settle();
+  slow();
+  await settle();
+  assert.equal(
+    find('[data-platform=ios]').getAttribute('aria-pressed'),
+    'true',
+  );
+  assert.equal(find('[data-mode-chart]'), null);
+  find('[data-more]').click();
+  find('[name=countryId]').value = 'IT';
+  find('form').requestSubmit();
+  await settle();
+  find('[data-compare]').click();
+  await settle();
+  assert.equal(calls.at(-1)[1].compare, false);
+  await go('[data-section=features]');
+  const params = calls.at(-1)[1];
+  assert.equal(params.platform, 'ios');
+  assert.equal(params.countryId, 'IT');
+  assert.equal(params.days, 30);
+  assert(
+    $('[data-area=features] [data-ranking]').textContent.includes(
+      'test_action',
+    ),
+  );
+  assert(
+    !$('[data-area=features] [data-ranking]').textContent.includes(
+      'session_start',
+    ),
+  );
+  assert(!$('[data-ranking] img'));
+  $('[data-event]').click();
+  await settle();
+  assert.equal(calls.at(-1)[1].eventName, 'test_action');
+  assert($('[data-drill] svg'));
+  await go('[data-section=usage]');
+  const slider = find('.trend-hit');
+  slider.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'End' }));
+  assert.match(slider.getAttribute('aria-valuetext'), /03\/03\/2026.*0/);
+  slider.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+  assert.match(slider.getAttribute('aria-valuetext'), /02\/03\/2026.*—/);
+  $('[data-report-brand=two] summary').click();
+  await new Promise((r) => w.setTimeout(r, 15));
+  await settle();
+  assert.equal(calls.at(-1)[1].brandId, 'two');
+  assert.equal(calls.at(-1)[1].days, 28);
+  assert.equal(calls.at(-1)[1].countryId, undefined);
+});
+test('Growth keeps the other indicators readable if search fails, with no brand leakage', async (t) => {
+  const { $, calls } = await workspace(
+    t,
+    '#analytics/overview/one',
+    (name, input) => {
+      if (name === 'brandWebsiteList')
+        throw Error('Search temporarily offline');
+      if (name === 'brandAnalyticsStatus') return productSite;
+      if (name === 'brandStoreApps') return { apps: [] };
+      if (name === 'brandAnalyticsReport') return sampleProduct(input);
+      return { metrics: [] };
+    },
+  );
+  await settle();
+  assert.match($('[data-source-box=seo]').textContent, /offline/);
+  assert.match($('[data-source-box=ga]').textContent, /Utenti attivi/);
+  assert(calls.every(([, input]) => input.brandId === 'one'));
+  assert.equal($('[data-mode=usage]').hash, '#analytics/usage/one');
+});
+test('Realtime has its own windows and no past-period filters', async (t) => {
+  const { $, calls } = await workspace(
+    t,
+    '#analytics/realtime/one',
+    (name, input) => {
+      if (name === 'brandAnalyticsStatus') return productSite;
+      return {
+        ...productSite,
+        minutes: input.minutes,
+        totals: { activeUsers: 0 },
+        trend: [],
+        events: [],
+        platforms: [],
+        countries: [],
+        coverage: { failed: ['country'] },
+        fetchedAt: '2026-03-01T10:00:00Z',
+      };
+    },
+  );
+  assert.equal($('[data-compare]'), null);
+  assert.equal(calls.at(-1)[1].minutes, 5);
+  $('[data-min="30"]').click();
+  await settle();
+  assert.equal(calls.at(-1)[1].minutes, 30);
+  assert.equal(calls.at(-1)[1].days, undefined);
+  assert.match($('[data-output]').textContent, /paesi/);
+  assert.equal($('[data-output] strong').textContent, '0');
 });
