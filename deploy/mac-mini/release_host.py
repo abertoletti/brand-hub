@@ -128,9 +128,6 @@ def get(url, redirect=False):
 def smoke(image, runtime):
     app, active = app_state(image)
     require(active == runtime, "Dependencies or mounts changed")
-    processes = json.loads(run("docker", "exec", app, "pm2", "jlist"))
-    online = {p["name"] for p in processes if p["pm2_env"]["status"] == "online"}
-    require(online == {"backend", "frontend", "orchestrator"}, "PM2 processes not ready")
     public = env_value("BRAND_HUB_PUBLIC_URL").rstrip("/")
     origin = urlsplit(public)
     require(origin.scheme == "https" and origin.hostname and not origin.username
@@ -146,6 +143,11 @@ def smoke(image, runtime):
         require(resource.get("resource") == auth.get("issuer") == public + path
                 and auth.get("token_endpoint") == public + "/api/oauth/token",
                 "Unexpected OAuth metadata")
+    # Query PM2 only after HTTP readiness. A CLI call during Prisma startup
+    # can otherwise start a daemon before the container's own pm2-runtime.
+    processes = json.loads(run("docker", "exec", app, "pm2", "jlist"))
+    online = {p["name"] for p in processes if p["pm2_env"]["status"] == "online"}
+    require(online == {"backend", "frontend", "orchestrator"}, "PM2 processes not ready")
     cli = get(public + "/hub/static/brandhub.mjs")
     skill = get(public + "/hub/static/SKILL.md")
     require(digest(cli) == image["cli"] and digest(skill) == image["standalone"],

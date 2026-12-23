@@ -75,6 +75,7 @@ case "$1" in
     esac;;
   exec)
     if [ "$3" = tar ]; then tar -czf - compose.local.yaml; exit; fi
+    test -f "http-ready-$n"
     echo '[{"name":"backend","pm2_env":{"status":"online"}},{"name":"frontend","pm2_env":{"status":"online"}},{"name":"orchestrator","pm2_env":{"status":"online"}}]';;
   *) exit 7;;
 esac""")
@@ -82,6 +83,7 @@ esac""")
 for url in "$@"; do :; done
 n=$(cat active)
 case "$url" in
+  */api/) touch "http-ready-$n";;
   */hub/) printf '\n302 %s/auth/login' "${url%/hub/}"; exit;;
   */oauth-protected-resource/*) echo '{"resource":"https://example.test/mcp-oauth-dynamic"}';;
   */oauth-authorization-server/*) echo '{"issuer":"https://example.test/mcp-oauth-dynamic","token_endpoint":"https://example.test/api/oauth/token"}';;
