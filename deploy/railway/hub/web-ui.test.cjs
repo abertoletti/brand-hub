@@ -589,8 +589,15 @@ test('the CTR reading gives clicks and impressions, with 0/0 unavailable, and su
   assert.match(read('ArrowRight'), /05\/03\/2026 0% 0 clic · 100 impressioni/);
   assert.match(
     read('End'),
-    /06\/03\/2026 — CTR non disponibile · 0 clic · 0 impressioni.*03\/03\/2026 —$/,
+    /06\/03\/2026 — \(CTR non disponibile\) 0 clic · 0 impressioni.*03\/03\/2026 —$/,
   );
+  // The reserved space depends on the report. A day without data keeps it.
+  const key = el.querySelector('.chart-key');
+  for (const press of ['Home', 'ArrowRight', 'End']) {
+    read(press);
+    assert.equal(el.querySelector('.chart-key'), key);
+    assert(key.classList.contains('with-volume'));
+  }
   slider.getBoundingClientRect = () => ({ left: 0, width: 200 });
   slider.onpointerdown({ clientX: 0, pointerType: 'touch' });
   assert.match(slider.getAttribute('aria-valuetext'), /1 clic · 100/);

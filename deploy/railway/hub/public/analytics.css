@@ -2007,23 +2007,39 @@
     grid-template-columns: 38px minmax(0, 3fr) repeat(3, minmax(0, 1fr));
   }
 }
-/* A rate shows its volume. Reserve the space so reading a day never moves the chart. */
+/* A rate shows its volume. The reserved height is the same on every day, with
+   or without data, so reading never moves the chart. */
 .trend-reading small {
   color: var(--color-muted);
 }
-.chart-key:has(.trend-reading small) {
+.chart-key.with-volume {
   min-height: 48px;
 }
+/* Search Console on narrow screens. Keep the source and the three reports in
+   sight and bring the chart into the first screen. */
 @media (max-width: 700px) {
-  .search-head {
-    margin-bottom: 8px;
+  main:has(.search-head) {
+    padding-top: 12px;
   }
-  .search-head h2 {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+  main:has(.search-head) .editorial-title {
+    margin-bottom: 10px;
+  }
+  main:has(.search-head) #analytics-nav {
+    margin-bottom: 6px;
+  }
+  main:has(.search-head) .analysis-modes {
+    margin-bottom: 2px;
+  }
+  #analytics-head > .search-head {
+    gap: 2px;
+    margin: 0 0 8px;
+    flex-wrap: wrap;
+  }
+  #analytics-head .search-head h2 {
+    flex: 1 0 100%;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--color-muted);
   }
   .search-head .report-tabs {
     flex-wrap: nowrap;
@@ -2031,11 +2047,72 @@
   .search-head .report-tabs a {
     min-height: 44px;
     padding: 4px;
-    font-size: 12.5px;
     text-align: center;
   }
-  .chart-key:has(.trend-reading small) {
-    min-height: 64px;
+  main:has(.search-head) .report-brand > summary {
+    padding: 4px 0;
+    min-height: 44px;
+  }
+  main:has(.search-head) .report-brand > .web-analytics {
+    padding-top: 6px;
+  }
+  .seo-controls .report-bar {
+    margin-bottom: 6px;
+  }
+  #reports .seo-controls .product-kpis {
+    margin: 6px 0;
+  }
+  #reports .seo-controls .product-kpis .stat-tile .metric-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    align-content: start;
+    gap: 0 6px;
+    padding: 7px 10px;
+    min-height: 44px;
+  }
+  .seo-controls .stat-tile .stat-label {
+    flex: 1 0 100%;
+  }
+  #reports .seo-controls .stat-tile .metric-item strong {
+    font-size: 20px;
+  }
+  .seo-controls .stat-tile .metric-comparison {
+    font-size: 12px;
+  }
+  .seo-controls .sk-shapes .sk-card {
+    min-height: 62px;
+  }
+  /* The selected card above already names the metric. */
+  .seo-controls .chart-heading {
+    margin: 0;
+  }
+  .seo-controls .chart-heading h3 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .seo-controls :is(.chart-legend, .trend-reading) {
+    line-height: 18px;
+  }
+  .seo-controls .chart-key {
+    min-height: 42px;
+  }
+  /* Two lines for each period: date and rate, then clicks and impressions. */
+  .seo-controls .chart-key.with-volume {
+    min-height: 72px;
+  }
+  .with-volume .trend-reading {
+    display: grid;
+    gap: 0;
+  }
+  .with-volume .trend-reading small {
+    display: block;
+    padding-left: 12px;
+    font-size: 12px;
+    line-height: 18px;
   }
 }
 [data-event][aria-pressed='true'] {
