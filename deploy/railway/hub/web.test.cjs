@@ -148,6 +148,87 @@ test('query-page comparisons join keys, compute CTR from counts, preserve nulls 
   assert.match(csv, /""d""/);
 });
 
+test('changing breakdown reads only the two filtered slices of the same comparison', async () => {
+  const calls = [];
+  const query = async (q) => {
+    calls.push(q);
+    if (q.dataState === 'all')
+      return { metadata: { first_incomplete_date: '2026-03-09' } };
+    const byPage =
+      q.dimensions?.includes('page') ||
+      q.dimensionFilterGroups?.[0].filters.some((f) => f.dimension === 'page');
+    return {
+      responseAggregationType: byPage ? 'byPage' : 'byProperty',
+      rows: [
+        {
+          keys: q.dimensions?.map((k) => (k === 'date' ? q.startDate : k)),
+          clicks: q.rowLimit ? 1 : 7,
+          impressions: 10,
+          position: 2,
+        },
+      ],
+    };
+  };
+  const args = {
+    brandId: 'one',
+    siteId: 'site',
+    version: 3,
+    country: 'ita',
+    device: 'MOBILE',
+    query: { operator: 'contains', expression: 'topic' },
+  };
+  for (const page of [
+    undefined,
+    { expression: '/map', operator: 'contains' },
+  ]) {
+    const full = await report(query, { ...args, page, days: 7 }, now);
+    assert.equal(full.totals.current.clicks, 7);
+    assert.equal(full.totalAggregation, page ? 'byPage' : 'byProperty');
+    const input = {
+      ...args,
+      page,
+      country: 'ITA',
+      ...full.dates.current,
+      reportId: full.reportId,
+      group: 'queryPage',
+      sort: 'position',
+    };
+    calls.length = 0;
+    const rows = await report(query, input, new Date('2026-03-17'));
+    assert.equal(calls.length, 2);
+    for (const [i, period] of ['current', 'previous'].entries()) {
+      assert.equal(calls[i].dataState, 'final');
+      assert.deepEqual(calls[i].dimensions, ['query', 'page']);
+      assert.deepEqual(calls[i].dimensionFilterGroups[0].filters, full.filters);
+      assert.equal(calls[i].startDate, full.dates[period].startDate);
+      assert.equal(calls[i].endDate, full.dates[period].endDate);
+    }
+    assert.equal(rows.reportId, full.reportId);
+    assert.equal(rows.rowAggregation, 'byPage');
+    assert.equal(rows.direction, 'asc');
+    assert.equal(rows.rows[0].current.clicks, 1);
+    assert.deepEqual(rows.dates, full.dates);
+    for (const key of ['trend', 'totals', 'lastFinalDate', 'totalAggregation'])
+      assert.ok(!(key in rows));
+    await assert.rejects(
+      report(query, { ...input, startDate: undefined }, now),
+      { status: 400 }
+    );
+    for (const changes of [
+      { country: 'FRA' },
+      { query: undefined },
+      { siteId: 'other' },
+      { version: 4 },
+      { brandId: 'two' },
+      { endDate: '2026-03-07' },
+    ])
+      await assert.rejects(report(query, { ...input, ...changes }, now), {
+        status: 409,
+      });
+    assert.equal(calls.length, 2);
+  }
+});
+
 test('limits, partial dates and sparse results are explicit', async () => {
   const query = async ({ dimensions, rowLimit, dataState }) =>
     dataState === 'all'

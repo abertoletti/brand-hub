@@ -1,3 +1,4 @@
+const { createHash } = require('node:crypto');
 const { fail } = require('./domain.cjs');
 const timeZone = 'America/Los_Angeles';
 const cap = 5000;
@@ -21,6 +22,10 @@ function inputs(z) {
   const date = z.string().regex(/^\d{4}-\d\d-\d\d$/);
   return {
     version: z.number().int().positive(),
+    reportId: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
     group: z.enum(Object.keys(dimensions)).optional(),
     days: z.number().int().min(1).max(180).optional(),
     startDate: date.optional(),
@@ -147,8 +152,7 @@ function mergeRows(group, periods, sort) {
 }
 
 // One unfiltered probe per report. A quiet filtered segment must not move the time window.
-async function report(query, a, now = new Date()) {
-  const today = new Intl.DateTimeFormat('sv-SE', { timeZone }).format(now);
+async function finalDate(query, today) {
   const recent = await query({
     type: 'web',
     dimensions: ['date'],
@@ -159,16 +163,45 @@ async function report(query, a, now = new Date()) {
   const firstPartial =
     recent.metadata?.first_incomplete_date ||
     recent.metadata?.firstIncompleteDate;
-  const lastFinalDate = firstPartial
+  return firstPartial
     ? shift(firstPartial, -1)
     : (recent.rows || [])
         .map((r) => r.keys[0])
         .filter((d) => d < today)
         .sort()
         .at(-1) || null;
+}
+
+// Grouping, sorting and pagination all refer to the same comparison.
+// This ID checks consistency. Access and the site revision are verified separately.
+async function report(query, a, now = new Date()) {
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone }).format(now);
+  if (a.reportId && (!a.startDate || !a.endDate))
+    fail('Per il dettaglio indica le date del riepilogo.');
+  const lastFinalDate = a.reportId ? null : await finalDate(query, today);
   const dates = windows(a, lastFinalDate, today);
   const { group = 'query', sort = 'clicks' } = a;
   const filters = filtersFor(a);
+  const reportId = createHash('sha256')
+    .update(
+      JSON.stringify([
+        a.brandId,
+        a.siteId,
+        a.version,
+        dates,
+        filters.map(({ dimension, operator, expression }) => [
+          dimension,
+          operator,
+          expression,
+        ]),
+      ])
+    )
+    .digest('hex');
+  if (a.reportId && a.reportId !== reportId)
+    fail(
+      'Il dettaglio richiede lo stesso sito, le stesse date e gli stessi filtri del riepilogo.',
+      409
+    );
   const base = {
     type: 'web',
     dataState: 'final',
@@ -179,15 +212,9 @@ async function report(query, a, now = new Date()) {
   };
   // Totals and trend have no page dimension unless a page filter requires it.
   // Never sum the visible rows or average their CTRs.
-  async function period(range) {
+  async function summary(range) {
     const total = await query({ ...base, ...range });
     const daily = await query({ ...base, ...range, dimensions: ['date'] });
-    const detail = await query({
-      ...base,
-      ...range,
-      dimensions: dimensions[group],
-      rowLimit: cap + 1,
-    });
     const points = new Map(
       (daily.rows || []).map((r) => [r.keys[0], metrics(r)])
     );
@@ -197,8 +224,20 @@ async function report(query, a, now = new Date()) {
     return {
       total: metrics(total.rows?.[0]),
       trend,
-      rows: detail.rows || [],
       totalAggregation: total.responseAggregationType,
+    };
+  }
+  async function period(range) {
+    const overview = a.reportId ? {} : await summary(range);
+    const detail = await query({
+      ...base,
+      ...range,
+      dimensions: dimensions[group],
+      rowLimit: cap + 1,
+    });
+    return {
+      ...overview,
+      rows: detail.rows || [],
       rowAggregation: detail.responseAggregationType,
     };
   }
@@ -210,34 +249,41 @@ async function report(query, a, now = new Date()) {
     current: current.rows.length > cap,
     previous: previous.rows.length > cap,
   };
-  const partial = !lastFinalDate || dates.current.endDate > lastFinalDate;
-  return {
+  const detail = {
+    reportId,
     source: 'googleSearchConsole',
     type: 'web',
     dataState: 'final',
     timeZone,
-    lastFinalDate,
     dates,
     group,
     filters,
     sort,
     direction: ['position', 'clickLoss'].includes(sort) ? 'asc' : 'desc',
-    totals: compare(current.total, previous.total),
-    totalAggregation: current.totalAggregation,
     rowAggregation: current.rowAggregation,
-    trend: { current: current.trend, previous: previous.trend },
     coverage: {
-      partial,
       truncated,
       rowLimitPerPeriod: cap,
       topRowsOnly: true,
       anonymizedQueriesOmitted: true,
+    },
+    rows: mergeRows(group, { current, previous }, sort),
+  };
+  if (a.reportId) return detail;
+  return {
+    ...detail,
+    lastFinalDate,
+    totals: compare(current.total, previous.total),
+    totalAggregation: current.totalAggregation,
+    trend: { current: current.trend, previous: previous.trend },
+    coverage: {
+      ...detail.coverage,
+      partial: !lastFinalDate || dates.current.endDate > lastFinalDate,
       missingDays: {
         current: current.trend.filter((p) => !p.metrics).length,
         previous: previous.trend.filter((p) => !p.metrics).length,
       },
     },
-    rows: mergeRows(group, { current, previous }, sort),
   };
 }
 module.exports = { inputs, report, windows, shift };

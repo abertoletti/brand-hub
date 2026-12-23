@@ -103,6 +103,143 @@ test('Web dashboard pivots between query and page while keeping period and count
   assert.deepEqual(requests.at(-1), { brandId: 'one', version: 4 });
 });
 
+test('SEO grouping, sort, paging and retry only replace the rows of the applied report', async (t) => {
+  const w = insightWindow(t);
+  const $ = (s) => w.document.querySelector(s);
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  const pending = [];
+  w.api = async (path, { body }) => {
+    if (path.endsWith('brandWebsiteList'))
+      return {
+        state: 'connected',
+        version: 3,
+        property: 'sc-domain:example.org',
+      };
+    return new Promise((resolve, reject) =>
+      pending.push({ input: JSON.parse(body), resolve, reject }),
+    );
+  };
+  w.showError = (el, err, retry) => {
+    assert.equal(el, $('[data-results]'));
+    el.innerHTML = '<button type="button" data-retry>Riprova</button>';
+    el.querySelector('button').onclick = retry;
+  };
+  async function answer(i, extras = {}) {
+    const { input, resolve } = pending[i];
+    const d = await report(
+      async (q) =>
+        q.dataState === 'all'
+          ? { metadata: { first_incomplete_date: '2026-03-01' } }
+          : {
+              rows: [
+                {
+                  keys: q.dimensions?.map((k) =>
+                    k === 'date' ? q.startDate : k,
+                  ),
+                  clicks: 4,
+                  impressions: 10,
+                  position: 1,
+                },
+              ],
+            },
+      input,
+      new Date('2026-03-03T19:00:00Z'),
+    );
+    const response = { ...d, offset: 0, rowCount: 1, ...extras };
+    resolve(response);
+    await settle();
+    return response;
+  }
+  const first = w.webAnalytics($('#view'), 'one');
+  await settle();
+  $('[data-breakdown=page]').click();
+  $('[data-breakdown=queryPage]').click();
+  assert.equal(pending.length, 1);
+  const summary = await answer(0);
+  assert.deepEqual(pending[1].input, {
+    brandId: 'one',
+    version: 3,
+    ...summary.dates.current,
+    reportId: summary.reportId,
+    group: 'queryPage',
+    sort: 'clicks',
+  });
+  await answer(1);
+  await first;
+  $('[data-measure=ctr]').click();
+  const chart = $('[data-chart] svg');
+  const card = $('[data-measure=ctr]');
+  const source = $('[data-summary] details');
+  source.open = true;
+  const stable = () => {
+    assert.equal($('[data-chart] svg'), chart);
+    assert.equal($('[data-measure=ctr]'), card);
+    assert.equal(card.getAttribute('aria-pressed'), 'true');
+    assert.equal(source.open, true);
+    assert.equal($('[data-summary] [data-skeleton]'), null);
+  };
+  $('[name=country]').value = 'ITA';
+  $('[data-breakdown=page]').click();
+  assert($('[data-results] [data-skeleton=searchRows]'));
+  stable();
+  $('[data-breakdown=query]').click();
+  $('[data-breakdown=query]').click();
+  assert.equal(pending.length, 4);
+  assert.equal(pending[3].input.country, undefined);
+  const rows = await answer(3, { nextCursor: 'next' });
+  await answer(2);
+  assert($('[data-key=query]'));
+  assert.equal($('[data-key=page]'), null);
+  $('[data-next]').click();
+  assert.deepEqual(pending[4].input, {
+    brandId: 'one',
+    version: 3,
+    cursor: 'next',
+  });
+  pending[4].resolve({
+    ...rows,
+    offset: 100,
+    rowCount: 101,
+    previousCursor: 'previous',
+    nextCursor: null,
+  });
+  await settle();
+  assert($('[data-back]'));
+  stable();
+  const sort = $('[name=sort]');
+  sort.value = 'impressions';
+  sort.dispatchEvent(new w.Event('change'));
+  assert.equal(pending[5].input.cursor, undefined);
+  assert.equal(pending[5].input.sort, 'impressions');
+  pending[5].reject(Error('Temporary error'));
+  await settle();
+  stable();
+  $('[data-retry]').click();
+  assert.deepEqual(pending[6].input, pending[5].input);
+  await answer(6, {
+    coverage: { truncated: { current: true }, rowLimitPerPeriod: 5000 },
+  });
+  assert.match($('[data-results] .warning').textContent, /5000/);
+  stable();
+  $('[data-breakdown=country]').click();
+  $('form').requestSubmit();
+  assert($('[data-summary] [data-skeleton=search]'));
+  assert.equal(pending[8].input.country, 'ITA');
+  assert.equal(pending[8].input.reportId, undefined);
+  const filtered = await answer(8);
+  pending[7].reject(Error('Late error'));
+  await settle();
+  assert.equal($('[data-retry]'), null);
+  assert.notEqual($('[data-chart] svg'), chart);
+  $('[name=country]').value = 'FRA';
+  $('[data-breakdown=device]').click();
+  assert.equal(pending[9].input.country, 'ITA');
+  assert.equal(pending[9].input.reportId, filtered.reportId);
+  await answer(9);
+  assert.equal($('[name=country]').value, 'FRA');
+  assert.equal($('[data-results] th').textContent, 'Dispositivo');
+});
+
 test('intent editor uses percent while the API stores ratios and the URL check escapes Google text', async (t) => {
   const w = insightWindow(t);
   const el = w.document.querySelector('#view');

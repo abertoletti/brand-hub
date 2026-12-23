@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { text as readText } from 'node:stream/consumers';
 
-export const version = '1.10.1';
+export const version = '1.11.0';
 const help = `Brand Hub CLI ${version} · Node 22.12+
 brandhub auth login --url https://HOST --key-file PATH
 brandhub status | tools [TOOL] | call TOOL [JSON | @file.json | @-]
@@ -107,7 +107,8 @@ brandhub web disconnect --brand ID --brand-version N --version N --confirm
 brandhub web search --brand ID [--version N] [--group query|page|queryPage|country|device]
   [--days 28 | --from DATE --to DATE] [--country ITA] [--device MOBILE]
   [--query TEXT --query-op contains] [--page URL --page-op equals] [--sort impressions]
-  [--file filters.json | --cursor CURSOR | --saved] [--csv]
+  [--file filters.json | --report-id ID | --cursor CURSOR | --saved] [--csv]
+  For rows only, repeat --version, --from and --to from dates.current and the same filters with --report-id ID.
   Google Web Search only. --csv writes the current page. Use JSON for nextCursor.
 brandhub profiles rules [--platform x]
 brandhub profiles inspect --brand ID [--channels ID,ID] [--cached] [--allow-paid ID,ID]
@@ -738,6 +739,7 @@ async function main(argv) {
             : undefined;
         Object.assign(filters, {
           group: opts.group,
+          reportId: opts['report-id'],
           days: opts.days ? Number(opts.days) : undefined,
           startDate: opts.from,
           endDate: opts.to,

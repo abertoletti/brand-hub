@@ -270,8 +270,13 @@ function webFilters(site) {
 }
 
 function webTable(d) {
+  const { truncated, rowLimitPerPeriod } = d.coverage;
+  const warning =
+    truncated.current || truncated.previous
+      ? `<p class="note warning">Elenco limitato alle prime ${rowLimitPerPeriod} righe per periodo. Restringi i filtri.</p>`
+      : '';
   if (!d.rows.length)
-    return '<p>Nessun dettaglio disponibile per questi filtri.</p>';
+    return warning + '<p>Nessun dettaglio disponibile per questi filtri.</p>';
   const keys = Object.keys(d.rows[0].keys);
   const cell = (key, value, i) =>
     ['query', 'page'].includes(key)
@@ -279,7 +284,7 @@ function webTable(d) {
           key === 'query' ? 'Vedi le pagine' : 'Vedi le ricerche'
         }">${esc(value)}</button>`
       : esc(value);
-  return `<div class="section-top"><h3>${webGroups[d.group]} ${reportInfo('Dettaglio delle ricerche', '<span>Seleziona una ricerca per vedere le pagine corrispondenti o una pagina per vedere le ricerche.</span><span>Google restituisce le righe principali e omette le ricerche anonime. La somma può differire dai totali.</span>')} · ${
+  return `${warning}<div class="section-top"><h3>${webGroups[d.group]} ${reportInfo('Dettaglio delle ricerche', '<span>Seleziona una ricerca per vedere le pagine corrispondenti o una pagina per vedere le ricerche.</span><span>Google omette le ricerche anonime e mostra le righe principali. Una ricerca può comparire per più pagine. La somma può differire dai totali.</span>')} · ${
     d.offset + 1
   }–${d.offset + d.rows.length} di ${d.rowCount}</h3>
     <button type="button" class="text-link" data-csv>CSV di questa pagina ↓</button></div>
@@ -341,7 +346,9 @@ async function webAnalytics(el, brandId, page = 'search') {
   let selected = 'clicks',
     serial = 0,
     compare = true,
-    currentReport;
+    currentReport,
+    detailInput;
+  const scope = { brandId, version: site.version };
   const quick = find('[data-search-text]'),
     advanced = find('[data-advanced]');
   const quickField = () =>
@@ -366,13 +373,24 @@ async function webAnalytics(el, brandId, page = 'search') {
       submit(days);
     },
   });
+  function setGroup(group) {
+    form.elements.group.value = group;
+    for (const btn of form.querySelectorAll('[data-breakdown]'))
+      btn.setAttribute('aria-pressed', String(btn.dataset.breakdown === group));
+    quick.parentElement.hidden = !['query', 'page', 'queryPage'].includes(
+      group,
+    );
+    quick.placeholder =
+      group === 'page' ? 'Cerca una pagina…' : 'Cerca una parola o una frase…';
+  }
   for (const btn of form.querySelectorAll('[data-breakdown]'))
     btn.onclick = () => {
-      form.elements.group.value = btn.dataset.breakdown;
+      if (form.elements.group.value === btn.dataset.breakdown) return;
+      setGroup(btn.dataset.breakdown);
       quick.value = '';
-      form.requestSubmit();
+      loadDetails();
     };
-  form.elements.sort.onchange = () => form.requestSubmit();
+  form.elements.sort.onchange = () => loadDetails();
   find('[data-reset-advanced]').onclick = find('[data-clear-search]').onclick =
     () => {
       resetAdvanced();
@@ -420,32 +438,64 @@ async function webAnalytics(el, brandId, page = 'search') {
     form.classList.remove('without-comparison');
     run({});
   };
+  function loadingRows() {
+    const group = form.elements.group.value;
+    results.innerHTML = reportSkeleton('searchRows', {
+      label: webGroups[group].toLowerCase(),
+      count: group === 'queryPage' ? 6 : 5,
+    });
+  }
+  async function loadDetails(cursor) {
+    // Let an in-flight full request establish the dates before changing the breakdown.
+    if (!currentReport) {
+      if (results.querySelector('[data-skeleton]')) loadingRows();
+      return;
+    }
+    const n = ++serial;
+    const params = cursor
+      ? { cursor }
+      : {
+          ...detailInput,
+          group: form.elements.group.value,
+          sort: form.elements.sort.value,
+        };
+    // Avoid a scroll jump when replacing a tall table with a shorter skeleton.
+    results.style.minHeight = results.getBoundingClientRect().height + 'px';
+    loadingRows();
+    let d;
+    try {
+      d = await webCall('brandSearchAnalytics', { ...scope, ...params });
+      if (n !== serial || !search.isConnected) return;
+      if (d.reportId !== currentReport.reportId)
+        throw Error('Il dettaglio non corrisponde al riepilogo.');
+    } catch (e) {
+      if (n !== serial || !search.isConnected) return;
+      results.style.minHeight = '';
+      return showError(results, e, () =>
+        loadDetails(e.status === 409 ? undefined : cursor),
+      );
+    }
+    renderRows(d);
+  }
   async function run(params) {
     const n = ++serial;
-    const scope = { brandId, version: site.version };
     controls.close();
-    // Pagination only replaces the detail table. Different filters invalidate both.
-    if (!params.cursor) {
-      currentReport = null;
-      summary.innerHTML = reportSkeleton('search');
-    }
-    results.innerHTML = params.saved
-      ? ''
-      : reportSkeleton('searchRows', {
-          label: webGroups[form.elements.group.value].toLowerCase(),
-          count: form.elements.group.value === 'queryPage' ? 6 : 5,
-        });
+    currentReport = null;
+    setGroup(params.group || 'query');
+    summary.innerHTML = reportSkeleton('search');
+    results.style.minHeight = '';
+    if (params.saved) results.replaceChildren();
+    else loadingRows();
     let d;
     try {
       d = await webCall('brandSearchAnalytics', { ...scope, ...params });
     } catch (e) {
-      if (n !== serial || !el.isConnected) return;
-      if (params.cursor)
-        return showError(results, e, () => form.requestSubmit());
+      if (n !== serial || !search.isConnected) return;
       results.replaceChildren();
       showError(summary, e, () => run(params));
       if (!params.saved) {
         const button = document.createElement('button');
+        button.type = 'button';
         button.className = 'text-link';
         button.textContent = 'Prova ad aprire l’ultimo riepilogo salvato';
         button.onclick = () => run({ saved: true });
@@ -453,21 +503,25 @@ async function webAnalytics(el, brandId, page = 'search') {
       }
       return;
     }
-    if (n !== serial || !el.isConnected) return;
+    if (n !== serial || !search.isConnected) return;
     currentReport = d;
-    const activeGroup = d.group || 'query';
-    for (const btn of form.querySelectorAll('[data-breakdown]'))
-      btn.setAttribute(
-        'aria-pressed',
-        String(btn.dataset.breakdown === activeGroup),
-      );
-    quick.parentElement.hidden = !['query', 'page', 'queryPage'].includes(
-      activeGroup,
-    );
-    quick.placeholder =
-      activeGroup === 'page'
-        ? 'Cerca una pagina…'
-        : 'Cerca una parola o una frase…';
+    renderSummary(d);
+    if (d.saved) return;
+    // Keep applied filters independent of edits still in the form.
+    detailInput = {
+      ...params,
+      days: undefined,
+      ...d.dates.current,
+      reportId: d.reportId,
+    };
+    if (
+      form.elements.group.value !== d.group ||
+      form.elements.sort.value !== d.sort
+    )
+      return loadDetails();
+    renderRows(d);
+  }
+  function renderSummary(d) {
     find('.web-detail').hidden = !!d.saved;
     insights.dataset.startDate = d.dates.current.startDate;
     insights.dataset.endDate = d.dates.current.endDate;
@@ -481,11 +535,6 @@ async function webAnalytics(el, brandId, page = 'search') {
         : '',
       missing
         ? 'Alcuni giorni sono privi di dati. Il trattino indica un dato non disponibile.'
-        : '',
-      !d.saved && (c.truncated.current || c.truncated.previous)
-        ? 'Elenco limitato alle prime ' +
-          c.rowLimitPerPeriod +
-          ' righe per periodo. Restringi i filtri.'
         : '',
     ].filter(Boolean);
     const description = d.filters
@@ -547,27 +596,25 @@ async function webAnalytics(el, brandId, page = 'search') {
       webChart(find('[data-chart]'), d, selected, compare);
     };
     plot();
-    if (d.saved) {
-      find('[data-live]').onclick = () => form.reset();
-      return;
-    }
-    if (!params.cursor) {
-      form.elements.startDate.value = d.dates.current.startDate;
-      form.elements.endDate.value = d.dates.current.endDate;
-    }
+    if (d.saved) find('[data-live]').onclick = () => form.reset();
+  }
+  function renderRows(d) {
+    results.style.minHeight = '';
     results.innerHTML = webTable(d);
     for (const btn of results.querySelectorAll('[data-key]'))
       btn.onclick = () => {
         const k = btn.dataset.key;
         form.elements[k].value = d.rows[Number(btn.dataset.row)].keys[k];
         form.elements[k + 'Op'].value = 'equals';
+        if (!form.reportValidity()) return;
+        quick.value = '';
         form.elements.group.value = k === 'query' ? 'page' : 'query';
         form.requestSubmit();
       };
     if (d.nextCursor)
-      find('[data-next]').onclick = () => run({ cursor: d.nextCursor });
+      find('[data-next]').onclick = () => loadDetails(d.nextCursor);
     if (d.previousCursor)
-      find('[data-back]').onclick = () => run({ cursor: d.previousCursor });
+      find('[data-back]').onclick = () => loadDetails(d.previousCursor);
     const download = find('[data-csv]');
     if (download)
       download.onclick = () => {

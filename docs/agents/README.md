@@ -83,6 +83,7 @@ Growth Analyst connects to the same MCP endpoint as every other client. Check th
 | List eligible properties after administrator consent | `brandSearchProperties` | `web properties --brand ID` |
 | Select or remove the Google association | `brandSearchConnect` | `web connect PROPERTY --brand ID --brand-version N --version V` or `web disconnect --brand ID --brand-version N --version V --confirm` |
 | Query Google Web Search, export a CSV page or read the last overview | `brandSearchAnalytics` | `web search --brand ID --group queryPage --country ITA --device MOBILE --sort impressions` |
+| Change grouping or sort within that comparison, retaining the current date range and filters | `brandSearchAnalytics` | `web search --brand ID --version N --report-id REPORT_ID --from START --to END --country ITA --device MOBILE --group page --sort impressions` |
 | List SEO goals and versions | `brandSeoGoalsList` | `web goals --brand ID` |
 | Create or edit an intent and its threshold | `brandSeoGoalSave` | `web goal-save --brand ID --file goal.json` |
 | Compare an intent with its target | `brandSeoGoalReport` | `web goal-report GOAL_ID --brand ID --goal-version N` |
