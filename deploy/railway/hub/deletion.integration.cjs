@@ -401,9 +401,15 @@ async function dashboard({ origin, brandId, call, dump, image }) {
   };
   const dialog = (text) => until(() => $('#dialog').open && $('#dialog').textContent.includes(text) && $('#dialog'), text);
   const submit = () => $('#delete-records').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
-  const lines = () => [...window.document.querySelectorAll('.plan-line .plan-num')].map((n) => n.textContent);
+  // Rows lead with the title and link to the episode ID. The stable number is in the episode's references.
+  const path = (episode) => '#' + brandId + '/contents/episode/' + episode.id;
+  const lines = () => [...window.document.querySelectorAll('.plan-list .plan-line > .plan-grow')].map((a) => [a.querySelector('span').firstChild.data.trim(), a.getAttribute('href')]);
+  const listed = (...indexes) => indexes.map((i) => [row.episodes[i].data.title, path(row.episodes[i]) + '/idea']);
+  const references = () => $('.plan-head details')?.textContent || '';
+  const numbered = (number, id, version) => `Numero stabile nella rubrica · ${number}ID · ${id}Revisione · v${version}`;
 
   await until(() => lines().length === 4, 'series');
+  assert.deepEqual(lines(), listed(0, 1, 2, 3));
   assert.ok($('[data-plan-delete]').hidden, 'nothing is selected by default');
   assert.ok(!button('Elimina rubrica'));
   for (const id of [row.episodes[0].id, row.episodes[2].id]) $(`[data-plan-check][value="${id}"]`).click();
@@ -412,16 +418,22 @@ async function dashboard({ origin, brandId, call, dump, image }) {
   assert.match((await dialog('Elimina 2 episodi')).textContent, /One · v1.*Three · v1/s);
   assert.deepEqual(await dump(), before);
   submit();
-  await until(() => lines().join() === '02,04', 'numbers after the bulk deletion');
+  await until(() => lines().length === 2, 'rows after the bulk deletion');
+  assert.deepEqual(lines(), listed(1, 3));
 
   // A stale page: the server answers with the reason and offers no button.
+  // Hash navigation keeps the loaded model, so the page still holds v1.
   await call('brandEpisodeSave', { brandId, seriesId: row.id, ...refsOf([row.episodes[3]])[0], title: 'Four, edited' });
-  window.location.hash = '#' + brandId + '/contents/episode/' + row.episodes[3].id;
-  (await until(() => button('Elimina episodio'), 'episode button')).click();
+  window.location.hash = path(row.episodes[3]);
+  const remove = await until(() => button('Elimina episodio'), 'episode button');
+  assert.equal($('.plan-head h2').textContent, 'Four');
+  assert.ok(references().includes(numbered(4, row.episodes[3].id, 1)), references());
+  remove.click();
   assert.match((await dialog('Eliminazione non disponibile')).textContent, /versione cambiata/);
   assert.ok(!$('#dialog [type=submit]'));
-  window.location.hash = '#' + brandId + '/contents/episode/' + row.episodes[1].id;
-  await until(() => $('#app').textContent.includes('Episodio 02'), 'approved episode');
+  window.location.hash = path(row.episodes[1]);
+  await until(() => references().includes(numbered(2, row.episodes[1].id, 2)), 'approved episode');
+  assert.equal($('.plan-head h2').textContent, 'Two');
   assert.ok(!button('Elimina episodio'));
 
   window.location.hash = '#' + brandId + '/assets';
