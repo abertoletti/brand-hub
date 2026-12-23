@@ -13,7 +13,7 @@ const features = {
     ['brandChannelList'],
     ['brandChannelAssign', 'brandChannelRetire', 'brandChannelReactivate'],
   ],
-  social: ['Analytics social', ['brandAnalytics']],
+  social: ['Analytics social', ['brandAnalytics', 'brandEpisodeResults']],
   search: [
     'Search Console',
     ['brandWebsiteList', 'brandSearchAnalytics', 'brandUrlInspection'],

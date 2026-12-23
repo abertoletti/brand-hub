@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { socialReport } = require('./social.cjs');
+const { socialReport, episodeResults } = require('./social.cjs');
 const { socialMetric } = require('./public/social-model.js');
 const { checkpoint, day } = require('./social-history.cjs');
 
@@ -112,4 +112,249 @@ test('a provider timeout is unavailable and daily audience change requires the c
     (await run([{ ...baseline, slot: '2026-03-02' }])).audienceChange,
     null,
   );
+});
+
+const hour = 3600000;
+const readAt = Date.parse('2026-03-20T12:00Z');
+function episodeFixture() {
+  const channel = (id, providerIdentifier, extra) => ({
+    id,
+    providerIdentifier,
+    name: 'Account ' + id,
+    version: 4,
+    ...extra,
+  });
+  const channels = [
+    channel('ig', 'instagram'),
+    channel('yt', 'youtube'),
+    channel('x', 'x'),
+    channel('li', 'linkedin-page'),
+    channel('old', 'facebook', { refreshNeeded: true }),
+  ];
+  const brand = {
+    id: 'brand',
+    data: { channelIds: channels.map((c) => c.id) },
+  };
+  const edition = (id, channelId, format) => ({
+    id,
+    version: 2,
+    data: {
+      brandId: 'brand',
+      episodeId: 'ep',
+      channelId,
+      format,
+      provider: channels.find((c) => c.id === channelId).providerIdentifier,
+      mediaIds: [],
+      approved: true,
+    },
+  });
+  const post = (postId, editionId, channelId, age, state = 'PUBLISHED') => ({
+    brandId: 'brand',
+    episodeId: 'ep',
+    editionId,
+    channelId,
+    postId,
+    state,
+    version: 2,
+    publishDate: new Date(readAt - age * hour),
+    updatedAt: new Date(readAt - age * hour),
+  });
+  const plan = {
+    series: [{ id: 's', data: { brandId: 'brand', name: 'Serie' } }],
+    contents: [
+      {
+        id: 'ep',
+        version: 6,
+        data: { brandId: 'brand', seriesId: 's', approved: true },
+      },
+    ],
+    editions: [
+      edition('reel', 'ig', 'Reel'),
+      edition('reel-b', 'ig', 'Reel'),
+      edition('short', 'yt', 'Short'),
+      edition('tweet', 'x', 'Post'),
+      edition('page', 'li', 'Post'),
+      edition('fb', 'old', 'Reel'),
+      edition('story', 'ig', 'Storia'),
+    ],
+    linkedPosts: [
+      post('first', 'reel', 'ig', 400),
+      post('again', 'reel', 'ig', 300),
+      post('other', 'reel-b', 'ig', 200),
+      post('fresh', 'short', 'yt', 6),
+      post('due', 'short', 'yt', 25),
+      post('tweet', 'tweet', 'x', 100),
+      post('page', 'page', 'li', 100),
+      post('fb', 'fb', 'old', 100),
+      post('next', 'short', 'yt', -24, 'QUEUE'),
+      post('later', 'short', 'yt', -48, 'QUEUE'),
+      post('broken', 'page', 'li', -5, 'ERROR'),
+    ],
+  };
+  const sample = (postId, slot, counters) => ({
+    postId,
+    slot,
+    counters,
+    observedAt: new Date('2026-03-10T08:00Z'),
+  });
+  const samples = [
+    sample('first', '24', { Views: 100, Likes: 0 }),
+    sample('again', '24', { Views: 0, Likes: 4 }),
+    sample('other', '24', { Views: 300 }),
+    sample('page', '24', { Impressions: 900, Reactions: 12 }),
+    sample('first', '168', { Views: 500 }),
+  ];
+  const reads = [];
+  let active = 0,
+    peak = 0;
+  const options = {
+    db: {
+      $queryRawUnsafe: async (_, org, brandId, channelId, ids) => {
+        assert.deepEqual([org, brandId], ['org', 'brand']);
+        return samples.filter((s) => ids.includes(s.postId));
+      },
+    },
+    store: {
+      get: async (org, id) => {
+        if (org !== 'org' || id !== 'brand')
+          throw Object.assign(Error('Non trovato'), { status: 404 });
+        return brand;
+      },
+      plan: { read: async () => plan },
+      channels: async () => channels,
+    },
+    reader: {
+      post: async (org, id) => {
+        reads.push(id);
+        peak = Math.max(peak, ++active);
+        await new Promise((resolve) => setImmediate(resolve));
+        active--;
+        if (id === 'fresh') throw Error('offline');
+        if (id === 'due') return [];
+        if (id === 'page') return [points('Impressions', [40])];
+        return [points('Views', [id === 'again' ? 0 : 70])];
+      },
+    },
+    org: 'org',
+    now: readAt,
+  };
+  return {
+    plan,
+    post,
+    reads,
+    peak: () => peak,
+    run: (input, extra) =>
+      episodeResults({
+        ...options,
+        ...extra,
+        input: { brandId: 'brand', episodeId: 'ep', ...input },
+      }),
+  };
+}
+test('episode results compare saved samples at one age, without provider reads or rebuilt history', async () => {
+  const { run, reads } = episodeFixture();
+  const report = await run({}, { unpublished: true });
+  const row = (id) => report.publications.find((p) => p.postId === id);
+  assert.equal(report.window, '24h');
+  assert.equal(report.episodeVersion, 6);
+  assert.deepEqual(reads, []);
+  assert.equal(row('first').views.value, 100);
+  assert.equal(row('first').likes.value, 0);
+  assert.equal(row('again').state, 'measured');
+  assert.equal(row('again').views.value, 0);
+  assert.equal(row('other').likes, null);
+  assert.equal(row('fresh').state, 'pending');
+  assert.equal(row('due').state, 'due');
+  assert.equal(row('tweet').state, 'missed');
+  // Impressions and reactions keep their own names.
+  assert.equal(row('page').views, null);
+  assert.equal(row('page').likes, null);
+  assert.deepEqual(
+    row('page').metrics.map((m) => m.title),
+    ['Impressioni', 'Reazioni'],
+  );
+  assert.deepEqual(
+    ['first', 'again', 'other'].map((id) => [
+      row(id).occurrence,
+      row(id).occurrences,
+      row(id).republication,
+    ]),
+    [
+      [1, 3, false],
+      [2, 3, true],
+      [3, 3, false],
+    ],
+  );
+  assert.deepEqual(
+    report.comparable.map((g) => [g.metric, g.format, g.count, g.median]),
+    [
+      ['views', 'Reel', 3, 100],
+      ['likes', 'Reel', 2, 2],
+    ],
+  );
+  assert.deepEqual(
+    report.unpublished.map((p) => [p.state, p.format, p.count]),
+    [
+      ['error', 'Post', 1],
+      ['scheduled', 'Short', 2],
+      ['notPublished', 'Storia', undefined],
+    ],
+  );
+  const week = await run({ window: '7d' });
+  assert.equal(week.unpublished, undefined);
+  assert.equal(
+    week.publications.find((p) => p.postId === 'first').views.value,
+    500,
+  );
+  assert.equal(
+    week.publications.find((p) => p.postId === 'again').state,
+    'missed',
+  );
+  assert.deepEqual(week.comparable, []);
+});
+test('current episode results isolate failures, never contact a paid provider and keep reads bounded', async () => {
+  const { run, reads, peak, plan, post } = episodeFixture();
+  const report = await run({ window: 'now' });
+  const state = (id) => report.publications.find((p) => p.postId === id).state;
+  assert.equal(state('fresh'), 'failed');
+  assert.equal(state('due'), 'unavailable');
+  assert.equal(state('tweet'), 'onRequest');
+  assert.equal(state('fb'), 'reconnect');
+  assert.equal(state('again'), 'measured');
+  assert(!reads.includes('tweet') && !reads.includes('fb'));
+  assert.deepEqual(report.comparable, []);
+  for (let i = 0; i < 9; i++)
+    plan.linkedPosts.push(post('extra-' + i, 'reel', 'ig', 500 + i));
+  reads.length = 0;
+  const first = await run({ window: 'now', channelIds: ['ig'] });
+  assert.equal(first.total, 12);
+  assert.equal(first.nextPage, 2);
+  assert.equal(reads.length, 10);
+  assert(peak() <= 5);
+  const last = await run({ window: 'now', channelIds: ['ig'], page: 2 });
+  assert.equal(last.publications.length, 2);
+  assert.equal(last.nextPage, null);
+});
+test('episode results reject another brand, a stale revision and an unknown window', async () => {
+  const { run } = episodeFixture();
+  await assert.rejects(run({ brandId: 'foreign' }), { status: 404 });
+  await assert.rejects(run({ episodeId: 'foreign' }), { status: 404 });
+  await assert.rejects(run({ episodeVersion: 5 }), { status: 409 });
+  await assert.rejects(run({ window: '48h' }), /Finestra/);
+});
+test('channel metrics expose the dates they really cover', () => {
+  const daily = socialMetric(points('Views', [15, null, 3]), 'youtube', 30);
+  assert.deepEqual(daily.window, { from: '2026-03-01', to: '2026-03-03' });
+  assert.equal(daily.coverage.reportedDays, 2);
+  assert.match(daily.definition, /non contano come zero/);
+  assert.deepEqual(socialMetric(points('Views', [18]), 'instagram', 7).window, {
+    from: '2026-02-22',
+    to: '2026-02-28',
+    requested: true,
+  });
+  assert.deepEqual(
+    socialMetric(points('Channel lifetime views', [9]), 'youtube', 7).window,
+    { from: null, to: '2026-03-01' },
+  );
+  assert.equal(socialMetric(points('Views', [3]), 'youtube').window, null);
 });

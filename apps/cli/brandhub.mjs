@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { text as readText } from 'node:stream/consumers';
 
-export const version = '1.11.0';
+export const version = '1.12.0';
 const help = `Brand Hub CLI ${version} · Node 22.12+
 brandhub auth login --url https://HOST --key-file PATH
 brandhub status | tools [TOOL] | call TOOL [JSON | @file.json | @-]
@@ -33,6 +33,9 @@ brandhub series list --brand ID
 brandhub series save --brand ID --file series.json
 brandhub episodes list --brand ID [--series ID]
 brandhub episodes get ID --brand ID [--channels ID,ID] [--providers instagram,youtube]
+brandhub episodes results ID --brand ID [--window 24h|7d|now] [--channels ID,ID] [--providers instagram,youtube]
+  [--page N] [--version EPISODE_VERSION]
+  Compare the episode's posts. 24h and 7d use saved samples. now reads up to 10 posts per page.
 brandhub editions list --brand ID --episode ID [--channels ID,ID] [--providers youtube]
 brandhub episodes save --brand ID --file revision.json
 brandhub episodes arrange ID:VERSION... --brand ID --series ID (--dry-run | --confirm)
@@ -1055,11 +1058,21 @@ async function main(argv) {
           data.seriesId && (!opts.series || opts.series === data.seriesId)
       );
     }
+    const csv = (s) => s?.split(',').map((part) => part.trim());
+    if (group === 'episodes' && action === 'results')
+      return call('brandEpisodeResults', {
+        brandId,
+        episodeId: value,
+        episodeVersion: opts.version === undefined ? undefined : Number(opts.version),
+        window: opts.window,
+        channelIds: csv(opts.channels),
+        providers: csv(opts.providers),
+        page,
+      });
     if (
       (group === 'episodes' && action === 'get') ||
       (group === 'editions' && action === 'list')
     ) {
-      const csv = (s) => s?.split(',').map((part) => part.trim());
       const result = await call('brandEpisodeGet', {
         brandId,
         episodeId: group === 'episodes' ? value : opts.episode,

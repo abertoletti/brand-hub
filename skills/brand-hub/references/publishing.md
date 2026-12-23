@@ -65,7 +65,24 @@ For direct MCP pass `brandId`, `channelId`, integer `days` from 1 to 365 and `vi
 - Use `sum` only for additive daily metrics. Keep provider totals (`period`), single observations (`snapshot`), lifetime counts and `latest` values separate. Never add daily reach, durations or percentages. Activity includes older catalog items. TikTok's non-business `recentVideos` covers at most 20 videos. Compare `audience` samples by UTC day. `audienceChange` is null until a matching `audienceBaseline` is available.
 - **recent** selects published Brand Hub occurrences in the rolling publication window `from` (exclusive) to `to` (inclusive). Follow `nextPage` from page 1, five posts per page. Use an exact `format` from `formats`. Compare `postId`, `publishedAt`, edition references where present, and `metrics` at `readAt`. Check `metricWindow` for cumulative counters or a provider-specific 30-day request. A channel can receive views on older posts outside this list. Never add these counts to its daily views.
 - For equal-age comparisons use the same provider, format and `history[].hours` (24 or 168). Choose a publication window longer than the comparison age. Use only `measured` counters and cite actual `observedAt`. The collector retries every 15 minutes within two hours of each target. `pending` is too early, `due` is inside that window and `missed` cannot be reconstructed. A missing counter or `unavailable` is unknown. A measured zero is valid. Collection starts after rollout and runs for active assigned channels. Samples are retained for up to 365 days.
+- Overview metrics include `window` with the dates the value covers and a `definition`. `from: null` means a total since the start. `requested: true` marks dates sent to the provider, without daily confirmation. A sum covers the whole catalogue for the reported days. A post counter covers that post since it went out. Never present one as the other.
 - On a stale 409 read `brandChannelList` again, verify the assignment and retry with the new version. For a reconnection ask the owner. For 403 recheck grants and brand membership. A timed-out post may still have usable history. Retry the affected page later.
+
+### Compare the posts of one episode
+
+`brandEpisodeResults` returns the same table as **Episodio → Pubblicazioni**, in one `window` at a time. It needs the social read grant. Take `episodeId` from `brandEpisodeGet` or from the recent view.
+
+```sh
+brandhub episodes results EPISODE --brand ID --window 24h
+brandhub episodes results EPISODE --brand ID --window now --providers instagram,youtube --page 2
+```
+
+- `24h` (default) and `7d` return only samples saved at that age and make no provider request. Use them to compare formats. `now` reads the current counters of up to 10 posts per page, whose ages differ. Follow `nextPage`.
+- Each row gives account, `provider`, `format`, `publishedAt`, `observedAt`, post `version`, edition and channel revisions, and `occurrence` out of `occurrences` for that account and format. `republication` means the same edition went out before.
+- `views` and `likes` hold only those exact measures. They are null when the provider supplies Impressions, Reach, Plays or Reactions instead. Read those in `metrics` under their own names and never relabel them. Zero is a measured zero.
+- `state` is `measured`, `pending` (too early), `due`, `missed` (cannot be rebuilt), `unavailable` (no data), `failed` (try again later), `reconnect` or `onRequest`. The last one marks a provider that charges per request, such as X. It is never read automatically. With owner authorization read that post through `brandAnalytics` with `postId`.
+- `comparable` gives the median and `count` for at least two posts with the same provider, format and age. Never add views across networks or publications.
+- `unpublished` lists scheduled, draft, failed and never published outputs when the key can also read the editorial plan. Pass `episodeVersion` (`--version`) to require a revision. On 409 read the episode again.
 
 Read all profiles with `brandhub analytics --brand ID --days 30`. A row with `refreshNeeded: true` and `metrics: []` needs owner reconnection. Keep results from healthy profiles and mark the report as partial. An explicit `--channel` or MCP profile read returns 409 for a disconnected account. Continue with the remaining authorized profiles. On 403, verify the scope and assignment before retrying.
 

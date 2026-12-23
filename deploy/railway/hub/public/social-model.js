@@ -41,6 +41,36 @@ const metricsLabels = {
   'Subscribers Gained': 'Nuovi iscritti',
   'Subscribers Lost': 'Iscritti persi',
 };
+const socialDefinitions = {
+  post: 'Contatore della singola pubblicazione restituito dalla piattaforma.',
+  postsInPeriod:
+    'Contatori cumulativi dei soli post usciti nel periodo, al momento della lettura.',
+  lifetime: 'Totale dall’inizio, indipendente dal periodo scelto.',
+  sum: 'Somma dei valori giornalieri restituiti dalla piattaforma. I giorni senza dato non contano come zero.',
+  period: 'Totale calcolato dalla piattaforma per il periodo richiesto.',
+  snapshot: 'Valore del profilo al momento della lettura.',
+  recentVideos:
+    'Contatori cumulativi degli ultimi 20 video al massimo, al momento della lettura.',
+  latest:
+    'Ultimo valore restituito dalla piattaforma. I giorni diversi non vengono sommati.',
+};
+// The dates a channel value covers. from is null for totals since the start.
+// requested marks a total whose daily coverage the provider does not report.
+function socialWindow(aggregation, first, last, days) {
+  const dated = [first, last].every((d) => /^\d{4}-\d\d-\d\d$/.test(d));
+  if (!dated || aggregation === 'post') return null;
+  const before = (n) =>
+    new Date(Date.parse(last) - n * 86400000).toISOString().slice(0, 10);
+  if (aggregation === 'sum') return { from: first, to: last };
+  // Instagram totals end with the last full day before the reading.
+  if (aggregation === 'period')
+    return { from: before(days), to: before(1), requested: true };
+  if (aggregation === 'postsInPeriod')
+    return { from: before(days), to: last, requested: true };
+  if (['lifetime', 'recentVideos'].includes(aggregation))
+    return { from: null, to: last };
+  return { from: last, to: last };
+}
 function socialMetric(row, provider, days) {
   const periodTotal =
     row?.aggregation === 'postsInPeriod' || (provider === 'x' && !!days);
@@ -180,6 +210,7 @@ function socialMetric(row, provider, days) {
     ];
   }
   const [aggregation, caption] = describe();
+  const lastDate = data.at(-1).date;
   return {
     label,
     title,
@@ -193,7 +224,9 @@ function socialMetric(row, provider, days) {
     ratio,
     unit,
     firstDate: data[0].date,
-    lastDate: data.at(-1).date,
+    lastDate,
+    window: socialWindow(aggregation, data[0].date, lastDate, days),
+    definition: socialDefinitions[aggregation],
     observedAt: row.observedAt || null,
   };
 }

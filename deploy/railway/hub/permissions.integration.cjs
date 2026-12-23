@@ -74,6 +74,7 @@ async function testPermissions({
       'brandGet',
       'brandChannelList',
       'brandAnalytics',
+      'brandEpisodeResults',
       'brandWebsiteList',
       'brandSearchAnalytics',
       'brandUrlInspection',

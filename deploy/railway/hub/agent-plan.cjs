@@ -199,4 +199,4 @@ function registerPlanReads(
     },
   );
 }
-module.exports = { registerPlanReads, tasks, episodeView };
+module.exports = { registerPlanReads, modelFor, tasks, episodeView };
