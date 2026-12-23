@@ -211,12 +211,16 @@ function fileCard(m, manage = false) {
 function loadFrames(container) {
   function start(video) {
     const { frame, poster } = video.dataset;
+    // Later pages of the same list must not start it twice.
+    if (!frame) return;
+    video.removeAttribute('data-frame');
     const metadata = () => {
       video.removeAttribute('poster');
       video.preload = 'metadata';
       video.src = frame + '#t=0.1';
     };
     video.onerror = () => {
+      if (video.closest('summary')) return video.remove();
       const link = document.createElement('a');
       link.href = frame;
       link.target = '_blank';

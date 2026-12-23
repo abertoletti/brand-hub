@@ -185,6 +185,7 @@ function submitForm(selector, action) {
     button.disabled = true;
     try {
       await action(new FormData(form));
+      dialogDirty = false;
     } catch (err) {
       toast(err.message, true);
     } finally {

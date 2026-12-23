@@ -223,7 +223,10 @@ function profileEdit(account, report) {
     const { accounts } = await profileCall('brandProfileCompose', { channelIds: [account.channelId] });
     for (const p of accounts[0].proposals.filter((x) => x.variant === 'long')) {
       const input = $('#profile-' + p.field);
-      if (input && !input.value) input.value = p.value;
+      if (input && !input.value) {
+        input.value = p.value;
+        dialogDirty = true;
+      }
     }
   });
   submitForm('#profile-form', async () => {

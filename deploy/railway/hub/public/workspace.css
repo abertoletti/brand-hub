@@ -708,6 +708,35 @@ summary {
   margin: 6px 0;
   font-size: 16px;
 }
+.entry-main {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.entry-main > div {
+  min-width: 0;
+}
+.entry-media {
+  flex: none;
+  width: 52px;
+  height: 76px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #e8ede5;
+}
+.entry-media :is(img, video) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.entry .entry-states {
+  flex: none;
+}
+.entry summary + .text-link {
+  display: inline-block;
+  margin-top: 12px;
+}
 .entry[open] summary > .ui-icon {
   transform: rotate(180deg);
 }
@@ -945,7 +974,7 @@ summary {
     grid-row: 1;
     grid-column: 2;
   }
-  .entry summary .badge {
+  .entry summary .entry-states {
     justify-self: start;
   }
   .library-grid,

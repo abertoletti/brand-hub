@@ -55,14 +55,16 @@ async function deleteRecords(b, kind, rows, destination) {
     );
   });
 }
-function episodePostLink(id) {
+function postEpisode(id) {
   const link = state.linkedPosts.find((x) => x.postId === id);
   const item =
     link &&
     state.contents.find((c) => c.id === link.episodeId && c.data.seriesId);
-  return item
-    ? `<a class="text-link" href="#${link.brandId}/contents/episode/${item.id}/publications">${esc(item.data.title)} →</a>`
-    : '';
+  return item && { link, item };
+}
+function postEdition(id) {
+  const link = state.linkedPosts.find((x) => x.postId === id);
+  return link && state.editions.find((x) => x.id === link.editionId);
 }
 function mediaEpisodeLinks(m) {
   const items = state.editions.filter(
@@ -439,6 +441,7 @@ function editorialContents(single) {
           ? postCards(data.results)
           : '<p>Nessun post in questa sezione.</p>',
       );
+      loadPostMedia(results);
       if (data.more) {
         results.insertAdjacentHTML(
           'beforeend',
@@ -1067,6 +1070,7 @@ function editorialContents(single) {
         (el) =>
           (el.onclick = () => {
             chosen.delete([...chosen.keys()][Number(el.dataset.remove)]);
+            dialogDirty = true;
             change();
             renderSelected();
             renderChoices();
@@ -1090,6 +1094,7 @@ function editorialContents(single) {
           (el.onclick = () => {
             const f = choices[Number(el.dataset.pick)];
             chosen.set(f.id, f);
+            dialogDirty = true;
             change();
             renderSelected();
             renderChoices();
