@@ -8,6 +8,7 @@ import { getPresetBackground } from '@gitroom/frontend/components/new-launch/pro
 import { FC } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { VideoOrImage } from '@gitroom/react/helpers/video.or.image';
+import { StoryPreview } from '@gitroom/frontend/components/new-launch/story.preview';
 
 const Icons = () => {
   return (
@@ -73,6 +74,7 @@ export const FacebookPreview: FC<{
   // reflect the real outcome here: the background shows when it will actually be
   // applied, and disappears (plain text) when it would be dropped.
   const control = useFormContext()?.control;
+  const postType = useWatch({ control, name: 'post_type' });
   const preset = useWatch({ control, name: 'text_format_preset_id' }) as
     | string
     | undefined;
@@ -96,6 +98,11 @@ export const FacebookPreview: FC<{
     );
     return { text: caption, images: p.image };
   });
+
+  if (postType === 'story') {
+    return <StoryPreview />;
+  }
+
   return (
     <div className="py-[15px] flex flex-col px-[15px] w-full gap-[20px] bg-bgFacebook rounded-[12px]">
       <div className="flex gap-[8px]">

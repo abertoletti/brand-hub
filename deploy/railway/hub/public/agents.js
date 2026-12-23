@@ -404,6 +404,7 @@ function agentKeyForm(view, info, key) {
         body: JSON.stringify(body),
       });
       if (form.isConnected) {
+        dialogDirty = false;
         if (key) {
           $('#dialog').close();
           toast('Permessi aggiornati.');

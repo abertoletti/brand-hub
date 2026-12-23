@@ -926,7 +926,9 @@ export const MultiMediaComponent: FC<{
                     <DragHandleIcon className="z-[20] dragging absolute pe-[1px] pb-[3px] -start-[4px] -top-[4px] cursor-move" />
 
                     <div className="w-full h-full relative group">
-                      <div
+                      <button
+                        type="button"
+                        aria-label={t('media_settings', 'Media Settings')}
                         onClick={async () => {
                           modals.openModal({
                             title: t('media_settings', 'Media Settings'),
@@ -955,10 +957,10 @@ export const MultiMediaComponent: FC<{
                             ),
                           });
                         }}
-                        className="absolute top-[50%] left-[50%] -translate-x-[50%] -translate-y-[50%] bg-black/80 rounded-[10px] opacity-0 group-hover:opacity-100 transition-opacity z-[9]"
+                        className="absolute top-[50%] left-[50%] -translate-x-[50%] -translate-y-[50%] bg-black/80 rounded-[10px] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity z-[9]"
                       >
                         <MediaSettingsIcon className="cursor-pointer relative z-[200]" />
-                      </div>
+                      </button>
                       {hasExtension(media?.path, 'mp4') ? (
                         <VideoFrame url={mediaDirectory.set(media?.path)} />
                       ) : (
@@ -969,10 +971,14 @@ export const MultiMediaComponent: FC<{
                       )}
                     </div>
 
-                    <CloseCircleIcon
+                    <button
+                      type="button"
+                      aria-label={t('remove_media', 'Remove Media')}
                       onClick={clearMedia(index)}
-                      className="absolute -end-[4px] -top-[4px] mobile:-end-[8px] mobile:-top-[8px] mobile:w-[24px] mobile:h-[24px] z-[20] rounded-full bg-white"
-                    />
+                      className="absolute -end-[4px] -top-[4px] mobile:-end-[8px] mobile:-top-[8px] z-[20] rounded-full bg-white"
+                    >
+                      <CloseCircleIcon className="mobile:w-[24px] mobile:h-[24px]" />
+                    </button>
                   </div>
               ))}
             </ReactSortable>
@@ -992,7 +998,9 @@ export const MultiMediaComponent: FC<{
           <div className="flex gap-[8px] mobile:gap-[4px] mobile:flex-1 mobile:min-w-0 mobile:overflow-x-auto mobile:scrollbar-none b1">
             {!mediaNotAvailable && (
               <div className="flex py-[10px] mobile:py-0 mobile:shrink-0 b2 items-center gap-[4px]">
-                <div
+                <button
+                  type="button"
+                  aria-label={t('insert_media', 'Insert Media')}
                   onClick={showModal}
                   className="cursor-pointer h-[30px] mobile:h-[40px] mobile:min-w-[40px] rounded-[6px] mobile:rounded-[8px] justify-center items-center flex bg-newColColor mobile:bg-newSettings px-[8px]"
                 >
@@ -1004,8 +1012,10 @@ export const MultiMediaComponent: FC<{
                       {t('insert_media', 'Insert Media')}
                     </div>
                   </div>
-                </div>
-                <div
+                </button>
+                <button
+                  type="button"
+                  aria-label={t('design_media', 'Design Media')}
                   onClick={designMedia}
                   className="cursor-pointer h-[30px] rounded-[6px] justify-center items-center flex bg-newColColor px-[8px] mobile:hidden"
                 >
@@ -1017,7 +1027,7 @@ export const MultiMediaComponent: FC<{
                       {t('design_media', 'Design Media')}
                     </div>
                   </div>
-                </div>
+                </button>
 
                 {!insertInContent && (
                   <ThirdPartyMedia allData={allData} onChange={changeMedia} />

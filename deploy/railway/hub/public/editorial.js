@@ -144,6 +144,13 @@ function openPicker() {
         location.hash.split('/').slice(0, 2).join('/'),
       );
     if (selectedBrands && mediaView === 'unassigned') mediaView = 'library';
+    // An episode or series of another brand has nothing to show here.
+    const [page, , id] = location.hash.slice(1).split('/');
+    const open =
+      page === 'contents' &&
+      [...state.series, ...state.contents].find((row) => row.id === id);
+    if (open && !includesBrand(open.data.brandId))
+      return navigate('contents/series');
     render();
     $('#scope').focus();
   };
@@ -178,8 +185,10 @@ function renderEditorial(page) {
     screenNames[page]
   }</h1>${state.brands.length ? picker() : ''}</div><div id="view"></div>`;
   bind('scope', openPicker);
-  if (page === 'calendar') calendar();
-  else if (page === 'contents') editorialContents();
+  if (page === 'calendar') {
+    restoreCalendar();
+    calendar();
+  } else if (page === 'contents') editorialContents();
   else if (page === 'media') mediaLibrary();
   else analytics();
 }
@@ -219,6 +228,29 @@ function localDate(d) {
     String(d.getMonth() + 1).padStart(2, '0'),
     String(d.getDate()).padStart(2, '0'),
   ].join('-');
+}
+// Back from the composer or an episode should reopen the same dates in this
+// history entry. The current period has no date, so a reload follows today.
+function saveCalendar(current) {
+  history.replaceState(
+    {
+      ...history.state,
+      calendar: {
+        mode: calendarMode,
+        selected: selectedDay,
+        date:
+          current && selectedDay === null ? null : localDate(calendarAnchor),
+      },
+    },
+    '',
+  );
+}
+function restoreCalendar() {
+  const saved = history.state?.calendar;
+  if (!saved) return;
+  calendarMode = saved.mode;
+  selectedDay = saved.selected;
+  calendarAnchor = saved.date ? new Date(saved.date + 'T00:00:00') : new Date();
 }
 function composerUrl(b, { draft, post } = {}) {
   const from = document.querySelector('#posts') ? 'calendar' : 'contents';
@@ -409,8 +441,10 @@ function calendar() {
   const container = $('#posts');
   const buttons = [...view.querySelectorAll('[data-day]')];
   let groups;
-  const byDay = new Map();
+  const byDay = new Map(),
+    files = new Map();
   function display() {
+    saveCalendar(today >= from && today < to);
     for (const btn of buttons)
       btn.setAttribute(
         'aria-pressed',
@@ -422,7 +456,9 @@ function calendar() {
       : allDays;
     $('#all-days').hidden = !date;
     if (!groups) return;
-    const visible = date ? byDay.get(localDate(date)) || [] : groups;
+    const visible = date
+      ? groupEpisodes(byDay.get(localDate(date)) || [])
+      : [...byDay.values()].flatMap(groupEpisodes);
     container.innerHTML = visible.length
       ? visible.map(postCard).join('')
       : unconnected
@@ -438,6 +474,7 @@ function calendar() {
           'Puoi preparare una bozza o scegliere un altro periodo.',
           '<a class="text-link" href="#contents">Vai ai contenuti →</a>',
         );
+    loadPostMedia(container, files);
   }
   for (const btn of buttons)
     btn.onclick = () => {
@@ -496,7 +533,7 @@ function calendar() {
         `<span class="month-count">${entries.length}<span> ${
           entries.length === 1 ? 'uscita' : 'uscite'
         }</span></span>
-        <span class="month-preview">${time} ${esc(postTitle(first))}</span>`,
+        <span class="month-preview">${time} ${esc(groupTitle(entries[0]))}</span>`,
       );
     }
     display();
@@ -513,7 +550,9 @@ function safeExternal(url, base) {
   }
 }
 function postCards(posts) {
-  return groupPosts(posts).map(postCard).join('');
+  return groupPosts(posts)
+    .map((group) => postCard([group]))
+    .join('');
 }
 function groupPosts(posts) {
   const groups = new Map();
@@ -527,6 +566,23 @@ function groupPosts(posts) {
     groups.get(id).push(post);
   }
   return [...groups.values()];
+}
+function groupEpisode(group) {
+  return group.map((p) => postEpisode(p.id)).find(Boolean);
+}
+function groupTitle(group) {
+  return groupEpisode(group)?.item.data.title || postTitle(group[0]);
+}
+// One card for each episode of the day. Its outings keep their own time,
+// status and text.
+function groupEpisodes(groups) {
+  const cards = new Map();
+  for (const group of groups) {
+    const id = groupEpisode(group)?.item.id || group[0].id;
+    if (!cards.has(id)) cards.set(id, []);
+    cards.get(id).push(group);
+  }
+  return [...cards.values()];
 }
 // The editor stores rich text. Parse it in an inert template and render only
 // escaped text, preserving paragraph breaks even in the expanded archive.
@@ -558,59 +614,147 @@ function postTitle(post) {
     ).trimEnd() + '…'
   );
 }
-function postCard(group) {
-  const first = group[0],
+const postStates = {
+  PUBLISHED: 'Pubblicato',
+  DRAFT: 'Bozza',
+  QUEUE: 'Programmato',
+  ERROR: 'Errore',
+};
+function stateBadge(value, count = 0) {
+  return `<span class="badge ${value === 'ERROR' ? 'warning' : ''}">${esc(
+    postStates[value] || value,
+  )}${count ? ' · ' + count : ''}</span>`;
+}
+function postCard(groups) {
+  const posts = groups.flat(),
+    first = posts[0],
     b = channelOwner(first.integrationId),
     d = new Date(first.publishDate);
-  const status =
-    {
-      PUBLISHED: 'Pubblicato',
-      DRAFT: 'Bozza',
-      QUEUE: 'Programmato',
-      ERROR: 'Errore',
-    }[first.state] || first.state;
   const channel = (p) => state.channels.find((c) => c.id === p.integrationId);
+  const clock = (p) =>
+    new Date(p.publishDate).toLocaleTimeString('it-IT', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
   const dt = d.toLocaleDateString('it-IT', {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
     year: 'numeric',
   });
-  const title = postTitle(first);
-  return `<div class="agenda-row"><time datetime="${d.toISOString()}">${dt}<small>${d.toLocaleTimeString(
-    'it-IT',
-    { hour: '2-digit', minute: '2-digit' },
-  )}</small></time>
-  <details class="card entry"><summary><div>${brandLabel(b)}<h3>${esc(
-    title,
-  )}</h3><div class="inline">${group
-    .map(channel)
+  const several = groups.length > 1;
+  const times = [...new Set([clock(first), clock(posts.at(-1))])].join('–');
+  const episode = groups.map(groupEpisode).find(Boolean);
+  const states = [...new Set(groups.map(([p]) => p.state))];
+  const media = [
+    ...new Set(
+      posts.map((p) => postEdition(p.id)?.data.mediaIds[0]).filter(Boolean),
+    ),
+  ];
+  return `<div class="agenda-row"><time datetime="${d.toISOString()}">${dt}<small>${times}</small></time>
+  <details class="card entry"><summary><div class="entry-main">${
+    media.length
+      ? `<span class="entry-media" data-brand="${esc(b?.id)}" data-media="${esc(
+          media.join(','),
+        )}"></span>`
+      : ''
+  }<div>${brandLabel(b)}<h3>${esc(
+    episode?.item.data.title || postTitle(first),
+  )}</h3><div class="inline">${[...new Set(posts.map(channel))]
     .filter(Boolean)
     .map(platform)
     .join('')}${
-    first.intervalInDays
+    several ? `<span class="small">${groups.length} uscite</span>` : ''
+  }${
+    !several && first.intervalInDays
       ? `<span class="small">Ogni ${Number(first.intervalInDays)} giorni</span>`
       : ''
-  }</div></div><span class="badge ${
-    first.state === 'ERROR' ? 'warning' : ''
-  }">${esc(status)}</span>${uiIcon('down')}</summary>
-  ${group
-    .map(
-      (p) =>
-        `<div class="post-variant">${
-          channel(p) ? channelLabel(channel(p)) : ''
-        }${episodePostLink(p.id)}<p>${esc(postText(p.content))}</p>${
-          safeExternal(p.releaseURL)
-            ? `<a class="text-link" href="${safeExternal(
-                p.releaseURL,
-              )}" target="_blank" rel="noopener">Vedi pubblicazione ↗</a>`
-            : ''
-        }</div>`,
+  }</div></div></div><div class="inline entry-states">${states
+    .map((value) =>
+      stateBadge(
+        value,
+        states.length > 1 && groups.filter(([p]) => p.state === value).length,
+      ),
     )
-    .join('')}
-  <a class="text-link" href="${esc(
-    composerUrl(b, { post: first.id }),
-  )}">Apri post →</a></details></div>`;
+    .join('')}</div>${uiIcon('down')}</summary>
+  ${
+    episode
+      ? `<a class="text-link" href="#${episode.link.brandId}/contents/episode/${episode.item.id}/publications">Apri episodio →</a>`
+      : ''
+  }
+  ${groups
+    .map(
+      (group) =>
+        group
+          .map((p) => {
+            const format = postEdition(p.id)?.data.format;
+            return `<div class="post-variant"><div class="section-top">${
+              channel(p) ? channelLabel(channel(p)) : ''
+            }<div class="inline"><span class="small">${[
+              several && clock(p),
+              format && esc(format),
+              several &&
+                p.intervalInDays &&
+                `Ogni ${Number(p.intervalInDays)} giorni`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}</span>${
+              several ? stateBadge(p.state) : ''
+            }</div></div><p>${esc(postText(p.content))}</p>${
+              safeExternal(p.releaseURL)
+                ? `<a class="text-link" href="${safeExternal(
+                    p.releaseURL,
+                  )}" target="_blank" rel="noopener">Vedi pubblicazione ↗</a>`
+                : ''
+            }</div>`;
+          })
+          .join('') +
+        `<a class="text-link" href="${esc(
+          composerUrl(b, { post: group[0].id }),
+        )}">Apri post →</a>`,
+    )
+    .join('')}</details></div>`;
+}
+// The cards already say what goes out. A missing preview never blocks them.
+async function loadPostMedia(container, files = new Map()) {
+  const boxes = [...container.querySelectorAll('[data-media]:empty')];
+  const wanted = new Map();
+  for (const { dataset } of boxes) {
+    if (!wanted.has(dataset.brand)) wanted.set(dataset.brand, new Set());
+    for (const id of dataset.media.split(','))
+      if (!files.has(id)) wanted.get(dataset.brand).add(id);
+  }
+  async function read(brandId, mediaIds) {
+    try {
+      return await planPost('mediaSelection', { brandId, mediaIds });
+    } catch {
+      // One unavailable file rejects the whole selection.
+      if (mediaIds.length < 2) return [];
+      return (
+        await Promise.all(mediaIds.map((id) => read(brandId, [id])))
+      ).flat();
+    }
+  }
+  for (const [brandId, set] of wanted) {
+    const ids = [...set];
+    for (let i = 0; i < ids.length; i += 30)
+      for (const f of await read(brandId, ids.slice(i, i + 30)))
+        files.set(f.id, f);
+    // Unavailable files are not requested again.
+    for (const id of ids) if (!files.has(id)) files.set(id, null);
+  }
+  for (const box of boxes) {
+    if (!box.isConnected) return;
+    const own = box.dataset.media.split(',').map((id) => files.get(id));
+    const image = own.find((f) => f && mediaKind(f) === 'image');
+    const video = own.find((f) => f && mediaKind(f) === 'video');
+    const still = safeExternal(image?.path || video?.thumbnail, location.origin);
+    const frame = safeExternal(video?.path, location.origin);
+    if (still) box.innerHTML = `<img src="${still}" alt="" loading="lazy">`;
+    else if (frame)
+      box.innerHTML = `<video muted playsinline preload="none" tabindex="-1" aria-hidden="true" data-frame="${frame}" data-poster=""></video>`;
+  }
+  loadFrames(container);
 }
 
 function renderDraftsForBrand(b) {

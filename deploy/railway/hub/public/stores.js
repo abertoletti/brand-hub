@@ -193,9 +193,8 @@ async function storePanel(el, brandId) {
           leading: `<label class="inline-sort">App<select data-app>${storeOptions(
             data.apps.map((a) => [a.appId, a.name]),
             appId,
-          )}</select></label>`,
+          )}</select></label><label class="inline-sort">Mercato<select data-market>${storeOptions([['', 'Tutti i mercati'], ...[...markets].sort().map((m) => [m, m === 'ZZ' ? 'Non attribuito' : m])], market)}</select></label>`,
         })}<div class="web-filters advanced-grid" data-advanced hidden>
-          <label>Mercato<select data-market>${storeOptions([['', 'Tutti i mercati'], ...[...markets].sort().map((m) => [m, m === 'ZZ' ? 'Non attribuito' : m])], market)}</select></label>
           <label>Fine periodo<input data-end type="date" value="${esc(end)}"></label></div>
           <div class="web-actions store-switch">${[['both', 'Riepilogo'], ...app.sources.map((s) => [s.store, s.store === 'apple' ? 'App Store' : 'Google Play'])].map(([key, label]) => `<button type="button" class="btn secondary" data-store="${key}">${label}</button>`).join('')}</div>
           <div data-period class="web-meta"></div><div data-results aria-live="polite"></div>`;
@@ -247,16 +246,24 @@ async function storePanel(el, brandId) {
           note.textContent += market
             ? ' · Mercato ' + market
             : ' · Tutti i mercati';
-          if (end) {
-            const reset = document.createElement('button');
-            reset.className = 'text-link';
-            reset.textContent = 'Usa data automatica';
-            reset.onclick = () => {
-              end = '';
+          const reset = (label, clear) => {
+            const button = document.createElement('button');
+            button.className = 'text-link';
+            button.textContent = label;
+            button.onclick = () => {
+              clear();
               show();
             };
-            note.append(' · ', reset);
-          }
+            note.append(' · ', button);
+          };
+          if (market)
+            reset('Vedi tutti i mercati', () => {
+              market = find('[data-market]').value = '';
+            });
+          if (end)
+            reset('Usa data automatica', () => {
+              end = '';
+            });
           for (const key of both ? names : [active]) {
             const source = selected.find((s) => s.store === key);
             if (!source) {

@@ -276,7 +276,9 @@ export const TagsComponentInner: FC<{
         isOpen ? 'border-[#612BD3]' : 'border-newTextColor/10'
       )}
     >
-      <div
+      <button
+        type="button"
+        aria-expanded={isOpen}
         onClick={() => setIsOpen(!isOpen)}
         className="px-[16px] justify-center flex gap-[8px] items-center h-full select-none flex-1"
       >
@@ -303,7 +305,7 @@ export const TagsComponentInner: FC<{
         <div className="cursor-pointer">
           <DropdownArrowIcon rotated={isOpen} />
         </div>
-      </div>
+      </button>
       {isOpen && (
         <div className="z-[300] absolute start-0 bottom-[100%] w-[240px] bg-newBgColorInner p-[12px] menu-shadow -translate-y-[10px] flex flex-col">
           {(data?.tags || []).map((p: any) => (

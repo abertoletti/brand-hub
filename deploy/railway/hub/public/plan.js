@@ -1,7 +1,7 @@
 // Content routes use shareable hashes. Keep channel selection while switching
 // between an episode's deliverables and publication history.
 const episodeFilters = new Map();
-let resultsWindow = '24h';
+let resultsWindow;
 const planDate = (date) =>
   new Date(date).toLocaleString('it-IT', {
     dateStyle: 'medium',
@@ -55,14 +55,16 @@ async function deleteRecords(b, kind, rows, destination) {
     );
   });
 }
-function episodePostLink(id) {
+function postEpisode(id) {
   const link = state.linkedPosts.find((x) => x.postId === id);
   const item =
     link &&
     state.contents.find((c) => c.id === link.episodeId && c.data.seriesId);
-  return item
-    ? `<a class="text-link" href="#${link.brandId}/contents/episode/${item.id}/publications">${esc(item.data.title)} →</a>`
-    : '';
+  return item && { link, item };
+}
+function postEdition(id) {
+  const link = state.linkedPosts.find((x) => x.postId === id);
+  return link && state.editions.find((x) => x.id === link.editionId);
 }
 function mediaEpisodeLinks(m) {
   const items = state.editions.filter(
@@ -439,6 +441,7 @@ function editorialContents(single) {
           ? postCards(data.results)
           : '<p>Nessun post in questa sezione.</p>',
       );
+      loadPostMedia(results);
       if (data.more) {
         results.insertAdjacentHTML(
           'beforeend',
@@ -778,15 +781,20 @@ function editorialContents(single) {
       windows = box.querySelector('[data-window]');
     const labels = { '24h': 'Prime 24 ore', '7d': '7 giorni', now: 'Attuali' };
     let requestId = 0,
+      shown = resultsWindow || '24h',
       report;
-    windows.innerHTML = switcher(labels, resultsWindow);
+    windows.innerHTML = switcher(labels, shown);
+    function show(key) {
+      shown = key;
+      for (const tab of windows.querySelectorAll('button'))
+        tab.setAttribute('aria-pressed', String(tab.dataset.switch === key));
+      return read();
+    }
     for (const tab of windows.querySelectorAll('button'))
       tab.onclick = () => {
-        if (resultsWindow === tab.dataset.switch) return;
+        if (shown === tab.dataset.switch) return;
         resultsWindow = tab.dataset.switch;
-        for (const other of windows.querySelectorAll('button'))
-          other.setAttribute('aria-pressed', String(other === tab));
-        read();
+        show(resultsWindow);
       };
     async function read(page = 1) {
       const id = ++requestId;
@@ -801,12 +809,21 @@ function editorialContents(single) {
             new URLSearchParams({
               brandId: e.group.brand.id,
               episodeVersion: e.row.version,
-              window: resultsWindow,
+              window: shown,
               page,
               ...(filter && { channels: [...filter].join(',') }),
             }),
         );
         if (id !== requestId || !output.isConnected) return;
+        // Without a chosen window, start from current values until the first
+        // saved reading is available.
+        if (
+          !resultsWindow &&
+          shown === '24h' &&
+          next.publications.length &&
+          !next.publications.some((p) => p.state === 'measured')
+        )
+          return show('now');
         if (page > 1) {
           next.publications = report.publications.concat(next.publications);
           next.unpublished = report.unpublished;
@@ -1067,6 +1084,7 @@ function editorialContents(single) {
         (el) =>
           (el.onclick = () => {
             chosen.delete([...chosen.keys()][Number(el.dataset.remove)]);
+            dialogDirty = true;
             change();
             renderSelected();
             renderChoices();
@@ -1090,6 +1108,7 @@ function editorialContents(single) {
           (el.onclick = () => {
             const f = choices[Number(el.dataset.pick)];
             chosen.set(f.id, f);
+            dialogDirty = true;
             change();
             renderSelected();
             renderChoices();

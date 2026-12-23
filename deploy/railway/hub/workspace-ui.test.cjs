@@ -35,6 +35,7 @@ const state = {
     {
       id: 'c',
       providerIdentifier: 'instagram',
+      internalId: 'internal-c',
       name: 'C',
       refreshNeeded: true,
     },
@@ -816,6 +817,7 @@ test('store overview uses one brand, the earlier complete date and separate nati
   assert.equal(all('.store-report').length, 2);
   assert.equal($('.store-manage'), null);
   assert.match($('.store-list').textContent, /4%/);
+  assert.equal($('[data-market]').closest('[hidden]'), null);
   assert(
     calls
       .slice(1)
@@ -839,6 +841,16 @@ test('store overview uses one brand, the earlier complete date and separate nati
   market.value = '';
   market.dispatchEvent(new w.Event('change', { bubbles: true }));
   await settle();
+  assert(calls.slice(-1).every(([, a]) => !a.market));
+  market.value = 'IT';
+  market.dispatchEvent(new w.Event('change', { bubbles: true }));
+  await settle();
+  [...all('[data-period] button')]
+    .find((b) => b.textContent === 'Vedi tutti i mercati')
+    .click();
+  await settle();
+  assert.equal(market.value, '');
+  assert(!calls.at(-1)[1].market);
   const group = $('[data-group]');
   group.value = 'source';
   group.dispatchEvent(new w.Event('change', { bubbles: true }));
@@ -1841,6 +1853,40 @@ test('episode results discard a late window and offer to reload a stale episode'
   assert($('.plan-results-table'));
 });
 
+test('episode results start from current values until a first reading is saved', async (t) => {
+  const { $, calls } = await workspace(
+    t,
+    '#contents/episode/episode-one/publications',
+    (_, { window }) =>
+      episodeReport([
+        episodeRow(
+          'p',
+          window === 'now'
+            ? {
+                state: 'measured',
+                views: count('Views', 'Visualizzazioni', 31),
+                likes: null,
+                metrics: [],
+              }
+            : { state: 'pending' },
+        ),
+      ]),
+    false,
+    episodePlan,
+  );
+  await settle();
+  const tab = (key) => $(`#episode-results [data-switch="${key}"]`);
+  const windows = () => calls.map(([, input]) => input.window);
+  assert.deepEqual(windows(), ['24h', 'now']);
+  assert.equal(tab('now').getAttribute('aria-pressed'), 'true');
+  assert.equal($('.plan-results-table td').textContent, '31');
+  tab('24h').click();
+  await settle();
+  assert.deepEqual(windows(), ['24h', 'now', '24h']);
+  assert.equal(tab('24h').getAttribute('aria-pressed'), 'true');
+  assert.match($('.plan-results-table td').textContent, /In attesa/);
+});
+
 test('episode lists lead with title, date and written status. The stable number stays in the details', async (t) => {
   const { $, all } = await workspace(
     t,
@@ -2145,4 +2191,312 @@ test('the calendar offers a channel only for one selected brand without channels
   assert.equal(limited.$('#connect-channel'), null);
   assert.equal(limited.$('#open-editor'), null);
   assert.match(limited.$('#posts').textContent, /chi amministra il workspace/);
+});
+
+function historyMove(w, direction = 'back') {
+  const changed = new Promise((resolve) =>
+    w.addEventListener('hashchange', resolve, { once: true }),
+  );
+  w.history[direction]();
+  return changed.then(settle);
+}
+function dialogStub($) {
+  const modal = $('#dialog');
+  modal.showModal = () => modal.setAttribute('open', '');
+  modal.close = () => modal.removeAttribute('open');
+  return modal;
+}
+const editorialFixtures = {
+  series: [{ id: 'series', data: { name: 'Rubrica', brandId: 'one' } }],
+  contents: [
+    {
+      id: 'episode',
+      version: 1,
+      data: { brandId: 'one', title: 'Primo episodio', seriesId: 'series' },
+    },
+  ],
+  editions: [
+    {
+      id: 'story',
+      data: {
+        brandId: 'one',
+        episodeId: 'episode',
+        channelId: 'a',
+        format: 'Storia',
+        mediaIds: ['image'],
+      },
+    },
+    {
+      id: 'short',
+      data: {
+        brandId: 'one',
+        episodeId: 'episode',
+        channelId: 'b',
+        format: 'Short',
+        mediaIds: ['gone'],
+      },
+    },
+  ],
+};
+
+test('Safari Back asks before it drops brand edits and restores the page when they are kept', async (t) => {
+  const { w, $, go } = await workspace(
+    t,
+    '#brands',
+    () => ({ state: 'disconnected' }),
+    false,
+    { assets: [] },
+  );
+  await go('a[href="#one/overview"]');
+  $('#identity-form [name=tagline]').value = 'Da non perdere';
+  $('#identity-form').oninput();
+  const asked = [];
+  let answer = false;
+  w.confirm = (text) => asked.push(text) && answer;
+  await historyMove(w);
+  assert.equal(asked.length, 1);
+  assert.equal(w.location.hash, '#one/overview');
+  assert.equal($('#identity-form [name=tagline]').value, 'Da non perdere');
+  answer = true;
+  await historyMove(w);
+  assert.equal(asked.length, 2);
+  assert.equal(w.location.hash, '#brands');
+  assert.equal($('#identity-form'), null);
+});
+
+test('closing a dialog asks only after typing, with Escape, the button and Forward', async (t) => {
+  const { w, $, all, go } = await workspace(
+    t,
+    '#contents/series/series',
+    () => ({ results: [] }),
+    false,
+    editorialFixtures,
+  );
+  const modal = dialogStub($);
+  const asked = [];
+  let answer = false;
+  w.confirm = (text) => asked.push(text) && answer;
+  const escape = () => {
+    modal.dispatchEvent(
+      new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    return !modal.open;
+  };
+  const open = async () => {
+    all('button')
+      .find((el) => el.textContent.trim() === 'Nuovo episodio')
+      .click();
+    await settle();
+  };
+  await open();
+  assert.equal(escape(), true, 'untouched');
+  assert.equal(asked.length, 0);
+  await open();
+  const type = () => {
+    $('#episode-form [name=body]').value = 'Idea lunga';
+    $('#episode-form [name=body]').dispatchEvent(
+      new w.Event('input', { bubbles: true }),
+    );
+  };
+  type();
+  assert.equal(escape(), false);
+  $('#close-dialog').click();
+  await settle();
+  assert.equal(asked.length, 2);
+  assert(modal.open);
+  answer = true;
+  $('#close-dialog').click();
+  await settle();
+  assert.equal(modal.open, false);
+  await open();
+  assert.equal(escape(), true, 'a new dialog starts clean');
+  await go('a[href="#contents/series"]');
+  await historyMove(w);
+  await open();
+  type();
+  answer = false;
+  await historyMove(w, 'forward');
+  assert.equal(w.location.hash, '#contents/series/series');
+  assert.equal($('#episode-form [name=body]').value, 'Idea lunga');
+});
+
+test('the calendar reopens its dates from the history entry and follows today without a chosen date', async (t) => {
+  const { w, $, all } = await workspace(
+    t,
+    '?month=2024-02&selected=28#calendar',
+    () => ({ results: [], more: false }),
+  );
+  assert.deepEqual(
+    { ...w.history.state.calendar },
+    { mode: 'month', selected: 28, date: '2024-02-01' },
+  );
+  // A reload of the same entry starts from the default values.
+  w.eval("calendarMode = 'week'; calendarAnchor = new Date(); selectedDay = null; render()");
+  assert.equal(all('[data-day]').length, 29);
+  assert.equal($('[data-day="28"]').getAttribute('aria-pressed'), 'true');
+  $('#today').click();
+  assert.equal(w.history.state.calendar.date, null);
+  await settle();
+});
+
+test('calendar groups the outings of an episode by day with their own time, format and status', async (t) => {
+  const at = (hour) => {
+    const d = new Date();
+    d.setHours(hour, 0, 0, 0);
+    return d.toISOString();
+  };
+  const post = (id, integrationId, hour, state, content = '') => ({
+    id,
+    integrationId,
+    publishDate: at(hour),
+    state,
+    content,
+  });
+  const { $, all, calls } = await workspace(
+    t,
+    '#calendar',
+    (name, input) => {
+      if (name === 'mediaSelection') {
+        if (input.mediaIds.includes('gone'))
+          throw Error('Un media non è più disponibile.');
+        return [{ id: 'image', path: '/story.png', originalName: 'story.png' }];
+      }
+      return {
+        results: [
+          post('p1', 'a', 8, 'PUBLISHED'),
+          post('p2', 'b', 12, 'QUEUE', '<p>Testo short</p>'),
+          post('p3', 'b', 13, 'QUEUE', '<p>Fuori rubrica</p>'),
+        ],
+        more: false,
+      };
+    },
+    false,
+    {
+      ...editorialFixtures,
+      linkedPosts: [
+        { postId: 'p1', brandId: 'one', episodeId: 'episode', editionId: 'story' },
+        { postId: 'p2', brandId: 'one', episodeId: 'episode', editionId: 'short' },
+      ],
+    },
+  );
+  await settle();
+  assert.deepEqual(
+    all('#posts .entry h3').map((el) => el.textContent),
+    ['Primo episodio', 'Fuori rubrica'],
+  );
+  const card = $('#posts .agenda-row');
+  assert.match(card.querySelector('time').textContent, /08:00–12:00/);
+  assert.match(card.querySelector('summary').textContent, /2 uscite/);
+  assert.match(
+    card.querySelector('.entry-states').textContent,
+    /Pubblicato · 1.*Programmato · 1/s,
+  );
+  const variants = [...card.querySelectorAll('.post-variant')];
+  assert.match(variants[0].textContent, /08:00 · Storia/);
+  assert.match(variants[1].textContent, /12:00 · Short/);
+  assert.deepEqual(
+    [...card.querySelectorAll('a[href^="/compose"]')].map((a) =>
+      new URL(a.href).searchParams.get('post'),
+    ),
+    ['p1', 'p2'],
+  );
+  assert.equal(
+    card.querySelector('.entry-media img').getAttribute('src'),
+    'https://hub.example.org/story.png',
+  );
+  const reads = calls.filter(([name]) => name === 'mediaSelection').length;
+  $('[data-day].today').click();
+  await settle();
+  assert.equal(all('#posts .agenda-row').length, 2);
+  assert(
+    calls.filter(([name]) => name === 'mediaSelection').length <= reads,
+    'the loaded preview is reused',
+  );
+});
+
+test('choosing another brand inside an episode opens the list of that brand', async (t) => {
+  const { w, $ } = await workspace(
+    t,
+    '#contents/episode/episode',
+    () => [],
+    false,
+    editorialFixtures,
+  );
+  $('#scope').click();
+  $('[data-only="two"]').click();
+  $('#apply-scope').click();
+  await settle();
+  assert.equal(w.location.hash, '#contents/series');
+  assert.doesNotMatch($('#app').textContent, /non disponibile/);
+});
+
+test('Accessi social lists every network and explains an expired login', async (t) => {
+  const { w, $ } = await workspace(t, '#connections', () => ({
+    configured: { meta: true, google: true },
+    credentials: [
+      {
+        id: 'google',
+        provider: 'google',
+        name: 'owner@example.org',
+        identityId: 'g',
+        refreshedAt: null,
+        status: 'error',
+        warnings: ['Accesso scaduto o revocato.'],
+        resources: [
+          {
+            platform: 'youtube',
+            externalId: 'yt',
+            integrationId: 'b',
+            name: 'B',
+            canConnect: true,
+          },
+        ],
+      },
+    ],
+  }));
+  assert.match($('#credential-google').textContent, /Accesso scaduto o revocato/);
+  assert.equal(
+    $('.credential-channel-status').textContent,
+    'Da verificareRicollega',
+  );
+  const other = $('[aria-label="Altri canali"]');
+  assert.deepEqual(
+    [...other.querySelectorAll('.channel-name strong')].map((c) => c.textContent),
+    ['A', 'C', 'D'],
+  );
+  assert.equal($('#reconnect-a').textContent, 'Rinnova accesso');
+  assert.equal($('#reconnect-c').textContent, 'Ricollega');
+  const asked = [];
+  w.fetch = async (path) => {
+    asked.push(path);
+    return { json: async () => ({}) };
+  };
+  $('#reconnect-c').click();
+  await settle();
+  assert.match($('#toast').textContent, /si rinnova dal suo menu/);
+  $('#reconnect-google-youtube-yt').click();
+  await settle();
+  assert.deepEqual(asked, [
+    '/api/integrations/social/instagram?refresh=internal-c',
+    '/api/integrations/social/youtube?refresh=yt',
+  ]);
+});
+
+test('the trash names the network of each channel', async (t) => {
+  const { $ } = await workspace(t, '#trash', () => ({
+    total: 1,
+    more: false,
+    results: [
+      {
+        kind: 'channel',
+        id: 'c',
+        version: 1,
+        title: 'Profilo',
+        provider: 'instagram',
+        brandId: null,
+        deletedAt: '2026-03-08T10:00:00Z',
+      },
+    ],
+  }));
+  assert.match($('.trash-item small').textContent, /^Canale Instagram · 8 mar/);
 });

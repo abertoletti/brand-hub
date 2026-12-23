@@ -182,7 +182,9 @@ export const ThirdPartyMedia: FC<{
   return (
     <>
       <div className="relative group mobile:hidden">
-        <div
+        <button
+          type="button"
+          aria-label={t('integrations', 'Integrations')}
           className={clsx(
             'cursor-pointer h-[30px] rounded-[6px] justify-center items-center flex bg-newColColor px-[8px]'
           )}
@@ -220,7 +222,7 @@ export const ThirdPartyMedia: FC<{
               {t('integrations', 'Integrations')}
             </div>
           </div>
-        </div>
+        </button>
       </div>
     </>
   );

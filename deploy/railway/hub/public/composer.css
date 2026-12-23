@@ -44,7 +44,6 @@
   flex-shrink: 0;
 }
 .compose-heading button,
-.compose-close,
 .compose-mobile-actions button {
   color: #234d42;
   font-weight: 600;
@@ -110,15 +109,6 @@
   border: 1px solid #d8dfd4;
   min-height: 0;
   border-radius: 16px;
-}
-.brand-composer .compose-close {
-  font-size: 23px;
-  font-weight: 400;
-  width: 40px;
-  border-radius: 8px;
-}
-.compose-close:hover {
-  background: #e5ece1;
 }
 .brand-composer #social-content {
   padding: 20px 18px 12px 22px;

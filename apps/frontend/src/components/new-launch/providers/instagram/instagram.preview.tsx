@@ -3,8 +3,10 @@ import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { useMediaDirectory } from '@gitroom/react/helpers/use.media.directory';
 import { previewCaption } from '@gitroom/frontend/components/new-launch/preview-caption';
 import { FC } from 'react';
+import { useFormContext, useWatch } from 'react-hook-form';
 import { VideoOrImage } from '@gitroom/react/helpers/video.or.image';
 import { SliderComponent } from '@gitroom/frontend/components/third-parties/slider.component';
+import { StoryPreview } from '@gitroom/frontend/components/new-launch/story.preview';
 
 export const InstagramPreview: FC<{
   maximumCharacters?: number;
@@ -12,6 +14,8 @@ export const InstagramPreview: FC<{
   const { value: topValue, integration } = useIntegration();
   const current = useLaunchStore((state) => state.current);
   const mediaDir = useMediaDirectory();
+  const control = useFormContext()?.control;
+  const postType = useWatch({ control, name: 'post_type' });
 
   const renderContent = topValue.map((p) => {
     const caption = previewCaption(
@@ -31,6 +35,11 @@ export const InstagramPreview: FC<{
       images: p.image,
     };
   });
+
+  if (postType === 'story') {
+    return <StoryPreview />;
+  }
+
   return (
     <div className="py-[10px] flex flex-col px-[15px] w-full gap-[10px] bg-bgInstagram rounded-[12px]">
       <div className="flex gap-[10px] items-center">

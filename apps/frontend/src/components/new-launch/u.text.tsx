@@ -1,6 +1,7 @@
 'use client';
 
 import { FC, useCallback } from 'react';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { Editor, Transforms } from 'slate';
 import { ReactEditor } from 'slate-react';
 const underlineMap = {
@@ -74,15 +75,18 @@ export const UText: FC<{
   editor: any;
   currentValue: string;
 }> = ({ editor }) => {
+  const t = useT();
   const mark = () => {
     editor?.commands?.unsetBold();
     editor?.commands?.toggleUnderline();
     editor?.commands?.focus();
   };
   return (
-    <div
+    <button
+      type="button"
+      aria-label={t('underline', 'Underline')}
       data-tooltip-id="tooltip"
-      data-tooltip-content="Underline"
+      data-tooltip-content={t('underline', 'Underline')}
       onClick={mark}
       className="select-none cursor-pointer rounded-[6px] mobile:rounded-[8px] w-[30px] h-[30px] mobile:w-[40px] mobile:h-[40px] bg-newColColor mobile:bg-newSettings flex justify-center items-center"
     >
@@ -102,6 +106,6 @@ export const UText: FC<{
           strokeLinejoin="round"
         />
       </svg>
-    </div>
+    </button>
   );
 };

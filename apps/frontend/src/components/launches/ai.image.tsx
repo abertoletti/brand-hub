@@ -144,7 +144,9 @@ export const AiImage: FC<{
 
   return (
     <div className="relative">
-      <div
+      <button
+        type="button"
+        aria-label={t('generate_ai_image', 'Generate AI Image')}
         onClick={openImageModal}
         className={clsx(
           'cursor-pointer h-[30px] mobile:h-[40px] mobile:min-w-[40px] rounded-[6px] mobile:rounded-[8px] justify-center items-center flex bg-newColColor mobile:bg-newSettings px-[8px]'
@@ -190,7 +192,7 @@ export const AiImage: FC<{
             {t('ai', 'AI')} Image
           </div>
         </div>
-      </div>
+      </button>
     </div>
   );
 };

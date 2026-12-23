@@ -12,16 +12,15 @@ import {
   browserTimezone,
   isTimezone,
 } from '@gitroom/frontend/components/layout/set.timezone';
-const dateMetrics = [
-  { label: 'AM:PM', value: 'US' },
-  { label: '24 hours', value: 'GLOBAL' },
-];
-
 // the list has names that aren't IANA timezones (Europe/Zaporizhzhia)
 const timezoneOptions = timezones.filter((zone) => isTimezone(zone.tzCode));
 
 const MetricComponent = () => {
   const t = useT();
+  const dateMetrics = [
+    { label: 'AM:PM', value: 'US' },
+    { label: t('24_hours', '24 hours'), value: 'GLOBAL' },
+  ];
   const fetch = useFetch();
   const toaster = useToaster();
   const user = useUser();
@@ -58,7 +57,7 @@ const MetricComponent = () => {
   );
   return (
     <div className="my-[16px] mt-[16px] bg-sixth border-fifth border rounded-[4px] p-[24px] flex flex-col gap-[24px]">
-      <div className="mt-[4px]">Date Metrics</div>
+      <div className="mt-[4px]">{t('date_metrics', 'Date Metrics')}</div>
       <Select name="metric" disableForm={true} label="" onChange={changeMetric} value={currentMetric ? 'US' : 'GLOBAL'}>
         {dateMetrics.map((metric) => (
           <option

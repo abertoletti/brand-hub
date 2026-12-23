@@ -44,6 +44,7 @@ export type ComposerSession = {
   verify: (ids: string[]) => Promise<void>;
   finish: (result: string, posts?: Saved[]) => Promise<void>;
   close: () => void;
+  changed: () => boolean;
   destination: string;
 };
 async function readSource(query: string): Promise<Source> {
@@ -57,6 +58,32 @@ async function readSource(query: string): Promise<Source> {
     );
   return res.json();
 }
+// everything a save would send
+function snapshot() {
+  const state = useLaunchStore.getState();
+  return JSON.stringify([
+    state.global,
+    state.internal,
+    state.tags,
+    state.repeater,
+    state.date,
+    state.channelDates,
+    state.selectedIntegrations.map((p) => [
+      p.integration.id,
+      p.ref?.current?.getValues?.().settings,
+    ]),
+  ]);
+}
+// the first of these comes before any change the user can make
+const interactions = [
+  'pointerdown',
+  'keydown',
+  'click',
+  'beforeinput',
+  'input',
+  'paste',
+  'drop',
+];
 function initialDate(day: string | null, existing?: Existing) {
   if (existing) return fromUtc(existing.posts[0].publishDate);
   const next = newDayjs().add(30, 'minute').startOf('minute');
@@ -86,14 +113,24 @@ function Session({ query }: { query: string }) {
   const fetch = useFetch();
   const i18n = useTranslationSettings();
   const leaving = useRef(false);
+  const sending = useRef(false);
+  const opened = useRef('');
   const [notice, setNotice] = useState('');
   useEffect(() => {
     // Match the language of the Hub without changing the saved account preference.
     i18n.changeLanguage('it');
     const originalLocale = dayjs.locale();
     dayjs.locale('it');
+    // The editor and the channel settings fill in after loading: compare with
+    // the post as it was when the user first touched the page.
+    const remember = () => {
+      if (!opened.current && useLaunchStore.getState().global.length)
+        opened.current = snapshot();
+    };
+    for (const name of interactions)
+      window.addEventListener(name, remember, true);
     const protect = (e: BeforeUnloadEvent) => {
-      if (!leaving.current && useLaunchStore.getState().global.length) {
+      if (!leaving.current && changed()) {
         e.preventDefault();
         e.returnValue = '';
       }
@@ -102,6 +139,8 @@ function Session({ query }: { query: string }) {
     return () => {
       dayjs.locale(originalLocale);
       window.removeEventListener('beforeunload', protect);
+      for (const name of interactions)
+        window.removeEventListener(name, remember, true);
     };
   }, [i18n]);
 
@@ -174,6 +213,14 @@ function Session({ query }: { query: string }) {
     window.location.replace(back.href);
   }
   const close = () => leave();
+  // an upload in progress and a save that did not finish count as changes
+  function changed() {
+    return (
+      sending.current ||
+      useLaunchStore.getState().locked ||
+      (!!opened.current && opened.current !== snapshot())
+    );
+  }
   const brand = data?.source.brand;
   const brandHref =
     brand && brand.id !== 'unassigned'
@@ -214,7 +261,9 @@ function Session({ query }: { query: string }) {
     source,
     destination,
     close,
+    changed,
     async verify(ids) {
+      sending.current = true;
       const current = await readSource(sourceQuery);
       if (
         !ids.length ||

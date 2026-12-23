@@ -266,6 +266,11 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       return;
     }
 
+    if (composer && !composer.changed()) {
+      composer.close();
+      return;
+    }
+
     if (
       await deleteDialog(
         composer
@@ -1308,10 +1313,12 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                         onClose={() => setShowSettings(false)}
                       />
                     </div>
-                    <div
+                    <button
+                      type="button"
+                      aria-expanded={showSettings}
                       onClick={() => setShowSettings(!showSettings)}
                       className={clsx(
-                        'bg-[#612BD3] rounded-[12px] flex items-center gap-[8px] cursor-pointer p-[12px] mobile:hidden',
+                        'bg-[#612BD3] rounded-[12px] flex items-center gap-[8px] cursor-pointer p-[12px] mobile:hidden text-start',
                         showSettings ? '!rounded-b-none' : ''
                       )}
                     >
@@ -1324,7 +1331,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                           className="text-white"
                         />
                       </div>
-                    </div>
+                    </button>
                     <div
                       className={clsx(
                         !showSettings ? 'hidden' : 'flex-1',
@@ -1370,15 +1377,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                   t('post_preview', 'Post Preview')
                 )}
               </div>
-              {composer ? (
-                <button
-                  className="compose-close"
-                  aria-label="Chiudi compositore"
-                  onClick={askClose}
-                >
-                  ×
-                </button>
-              ) : (
+              {!composer && (
                 <div className="cursor-pointer mobile:hidden">
                   <CloseIcon onClick={askClose} className="text-[#A3A3A3]" />
                 </div>

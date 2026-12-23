@@ -1,5 +1,6 @@
 import { FC, useCallback } from 'react';
 import clsx from 'clsx';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { ChevronUpIcon } from '@gitroom/frontend/components/ui/icons';
 
 const Arrow: FC<{
@@ -20,6 +21,7 @@ export const UpDownArrow: FC<{
   onChange: (type: 'up' | 'down') => void;
 }> = (props) => {
   const { isUp, isDown, onChange } = props;
+  const t = useT();
   const changePosition = useCallback(
     (type: 'up' | 'down') => () => {
       onChange(type);
@@ -29,6 +31,8 @@ export const UpDownArrow: FC<{
   return (
     <div className="flex flex-col gap-[8px] pt-[8px]">
       <button
+        aria-label={t('move_up', 'Move up')}
+        disabled={!isUp}
         onClick={changePosition('up')}
         className={clsx(
           'outline-none w-[20px] h-[20px] flex justify-center items-center',
@@ -40,6 +44,8 @@ export const UpDownArrow: FC<{
         <Arrow flip={true} />
       </button>
       <button
+        aria-label={t('move_down', 'Move down')}
+        disabled={!isDown}
         onClick={changePosition('down')}
         className={clsx(
           'outline-none rounded-bl-[20px] w-[20px] h-[20px] flex justify-center items-center',

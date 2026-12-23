@@ -93,7 +93,7 @@ export const AddMember = () => {
             <option value="">{t('select_role', 'Select Role')}</option>
             {roles.map((role) => (
               <option key={role.value} value={role.value}>
-                {role.name}
+                {t(role.value.toLowerCase(), role.name)}
               </option>
             ))}
           </Select>

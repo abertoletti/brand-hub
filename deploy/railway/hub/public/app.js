@@ -27,11 +27,35 @@ let state,
   brand,
   tab = 'overview',
   dirty = false,
+  dialogDirty = false,
   toastTimer,
   youtubeReview;
 $('#dialog').addEventListener('close', () => {
   if (!$('#dialog').open) $('#dialog').replaceChildren();
 });
+// Only typed text needs a warning. Filters and choices are quick to repeat.
+$('#dialog').addEventListener('input', (e) => {
+  if (e.target.matches('textarea, input:not([type]), input[type=text]'))
+    dialogDirty = true;
+});
+$('#dialog').addEventListener('cancel', (e) => {
+  if (!canCloseDialog()) e.preventDefault();
+});
+function canCloseDialog() {
+  return (
+    !dialogDirty ||
+    confirm('Hai modifiche non salvate. Vuoi chiudere senza salvarle?')
+  );
+}
+function unsaved() {
+  return dirty || ($('#dialog').open && dialogDirty);
+}
+function canLeavePage() {
+  return (
+    !unsaved() ||
+    confirm('Hai modifiche non salvate. Vuoi lasciarle e cambiare pagina?')
+  );
+}
 async function api(route, options = {}) {
   const response = await fetch('/hub/api' + route, {
     ...options,
@@ -121,8 +145,11 @@ function dialog(title, body) {
   $(
     '#dialog'
   ).innerHTML = `<div class="dialog-head"><h2>${title}</h2><button class="close" id="close-dialog" aria-label="Chiudi">×</button></div>${body}`;
+  dialogDirty = false;
   $('#dialog').showModal();
-  bind('close-dialog', () => $('#dialog').close());
+  bind('close-dialog', () => {
+    if (canCloseDialog()) $('#dialog').close();
+  });
 }
 async function load() {
   state = await api('/state');
@@ -150,12 +177,8 @@ async function load() {
 function navigate(hash) {
   // Selecting the current report must not rebuild its forms or refetch data.
   if ($('#analytics-nav') && location.hash === '#' + hash) return;
-  if (
-    dirty &&
-    !confirm('Hai modifiche non salvate. Vuoi lasciarle e cambiare pagina?')
-  )
-    return;
-  dirty = false;
+  if (!canLeavePage()) return;
+  dirty = dialogDirty = false;
   if (location.hash === '#' + hash) render();
   else location.hash = hash;
 }
@@ -520,6 +543,7 @@ function editContent(row, brand, seriesId) {
     ]
       .filter(Boolean)
       .join('\n\n');
+    dialogDirty = true;
     variantEdited = true;
   });
   bind('copy-variant', async () => {
@@ -700,9 +724,11 @@ document.addEventListener('click', (e) => {
     navigate(anchor.hash.slice(1));
   }
 });
-window.addEventListener('hashchange', () => {
+window.addEventListener('hashchange', (event) => {
   if (!state) return;
-  dirty = false;
+  // Back has already changed the address. Restore it to stay on this page.
+  if (!canLeavePage()) return history.pushState(null, '', event.oldURL);
+  dirty = dialogDirty = false;
   if ($('#dialog').open) $('#dialog').close();
   // Keep independent reports and in-progress filters while navigating Analytics.
   if ($('#analytics-nav') && /^#analytics(?:\/|$)/.test(location.hash))
@@ -712,12 +738,18 @@ window.addEventListener('hashchange', () => {
   window.scrollTo(0, 0);
 });
 window.addEventListener('beforeunload', (event) => {
-  if (dirty) {
+  if (unsaved()) {
     event.preventDefault();
     event.returnValue = '';
   }
 });
 document.addEventListener('keydown', (e) => {
+  // Browsers close the dialog after repeated Escapes, even if cancel is prevented.
+  if (e.key === 'Escape' && !e.isComposing && $('#dialog').open) {
+    e.preventDefault();
+    if (canCloseDialog()) $('#dialog').close();
+    return;
+  }
   if (e.key === 'Escape' && $('.workspace').classList.contains('open-nav'))
     toggleNav(false);
 });
