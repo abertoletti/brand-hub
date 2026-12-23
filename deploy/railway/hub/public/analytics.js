@@ -89,7 +89,7 @@ function analytics() {
          }[page]
        }</p>`
         : section === 'social'
-          ? '<h2>Canali social</h2><p>Seleziona un canale per vedere le metriche disponibili e confrontare le rilevazioni nel tempo.</p>'
+          ? '<h2>Canali social</h2><p>Scegli un canale per seguire il pubblico, la visibilità e le ultime pubblicazioni.</p>'
           : '<h2>Google Analytics 4</h2><p>Scopri da dove arrivano le visite al sito, su quali pagine iniziano e quali eventi generano.</p>';
   const eligible = blocks.filter(({ b }) => b || section === 'social');
   updateLinks(focus);

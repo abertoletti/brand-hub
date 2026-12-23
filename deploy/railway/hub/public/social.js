@@ -1,90 +1,22 @@
-const metricsLabels = {
-  Views: 'Visualizzazioni',
-  'Profile views': 'Visite al profilo',
-  Impressions: 'Impressioni',
-  Impression: 'Impressioni',
-  'Unique Impressions': 'Impressioni uniche',
-  Reach: 'Copertura',
-  Clicks: 'Clic',
-  'Outbound Clicks': 'Clic in uscita',
-  Engagement: 'Interazioni',
-  Likes: 'Mi piace',
-  Comments: 'Commenti',
-  Shares: 'Condivisioni',
-  'Total Likes': 'Mi piace totali',
-  Videos: 'Video',
-  Following: 'Seguiti',
-  'Estimated Minutes Watched': 'Minuti di visione stimati',
-  'Average View Duration': 'Durata media di visione',
-  'Average View Percentage': 'Percentuale media di visione',
-  'Subscribers Gained': 'Nuovi iscritti',
-  'Subscribers Lost': 'Iscritti persi',
-};
-function socialMetric(row, provider, days) {
-  const periodTotal =
-    row?.aggregation === 'postsInPeriod' || (provider === 'x' && !!days);
-  const points = Array.isArray(row?.data) ? row.data : [];
-  // Older X responses prepended a synthetic zero to the snapshot.
-  const data = (periodTotal ? points.slice(-1) : points).filter(
-    (p) =>
-      ['string', 'number'].includes(typeof p?.total) &&
-      String(p.total).trim() &&
-      Number.isFinite(Number(p.total)),
-  );
-  if (!data.length) return null;
-  if (data.every((p) => /^\d{4}-\d\d-\d\d$/.test(p.date)))
-    data.sort((a, b) => a.date.localeCompare(b.date));
-  const label = String(row.label);
-  const lifetime = label.startsWith('Public videos · lifetime ');
-  const original = label
-    .replace(/^Public videos · lifetime /, '')
-    .replace(/ \((?:last )?[\d/]+ days(?: available)?\)$/, '');
-  const key = Object.keys(metricsLabels).find(
-    (k) => k.toLowerCase() === original.toLowerCase(),
-  );
-  const ratio =
-    row.unit === 'ratio' ||
-    (provider === 'linkedin-page' && key === 'Engagement');
-  const title = ratio
-    ? 'Tasso di interazione'
-    : key
-    ? metricsLabels[key]
-    : original;
-  const daily =
-    !!days &&
-    provider === 'tiktok-business' &&
-    !lifetime &&
-    ['Views', 'Profile views', 'Likes', 'Comments', 'Shares'].includes(
-      original,
-    );
-  const value = daily
-    ? data.reduce((sum, d) => sum + Number(d.total), 0)
-    : Number(data.at(-1).total);
-  const caption = periodTotal
-    ? 'Totale sui post pubblicati nel periodo'
-    : lifetime
-    ? 'Video pubblici · dall’inizio'
-    : daily
-    ? `Totale · ${data.length} ${
-        data.length === 1 ? 'giorno' : 'giorni'
-      } su ${days}`
-    : data.length === 1
-    ? days
-      ? 'Dato del canale'
-      : 'Dato della pubblicazione'
-    : `Ultimo valore · ${data.length} rilevazioni`;
-  return { title, value, caption, data, original, ratio };
-}
 const socialPercent = new Intl.NumberFormat('it-IT', {
   style: 'percent',
   maximumFractionDigits: 2,
 });
-const socialNumber = (x, ratio) =>
-  ratio ? socialPercent.format(x) : Number(x).toLocaleString('it-IT');
-function socialValue({ title, value, caption, ratio }) {
+const socialNumber = (x, ratio, unit) =>
+  unit === 'percent'
+    ? Number(x).toLocaleString('it-IT') + '%'
+    : unit === 'seconds'
+      ? Number(x).toLocaleString('it-IT') + ' s'
+      : unit === 'minutes'
+        ? Number(x).toLocaleString('it-IT') + ' min'
+        : ratio
+          ? socialPercent.format(x)
+          : Number(x).toLocaleString('it-IT');
+function socialValue({ title, value, caption, ratio, unit }) {
   return `<span>${esc(title)}</span><strong>${socialNumber(
     value,
     ratio,
+    unit,
   )}</strong><small>${esc(caption)}</small>`;
 }
 function socialDate(d) {
@@ -92,13 +24,13 @@ function socialDate(d) {
     /^\d{4}-\d\d-\d\d$/.test(d) ? webDate(d) : d || 'Data non indicata',
   );
 }
-function socialRows({ data, ratio }) {
+function socialRows({ data, ratio, unit }) {
   return data
     .map(
       (d) =>
         `<div class="section-top"><small>${socialDate(
           d.date,
-        )}</small><b>${socialNumber(d.total, ratio)}</b></div>`,
+        )}</small><b>${socialNumber(d.total, ratio, unit)}</b></div>`,
     )
     .join('');
 }
@@ -110,7 +42,7 @@ function publicationMetric(row, provider) {
     : '';
 }
 function socialChart(metric) {
-  const { data, title, caption, ratio } = metric;
+  const { data, title, caption, ratio, unit } = metric;
   const first = socialDate(data[0].date);
   const last = socialDate(data.at(-1).date);
   const values = data.map((d) => Number(d.total));
@@ -142,6 +74,7 @@ function socialChart(metric) {
       <title>${socialDate(data[i].date)} · ${socialNumber(
         value,
         ratio,
+        unit,
       )}</title></rect>`;
     })
     .join('');
@@ -150,7 +83,8 @@ function socialChart(metric) {
     <div class="web-chart"><div><small>${socialNumber(
       max,
       ratio,
-    )}</small><small>${socialNumber(min, ratio)}</small></div>
+      unit,
+    )}</small><small>${socialNumber(min, ratio, unit)}</small></div>
       <svg viewBox="0 0 720 148" preserveAspectRatio="none" role="img" aria-label="${esc(
         title,
       )}, da ${first} a ${last}">
@@ -164,39 +98,185 @@ function socialChart(metric) {
     )}</summary>
     <div>${socialRows(metric)}</div></details>`;
 }
+function socialOverview(body, report, provider, days, selection) {
+  const metrics =
+    report.metrics ||
+    (Array.isArray(report)
+      ? report.map((r) => socialMetric(r, provider, days)).filter(Boolean)
+      : []);
+  const ordered = [
+    'Followers',
+    'Subscribers',
+    'Profile views',
+    'Views',
+    'Media views',
+  ];
+  const rank = (m) =>
+    ordered.includes(m.original) ? ordered.indexOf(m.original) : ordered.length;
+  metrics.sort((a, b) => rank(a) - rank(b));
+  const saved = report.audience || [];
+  const counter = provider === 'youtube' ? 'Subscribers' : 'Followers';
+  if (!metrics.some((m) => m.original === counter) && saved.length) {
+    const historical = socialMetric(
+      {
+        label: counter,
+        data: saved.map((s) => ({ date: s.slot, total: s.counters[counter] })),
+      },
+      provider,
+      days,
+    );
+    if (historical) {
+      historical.caption =
+        'Ultima rilevazione · ' + webDate(historical.lastDate);
+      metrics.unshift(historical);
+    }
+  }
+  if (!metrics.length) {
+    body.innerHTML =
+      '<p>Nessuna metrica disponibile per il canale nel periodo.</p>';
+    return;
+  }
+  const audience = metrics.find((m) =>
+    ['Followers', 'Subscribers'].includes(m.original),
+  );
+  if (audience) {
+    const points = saved.flatMap((s) =>
+      s.counters[audience.original] == null
+        ? []
+        : [{ date: s.slot, total: s.counters[audience.original] }],
+    );
+    if (points.length > 1) audience.data = points;
+    if (report.audienceChange != null) {
+      const n = report.audienceChange;
+      audience.caption += ` · ${n > 0 ? '+' : ''}${socialNumber(n)} in ${days} giorni`;
+    }
+  }
+  function group(key, title, description = '') {
+    const list = metrics.filter((m) => m.group === key);
+    if (!list.length) return '';
+    const cards = list
+      .map((m) => {
+        const value = socialValue(m);
+        if (m.data.length < 2)
+          return `<div class="metric-item">${value}${m.aggregation === 'latest' ? '<small>' + socialDate(m.lastDate) + '</small>' : ''}</div>`;
+        return `<button type="button" class="metric-item" data-index="${metrics.indexOf(m)}">${value}</button>`;
+      })
+      .join('');
+    return `<section data-group="${key}"><h3>${title}</h3>${description}<div class="metric-grid">${cards}</div><div data-chart></div></section>`;
+  }
+  const daily = metrics.find(
+    (m) => m.aggregation === 'sum' && m.group === 'visibility',
+  );
+  const end = daily?.lastDate;
+  const zone =
+    report.timeZone === 'America/Los_Angeles'
+      ? 'ora del Pacifico'
+      : report.timeZone;
+  const range = end
+    ? `<p class="social-note">${provider === 'facebook' ? 'Fine ultimo intervallo' : 'Dati giornalieri fino al'} ${socialDate(end)}${zone ? ' · ' + esc(zone) : ''}. Le pubblicazioni più recenti possono già mostrare nuovi risultati.</p>`
+    : '';
+  const activity =
+    provider === 'x'
+      ? 'Post pubblicati nel periodo'
+      : provider === 'tiktok'
+        ? 'Video recenti'
+        : 'Visibilità dei contenuti';
+  const profileFields =
+    provider === 'youtube'
+      ? ['Subscribers']
+      : [
+            'facebook',
+            'instagram',
+            'instagram-standalone',
+            'tiktok-business',
+          ].includes(provider)
+        ? ['Followers', 'Profile views']
+        : [];
+  const missing = profileFields
+    .filter((label) => !metrics.some((m) => m.original === label))
+    .map((label) =>
+      provider === 'facebook' && label === 'Profile views'
+        ? 'Visite alla pagina'
+        : metricsLabels[label],
+    );
+  const profile = group(
+    'profile',
+    provider === 'facebook' ? 'Pagina e pubblico' : 'Profilo e pubblico',
+  );
+  const watch = group(
+    'watch',
+    'Tempo di visione',
+    '<p class="small">Le medie si riferiscono all’ultimo giorno disponibile.</p>',
+  );
+  const stamp = report.observedAt
+    ? `<small>Dati del canale letti il ${planDate(report.observedAt)}</small>`
+    : '';
+  body.innerHTML =
+    stamp +
+    profile +
+    (missing.length
+      ? `<p class="social-note">${missing.join(' · ')} — dati non disponibili per questo account.</p>`
+      : '') +
+    group('visibility', activity, range) +
+    group('lifetime', 'Visualizzazioni e interazioni complessive') +
+    (watch
+      ? `<details class="social-values"><summary>Approfondimenti sulla visione</summary>${watch}</details>`
+      : '');
+  for (const section of body.querySelectorAll('[data-group]')) {
+    const buttons = [...section.querySelectorAll('button.metric-item')];
+    if (!buttons.length) continue;
+    const plot = (button) => {
+      const m = metrics[button.dataset.index];
+      selection[section.dataset.group] = m.original;
+      buttons.forEach((b) =>
+        b.setAttribute('aria-pressed', String(b === button)),
+      );
+      section.querySelector('[data-chart]').innerHTML = socialChart(m);
+    };
+    buttons.forEach((b) => (b.onclick = () => plot(b)));
+    const key = section.dataset.group;
+    const chosen = buttons.find(
+      (b) => metrics[b.dataset.index].original === selection[key],
+    );
+    if (chosen || key === 'visibility' || key === 'watch')
+      plot(chosen || buttons[0]);
+    else buttons.forEach((b) => b.setAttribute('aria-pressed', 'false'));
+  }
+}
+
 function socialPanel(el, { b, channels }) {
-  const manage = `<a class="text-link" href="#${
-    b ? esc(b.id) + '/overview' : 'brands'
-  }">Gestisci canali →</a>`;
+  const manage = `<a class="text-link" href="#${b ? esc(b.id) + '/overview' : 'brands'}">Gestisci canali →</a>`;
   if (!channels.length) {
     el.innerHTML = '<p>Nessun canale collegato.</p>' + manage;
     return;
   }
-  let days = 30;
-  el.innerHTML = `<div class="section-top social-tools">${
-    channels.length > 1
-      ? `<label>Canale<select>${channels
-          .map(
-            (c, i) =>
-              `<option value="${i}">${esc(providerName(c))} · ${esc(
-                c.customName || c.name,
-              )}${
-                c.refreshNeeded || c.disabled ? ' · ' + channelStatus(c) : ''
-              }</option>`,
-          )
-          .join('')}</select></label>`
-      : channelLabel(channels[0])
-  }
+  let channel =
+      channels.find((c) => !c.refreshNeeded && !c.disabled) || channels[0],
+    days = 30,
+    selection = {};
+  el.innerHTML = `<div class="section-top social-tools">
+    <div role="group" aria-label="Canale" class="social-channels">${channels
+      .map((c, i) => {
+        const multiple = channels.some(
+          (x) => x !== c && providerName(x) === providerName(c),
+        );
+        const name = c.customName || c.name;
+        const status =
+          c.refreshNeeded || c.disabled ? ' · ' + channelStatus(c) : '';
+        const label = esc(providerName(c) + ' · ' + name + status);
+        return `<button type="button" data-channel="${i}" aria-label="${label}" title="${label}">${platform(c)}<span>${esc(providerName(c))}${multiple ? ' · ' + esc(name) : ''}${esc(status)}</span></button>`;
+      })
+      .join('')}</div>
     <div data-period></div></div><div data-social-body aria-live="polite"></div>`;
-  const select = el.querySelector('select');
   const body = el.querySelector('[data-social-body]');
   const period = el.querySelector('[data-period]');
-  let serial = 0,
-    selectedMetric;
-  async function load() {
-    const n = ++serial;
-    const c = channels[select ? select.selectedIndex : 0];
-    period.hidden = c.refreshNeeded;
+  const tabs = [...el.querySelectorAll('[data-channel]')];
+  function load() {
+    const c = channel;
+    tabs.forEach((tab, i) =>
+      tab.setAttribute('aria-pressed', String(c === channels[i])),
+    );
+    period.hidden = !!c.refreshNeeded;
     if (c.refreshNeeded) {
       body.innerHTML =
         '<p>Ricollega il canale per leggere le metriche.</p>' + manage;
@@ -216,90 +296,211 @@ function socialPanel(el, { b, channels }) {
       periods[90] = '90 giorni';
     if (!periods[days]) days = 30;
     period.innerHTML = switcher(periods, days);
-    for (const btn of period.querySelectorAll('button'))
-      btn.onclick = () => {
-        if (days === +btn.dataset.switch) return;
-        days = +btn.dataset.switch;
+    for (const button of period.querySelectorAll('button'))
+      button.onclick = () => {
+        if (days === +button.dataset.switch) return;
+        days = +button.dataset.switch;
         load();
         period
           .querySelector('[aria-pressed="true"]')
           .focus({ preventScroll: true });
       };
-    body.innerHTML = '<p class="small">Lettura delle metriche…</p>';
-    let rows;
-    try {
+    body.innerHTML = `<div data-overview><p class="small">Lettura del canale…</p></div>${b ? '<section class="social-recent" tabindex="-1"><h3>Ultime pubblicazioni</h3><div data-recent></div></section>' : ''}`;
+    const overview = body.querySelector('[data-overview]');
+    const windowDays = days;
+    const read = (view, extra = {}) => {
       const query = new URLSearchParams({
-        days,
+        days: windowDays,
         brandId: b?.id || 'unassigned',
+        view,
+        ...extra,
       });
-      rows = await api(`/analytics/${encodeURIComponent(c.id)}?${query}`);
-    } catch (e) {
-      if (n === serial) showError(body, e, load);
-      return;
-    }
-    if (n !== serial || !body.isConnected) return;
-    const metrics = (Array.isArray(rows) ? rows : [])
-      .map((r) => socialMetric(r, c.providerIdentifier, days))
-      .filter(Boolean);
-    if (!metrics.length) {
-      body.innerHTML =
-        '<p>Nessuna metrica disponibile per il periodo. Il canale potrebbe non fornire questi dati.</p>' +
-        manage;
-      return;
-    }
-    const series = metrics.filter((m) => m.data.length > 1);
-    const snapshots = metrics.filter((m) => m.data.length === 1);
-    const singleValues = snapshots.length
-      ? `<h3>Rilevazioni singole</h3>
-        <div class="metric-grid">${snapshots
-          .map(
-            (m) =>
-              `<div class="metric-item">${socialValue(m)}<small>${socialDate(
-                m.data[0].date,
-              )}</small></div>`,
-          )
-          .join('')}</div>`
-      : '';
-    if (!series.length) {
-      body.innerHTML =
-        singleValues +
-        '<small>Il canale fornisce un solo valore per metrica. Il grafico richiede almeno due rilevazioni.</small>';
-      return;
-    }
-    body.innerHTML = `<div class="metric-grid">${series
-      .map(
-        (m) =>
-          `<button type="button" class="metric-item">${socialValue(
-            m,
-          )}</button>`,
-      )
-      .join('')}</div>
-      <div data-chart></div>${singleValues}`;
-    const buttons = [...body.querySelectorAll('button.metric-item')];
-    const plot = (i) => {
-      selectedMetric = series[i].original;
-      buttons.forEach((btn, j) =>
-        btn.setAttribute('aria-pressed', String(i === j)),
-      );
-      body.querySelector('[data-chart]').innerHTML = socialChart(series[i]);
+      return api(`/analytics/${encodeURIComponent(c.id)}?${query}`);
     };
-    buttons.forEach((btn, i) => (btn.onclick = () => plot(i)));
-    plot(
-      Math.max(
-        0,
-        series.findIndex((m) => m.original === selectedMetric),
-      ),
-    );
+    if (b) {
+      const shortcut = document.createElement('button');
+      shortcut.type = 'button';
+      shortcut.className = 'text-link social-jump';
+      shortcut.textContent = 'Vai alle ultime pubblicazioni ↓';
+      shortcut.onclick = () => {
+        const section = body.querySelector('.social-recent');
+        section.focus({ preventScroll: true });
+        section.scrollIntoView({ block: 'start' });
+      };
+      body.prepend(shortcut);
+      recentSocial(body.querySelector('[data-recent]'), read, c, b, windowDays);
+    }
+    async function summary() {
+      try {
+        const report = await read('overview');
+        if (overview.isConnected)
+          socialOverview(
+            overview,
+            report,
+            c.providerIdentifier,
+            windowDays,
+            selection,
+          );
+      } catch (error) {
+        showError(overview, error, summary);
+      }
+    }
+    summary();
   }
-  if (select) {
-    select.selectedIndex = Math.max(
-      0,
-      channels.findIndex((c) => !c.refreshNeeded && !c.disabled),
+  tabs.forEach(
+    (tab, i) =>
+      (tab.onclick = () => {
+        if (channel === channels[i]) return;
+        channel = channels[i];
+        selection = {};
+        load();
+      }),
+  );
+  load();
+}
+
+function recentSocial(box, read, channel, brand, days) {
+  let page = 1,
+    format = '',
+    age = 'now',
+    report;
+  const keys = [
+    'Views',
+    'Plays',
+    'Impressions',
+    'Reach',
+    'Likes',
+    'Reactions',
+    'Comments',
+    'Replies',
+    'Shares',
+    'Retweets',
+    'Saves',
+    'Clicks',
+  ];
+  const when = { now: 'Attuali', h24: 'Dopo 24 ore', h168: 'Dopo 7 giorni' };
+  const provider = channel.providerIdentifier;
+  const unavailable = {
+    pending: 'In attesa',
+    due: 'In raccolta',
+    missed: 'Rilevazione mancante',
+    unavailable: 'Dati non disponibili',
+  };
+  function values(post) {
+    if (age === 'now')
+      return { metrics: post.metrics, stamp: post.readAt, state: post.state };
+    const sample = post.history.find((s) => s.hours === Number(age.slice(1)));
+    const metrics = Object.entries(sample.counters || {})
+      .map(([label, total]) =>
+        socialMetric({ label, data: [{ total }] }, provider),
+      )
+      .filter(Boolean);
+    return { metrics, stamp: sample.observedAt, state: sample.state };
+  }
+  function publication(p, columns) {
+    const { metrics, stamp, state: status } = values(p);
+    const episode = state.contents?.find(
+      (x) => x.id === p.episodeId && x.data.brandId === brand.id,
     );
-    select.onchange = () => {
-      selectedMetric = undefined;
+    const series =
+      episode &&
+      state.series?.find(
+        (x) => x.id === episode.data.seriesId && x.data.brandId === brand.id,
+      );
+    const name = esc(
+      [series?.data.name, episode?.data.title].filter(Boolean).join(' · ') ||
+        p.title ||
+        p.format,
+    );
+    const link = episode
+      ? `<a class="text-link" href="#${esc(brand.id)}/contents/episode/${esc(episode.id)}/publications">${name}</a>`
+      : name;
+    const url = safeExternal(p.url);
+    const preview = safeExternal(p.preview, location.origin);
+    const kind = mediaKind({ path: p.preview });
+    const thumb =
+      preview && kind === 'image'
+        ? `<img loading="lazy" alt="" src="${preview}">`
+        : preview && kind === 'video'
+          ? `<video muted playsinline preload="metadata" aria-hidden="true" src="${preview}#t=0.1"></video>`
+          : platform(channel);
+    return `<article class="social-post">
+      <div class="social-post-main"><div class="social-thumb">${thumb}</div>
+        <div><strong>${link}</strong><small>${esc(p.format)} · ${planDate(p.publishedAt)}</small>
+        ${url ? `<a class="text-link" href="${url}" target="_blank" rel="noopener">Vedi post ↗</a>` : ''}</div></div>
+      ${
+        metrics.length
+          ? columns
+              .map((k) => {
+                const m = metrics.find((m) => m.label === k);
+                return `<div class="social-count"><small>${esc(m?.title || metricsLabels[k])}</small><strong>${m ? socialNumber(m.value, m.ratio, m.unit) : '—'}</strong></div>`;
+              })
+              .join('')
+          : `<small class="social-empty">${unavailable[status] || 'Dati non disponibili'}</small>`
+      }
+      ${
+        metrics.length
+          ? `<details class="social-values"><summary>Dettagli · ${planDate(stamp)}</summary>
+        <div>${metrics.map((m) => `<div class="section-top"><span>${esc(m.title)}</span><b>${socialNumber(m.value, m.ratio, m.unit)}</b></div>`).join('')}</div></details>`
+          : ''
+      }
+      </article>`;
+  }
+  function render() {
+    const rows = report.publications;
+    const columns = keys
+      .filter((k) =>
+        rows.some((p) => values(p).metrics.some((m) => m.label === k)),
+      )
+      .slice(0, 4);
+    const scope =
+      report.metricWindow === 'sincePublication'
+        ? 'Contatori dalla pubblicazione'
+        : 'Dati del social con finestra richiesta di 30 giorni';
+    box.innerHTML = `<p class="social-note">Uscite degli ultimi ${days} giorni in Brand Hub · ${scope}. ${age === 'now' ? 'I valori possono includere le attività di oggi.' : 'Prima lettura entro due ore dalla scadenza. Apri i dettagli per vedere l’orario effettivo.'}</p>
+      <div class="section-top social-filters">
+      <label>Formato <select>${['', ...report.formats].map((f) => `<option value="${esc(f)}" ${format === f ? 'selected' : ''}>${esc(f || 'Tutti')}</option>`).join('')}</select></label>
+      ${switcher(when, age)}
+      <button class="text-link" data-refresh>Aggiorna risultati</button></div>
+      <div class="social-posts" style="--counters:${columns.length || 1}">
+      ${rows.map((p) => publication(p, columns)).join('') || '<p class="small">Nessuna pubblicazione nel periodo per questo formato.</p>'}</div>
+      ${page > 1 || report.nextPage ? `<div class="section-top pager"><button class="btn secondary" data-prev ${page === 1 ? 'disabled' : ''}>Precedenti</button><small>Pagina ${page} · ${report.total} pubblicazioni</small><button class="btn secondary" data-next ${report.nextPage ? '' : 'disabled'}>Successive</button></div>` : ''}`;
+    box.querySelector('select').onchange = (e) => {
+      format = e.target.value;
+      page = 1;
       load();
     };
+    box.querySelector('[data-refresh]').onclick = load;
+    for (const button of box.querySelectorAll('[data-switch]'))
+      button.onclick = () => {
+        age = button.dataset.switch;
+        render();
+        box.querySelector('[aria-pressed=true]').focus({ preventScroll: true });
+      };
+    if (box.querySelector('[data-prev]')) {
+      box.querySelector('[data-prev]').onclick = () => {
+        page--;
+        load();
+      };
+      box.querySelector('[data-next]').onclick = () => {
+        page++;
+        load();
+      };
+    }
+  }
+  async function load() {
+    box.innerHTML = '<p class="small">Lettura dei risultati…</p>';
+    try {
+      report = await read('recent', { page, ...(format && { format }) });
+      if (!box.isConnected) return;
+      if (!report?.publications) {
+        box.textContent = 'Risultati non disponibili.';
+        return;
+      }
+      render();
+    } catch (error) {
+      showError(box, error, load);
+    }
   }
   load();
 }

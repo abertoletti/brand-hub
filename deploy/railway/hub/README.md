@@ -95,6 +95,26 @@ The [store skill](../../../skills/brand-hub/references/stores.md) covers the six
 A source refresh uses an optimistic document version and replaces complete batches.
 Brand purge removes derived snapshots. Removing a binding immediately hides its reports.
 
+## Social history
+
+Channel buttons select an account within the current brand. The dashboard and
+`brandAnalytics` share the [measurement model](../../../skills/brand-hub/references/publishing.md#measurement).
+The channel cache can last an hour. Each recent page reads up to five posts
+through the same service as the episode results. An edition supplies the format
+when linked. Otherwise the attachment type supplies a generic format.
+
+The Hub creates `brand_hub.social_samples` at startup. After 30 seconds and
+every 15 minutes it checks assigned, active channels for due readings. It records
+one audience count per UTC day where supported, plus the first available post
+counters in [24h, 26h) and [168h, 170h) after the saved publication time. It
+keeps actual timestamps and numeric counters only, scoped by workspace, brand,
+channel, post and slot. The unique key preserves the first reading across restarts.
+Samples older than 365 days and samples without a valid assignment, authorization
+or published post are removed on the next pass. Provider reads may consume
+quota. X analytics can incur charges, including automatic post checks. Set
+`DISABLE_X_ANALYTICS=true` to disable those calls. The disposable image suite
+runs the collector with a synthetic clock and no provider requests.
+
 ## Scope
 
 - Brand identity, colors, approved YouTube description and channel associations.

@@ -651,7 +651,7 @@ export class IntegrationService {
       }
     }
 
-    let cacheKey = `integration:${org.id}:${integration}:${days}`;
+    let cacheKey = `integration:v3:${org.id}:${integration}:${days}`;
     const provider = getIntegration.providerIdentifier;
     if (provider === 'tiktok-business' || provider === 'facebook') {
       cacheKey += `:daily:${new Date().toISOString().slice(0, 10)}`;
@@ -671,6 +671,10 @@ export class IntegrationService {
           getIntegration.token,
           days
         );
+        const observedAt = new Date().toISOString();
+        if (Array.isArray(loadAnalytics)) {
+          for (const metric of loadAnalytics) Object.assign(metric, { observedAt });
+        }
         await ioRedis.set(
           cacheKey,
           JSON.stringify(loadAnalytics),

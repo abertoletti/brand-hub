@@ -1,3 +1,4 @@
+import { metaProfile } from './meta-profile';
 import {
   AnalyticsData,
   AuthTokenDetails,
@@ -1272,7 +1273,7 @@ export class InstagramProvider
   ): Promise<AnalyticsData[]> {
     const [accessToken, userToken] = token.split('___');
     const until = dayjs().startOf('day').unix();
-    const since = dayjs().subtract(date, 'day').unix();
+    const since = dayjs().startOf('day').subtract(date, 'day').unix();
 
     const { data, ...all } = await (
       await fetch(
@@ -1299,7 +1300,7 @@ export class InstagramProvider
     );
 
     analytics.push(
-      ...data2.map((d: any) => ({
+      ...(data2 || []).filter((d: any) => Number.isFinite(d.total_value?.value)).map((d: any) => ({
         label: this.setTitle(d.name),
         percentageChange: 5,
         data: [
@@ -1311,6 +1312,9 @@ export class InstagramProvider
       }))
     );
 
+    analytics.push(...await metaProfile(
+      `https://${type}/${META_GRAPH_API_VERSION}/${id}`, accessToken, since, until, true
+    ));
     return analytics;
   }
 

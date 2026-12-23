@@ -234,7 +234,10 @@ test('overview reads only local sources. Opening a report keeps its brand, perio
   assert.equal(calls.length, 4);
   await go('[data-section="overview"]');
   await go('a[href="#analytics/social/one"]');
-  assert.deepEqual(calls.at(-1), ['a', { days: '30', brandId: 'one' }]);
+  assert.deepEqual(calls.at(-1), [
+    'a',
+    { days: '30', brandId: 'one', view: 'overview' },
+  ]);
   assert.equal($('.report-brand[open]').dataset.reportBrand, 'one');
   assert.equal(all('.social-chart rect').length, 2);
   assert.match($('.social-chart rect title').textContent, /01\/03\/2026 · 0/);
@@ -258,18 +261,28 @@ test('overview reads only local sources. Opening a report keeps its brand, perio
   await go('[data-section="social"]');
   assert.equal(calls.length, n + 1);
   assert.equal($('[data-switch="7"]').getAttribute('aria-pressed'), 'true');
-  const select = $('.social-report select');
-  select.selectedIndex = 1;
-  select.onchange();
+  assert.equal($('.social-tools select'), null);
+  assert.equal(
+    all('.report-brand[open] .social-channels button img').length,
+    2,
+  );
+  $('.social-channels [data-channel="1"]').click();
+  assert.equal($('.social-channels [aria-pressed=true] img').alt, 'YouTube');
   await settle();
   $('[data-switch="90"]').click();
   await settle();
-  assert.deepEqual(calls.at(-1), ['b', { days: '90', brandId: 'one' }]);
+  assert.deepEqual(calls.at(-1), [
+    'b',
+    { days: '90', brandId: 'one', view: 'overview' },
+  ]);
   assert.match($('.social-report').textContent, /Nessuna metrica/);
   assert.equal($('.social-chart'), null);
   await go('[data-section="overview"]');
   await go('a[href="#analytics/social/unassigned"]');
-  assert.deepEqual(calls.at(-1), ['d', { days: '30', brandId: 'unassigned' }]);
+  assert.deepEqual(calls.at(-1), [
+    'd',
+    { days: '30', brandId: 'unassigned', view: 'overview' },
+  ]);
 });
 
 test('old social links respect brand scope and reject unavailable brands without widening the filter', async (t) => {
@@ -812,4 +825,63 @@ test('agent keys use the server catalog, edit in place and never retain hidden g
   assert.equal($('#new-token').textContent, 'synthetic-only');
   modal.close();
   assert.ok(!w.document.body.textContent.includes('synthetic-only'));
+});
+
+test('Social keeps recent counters separate from closed days, even when a slower tab finishes', async (t) => {
+  let finish;
+  const { w, $, all, calls } = await workspace(
+    t,
+    '#analytics/social/one',
+    (id, q) => {
+      if (q.view === 'recent' && id === 'a')
+        return new Promise((resolve) => {
+          finish = resolve;
+        });
+      if (q.view === 'recent')
+        return {
+          formats: ['Short', 'Video'],
+          metricWindow: 'sincePublication',
+          publications: [
+            {
+              format: 'Short',
+              title: 'Episode <script>',
+              url: 'javascript:alert(1)',
+              publishedAt: '2026-03-02T10:00Z',
+              readAt: '2026-03-03T11:00Z',
+              state: 'available',
+              metrics: [
+                { label: 'Views', title: 'Visualizzazioni', value: 42 },
+              ],
+              history: [
+                {
+                  hours: 24,
+                  state: 'measured',
+                  observedAt: '2026-03-03T10:07Z',
+                  counters: { Views: 0 },
+                },
+                { hours: 168, state: 'pending' },
+              ],
+            },
+          ],
+        };
+      return [{ label: 'Views', data: [{ date: '2026-03-01', total: 0 }] }];
+    },
+  );
+  $('[data-channel="1"]').click();
+  await settle();
+  finish({ publications: [], formats: [] });
+  await settle();
+  assert.equal($('.social-count strong').textContent, '42');
+  assert.equal($('.social-post a'), null);
+  assert.equal($('.social-post script'), null);
+  assert.match($('[data-overview]').textContent, /01\/03\/2026/);
+  $('.social-filters [data-switch="h24"]').click();
+  assert.equal($('.social-count strong').textContent, '0');
+  $('.social-filters [data-switch="h168"]').click();
+  assert.match($('.social-post').textContent, /In attesa/);
+  const filter = $('.social-filters select');
+  filter.value = 'Short';
+  filter.dispatchEvent(new w.Event('change'));
+  assert.equal(calls.at(-1)[1].format, 'Short');
+  assert.equal(all('.social-tools select').length, 0);
 });

@@ -100,3 +100,41 @@ test('LinkedIn sends raw engagement ratios on both profiles and individual posts
   const post = await provider.postAnalytics('profile', 'fixture', 'id', 30);
   assert(!post.some((row) => row.label === 'Engagement'));
 });
+
+test('YouTube keeps daily views, ignores hidden subscriptions and uses full Pacific days', async (t) => {
+  const { YoutubeProvider } = require(social + 'youtube.provider');
+  const { google } = require('googleapis');
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-03-10T01:00Z') });
+  let query;
+  t.mock.method(google, 'youtubeAnalytics', () => ({ reports: {
+    query: async (params) => {
+      query = params;
+      return { data: { columnHeaders: [{name:'day'}, {name:'views'}],
+        rows: [['2026-03-02', 0], ['2026-03-03', null], ['2026-03-04', 9]] } };
+    },
+  }}));
+  t.mock.method(google, 'youtube', () => ({ channels: {
+    list: async () => ({ data: { items: [{statistics: { viewCount:'123', hiddenSubscriberCount:true, subscriberCount:'2' }}] }}),
+  }}));
+  const rows = await new YoutubeProvider().analytics('fixture','fixture',7);
+  assert.equal(query.startDate, '2026-03-02');
+  assert.equal(query.endDate, '2026-03-08');
+  assert.deepEqual(rows.map(r => [r.label, r.data.map(d => d.total)]), [
+    ['Views',['0','9']], ['Channel lifetime views',['123']],
+  ]);
+});
+
+test('Meta isolates optional visits and keeps a measured zero follower count', async (t) => {
+  const { InstagramProvider } = require(social + 'instagram.provider');
+  t.mock.method(globalThis, 'fetch', async (url) => ({
+    json: async () => url.includes('?fields=followers_count') ? { followers_count:0 } :
+      url.includes('metric=profile_views') ? {data:[{ total_value:{value:12} }]} :
+      url.includes('metric=page_views_total') ? {error:{}} : {data:[]},
+  }));
+  for (const provider of [new FacebookProvider(), new InstagramProvider()]) {
+    const rows = await provider.analytics('fixture','fixture',30);
+    assert.equal(rows.find(r => r.label === 'Followers').data[0].total, '0');
+    assert.equal(rows.find(r => r.label === 'Profile views')?.data[0].total,
+      provider.identifier === 'instagram' ? '12' : undefined);
+  }
+});

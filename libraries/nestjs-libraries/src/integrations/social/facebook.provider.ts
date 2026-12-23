@@ -1,3 +1,4 @@
+import { metaProfile } from './meta-profile';
 import {
   AnalyticsData,
   AuthTokenDetails,
@@ -1103,32 +1104,27 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
 
     // page_media_view returns paid/organic breakdowns as an object; sum them to
     // keep the single-total UI working.
-    const sumValue = (value: any): number => {
-      if (value && typeof value === 'object') {
-        return Object.values(value as Record<string, number>).reduce(
-          (sum: number, v: number) => sum + (Number(v) || 0),
-          0
-        );
-      }
-      return Number(value) || 0;
-    };
-
-    return (
-      data?.map((d: any) => ({
-        label:
-          d.name === 'page_total_media_view_unique'
-            ? 'Page Impressions'
-            : d.name === 'page_post_engagements'
-            ? 'Posts Engagement'
-            : d.name === 'page_daily_follows'
-            ? 'Page followers'
-            : 'Media views',
-        data: d?.values?.map((v: any) => ({
-          total: sumValue(v.value),
-          date: dayjs(v.end_time).format('YYYY-MM-DD'),
-        })),
-      })) || []
+    const profile = await metaProfile(
+      `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${id}`, accessToken, since, until
     );
+    const labels: Record<string, string> = {
+      page_total_media_view_unique: 'Page Impressions',
+      page_post_engagements: 'Posts Engagement',
+      page_daily_follows: 'Page followers',
+      page_media_view: 'Media views',
+    };
+    return profile.concat((data || []).map((d: any) => ({
+      label: labels[d.name] || d.name,
+      data: (d.values || []).flatMap((v: any) => {
+        const parts = v.value && typeof v.value === 'object'
+          ? Object.values<number>(v.value) : [v.value];
+        if (!parts.length || !parts.every(Number.isFinite) || !v.end_time) return [];
+        return [{
+          total: parts.reduce((sum, n) => sum + n, 0),
+          date: v.end_time.slice(0, 10),
+        }];
+      }),
+    })));
   }
 
   async postAnalytics(
