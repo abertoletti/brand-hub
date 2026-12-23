@@ -122,6 +122,13 @@ function mediaLibrary() {
               page === data.pages ? 'disabled' : ''
             }>Successiva</button></div>`
           : '');
+      loadFrames(files);
+      for (const menu of files.querySelectorAll('.file-menu'))
+        menu.onkeydown = (e) => {
+          if (e.key !== 'Escape' || !menu.open) return;
+          menu.open = false;
+          menu.querySelector('summary').focus();
+        };
       bind('previous-page', () => {
         page--;
         return refresh();
@@ -191,13 +198,55 @@ function fileCard(m, manage = false) {
         : kind === 'unknown'
           ? `<a href="${url}" target="_blank" rel="noopener">Tipo di file da verificare</a>`
           : kind === 'video'
-          ? `<video controls preload="metadata" playsinline class="preview" src="${url}"></video>`
+          ? `<video controls preload="none" playsinline class="preview" aria-label="${esc(m.originalName || m.name)}" data-frame="${url}" data-poster="${safeExternal(m.thumbnail, location.origin)}"></video>`
           : `<a href="${url}" target="_blank" rel="noopener"><img loading="lazy" class="preview" src="${url}" alt="${esc(
               m.alt || m.originalName,
             )}"></a>`;
   return `<article class="card file-card">${preview}${brandLabel(
     b,
   )}<strong>${esc(m.originalName || m.name)}</strong>${mediaEpisodeLinks(m)}${manage ? fileActions(m, b) : ''}</article>`;
+}
+// Load one frame only when the card is near the screen. A saved thumbnail avoids
+// opening the video. Otherwise the browser reads its metadata and first frame.
+function loadFrames(container) {
+  function start(video) {
+    const { frame, poster } = video.dataset;
+    const metadata = () => {
+      video.removeAttribute('poster');
+      video.preload = 'metadata';
+      video.src = frame + '#t=0.1';
+    };
+    video.onerror = () => {
+      const link = document.createElement('a');
+      link.href = frame;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.className = 'preview no-frame';
+      link.textContent = 'Anteprima non disponibile. Apri il file';
+      video.replaceWith(link);
+    };
+    if (!poster) return metadata();
+    const image = new Image();
+    image.onerror = metadata;
+    image.onload = () => {
+      video.poster = poster;
+      video.src = frame;
+    };
+    image.src = poster;
+  }
+  const videos = container.querySelectorAll('video[data-frame]');
+  if (!window.IntersectionObserver) return videos.forEach(start);
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const { isIntersecting, target } of entries) {
+        if (!isIntersecting) continue;
+        observer.unobserve(target);
+        start(target);
+      }
+    },
+    { rootMargin: '200px' },
+  );
+  videos.forEach((video) => observer.observe(video));
 }
 function fileActions(m, b) {
   return `${
@@ -208,7 +257,7 @@ function fileActions(m, b) {
         : `<button class="text-link" data-assign-file="${esc(
             m.id,
           )}">Assegna al brand</button>`
-  }${m.brandArchived ? '' : `<button class="text-link delete" data-delete-file="${esc(m.id)}">Elimina</button>`}`;
+  }${m.brandArchived ? '' : `<details class="file-menu"><summary aria-label="Altre azioni per ${esc(m.originalName || m.name)}">${uiIcon('more')}</summary><button class="text-link delete" data-delete-file="${esc(m.id)}">Elimina</button></details>`}`;
 }
 function assignFile(brandId, mediaId) {
   return api('/library/assign', {

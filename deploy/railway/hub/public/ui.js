@@ -26,6 +26,7 @@ const uiPaths = {
   channel:
     '<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 22h8m-4-4v4"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/>',
+  more: '<path stroke-width="3" d="M5 12h.01M12 12h.01M19 12h.01"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
 };
 function uiIcon(name) {

@@ -201,10 +201,10 @@ function channelStatus(c) {
     : 'Collegato';
 }
 
-async function updateBrand(data) {
-  return api('/brands/' + brand.id, {
+async function updateBrand(data, b = brand) {
+  return api('/brands/' + b.id, {
     method: 'PUT',
-    body: JSON.stringify({ version: brand.version, data }),
+    body: JSON.stringify({ version: b.version, data }),
   });
 }
 function assets() {
@@ -290,18 +290,18 @@ function assets() {
       })
   );
 }
-function manageAssociations() {
+function manageAssociations(b) {
   dialog(
-    'Associazioni di ' + esc(brand.data.name),
+    'Associazioni di ' + esc(b.data.name),
     `<p>Seleziona gli account di questo brand. Togliere una selezione rimuove solo l’associazione al brand: l’account resta collegato al workspace.</p><form id="channels-form">${
       state.channels
         .map((c) => {
           const other = state.brands.find(
-            (b) => b.id !== brand.id && b.data.channelIds.includes(c.id)
+            (x) => x.id !== b.id && x.data.channelIds.includes(c.id)
           );
           return `<label class="check"><input type="checkbox" name="channel" value="${esc(
             c.id
-          )}" ${brand.data.channelIds.includes(c.id) ? 'checked' : ''} ${
+          )}" ${b.data.channelIds.includes(c.id) ? 'checked' : ''} ${
             other ? 'disabled' : ''
           }><span>${esc(c.customName || c.name)}<br><small class="muted">${esc(
             names[c.providerIdentifier] || c.providerIdentifier
@@ -317,9 +317,9 @@ function manageAssociations() {
     e.preventDefault();
     try {
       await updateBrand({
-        ...brand.data,
+        ...b.data,
         channelIds: new FormData(e.target).getAll('channel'),
-      });
+      }, b);
       $('#dialog').close();
       await load();
       toast('Associazioni aggiornate.');

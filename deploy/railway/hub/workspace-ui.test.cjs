@@ -1603,3 +1603,514 @@ test('A stalled read is aborted and offers a retry without timing out writes', a
   assert.equal($('[data-skeleton]'), null);
   assert($('[data-stat=activeUsers]'));
 });
+
+const episodePlan = {
+  series: [
+    { id: 'series', version: 1, data: { name: 'Brina', brandId: 'one' } },
+  ],
+  contents: [
+    {
+      id: 'episode-one',
+      version: 4,
+      data: {
+        brandId: 'one',
+        title: 'Episodio 12 · Neve <b>',
+        seriesId: 'series',
+        approved: true,
+        position: 1,
+      },
+    },
+    {
+      id: 'episode-two',
+      version: 2,
+      data: {
+        brandId: 'one',
+        title: 'Episodio 12 · Neve <b>',
+        seriesId: 'series',
+        position: 2,
+      },
+    },
+  ],
+  editions: [
+    ['reel', 'episode-one', 'a', 'tiktok-business', 'Video'],
+    ['short', 'episode-one', 'b', 'youtube', 'Short'],
+    ['short-two', 'episode-two', 'b', 'youtube', 'Short'],
+  ].map(([id, episodeId, channelId, provider, format]) => ({
+    id,
+    version: 2,
+    data: {
+      brandId: 'one',
+      episodeId,
+      channelId,
+      provider,
+      format,
+      account: 'Account ' + channelId,
+      mediaIds: ['clip'],
+    },
+  })),
+  linkedPosts: [
+    {
+      brandId: 'one',
+      episodeId: 'episode-one',
+      editionId: 'short',
+      channelId: 'b',
+      postId: 'live',
+      state: 'PUBLISHED',
+      version: 2,
+      publishDate: '2026-03-08T10:00:00Z',
+    },
+  ],
+};
+const episodeRow = (postId, extra) => ({
+  postId,
+  provider: 'youtube',
+  account: 'B',
+  format: 'Short',
+  publishedAt: '2026-03-08T10:00:00Z',
+  occurrence: 1,
+  occurrences: 1,
+  metricWindow: 'sincePublication',
+  observedAt: '2026-03-09T10:10:00Z',
+  ...extra,
+});
+const count = (original, title, value) => ({ original, title, value });
+const episodeReport = (publications, extra) => ({
+  window: '24h',
+  readAt: '2026-03-08T20:00:00Z',
+  nextPage: null,
+  total: publications.length,
+  comparable: [],
+  unpublished: [],
+  publications,
+  ...extra,
+});
+
+test('episode results open on saved 24h samples and keep zero, missing and foreign measures apart', async (t) => {
+  const { $, all, calls } = await workspace(
+    t,
+    '#contents/episode/episode-one/publications',
+    () =>
+      episodeReport(
+        [
+          episodeRow('zero', {
+            state: 'measured',
+            views: count('Views', 'Visualizzazioni', 0),
+            likes: null,
+            metrics: [],
+          }),
+          episodeRow('wait', { state: 'pending' }),
+          episodeRow('other', {
+            state: 'measured',
+            views: null,
+            likes: null,
+            metrics: [
+              count('Impressions', 'Impressioni', 900),
+              count('Reactions', 'Reazioni', 12),
+            ],
+          }),
+          episodeRow('top', {
+            state: 'measured',
+            views: count('Views', 'Visualizzazioni', 1280),
+            likes: count('Likes', 'Mi piace', 72),
+            metrics: [],
+            occurrence: 2,
+            occurrences: 2,
+            republication: true,
+          }),
+        ],
+        {
+          unpublished: [
+            {
+              state: 'notPublished',
+              provider: 'tiktok-business',
+              format: 'Video',
+            },
+          ],
+        },
+      ),
+    false,
+    episodePlan,
+  );
+  assert.deepEqual(calls, [
+    [
+      'results',
+      {
+        brandId: 'one',
+        episodeVersion: '4',
+        window: '24h',
+        page: '1',
+      },
+    ],
+  ]);
+  const rows = all('.plan-results-table tbody tr');
+  const cells = (i) =>
+    [...rows[i].querySelectorAll('td')].map((c) => c.textContent);
+  assert.match(rows[0].textContent, /Ripubblicazione · uscita 2 di 2/);
+  assert.deepEqual(cells(0), [Number(1280).toLocaleString('it-IT'), '72']);
+  assert.deepEqual(cells(1), ['0', '—']);
+  // The device clock is far from March. The age follows the server's reading.
+  assert.deepEqual(cells(2), ['In attesa · uscito da 10 ore']);
+  assert.deepEqual(cells(3), ['—', '—']);
+  assert.match(
+    rows[3].querySelector('th').textContent,
+    /Impressioni 900 · Reazioni 12/,
+  );
+  assert.deepEqual(cells(4), ['Non pubblicato']);
+  assert($('.plan-event [data-plan]'), 'history keeps its actions');
+});
+
+test('episode results discard a late window and offer to reload a stale episode', async (t) => {
+  let slow;
+  const { w, $, calls } = await workspace(
+    t,
+    '#contents/episode/episode-one/publications',
+    (_, { window }) => {
+      const report = episodeReport([
+        episodeRow('p', {
+          state: 'measured',
+          views: count('Views', 'Visualizzazioni', window === '7d' ? 7 : 24),
+          likes: null,
+          metrics: [],
+        }),
+      ]);
+      return window === '7d'
+        ? new Promise((resolve) => (slow = () => resolve(report)))
+        : report;
+    },
+    false,
+    episodePlan,
+  );
+  const tab = (key) => $(`#episode-results [data-switch="${key}"]`);
+  tab('7d').click();
+  await settle();
+  tab('24h').click();
+  await settle();
+  slow();
+  await settle();
+  assert.equal($('.plan-results-table td').textContent, '24');
+  assert.equal(tab('24h').getAttribute('aria-pressed'), 'true');
+  const answer = w.fetch;
+  w.fetch = async (path, opts) =>
+    path.includes('/results')
+      ? {
+          ok: false,
+          status: 409,
+          json: () => ({ error: 'Episodio cambiato.' }),
+        }
+      : answer(path, opts);
+  tab('now').click();
+  await settle();
+  assert.match($('#episode-results .problem').textContent, /Episodio cambiato/);
+  w.fetch = answer;
+  $('#episode-results .problem button').click();
+  await settle();
+  await settle();
+  assert.equal(calls.at(-1)[1].window, 'now');
+  assert($('.plan-results-table'));
+});
+
+test('episode lists lead with title, date and written status. The stable number stays in the details', async (t) => {
+  const { $, all } = await workspace(
+    t,
+    '#contents/episodes',
+    () => [],
+    false,
+    episodePlan,
+  );
+  const [first, second] = all('.plan-line');
+  assert.match(
+    first.querySelector('.plan-grow').textContent.trim(),
+    /^Episodio 12 · Neve <b>\s+Ultima uscita 8 mar 2026/,
+  );
+  assert.equal(first.querySelector('.plan-state').textContent, 'Pubblicato');
+  assert.match(second.textContent, /Nessuna uscita in calendario/);
+  assert.equal(second.querySelector('.plan-state').textContent, 'Bozza');
+  assert.match(
+    $('.plan-dots a').getAttribute('aria-label'),
+    /^Episodio 12 · Neve <b> · Pubblicato · Ultima uscita/,
+  );
+  const detail = await workspace(
+    t,
+    '#contents/episode/episode-two/idea',
+    () => [],
+    false,
+    episodePlan,
+  );
+  assert.equal(
+    detail.$('.plan-head').firstElementChild.textContent,
+    'Episodio 12 · Neve <b>',
+  );
+  assert.match(
+    detail.$('.plan-head details').textContent,
+    /Numero stabile nella rubrica · 2.*episode-two/,
+  );
+});
+
+test('Media groups links by episode ID, isolates Elimina and loads one private video frame', async (t) => {
+  const file = {
+    id: 'clip',
+    originalName: 'clip.mp4',
+    path: '/uploads/clip.mp4',
+    brandId: 'one',
+    version: 1,
+  };
+  const { w, $, all } = await workspace(
+    t,
+    '#media',
+    () => ({ results: [file], pages: 1 }),
+    false,
+    episodePlan,
+  );
+  await settle();
+  const groups = all('.file-episode');
+  assert.equal(groups.length, 2, 'same title, two episodes');
+  assert.deepEqual(
+    groups.map((g) => g.querySelectorAll('.inline a').length),
+    [2, 1],
+  );
+  assert.match(
+    groups[0].querySelectorAll('.inline a')[1].getAttribute('aria-label'),
+    /^YouTube · Short · Account b · Episodio 12/,
+  );
+  assert(
+    [...groups[1].querySelectorAll('a')].every((a) =>
+      a.hash.includes('/episode/episode-two/'),
+    ),
+  );
+  const menu = $('.file-menu');
+  assert.equal(menu.open, false);
+  assert(menu.contains($('[data-delete-file]')));
+  assert(!menu.contains($('[data-unassign-file]')));
+  assert.match(
+    menu.querySelector('summary').getAttribute('aria-label'),
+    /clip\.mp4/,
+  );
+  menu.open = true;
+  w.document.body.click();
+  assert.equal(menu.open, false);
+  const video = $('.file-card video');
+  assert.equal(video.preload, 'metadata');
+  assert.equal(video.autoplay, false);
+  assert.equal(video.src, 'https://hub.example.org/uploads/clip.mp4#t=0.1');
+  video.dispatchEvent(new w.Event('error'));
+  assert.match($('.no-frame').textContent, /Anteprima non disponibile/);
+  assert.equal(
+    $('.no-frame').getAttribute('href'),
+    'https://hub.example.org/uploads/clip.mp4',
+  );
+});
+
+test('video frames wait until the card is visible and prefer the saved thumbnail', async (t) => {
+  const { w } = await workspace(
+    t,
+    '#media',
+    () => ({ results: [], pages: 1 }),
+    false,
+    { editions: [] },
+  );
+  let notify;
+  w.IntersectionObserver = class {
+    constructor(fn) {
+      notify = fn;
+    }
+    observe() {}
+    unobserve() {}
+  };
+  const images = [];
+  w.Image = class {
+    constructor() {
+      images.push(this);
+    }
+  };
+  const box = w.document.createElement('div');
+  box.innerHTML = ['/thumb.jpg', '/broken.jpg']
+    .map((thumbnail, i) =>
+      w.fileCard({ id: String(i), path: '/v.mp4', thumbnail }),
+    )
+    .join('');
+  w.loadFrames(box);
+  const [first, second] = box.querySelectorAll('video');
+  assert.equal(first.getAttribute('src'), null);
+  assert.equal(first.preload, 'none');
+  notify([{ isIntersecting: false, target: first }]);
+  assert.equal(images.length, 0);
+  notify([first, second].map((target) => ({ isIntersecting: true, target })));
+  images[0].onload();
+  assert.equal(first.poster, 'https://hub.example.org/thumb.jpg');
+  assert.equal(first.preload, 'none');
+  images[1].onerror();
+  assert.equal(second.getAttribute('poster'), null);
+  assert.equal(second.preload, 'metadata');
+});
+
+test('Features keeps the open event across platforms, explains a gap and never mixes brands', async (t) => {
+  let slow;
+  const { $, all, calls } = await workspace(
+    t,
+    '#analytics/features/one',
+    (name, input) => {
+      if (name === 'brandAnalyticsStatus') return productSite;
+      const report = sampleProduct(input);
+      if (input.eventName && input.platform === 'android')
+        return {
+          ...report,
+          totals: { current: null, previous: null },
+          rows: [],
+        };
+      if (input.eventName && input.platform === 'web')
+        return new Promise((resolve) => (slow = () => resolve(report)));
+      if (input.eventName && input.platform === 'all')
+        report.rows = report.rows.filter((r) => r.keys.platform !== 'web');
+      return report;
+    },
+  );
+  const find = (sel) =>
+    $('[data-report-brand=one] [data-area=features] ' + sel);
+  find('[data-event]').click();
+  await settle();
+  assert.match(
+    find('[data-drill]').textContent,
+    /Nessuna misurazione dell’evento su Web/,
+  );
+  assert.match(
+    find('[data-drill]').textContent,
+    /Utenti distinti.*Eventi.*Quota sugli attivi/s,
+  );
+  find('[data-platform=android]').click();
+  await settle();
+  await settle();
+  assert.equal(calls.at(-1)[1].eventName, 'test_action');
+  assert.equal(calls.at(-1)[1].platform, 'android');
+  assert.match(
+    find('[data-drill]').textContent,
+    /Nessuna misurazione di «test action» su Android.*Non equivale a zero/,
+  );
+  assert.equal(find('[data-drill] .metric-item'), null);
+  find('[data-platform=web]').click();
+  await settle();
+  find('[data-platform=ios]').click();
+  await settle();
+  await settle();
+  slow();
+  await settle();
+  assert.equal(calls.at(-1)[1].platform, 'ios');
+  assert.doesNotMatch(
+    find('[data-drill]').textContent,
+    /Dati per piattaforma.*Web/s,
+  );
+  assert.equal(find('[data-event]').getAttribute('aria-pressed'), 'true');
+  const before = calls.length;
+  $('[data-report-brand=two] summary').click();
+  await new Promise((r) => setTimeout(r, 15));
+  await settle();
+  assert(
+    calls.slice(before).every(([, q]) => q.brandId === 'two' && !q.eventName),
+  );
+  find('[data-close-event]').click();
+  assert.equal(find('[data-drill]').textContent, '');
+  find('[data-platform=all]').click();
+  await settle();
+  await settle();
+  assert.equal(calls.at(-1)[1].eventName, undefined);
+});
+
+test('Social shows the covered dates beside each value and explains the source in the info', async (t) => {
+  const { $, all } = await workspace(t, '#analytics/social/one', (_, q) =>
+    q.view === 'recent'
+      ? {
+          formats: ['Video'],
+          metricWindow: 'sincePublication',
+          publications: [
+            {
+              postId: 'p',
+              format: 'Video',
+              publishedAt: '2026-03-08T10:00:00Z',
+              readAt: '2026-03-08T12:00:00Z',
+              state: 'available',
+              metrics: [],
+              history: [{ hours: 24, state: 'pending' }],
+            },
+          ],
+        }
+      : [
+          {
+            label: 'Views',
+            observedAt: '2026-03-08T09:00:00Z',
+            data: [
+              { date: '2026-03-01', total: 400 },
+              { date: '2026-03-07', total: 420 },
+            ],
+          },
+        ],
+  );
+  const tile = $('[data-group=visibility] .stat-tile');
+  assert.match(
+    tile.querySelector('.metric-item small').textContent,
+    /^01.07 mar 2026 · 2 giorni su 30$/,
+  );
+  const info = tile.querySelector('.info-trigger');
+  assert.equal(info.closest('.metric-item'), null);
+  assert.match(
+    tile.querySelector('.info-pop').textContent,
+    /Somma dei valori giornalieri.*Letto il/s,
+  );
+  assert.match(
+    $('.social-recent .social-note').textContent,
+    /Dall’uscita a oggi · dato cumulativo/,
+  );
+  all('.social-recent [data-switch]')
+    .find((b) => b.dataset.switch === 'h24')
+    .click();
+  assert.match(
+    $('.social-recent .social-note').textContent,
+    /Rilevazione a 24 ore dall’uscita/,
+  );
+});
+
+test('the calendar offers a channel only for one selected brand without channels', async (t) => {
+  const fixtures = {
+    brands: [
+      ...state.brands,
+      { id: 'new', version: 1, data: { name: 'Nuovo', channelIds: [] } },
+    ],
+  };
+  const open = async (admin) => {
+    const app = await workspace(
+      t,
+      '#calendar',
+      () => ({ results: [], more: false }),
+      admin,
+      fixtures,
+    );
+    return {
+      ...app,
+      async select(ids) {
+        app.w.setSelection(ids);
+        app.w.render();
+        await settle();
+      },
+    };
+  };
+  const { $, select } = await open(true);
+  assert($('#open-editor'), 'all brands');
+  assert.equal($('#connect-channel'), null);
+  await select(['one', 'new']);
+  assert($('#open-editor'));
+  await select(['one']);
+  assert($('#open-editor'));
+  await select(['new']);
+  assert.equal($('#open-editor'), null);
+  const modal = $('#dialog');
+  modal.showModal = () => modal.setAttribute('open', '');
+  $('#connect-channel').click();
+  await settle();
+  assert($('#dialog a[href="/launches?connect=1"]'));
+  $('#associate-existing').click();
+  await settle();
+  assert.match($('#dialog').textContent, /Associazioni di Nuovo/);
+  const limited = await open(false);
+  await limited.select(['new']);
+  assert.equal(limited.$('#connect-channel'), null);
+  assert.equal(limited.$('#open-editor'), null);
+  assert.match(limited.$('#posts').textContent, /chi amministra il workspace/);
+});
