@@ -1,23 +1,38 @@
 # Mac mini deployment
 
-The production Compose project uses the colima-brand-hub context and the two files in deploy/railway. The Mac mini stores its environment separately in ~/Services/brand-hub. Preserve JWT_SECRET, the existing service names, volumes and provider configuration.
-
-Build an ARM64 production image from a clean Git snapshot. Record the full revision as an image label. Use a short SHA tag for the existing Compose wrapper.
+Run one command on the build Mac after the owner has authorized the production release. Use a clean, full Git checkout at the current `origin/main`. Merging a pull request runs CI only.
 
 ```sh
-revision=$(git rev-parse HEAD)
-image=brand-hub-app:$(git rev-parse --short=8 HEAD)
-git archive "$revision" | docker build --label "org.opencontainers.image.revision=$revision" -t "$image" -
-./deploy/mac-mini/test-image.sh "$image"
+./deploy/mac-mini/deploy.py --deploy
 ```
 
-The check requires postgres:17-alpine already present in the selected context. It creates a private network and disposable containers, exercises real PostgreSQL, the compiled MCP transport, CLI, cross-brand permissions and media upload, then removes the fixtures. Expected negative tests generate permission and version errors. The test substitutes social providers and the final post creation step.
+For a read-only live check use `./deploy/mac-mini/deploy.py --check`. It exits with 0 for a healthy, synchronized release, 3 for pending skill updates or 1 on failure. For a local rehearsal of the build and image tests use `./deploy/mac-mini/deploy.py --build-only` from any clean commit. This mode discards the image and does not connect to the Mac mini.
 
-Transfer the tested image with docker save and docker load. Compare the image ID and revision label. Back up PostgreSQL and uploads before switching. Update only BRAND_HUB_APP_IMAGE in the host environment and run `./bh up -d --no-deps --no-build --pull never app`. Verify PM2, service health, authenticated tool discovery, the login redirect, OAuth metadata and downloads. To roll back, restore the previous image setting and run the same app-only command. The new agent key table is additive in brand_hub. Do not restore a database dump over newer user data during an image rollback.
+## Prerequisites
+
+- The Apple Silicon build Mac needs Git, Python 3.9+, Docker, Colima, gzip and the existing noninteractive SSH alias `mac-mini`. The temporary VM uses 4 CPUs, 9 GiB RAM and 42 GiB disk.
+- The Mac mini has the Compose wrapper `~/Services/brand-hub/bh`, host-managed Compose files and private `.env`, the Docker context `colima-brand-hub`, `/usr/bin/python3`, Node, and the installed CLI in `~/.local/bin/brandhub`. The existing `~/GrowthAnalyst/bin/brandhub` launcher provides authenticated read-only probes using its dedicated agent key. No credentials travel through the build Mac.
+- This upgrades an existing healthy installation. Keep the public HTTPS address reachable from the Mac mini. Review database changes for compatibility with the previous app and apply any required host configuration before deploying. The script changes only `BRAND_HUB_APP_IMAGE` in the host environment.
+
+## Release sequence
+
+1. Check the Git revision, live image, services, client downloads and installed bot skills. Releasing the active revision again verifies it and retries synchronization and retention without restarting the app.
+2. Build an ARM64 image labeled with the full commit from `git archive` in a temporary Colima profile. Run `test-image.sh` against that image and a disposable PostgreSQL instance. The build profile is removed on exit.
+3. Lock the release on the Mac mini. Confirm the original app is still running, stream the tested image through SSH and verify its image ID, platform and revision. Back up the environment, Compose files, installed CLI, database and uploads under `~/Services/brand-hub/backups/pre-deploy-*`. Decode the dump with `pg_restore`, read the uploads archive and verify checksums before switching.
+4. Recheck `origin/main`. Atomically replace the image tag and run `./bh up -d --no-deps --no-build --pull never app`. Confirm that PostgreSQL, Redis, Temporal and persistent mounts are unchanged. Check all three PM2 processes, local and public endpoints, login redirects, OAuth metadata, authenticated MCP discovery and the published downloads. Install only the CLI verified against Git.
+5. Synchronize skills on both Macs. Only after an explicit success response from the build Mac and a final live check does the Mac mini commit the release. Image cleanup runs last.
+
+## Automatic rollback and recovery
+
+Before the switch, an error leaves the application in place. During the switch, failed startup, live checks, download verification, skill synchronization or a lost controller before confirmation trigger rollback on the Mac mini. The host reselects the previous image, restores the previous CLI if needed and checks the old app. It records the result in `release.json` in the backup directory. A rolled-back deployment exits unsuccessfully even when recovery succeeds.
+
+The rollback covers the application and CLI. It never restores PostgreSQL or uploads automatically, since that could erase newer writes. A rollback that cannot be verified requires operator attention. Keep the private backup and inspect the service before another attempt. If the SSH connection was lost, check `release.json` and run `--check` after reconnecting. Use the synchronization command below for any client left offline. A retention failure after confirmation leaves the verified app running. Repeat the deploy command on the same revision to finish cleanup.
+
+Run the synthetic suite with `python3 -B -m unittest discover -s deploy/mac-mini -p 'test_*.py'`. The tests use isolated bot directories, a simulated Mac mini, synthetic credentials and disposable service fixtures.
 
 ## Finish a deploy or rollback
 
-After the live checks pass, run this single command from the build Mac's full Git checkout. Use the running tag first and the tag that was running before the switch second. Reverse them after a rollback. Use the current release tooling even when restoring an older image.
+The deploy command invokes this step automatically. For a recovery retry, use the running tag first and the desired retained tag second from the build Mac.
 
 ```sh
 ./deploy/mac-mini/finish-deploy.py "$image" "$previous"
