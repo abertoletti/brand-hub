@@ -252,7 +252,7 @@ function socialPanel(el, { b, channels }) {
   }
   let channel =
       channels.find((c) => !c.refreshNeeded && !c.disabled) || channels[0],
-    days = 30,
+    days = el.initialDays === 7 ? 7 : 30,
     selection = {};
   el.innerHTML = `<div class="section-top social-tools">
     <div role="group" aria-label="Canale" class="social-channels">${channels

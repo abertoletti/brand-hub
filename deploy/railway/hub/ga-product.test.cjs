@@ -245,3 +245,46 @@ test('Realtime is stream-scoped and isolates missing sections, with explicit web
     ),
   );
 });
+
+test('Rank and filter the full event list before slicing the requested page', async () => {
+  const auth = {
+    request: async ({ data: q }) => {
+      const dims = q.dimensions || [];
+      const rows = Array.from({ length: dims.length ? 103 : 1 }, (_, i) => ({
+        dimensionValues: dims.map((d) => ({
+          value:
+            d.name === 'platform'
+              ? 'web'
+              : i === 0
+                ? 'session_start'
+                : 'step_' + i,
+        })),
+        metricValues: q.metrics.map((m) => ({
+          value: String(m.name === 'eventCount' ? i : 103 - i),
+        })),
+      }));
+      return { data: { rows, rowCount: rows.length } };
+    },
+  };
+  const params = {
+    group: 'features',
+    rankBy: 'eventCount',
+    eventKind: 'actions',
+    compare: false,
+  };
+  const result = await productReport(auth, site, params, now);
+  assert.equal(result.rowCount, 102);
+  assert.equal(result.rows[0].keys.eventName, 'step_102');
+  assert.equal(result.rows[0].automatic, false);
+  assert.equal(result.nextOffset, 100);
+  const end = await productReport(auth, site, { ...params, offset: 100 }, now);
+  assert.deepEqual(
+    end.rows.map((r) => r.keys.eventName),
+    ['step_2', 'step_1'],
+  );
+  assert.equal(end.breakdown.length, 2);
+  assert.equal(end.nextOffset, null);
+  await assert.rejects(
+    productReport(auth, site, { ...params, group: 'usage' }, now),
+  );
+});

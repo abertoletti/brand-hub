@@ -237,7 +237,7 @@ function webFilters() {
       <label>Paese · 3 lettere<input name="country" pattern="[a-zA-Z]{3}" maxlength="3" placeholder="Es. ITA"></label>
       <label>Dispositivo<select name="device">${webOptions({ '': 'Tutti', MOBILE: 'Mobile', DESKTOP: 'Computer', TABLET: 'Tablet' })}</select></label>
       ${match('query')}${match('page')}
-      <div class="web-actions"><button class="btn" type="submit">Applica filtri</button><button class="text-link" type="reset">Azzera</button></div>
+      <div class="web-actions"><button class="btn" type="submit">Applica filtri</button><button class="text-link" type="button" data-reset-advanced>Azzera filtri</button></div>
     </div>
     <div data-summary aria-live="polite"></div>
     <section class="web-detail">
@@ -359,10 +359,19 @@ async function webAnalytics(el, brandId, page = 'search') {
       form.requestSubmit();
     };
   form.elements.sort.onchange = () => form.requestSubmit();
-  find('[data-clear-search]').onclick = () => {
-    resetAdvanced();
-    form.requestSubmit();
-  };
+  find('[data-reset-advanced]').onclick = find('[data-clear-search]').onclick =
+    () => {
+      resetAdvanced();
+      form.requestSubmit();
+    };
+  form.addEventListener(
+    'invalid',
+    (e) => {
+      if (advanced.contains(e.target) && advanced.hidden)
+        find('[data-more]').click();
+    },
+    true,
+  );
   form.onsubmit = (e) => {
     e.preventDefault();
     if (quick.value.trim()) {
@@ -433,7 +442,9 @@ async function webAnalytics(el, brandId, page = 'search') {
       activeGroup,
     );
     quick.placeholder =
-      activeGroup === 'page' ? 'Cerca una pagina…' : 'Cerca una ricerca…';
+      activeGroup === 'page'
+        ? 'Cerca una pagina…'
+        : 'Cerca una parola o una frase…';
     find('.web-detail').hidden = !!d.saved;
     insights.dataset.startDate = d.dates.current.startDate;
     insights.dataset.endDate = d.dates.current.endDate;
@@ -545,5 +556,6 @@ async function webAnalytics(el, brandId, page = 'search') {
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
       };
   }
-  await run({});
+  if (el.initialDays) controls.active(el.initialDays);
+  await run(el.initialDays ? { days: el.initialDays } : {});
 }

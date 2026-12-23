@@ -94,7 +94,7 @@ Growth Analyst connects to the same MCP endpoint as every other client. Check th
 | Connect a GA4 stream or disconnect locally | `brandAnalyticsConnect` | `ga4 connect STREAM_ID --brand ID --brand-version B --version V` or `ga4 disconnect --brand ID --brand-version B --version V --confirm` |
 | Select verified apps (Google connection manager) | `brandAnalyticsConnect` with the full replacement appStreamIds | `ga4 connect WEB_STREAM_ID --brand ID --brand-version B --version V --apps IOS_ID,ANDROID_ID --realtime-web off` |
 | Compare active users and daily platform data | `brandAnalyticsReport` | `ga4 report --brand ID --group usage --platform all --days 30` |
-| Rank actions and read their active share | `brandAnalyticsReport` | `ga4 report --brand ID --group features --country IT --platform ios` |
+| Rank actions and read their active share | `brandAnalyticsReport` | `ga4 report --brand ID --group features --event-kind actions --rank-by eventCount --country IT --platform ios` |
 | Acquisition, first visits/opens, returning users or versions | `brandAnalyticsReport` | `ga4 report --brand ID --group acquisition` (also `starts`, `audience`, `versions`) |
 | Recent activity by platform | `brandAnalyticsReport` | `ga4 report --brand ID --group realtime --minutes 5` |
 | Compare GA4 website periods | `brandAnalyticsReport` | `ga4 report --brand ID --group landing --country IT --traffic googleOrganic --key-event open_store` |

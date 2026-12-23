@@ -248,3 +248,90 @@ function insightWindow(t) {
   );
   return w;
 }
+
+test('GA4 management lists only candidates and writes the selected apps with both revisions. Revoked consent preserves recovery.', async (t) => {
+  const w = insightWindow(t);
+  const el = w.document.querySelector('#view');
+  w.state = { canManageTeam: true };
+  w.toast = () => {};
+  const calls = [];
+  let revoked = false;
+  w.api = async (path, { body }) => {
+    calls.push([path, JSON.parse(body)]);
+    if (revoked && path.endsWith('brandAnalyticsStreams'))
+      throw Error('Expired grant');
+    return {
+      version: 8,
+      brandVersion: 3,
+      website: 'https://example.org',
+      propertyId: '42',
+      streamId: '11',
+      state: 'connected',
+      configured: true,
+      environment: 'production',
+      appStreams: [],
+      availableApps: [
+        {
+          platform: 'ios',
+          streamId: '12',
+          appId: 'org.example.ios',
+          streamName: '<img src=x>',
+        },
+        {
+          platform: 'android',
+          streamId: '13',
+          appId: 'org.example.android',
+          streamName: 'main',
+        },
+      ],
+    };
+  };
+  await w.gaSettings(el, 'one', (fn) => fn);
+  assert.equal(el.querySelector('img'), null);
+  el.querySelector('[data-native]').click();
+  el.querySelector('[data-live-web]').click();
+  el.querySelector('[data-save-platforms]').click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls[1], [
+    '/web/brandAnalyticsConnect',
+    {
+      brandId: 'one',
+      brandVersion: 3,
+      version: 8,
+      streamId: '11',
+      appStreamIds: ['12'],
+      realtimeWeb: true,
+    },
+  ]);
+  revoked = true;
+  await w.gaSettings(el, 'one', (fn) => fn);
+  assert.equal(calls.at(-1)[1].localOnly, true);
+  assert(el.querySelector('[data-unlink]'));
+  assert(el.querySelector('[name=propertyId]'));
+  assert.equal(el.querySelector('[data-save-platforms]'), null);
+});
+test('SEO daily chart resolves nearest date with pointer or keyboard, including missing and zero', (t) => {
+  const w = insightWindow(t);
+  const el = w.document.querySelector('#view');
+  const range = { startDate: '2026-03-01', endDate: '2026-03-03' };
+  const points = [12, null, 0].map((clicks, i) => ({
+    date: '2026-03-0' + (i + 1),
+    metrics: { clicks },
+  }));
+  w.webChart(
+    el,
+    { dates: { current: range }, trend: { current: points } },
+    'clicks',
+    false,
+  );
+  assert.equal(el.querySelector('table'), null);
+  const slider = el.querySelector('[role=slider]');
+  slider.getBoundingClientRect = () => ({ left: 10, width: 400 });
+  slider.onpointermove({ clientX: 210 });
+  assert.match(slider.getAttribute('aria-valuetext'), /02\/03\/2026.*—/);
+  slider.onpointerdown({ clientX: 810 });
+  assert.match(slider.getAttribute('aria-valuetext'), /03\/03\/2026.*0/);
+  slider.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Home' }));
+  assert.match(slider.getAttribute('aria-valuetext'), /01\/03\/2026.*12/);
+  assert.equal(w.deltaLabel(7, 0), '+7 · % n.d.');
+});

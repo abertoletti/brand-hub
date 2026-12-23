@@ -96,6 +96,7 @@ brandhub ga4 disconnect --brand ID --brand-version N --version N --confirm
 brandhub ga4 report --brand ID [--version N] --group usage|features|audience|acquisition|starts|versions
   [--platform all|web|ios|android] [--stream ID] [--app-version VERSION] [--event NAME (usage or versions)]
   [--days N | --from DATE --to DATE] [--country IT] [--device mobile|desktop|tablet] [--no-compare] [--offset N]
+  For features: [--event-kind all|actions] [--rank-by totalUsers|eventCount]
 brandhub ga4 report --brand ID --group realtime [--minutes 5|30] [--platform all|web|ios|android] [--country IT]
 brandhub ga4 report --brand ID [--version N] [--group events|landing|sources|daily] (web only)
   [--traffic all|googleOrganic] [--country IT] [--device mobile|desktop|tablet]
@@ -653,6 +654,8 @@ async function main(argv) {
         streamId: opts.stream,
         appVersion: opts['app-version'],
         eventName: opts.event,
+        eventKind: opts['event-kind'],
+        rankBy: opts['rank-by'],
         minutes: opts.minutes ? Number(opts.minutes) : undefined,
         compare: opts['no-compare'] ? false : undefined,
         brandId,

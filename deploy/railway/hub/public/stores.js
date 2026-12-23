@@ -122,7 +122,7 @@ async function storePanel(el, brandId) {
   let serial = 0,
     appId,
     active = 'both',
-    days = 28,
+    days = el.initialDays || 28,
     market = '',
     end = '';
   const find = (s) => el.querySelector(s);

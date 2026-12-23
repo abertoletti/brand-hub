@@ -306,7 +306,7 @@ function analyticsOperations(z, ga) {
   return [
     [
       'brandAnalyticsStatus',
-      'Read GA4 state, environment, verified website stream, property time zone and configured key events. Use localOnly for saved configuration without contacting Google or verifying access.',
+      'Read GA4 environment, version, verified website and selected appStreams, unavailableStreamIds, timezone and configured events. Use localOnly for saved configuration without contacting Google or verifying access.',
       { ...scope, localOnly: z.boolean().optional() },
       'read',
       (org, a) => (a.localOnly ? ga.status(org, a) : ga.observe(org, a)),

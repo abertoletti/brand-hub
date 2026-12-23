@@ -29,26 +29,6 @@ const featureNames = {
   app_remove: 'Rimozione app',
   os_update: 'Aggiornamento sistema',
 };
-const automaticEvents = new Set([
-  'first_visit',
-  'first_open',
-  'session_start',
-  'user_engagement',
-  'page_view',
-  'screen_view',
-  'app_update',
-  'app_remove',
-  'os_update',
-  'app_exception',
-  'app_clear_data',
-  'app_install',
-  'scroll',
-  'file_download',
-  'click',
-  'view_search_results',
-  'screen_view',
-  '(not set)',
-]);
 const reportMemory = new WeakMap();
 function featureLabel(key) {
   return Object.hasOwn(featureNames, key)
@@ -67,6 +47,8 @@ function gaChange(row, key, compare, rate = false) {
   const n = row.current?.[key],
     b = row.previous?.[key];
   const format = (x) => (rate ? webNumber('ctr', x) : gaNumber(x));
+  if (compare && (n == null || b == null))
+    return `<strong>${format(n)}</strong><small>Prima ${format(b)}</small>`;
   return `<strong>${format(n)}</strong>${compare ? `<small>Prima ${format(b)} <span class="${n == null || b == null ? '' : n > b ? 'up' : n < b ? 'down' : ''}">${deltaLabel(n, b, rate)}</span></small>` : ''}`;
 }
 function reportNotes(d) {
@@ -106,6 +88,20 @@ function reportNotes(d) {
     );
   if (parts.some((p) => p.emptyReasons?.length))
     warnings.push('Google segnala un intervallo privo di dati.');
+  for (const [which, period] of [
+    ['Periodo', d.coverage.current],
+    ['Precedente', d.coverage.previous],
+  ]) {
+    if (period?.reportedDays < period?.requestedDays)
+      warnings.push(
+        which +
+          ' · ' +
+          period.reportedDays +
+          '/' +
+          period.requestedDays +
+          ' giorni con dati',
+      );
+  }
   if (d.coverage.current?.windowsUnavailable)
     warnings.push('Attivi a 1, 7 e 28 giorni non disponibili.');
   if (d.coverage.recentDataMayChange)
@@ -116,7 +112,7 @@ function reportNotes(d) {
 function productTable(columns, rows) {
   if (!rows.length)
     return '<p class="small">Nessun dato per questi filtri. Un valore assente è indicato da —.</p>';
-  return `<div class="web-scroll" tabindex="0"><table class="product-table"><thead><tr>${columns.map((x) => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((v, i) => (i ? `<td>${v}</td>` : `<th class="web-key" scope="row">${v}</th>`)).join('')}</tr>`).join('')}</tbody></table></div>`;
+  return `<div class="web-scroll" tabindex="0"><table class="product-table"><thead><tr>${columns.map((x) => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((v, i) => (i ? `<td data-label="${esc(columns[i])}">${v}</td>` : `<th class="web-key" scope="row">${v}</th>`)).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 function productTrend(box, d, measure, mode, segment) {
   const sets = [];
@@ -190,7 +186,7 @@ function activityView(box, d) {
   };
   plot();
 }
-function eventView(box, d, drill) {
+function eventView(box, d, drill, rerank) {
   const compare = !!d.dates.previous;
   box.innerHTML = `<div class="report-tools"><div class="period-pills" role="group" aria-label="Tipo di evento">
  <button data-kind="actions" aria-pressed="true">Azioni</button><button data-kind="all" aria-pressed="false">Tutti gli eventi</button></div>
@@ -198,16 +194,11 @@ function eventView(box, d, drill) {
  <div data-ranking></div>
  <p class="small">Quota sugli attivi = utenti attivi che hanno generato l’evento / ${gaNumber(d.totals.current?.activeUsers)} attivi nel periodo filtrato. Gli utenti distinti includono anche chi non rientra tra gli attivi. Adozione non definita.</p>
  <p class="small">Le azioni escludono gli eventi automatici noti. Seleziona un evento per vedere giorni e piattaforme.</p><div data-drill></div>`;
-  let all = false;
+  const all = d.filters.eventKind === 'all';
   const select = box.querySelector('select'),
     ranking = box.querySelector('[data-ranking]');
   function list() {
-    const rows = d.rows
-      .filter((r) => all || !automaticEvents.has(r.keys.eventName))
-      .sort(
-        (a, b) =>
-          (b.current?.[select.value] ?? -1) - (a.current?.[select.value] ?? -1),
-      );
+    const rows = d.rows;
     ranking.innerHTML = productTable(
       ['Evento', 'Utenti distinti', 'Utilizzi', 'Quota sugli attivi'],
       rows.map((r, i) => {
@@ -230,14 +221,15 @@ function eventView(box, d, drill) {
           box.querySelector('[data-drill]'),
         );
   }
-  select.onchange = list;
-  for (const b of box.querySelectorAll('[data-kind]'))
+  select.value = d.filters.rankBy || 'totalUsers';
+  select.onchange = () => rerank({ rankBy: select.value });
+  for (const b of box.querySelectorAll('[data-kind]')) {
+    const checked = (b.dataset.kind === 'all') === all;
+    b.setAttribute('aria-pressed', String(checked));
     b.onclick = () => {
-      all = b.dataset.kind === 'all';
-      for (const t of box.querySelectorAll('[data-kind]'))
-        t.setAttribute('aria-pressed', String(b === t));
-      list();
+      if (!checked) rerank({ eventKind: b.dataset.kind });
     };
+  }
   list();
 }
 function reportBreakdown(box, d) {
@@ -370,6 +362,7 @@ async function productPanel(el, brandId, page) {
     detailId = 0,
     timer;
   let group = page;
+  const ranking = { eventKind: 'actions', rankBy: 'totalUsers' };
   const find = (sel) => el.querySelector(sel);
   const platformButtons = choices
     .map(
@@ -464,6 +457,14 @@ async function productPanel(el, brandId, page) {
     controls.close();
     load();
   }
+  form.addEventListener(
+    'invalid',
+    (e) => {
+      if (advanced.contains(e.target) && advanced.hidden)
+        find('[data-more]').click();
+    },
+    true,
+  );
   form.onsubmit = (e) => {
     e.preventDefault();
     const next = { ...current };
@@ -509,6 +510,7 @@ async function productPanel(el, brandId, page) {
       brandId,
       version: site.version,
       group: g,
+      ...(g === 'features' ? ranking : {}),
       ...common,
       ...(live ? { minutes } : { startDate, endDate, compare, days }),
       ...params,
@@ -533,21 +535,29 @@ async function productPanel(el, brandId, page) {
       if (live) liveView(box, d);
       else if (group === 'usage') activityView(box, d);
       else if (group === 'features')
-        eventView(box, d, async (eventName, target) => {
-          const n = ++detailId;
-          target.innerHTML = '<p>Caricamento…</p>';
-          try {
-            const detail = await request('usage', { eventName });
-            if (!target.isConnected || detailId !== n) return;
-            target.innerHTML = `<h3>${esc(featureLabel(eventName))}</h3>${reportNotes(detail)}<div></div>`;
-            activityView(target.lastElementChild, detail);
-            target.tabIndex = -1;
-            target.focus({ preventScroll: true });
-            target.scrollIntoView?.({ block: 'nearest' });
-          } catch (e) {
-            if (detailId === n) showError(target, e, () => load(offset));
-          }
-        });
+        eventView(
+          box,
+          d,
+          async (eventName, target) => {
+            const n = ++detailId;
+            target.innerHTML = '<p>Caricamento…</p>';
+            try {
+              const detail = await request('usage', { eventName });
+              if (!target.isConnected || detailId !== n) return;
+              target.innerHTML = `<h3>${esc(featureLabel(eventName))}</h3>${reportNotes(detail)}<div></div>`;
+              activityView(target.lastElementChild, detail);
+              target.tabIndex = -1;
+              target.focus({ preventScroll: true });
+              target.scrollIntoView?.({ block: 'nearest' });
+            } catch (e) {
+              if (detailId === n) showError(target, e, () => load(offset));
+            }
+          },
+          (params) => {
+            Object.assign(ranking, params);
+            load();
+          },
+        );
       else reportBreakdown(box, d);
       const pager = find('[data-pager]');
       for (const [k, text] of [
@@ -608,12 +618,26 @@ async function productPanel(el, brandId, page) {
   await load();
 }
 
+// Browsers can suspend timers in background tabs. Only the open report resumes.
+document.addEventListener('visibilitychange', () => {
+  for (const panel of document.querySelectorAll(
+    '#reports:not([hidden]) .report-brand[open]:not([hidden]) [data-area="realtime"]:not([hidden])',
+  )) {
+    if (document.hidden) panel.stopAnalytics?.();
+    else panel.refreshAnalytics?.();
+  }
+});
 function growthPanel(el, { id: brandId, b, channels }) {
   let days = 28;
   el.innerHTML = `<div class="report-tools">${brandLabel(b)}${reportPeriod({ custom: false, advanced: false, compare: false })}</div>
  <small>Finestre diverse per fonte · Date indicate in ogni sezione</small>
  <div data-sources></div>`;
   const main = el.querySelector('[data-sources]');
+  main.onclick = (e) => {
+    const link = e.target.closest('a');
+    if (link?.hash.startsWith('#analytics/'))
+      el.reportLink = { hash: link.hash, brandId, days };
+  };
   const href = (area) => `#analytics/${area}/${esc(brandId)}`;
   function load() {
     const span = days;
@@ -685,14 +709,13 @@ function growthPanel(el, { id: brandId, b, channels }) {
           brandId,
           version: site.version,
           days: span,
+          ...(group === 'features' ? { eventKind: 'actions' } : {}),
           group,
         });
       const d = await get('usage');
       if (!main.isConnected) return '';
       const [events] = await Promise.allSettled([get('features')]);
-      const focus = events.value?.rows
-        .filter((r) => r.current && !automaticEvents.has(r.keys.eventName))
-        .sort((a, b) => b.current.totalUsers - a.current.totalUsers)[0];
+      const focus = events.value?.rows.find((r) => r.current);
       const web = d.rows.find((r) => r.keys.platform === 'web');
       return (
         `<small>${site.environment === 'test' ? 'Test · ' : ''}${[...new Set(d.selectedStreams.map((s) => gaPlatforms[s.platform]))].join(' · ')}</small>` +

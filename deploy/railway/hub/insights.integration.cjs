@@ -426,6 +426,42 @@ async function testInsights({
         )
       ).rows,
     );
+    const actions = {
+      ...query,
+      group: 'features',
+      eventKind: 'actions',
+      rankBy: 'eventCount',
+      countryId: 'IT',
+    };
+    const list = await call('brandAnalyticsReport', actions, growth.key);
+    assert.deepEqual(
+      list.rows,
+      (await ui('brandAnalyticsReport', actions)).rows,
+    );
+    assert.deepEqual(
+      list.rows,
+      (
+        await cli(
+          'ga4',
+          'report',
+          '--brand',
+          brandId,
+          '--group',
+          'features',
+          '--event-kind',
+          'actions',
+          '--rank-by',
+          'eventCount',
+          '--country',
+          'IT',
+          '--days',
+          '30',
+          '--no-compare',
+        )
+      ).rows,
+    );
+    assert.equal(list.filters.rankBy, 'eventCount');
+    assert.equal(list.rows[0].current.activeShare, 1);
     const live = {
       brandId,
       version: gaConnection.version,

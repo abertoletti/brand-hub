@@ -18,6 +18,8 @@ function parameters(z) {
     platform: z.enum(['all', 'web', 'ios', 'android']).optional(),
     streamId: z.string().regex(/^\d+$/).optional(),
     appVersion: z.string().trim().min(1).max(100).optional(),
+    eventKind: z.enum(['all', 'actions']).optional(),
+    rankBy: z.enum(['totalUsers', 'eventCount']).optional(),
     eventName: z.string().trim().min(1).max(100).optional(),
     minutes: z.union([z.literal(5), z.literal(30)]).optional(),
     compare: z.boolean().optional(),
@@ -55,6 +57,8 @@ function metadata(replies) {
 }
 async function gaReport(auth, site, input, now = new Date()) {
   if (
+    input.eventKind ||
+    input.rankBy ||
     (input.platform && input.platform !== 'web') ||
     (input.streamId && input.streamId !== site.streamId) ||
     input.minutes ||

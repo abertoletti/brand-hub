@@ -13,6 +13,25 @@ const groups = {
   realtime: ['platform'],
 };
 const productGroups = Object.keys(groups);
+const automaticEvents = new Set([
+  'first_visit',
+  'first_open',
+  'session_start',
+  'user_engagement',
+  'page_view',
+  'screen_view',
+  'app_update',
+  'app_remove',
+  'os_update',
+  'app_exception',
+  'app_clear_data',
+  'app_install',
+  'scroll',
+  'file_download',
+  'click',
+  'view_search_results',
+  '(not set)',
+]);
 const cap = 5000;
 function exact(fieldName, value) {
   return {
@@ -131,6 +150,7 @@ async function productReport(auth, site, a, now = new Date()) {
   const { group, offset = 0 } = a;
   const live = group === 'realtime';
   if (
+    (group !== 'features' && (a.eventKind || a.rankBy)) ||
     a.keyEvent ||
     a.traffic ||
     (!live && a.minutes) ||
@@ -287,6 +307,20 @@ async function productReport(auth, site, a, now = new Date()) {
       coverage: {
         ...coverage(parts),
         windowsUnavailable: !!parts[4]?.unavailable,
+        ...(group === 'usage'
+          ? {
+              reportedDays: parts[2].rows.length,
+              requestedDays:
+                (Date.parse(range.endDate) - Date.parse(range.startDate)) /
+                  86400000 +
+                1,
+              latestObserved:
+                parts[2].rows
+                  .map((r) => r.keys.date)
+                  .sort()
+                  .at(-1) ?? null,
+            }
+          : {}),
       },
     };
   }
@@ -296,7 +330,21 @@ async function productReport(auth, site, a, now = new Date()) {
     period(dates.current, true),
     period(dates.previous, false),
   ]);
-  const rows = mergeRows(current.rows, previous?.rows);
+  let rows = mergeRows(current.rows, previous?.rows);
+  if (group === 'features') {
+    filters.eventKind = a.eventKind || 'all';
+    filters.rankBy = a.rankBy || 'totalUsers';
+    for (const row of rows)
+      row.automatic = automaticEvents.has(row.keys.eventName);
+    if (filters.eventKind === 'actions')
+      rows = rows.filter((row) => !row.automatic);
+    const score = (row) => row.current?.[filters.rankBy] ?? -1;
+    rows.sort(
+      (a, b) =>
+        score(b) - score(a) ||
+        String(a.keys.eventName).localeCompare(String(b.keys.eventName)),
+    );
+  }
   if (offset && offset >= rows.length)
     fail('Risultati cambiati. Riparti dalla prima pagina.', 409);
   const slice = rows.slice(offset, offset + 100);

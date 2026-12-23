@@ -60,6 +60,7 @@ function analytics() {
   const isReport = section !== 'overview';
   const reports = $('#reports');
   const head = $('#analytics-head');
+  const link = head.querySelector('.growth-report')?.reportLink;
   reports.hidden = !isReport;
   function updateLinks(id) {
     const active = blocks.find((block) => block.id === id);
@@ -196,6 +197,20 @@ function analytics() {
   };
   for (const panel of [...reports.children]) {
     const block = byId.get(panel.dataset.reportBrand);
+    // A KPI opens its matching period. Ordinary tab switches retain prior filters.
+    const fromSummary =
+      link?.hash === location.hash && link.brandId === block.id;
+    if (fromSummary) {
+      const old = panel.querySelector(`[data-area="${page}"]`);
+      old?.stopAnalytics?.();
+      old?.remove();
+      if (['acquisition', 'usage', 'features'].includes(page))
+        reportMemory.set(panel, {
+          days: link.days,
+          platform: 'all',
+          compare: true,
+        });
+    }
     panel.hidden = !eligible.includes(block);
     panel.open = block === first;
     if (panel.open && panel !== reports.firstElementChild)
@@ -216,6 +231,7 @@ function analytics() {
       }
       const body = document.createElement('div');
       body.dataset.area = page;
+      if (fromSummary) body.initialDays = link.days;
       body.className = section === 'social' ? 'social-report' : 'web-analytics';
       panel.append(body);
       if (section === 'social') socialPanel(body, block);

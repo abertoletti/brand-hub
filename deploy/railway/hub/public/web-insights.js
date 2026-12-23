@@ -248,10 +248,21 @@ async function gaSettings(el, brandId, guarded) {
   }
   el.innerHTML = title + '<p class="small">Verifica GA4…</p>';
   try {
-    const data = await webCall(
-      state.canManageTeam ? 'brandAnalyticsStreams' : 'brandAnalyticsStatus',
-      { brandId },
-    );
+    let data, linkError;
+    try {
+      data = await webCall(
+        state.canManageTeam ? 'brandAnalyticsStreams' : 'brandAnalyticsStatus',
+        { brandId },
+      );
+    } catch (error) {
+      // A revoked grant must not hide reconnect and disconnect controls.
+      if (!state.canManageTeam) throw error;
+      linkError = error;
+      data = await webCall('brandAnalyticsStatus', {
+        brandId,
+        localOnly: true,
+      });
+    }
     if (!el.isConnected) return;
     const { version, brandVersion, pending } = data;
     const scope = { brandId, version, brandVersion };
@@ -284,6 +295,11 @@ async function gaSettings(el, brandId, guarded) {
       });
     }
     if (!state.canManageTeam) return;
+    if (linkError)
+      el.insertAdjacentHTML(
+        'beforeend',
+        `<p role="alert">${esc(linkError.message)} Verifica le autorizzazioni e ricollega Google.</p>`,
+      );
     if (pending)
       el.insertAdjacentHTML(
         'beforeend',
@@ -299,9 +315,9 @@ async function gaSettings(el, brandId, guarded) {
         ]),
       ),
     )}</select></label>
-    <button class="btn" data-link>Associa stream</button></div>`,
+    </div>`,
       );
-    if (pending || live) {
+    if (pending || (live && !linkError)) {
       const apps = pending?.appStreams || data.availableApps || [];
       const selected = new Set(
         pending ? [] : (data.appStreams || []).map((s) => s.streamId),
@@ -312,7 +328,7 @@ async function gaSettings(el, brandId, guarded) {
         <p>Seleziona solo le app di questo brand e di questo ambiente. Controlla gli identificativi ed escludi i flussi di prova.</p>
         ${apps.map((s) => `<label><input type="checkbox" data-native value="${esc(s.streamId)}" ${selected.has(s.streamId) ? 'checked' : ''}><span><b>${s.platform === 'ios' ? 'iOS' : 'Android'} · ${esc(s.streamName)}</b><small>${esc(s.appId)} · ID ${esc(s.streamId)}</small></span></label>`).join('') || '<small>Nessuna app in questa proprietà.</small>'}
         <label><input type="checkbox" data-live-web ${!pending && data.realtimeWeb ? 'checked' : ''}><span>Includi il sito nel tempo reale<small>Google restituisce l’intero flusso web senza filtro sul dominio. Attiva solo se è dedicato al brand.</small></span></label>
-        ${!pending ? '<button class="btn secondary" data-save-platforms>Salva piattaforme</button>' : ''}</fieldset>`,
+        ${!pending ? '<button class="btn secondary" data-save-platforms>Salva piattaforme</button>' : '<button class="btn" data-link>Associa piattaforme</button>'}</fieldset>`,
       );
     }
     if (data.website && data.configured)
@@ -655,5 +671,9 @@ async function gaPanel(el, brandId) {
     if (quickDays) params.days = quickDays;
     run(params);
   };
-  await run({});
+  if (el.initialDays) {
+    quickDays = el.initialDays;
+    period.active(quickDays);
+  }
+  await run(quickDays ? { days: quickDays } : {});
 }

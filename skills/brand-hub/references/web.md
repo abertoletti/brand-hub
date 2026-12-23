@@ -105,7 +105,7 @@ brandhub web goal-archive GOAL_ID --brand ID --goal-version 1 --brand-version 3 
 | View | Group and interpretation |
 | --- | --- |
 | Utenti attivi | `usage` gives period totals, per-platform rows, daily aggregate trend and current daily breakdown. `activeWindows` reports distinct active users over 1, 7 and 28 days ending on its date when available. Ask for `eventName` to drill into a single action. Never add users across streams, platforms, days or events. |
-| Funzionalità | `features` pairs event names and provides the current platform breakdown. Compare distinct `totalUsers`, `eventCount` and `activeShare` (active users triggering the event divided by all measured active users with the same filters). An absent or zero denominator has no rate. The UI can hide known automatic events. Adoption is undefined until the owner selects an outcome. |
+| Funzionalità | `features` pairs event names and provides the current platform breakdown. Compare distinct `totalUsers`, `eventCount` and `activeShare` (active users triggering the event divided by all measured active users with the same filters). An absent or zero denominator has no rate. Set `eventKind` to `actions` (UI default) to hide known automatic events, or `all` (API default). Each row flags `automatic`. Choose `rankBy` totalUsers or eventCount before pagination. Use `--event-kind` and `--rank-by` on the CLI. Adoption is undefined until the owner selects an outcome. |
 | Ritorno | `audience` reports Google's new and returning segments and their daily trend. A user can appear in both. This measures returning activity, without a cohort denominator. |
 | Acquisizione | `acquisition` groups sessions by source, medium and default channel. `starts` separates first visits and first app opens by platform. `versions` breaks down stream and app version. A first open does not prove a specific store conversion. |
 | Tempo reale | `realtime` takes `minutes` 5 or 30 (default) instead of historical dates, comparison, event filter or offset. Check aggregate `totals`, `platforms`, `trend` by minutes ago, `countries`, `events` (event counts only), `coverage.failed` and `coverage.webExcluded`. It measures recent activity, without individual presence. |
@@ -114,7 +114,7 @@ For a growth summary request `usage` and `features`, `brandSearchAnalytics` grou
 
 ```sh
 brandhub ga4 report --brand ID --group usage --platform all --days 30
-brandhub ga4 report --brand ID --group features --platform android --country IT
+brandhub ga4 report --brand ID --group features --event-kind actions --rank-by eventCount --platform android --country IT
 brandhub ga4 report --brand ID --group usage --event item_viewed --days 7 --no-compare
 brandhub ga4 report --brand ID --group realtime --minutes 5
 brandhub call brandAnalyticsReport @- <<'JSON'

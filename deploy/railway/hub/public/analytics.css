@@ -1220,3 +1220,49 @@
     display: none;
   }
 }
+@media (max-width: 600px) {
+  .web-scroll:has(.product-table) {
+    max-height: none;
+    overflow: visible;
+  }
+  .web-scroll .product-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .web-scroll .product-table,
+  .web-scroll .product-table tbody {
+    display: block;
+  }
+  .web-scroll .product-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(122px, 100%), 1fr));
+    gap: 10px 12px;
+    border-top: 1px solid var(--line);
+    padding-block: 14px;
+  }
+  .web-scroll .product-table tbody th,
+  .web-scroll .product-table tbody td {
+    display: block;
+    white-space: normal;
+    text-align: left;
+    border: 0;
+    padding: 0;
+    min-width: 0;
+    max-width: none;
+  }
+  .web-scroll .product-table tbody th {
+    grid-column: 1/-1;
+  }
+  .web-scroll .product-table td:before {
+    content: attr(data-label);
+    display: block;
+    color: var(--color-muted);
+    font-size: 12px;
+  }
+  .web-scroll .product-table td strong {
+    font-size: 17px;
+  }
+}

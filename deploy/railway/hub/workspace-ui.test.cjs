@@ -968,10 +968,14 @@ function sampleProduct(a) {
     ),
     rows:
       a.group === 'features'
-        ? ['session_start', 'test_action', '<img src=x>'].map((eventName) => ({
-            keys: { eventName },
-            current: { ...values, activeShare: 0.5 },
-          }))
+        ? ['session_start', 'test_action', '<img src=x>']
+            .filter(
+              (name) => a.eventKind !== 'actions' || name !== 'session_start',
+            )
+            .map((eventName) => ({
+              keys: { eventName },
+              current: { ...values, activeShare: 0.5 },
+            }))
         : streams.map(({ platform }) => ({
             keys: { platform },
             current: values,
@@ -1053,7 +1057,7 @@ test('Usage keeps compatible filters by brand, ignores old responses and drills 
   assert.equal(calls.at(-1)[1].countryId, undefined);
 });
 test('Growth keeps the other indicators readable if search fails, with no brand leakage', async (t) => {
-  const { $, calls } = await workspace(
+  const { $, calls, go } = await workspace(
     t,
     '#analytics/overview/one',
     (name, input) => {
@@ -1070,6 +1074,15 @@ test('Growth keeps the other indicators readable if search fails, with no brand 
   assert.match($('[data-source-box=ga]').textContent, /Utenti attivi/);
   assert(calls.every(([, input]) => input.brandId === 'one'));
   assert.equal($('[data-mode=usage]').hash, '#analytics/usage/one');
+  $('.growth-report [data-days-choice="30"]').click();
+  await settle();
+  await go('[data-source-box=ga] a[href="#analytics/usage/one"]');
+  assert.equal(calls.at(-1)[1].days, 30);
+  assert.equal(calls.at(-1)[1].group, 'usage');
+  assert.equal(
+    $('[data-area=usage] [data-days-choice="30"]').getAttribute('aria-pressed'),
+    'true',
+  );
 });
 test('Realtime has its own windows and no past-period filters', async (t) => {
   const { $, calls } = await workspace(
