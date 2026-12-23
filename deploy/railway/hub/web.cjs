@@ -305,14 +305,14 @@ function operations(z, web) {
     ],
     [
       'brandSearchProperties',
-      'List matching verified Search Console properties after owner consent. Requires write on all brands.',
+      'List matching verified Search Console properties after owner consent. Requires the google connection grant on all brands.',
       scope,
       'read',
       web.properties,
     ],
     [
       'brandSearchConnect',
-      'Select an authorized property or pass null to disconnect locally. Requires write on all brands and both current versions.',
+      'Select an authorized property or pass null to disconnect locally. Requires the google connection grant on all brands and both current versions.',
       {
         ...scope,
         brandVersion: z.number().int().positive(),

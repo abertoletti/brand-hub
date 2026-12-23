@@ -1,5 +1,6 @@
 const { fail } = require('./domain.cjs');
 const { version: apiVersion, available } = require('./access.cjs');
+const { fromKey, transfers } = require('./permissions.cjs');
 const {
   reportChannels,
   postList,
@@ -17,9 +18,14 @@ function register(
   tools,
 ) {
   const brandId = z.string().uuid();
+  require('./access.cjs').registerPolicies({ db, getAuth }, tool, z);
   const web = require('./web.cjs');
   const { storeOperations, createStores } = require('./stores.cjs');
-  for (const operation of storeOperations(z, createStores({ db, store, dep })))
+  function canReadStore(provider) {
+    const auth = getAuth();
+    return !auth.agent || ['read', 'write'].includes(fromKey(auth)[provider]);
+  }
+  for (const operation of storeOperations(z, createStores({ db, store, dep, canReadStore })))
     tool(...operation);
   for (const operation of web.operations(z, web.createWeb({ db, store, dep })))
     tool(...operation);
@@ -35,7 +41,7 @@ function register(
   const channels = (org, id) => reportChannels(store, org, id);
   tool(
     'brandStatus',
-    'Get workspace ID, agent permissions and available Brand Hub operations.',
+    'Get workspace ID, key revision, permissions by area, file transfers and exact available operations. Check tools before each operation. A write flag alone does not grant other edits.',
     {},
     'read',
     async (org) => {
@@ -43,13 +49,17 @@ function register(
       return {
         version: apiVersion,
         workspace: org,
+        keyId: auth.agent || null,
+        revision: auth.revision ?? null,
+        permissions: auth.agent ? fromKey(auth) : null,
+        transfers: transfers(auth),
         brandIds: auth.agent ? auth.brandIds : null,
         write: auth.agent ? auth.write : true,
         publish: auth.agent ? auth.publish : true,
         purge: auth.agent ? auth.purge : true,
         tools: Object.keys(tools)
           .filter((id) => available(auth, id))
-          .concat(agentTools.integrationSchema ? ['integrationSchema'] : []),
+          .concat(agentTools.integrationSchema && available(auth, 'integrationSchema') ? ['integrationSchema'] : []),
       };
     },
   );
@@ -203,7 +213,7 @@ function register(
   );
   tool(
     'brandMediaAssign',
-    'Attach an existing unassigned publishing file to a brand. Requires workspace-wide write access. Never moves a file from another brand.',
+    'Attach an existing unassigned publishing file to a brand. Requires media edit access on all brands. Never moves a file from another brand.',
     { brandId, mediaId: channelId },
     'update',
     (org, a) => assignMedia(db, store, org, a),

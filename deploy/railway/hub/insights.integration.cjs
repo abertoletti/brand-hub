@@ -4,6 +4,7 @@ async function testInsights({
   cli,
   browser,
   reader,
+  growth,
   writer,
   manager,
   foreignId,
@@ -53,7 +54,7 @@ async function testInsights({
     assert.ok(!permissions.includes(name), name);
   await assert.rejects(get('brandSeoGoalSave', request));
   await assert.rejects(get('brandSeoGoalsList', { brandId: foreignId }));
-  const saved = await call('brandSeoGoalSave', request, writer.key);
+  const saved = await call('brandSeoGoalSave', request, growth.key);
   const goals = await ui('brandSeoGoalsList', { brandId });
   assert.deepEqual(goals, await cli('web', 'goals', '--brand', brandId));
   assert.deepEqual(goals, await get('brandSeoGoalsList', { brandId }));

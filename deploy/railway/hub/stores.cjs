@@ -17,6 +17,7 @@ function createStores({
   store,
   db,
   dep,
+  canReadStore = () => true,
   fetchReports = download,
   clock = () => new Date(),
 }) {
@@ -43,7 +44,7 @@ function createStores({
   }
   async function one(org, a) {
     const source = (await scope(org, a.brandId)).find(
-      (s) => s.sourceId === a.sourceId,
+      (s) => canReadStore(s.store) && s.sourceId === a.sourceId,
     );
     if (!source) fail('Fonte non collegata al brand. Rileggi le app.', 404);
     const result = await load(source);
@@ -51,7 +52,7 @@ function createStores({
     return result;
   }
   async function apps(org, { brandId }) {
-    const sources = await scope(org, brandId);
+    const sources = (await scope(org, brandId)).filter((s) => canReadStore(s.store));
     const apps = new Map();
     for (const source of sources) {
       const { appId, name, market } = source;
@@ -176,14 +177,14 @@ function storeOperations(z, api) {
   return [
     [
       'brandStoreProjects',
-      'List workspace store projects, assignments, versions and configured providers. Requires workspace-wide write.',
+      'List workspace store projects, assignments, versions and configured providers. Requires storeProjects on all brands.',
       brand,
       'read',
       api.projects,
     ],
     [
       'brandStoreAssign',
-      'Create or edit a project with native IDs, unlink from this brand, or link a detached project. Requires workspace-wide write. Use version 0 for creation, otherwise appId and version from brandStoreProjects.',
+      'Create or edit a project with native IDs, unlink from this brand, or link a detached project. Requires storeProjects on all brands. Use version 0 for creation, otherwise appId and version from brandStoreProjects.',
       {
         ...brand,
         action: z.enum(['create', 'edit', 'link', 'unlink']),
@@ -234,7 +235,7 @@ function storeOperations(z, api) {
     ],
     [
       'brandStoreSync',
-      'Refresh one authorized source from the provider. Requires workspace-wide write and current version. Check state and lastSuccess for failures.',
+      'Refresh one authorized source from the provider. Requires storeSync on all brands, read access to this store and current version. Check state and lastSuccess for failures.',
       versioned,
       'update',
       api.sync,

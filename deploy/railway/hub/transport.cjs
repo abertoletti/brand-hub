@@ -1,4 +1,5 @@
 const access = require('./access.cjs');
+const { transfers } = require('./permissions.cjs');
 const { roles, maxBytes } = require('./store.cjs');
 const { mediaKind } = require('./public/plan-model.js');
 
@@ -20,7 +21,7 @@ function install({ app, db, store, dep, base, agentTools, wrap, profiles }, tool
       const selected = Object.fromEntries(
         Object.entries(tools).filter(([id]) => access.available(auth, id))
       );
-      if (agentTools.integrationSchema)
+      if (agentTools.integrationSchema && access.available(auth, 'integrationSchema'))
         selected.integrationSchema = agentTools.integrationSchema;
       const server = new MCPServer({
         name: 'Brand Hub MCP',
@@ -67,20 +68,18 @@ function install({ app, db, store, dep, base, agentTools, wrap, profiles }, tool
       next();
     })
   );
-  router.use(
-    '/brands/:id',
+  const requireTransfer = (operation) =>
     wrap(async (req, res, next) => {
       const auth = req.brandAuth;
-      // Reading private profile files needs brand access. Uploads also need write.
-      const write = req.method !== 'GET';
-      if (auth.agent && ((write && !auth.write) || !access.allowed(auth, req.params.id)))
+      if (!transfers(auth)[operation] ||
+          (auth.agent && !access.allowed(auth, req.params.id)))
         return res.sendStatus(403);
       await store.get(auth.id, req.params.id, 'brand');
       next();
-    })
-  );
+    });
   router.get(
     '/brands/:id/profile-files/:ref/:name',
+    requireTransfer('profileFiles'),
     wrap(async (req, res) => {
       const { id, ref, name } = req.params;
       require('./agent-profiles.cjs').sendFile(res, await profiles.file(req.brandAuth.id, id, ref, name));
@@ -88,6 +87,7 @@ function install({ app, db, store, dep, base, agentTools, wrap, profiles }, tool
   );
   router.post(
     '/brands/:id/assets',
+    requireTransfer('assets'),
     privateImage,
     wrap(async (req, res) => {
       if (!req.file || !roles.includes(req.body.role))
@@ -107,6 +107,7 @@ function install({ app, db, store, dep, base, agentTools, wrap, profiles }, tool
   );
   router.post(
     '/brands/:id/media',
+    requireTransfer('media'),
     (req, res, next) => {
       const { streamUploadOptions } = require(root +
         '/upload/multer.stream.engine.js');

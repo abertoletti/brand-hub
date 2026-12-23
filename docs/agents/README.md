@@ -4,22 +4,36 @@ Open **Agenti e API** in the sidebar or under Settings. Choose a client and copy
 
 ## Credentials
 
-Under **Chiavi e permessi**, a workspace administrator can issue a key, select its brands, and grant write, publish and purge separately. The secret appears once. Store it in a password manager or a private file. The server persists a SHA-256 digest and records the last authentication time. Revocation applies to subsequent requests.
+Use one dedicated key per agent for both the full CLI and the native HTTP MCP server. Under **Agenti e API → Chiavi e permessi** a workspace administrator selects the brands and a profile, reviews the individual areas, then saves. The secret appears only at creation. Store it privately. The server persists a SHA-256 digest and records the last authentication time.
 
-| Grant | Capabilities |
+| Profile | Initial access |
 | --- | --- |
-| Read | Inspect permitted brands, channels, assets, editorial plans, tasks, calendar and metrics. Audit social profiles and their permissions, view private profile images and download the manual kit. Prepare approved editions without submitting |
-| Write | Edit identity, series, episodes and channel editions. Move unused records to the trash and restore them with explicit confirmation. Record reviews, look up channel options, manage images and upload media. Set desired profile values, prepare profile reviews and record the owner's decisions |
-| Write on all brands | Also create brands, manage existing connections, assign channels and unowned media, archive or disconnect channels and archive unused brands |
-| Publish | Create, edit, schedule, withdraw or remove calendar items on assigned channels with explicit confirmation |
-| Write and purge | Also erase selected trashed records forever. With all brands also stored Meta and Google connections. Off by default |
-| Write and publish | Also apply reviewed YouTube channel branding and approved social profile fields |
+| Sola lettura | All read areas for the chosen brands |
+| Growth Analyst | Read brand identity, channels, social metrics, Search Console, GA4 and both stores. Create, edit and archive SEO goals |
+| Social Manager | Read brand identity, channels and social metrics. Manage assets, media, editorial work, profiles and calendar links. Publishing needs a separate grant |
+| Amministratore | All product areas on all brands, including publishing and permanent erasure. Managing credentials remains a workspace administrator action |
+| Personalizzato | Choose each area individually. Unselected areas grant no tools |
 
-All brands includes future brands. Read access includes content on channels assigned to each selected brand. Moving a channel changes the visibility of its history. A restricted agent cannot move channels. Review channel ownership before making a change.
+A preset is a starting point. The saved permissions belong to the key. All brands includes future brands. Brand discovery and the key's own status are always available. Workspace-wide operations include brand creation and archival, channel changes, assignment of unowned media, managing connections or app associations, and imports. Selecting all brands alone never grants these operations.
+
+**Modifica** updates a key in place. Check its ID and revision first. Concurrent edits or revocation cause a 409. Reload before trying again. A new request sees the new grants without rotating the secret. Existing keys keep their previous permissions until edited. Review each old writer explicitly. Revocation blocks subsequent requests.
+
+Check `brandStatus` or `brandhub status` for `keyId`, `revision`, `brandIds`, `permissions`, `transfers` and the exact `tools` list. A true `write` flag can mean SEO goals alone. Tool discovery and execution both enforce permissions. The same key and brand checks apply before direct uploads and profile downloads. A missing tool means the operation is unavailable. Never switch to a broader credential after refusal. See [permission details](../../skills/brand-hub/references/connection.md) and [direct client migration](../../deploy/mac-mini/README.md#direct-agent-connections).
 
 Use `Authorization: Bearer <key>` at `/api/mcp`. The connection test reads the available tool list. With a dedicated key the server only exposes permitted tools. Standard workspace API keys and OAuth retain full workspace access, including existing publishing tools. Avoid giving those credentials to a restricted agent.
 
 For OAuth clients supporting dynamic registration, use `/mcp-oauth-dynamic`. Discovery is at `/.well-known/oauth-protected-resource/mcp-oauth-dynamic` and `/.well-known/oauth-authorization-server/mcp-oauth-dynamic`. Complete consent in your browser. The agent key manager is independent of OAuth grants.
+
+### Delegated policy changes
+
+A signed-in administrator can explicitly grant **Gestione permessi di altre chiavi** (`keyPolicies`) to a dedicated key for all brands. No preset includes it. Workspace API keys, OAuth and legacy writers do not receive it. A delegate can only manage other non-delegated keys within its own effective permissions. It cannot grant an area or level it lacks, change its own key, or delegate again. Creation, revocation and granting delegation stay in the administrator dashboard.
+
+| Operation | MCP | CLI |
+| --- | --- | --- |
+| Read manageable policies, IDs, revisions and presets | `brandKeyPolicies` | `brandhub access list` |
+| Replace one complete policy after owner approval | `brandKeyPolicyUpdate` | `brandhub access update --file policy.json --confirm` |
+
+For the complete request and conflict handling see [key permissions](../../skills/brand-hub/references/connection.md#key-permissions). Never include a key secret in the payload.
 
 ## CLI and JavaScript SDK
 
@@ -50,22 +64,20 @@ brandhub profiles prepare --brand ID
 
 Only workspace-wide readers can pass `--brand unassigned` to `calendar` or `analytics` (MCP `brandId: null`). This selects only the channels listed without a brand in `brandChannelList`. Per-post metrics and episode links require a brand ID. If an assignment changes, read the channel list again.
 
-Profile commands never send a request to X by default, because X can charge for it. Add `--allow-paid CHANNEL` to one command after the owner agrees. It needs write access and is not stored.
+Profile commands never send a request to X by default, because X can charge for it. Add `--allow-paid CHANNEL` to one command after the owner agrees. It requires edit access to social profiles and is never stored.
 
 ## Analytics
 
-On the main MCP server, a read-only key for the selected brands is enough to read reports. **Panoramica** uses `brandChannelList`, `brandSeoGoalsList` and `brandAnalyticsStatus` with `localOnly: true` to show saved connections. **Social** uses `brandAnalytics`. **Ricerca e SEO** uses Search Console. **Traffico ed eventi** uses GA4 independently. **Store app** uses [saved App Store Connect and Google Play reports](../../skills/brand-hub/references/stores.md). User-managed credentials stay on the host. See [server setup](../../deploy/mac-mini/STORES.md). Keep website events separate from app acquisitions. The brand's public website and the Google property have separate versions. Search data never grants a publishing channel.
+The read-only preset includes reports for the selected brands. A custom key can grant access to specific sources. **Panoramica** uses `brandChannelList`, `brandSeoGoalsList` and `brandAnalyticsStatus` with `localOnly: true` to show saved connections. **Social** uses `brandAnalytics`. **Ricerca e SEO** uses Search Console. **Traffico ed eventi** uses GA4 independently. **Store app** uses [saved App Store Connect and Google Play reports](../../skills/brand-hub/references/stores.md). User-managed credentials stay on the host. See [server setup](../../deploy/mac-mini/STORES.md). Keep website events separate from app acquisitions. The brand's public website and the Google property have separate versions. Search data never grants a publishing channel.
 
-The optional [Growth Analyst adapter](../../deploy/mac-mini/README.md#growth-analyst-mcp-connector) exposes Web and mobile store reports with a read-only key. Managing SEO goals requires write access. Selecting a Google property or stream requires write access on all brands. Neither publish nor purge is required. Check `brandStatus` before using a tool. Social reports and the publishing calendar require a separate authorized client.
-
-For all profiles, `brandhub analytics --brand ID --days 30` returns the available metrics and marks channels that need reconnection with `refreshNeeded: true` and empty metrics. Direct profile reads via MCP or `--channel` return 409 in this case. Report partial coverage. X snapshots use `aggregation: "postsInPeriod"`. LinkedIn Page engagement uses `unit: "ratio"` on profiles and posts. Facebook Page windows cover up to 90 completed UTC days. See [Social measurement](../../skills/brand-hub/references/publishing.md#measurement).
+Growth Analyst connects to the same MCP endpoint as every other client. Check the effective grants before writing. Social analytics uses channel IDs from `brandChannelList`. Store discovery includes only the providers enabled on this key. An ID from another brand or a hidden provider cannot fetch a report. A Google connection change requires the separate `google` grant on all brands.
 
 | Task | MCP | CLI after `brandhub` |
 | --- | --- | --- |
-| List and assign store projects with workspace-wide write | `brandStoreProjects`, `brandStoreAssign` | `stores projects --brand ID`, `stores assign --brand ID --file assignment.json --confirm` |
+| List and assign projects with storeProjects on all brands | `brandStoreProjects`, `brandStoreAssign` | `stores projects --brand ID`, `stores assign --brand ID --file assignment.json --confirm` |
 | Discover store sources and coverage | `brandStoreApps`, `brandStoreStatus` | `stores apps --brand ID`, `stores status --brand ID --source SOURCE_ID` |
 | Compare complete store periods | `brandStoreReport` | `stores report --brand ID --source SOURCE_ID --version N --days 28 --market IT` |
-| Import one source with workspace-wide write | `brandStoreSync` | `stores sync --brand ID --source SOURCE_ID --version N --confirm` |
+| Import a permitted source with storeSync on all brands | `brandStoreSync` | `stores sync --brand ID --source SOURCE_ID --version N --confirm` |
 | Read site, connection, property and versions | `brandWebsiteList` | `web status --brand ID` |
 | Set website with identity write access | `brandUpdate` | `brands update ID --website www.example.org --version N` |
 | List eligible properties after administrator consent | `brandSearchProperties` | `web properties --brand ID` |
@@ -82,9 +94,9 @@ For all profiles, `brandhub analytics --brand ID --days 30` returns the availabl
 | Connect a GA4 stream or disconnect locally | `brandAnalyticsConnect` | `ga4 connect STREAM_ID --brand ID --brand-version B --version V` or `ga4 disconnect --brand ID --brand-version B --version V --confirm` |
 | Compare GA4 periods | `brandAnalyticsReport` | `ga4 report --brand ID --group landing --country IT --traffic googleOrganic --key-event open_store` |
 
-Read operations for reports, goal lists and individual URL inspections work with a brand reader. Saving and archiving a goal require brand write permission. Use the independent GA4 version for GA4 operations, the Web version for Search Console operations and the relevant goal version for stored intents. Avoid mixing production and test streams. The two providers can report different dates, users, sessions and clicks.
+Check the respective report permission. Saving and archiving goals require SEO edit access. Use the independent GA4 version for GA4 operations, the Web version for Search Console operations and the relevant goal version for stored intents. Avoid mixing production and test streams. The two providers can report different dates, users, sessions and clicks.
 
-Property and stream selection, listing eligible properties or streams, and disconnection require write access on all brands. The owner handles Google sign-in and consent. See the [Web guide](../../skills/brand-hub/references/web.md) for paired periods, filters, exact query-to-URL lookups, cursor expiry, coverage, CSV and recovery.
+Property and stream selection, listing eligible properties or streams, and disconnection require Google connection access on all brands. The owner handles Google sign-in and consent. See the [Web guide](../../skills/brand-hub/references/web.md) for paired periods, filters, exact query-to-URL lookups, cursor expiry, coverage, CSV and recovery.
 
 ## Editorial operations
 

@@ -764,3 +764,52 @@ test('store cards explain a partial prior period and sync supports non-JSON upst
   await settle();
   assert.match($('[data-body]').textContent, /Aggiorna lo stato/);
 });
+
+test('agent keys use the server catalog, edit in place and never retain hidden global grants', async (t) => {
+  const { catalog, presets } = require('./permissions.cjs');
+  const key = { id: 'existing', name: 'Example', permissions: presets.admin.permissions,
+    revision: 3, legacy: true, brandIds: null };
+  const { w, $, calls } = await workspace(t, '#agents/access', (name, body) => {
+    if (name === 'existing') return { id: name, revision: body.revision + 1 };
+    if (body.name) return { key: 'synthetic-only' };
+    return { manage: true, keys: [key], catalog, presets };
+  }, true);
+  const modal = $('#dialog');
+  modal.showModal = () => { modal.open = true; };
+  modal.close = () => { modal.open = false; modal.dispatchEvent(new w.Event('close')); };
+  const change = (el, value) => {
+    el.value = value;
+    el.dispatchEvent(new w.Event('change', { bubbles: true }));
+  };
+  $('#edit-existing').click();
+  assert.equal($('#agent-preset').value, 'admin');
+  $('input[name=all]').click();
+  assert.equal($('select[name=storeSync]').value, '');
+  assert.equal($('select[name=storeProjects]').disabled, true);
+  assert.equal($('select[name=channels]').value, 'read');
+  assert.equal($('#agent-preset').value, 'custom');
+  change($('#agent-preset'), 'growth');
+  $('input[value=one]').click();
+  $('#key-form button[type=submit]').click();
+  await settle();
+  assert.deepEqual(calls.find(([name]) => name === 'existing')[1], {
+    name: 'Example', brandIds: ['one'], permissions: presets.growth.permissions, revision: 3,
+  });
+  assert.equal($('#new-token'), null);
+  $('#new-agent').click();
+  assert.equal($('#agent-preset').value, 'reader');
+  $('#key-form input[name=name]').value = 'Test';
+  $('input[name=all]').click();
+  change($('#agent-preset'), 'social');
+  assert.equal($('select[name=publish]').value, '');
+  change($('select[name=publish]'), 'write');
+  assert.equal($('#agent-preset').value, 'custom');
+  $('#key-form button[type=submit]').click();
+  await settle();
+  assert.deepEqual(calls.find(([, data]) => data.name === 'Test')[1], {
+    name: 'Test', brandIds: null, permissions: { ...presets.social.permissions, publish: 'write' },
+  });
+  assert.equal($('#new-token').textContent, 'synthetic-only');
+  modal.close();
+  assert.ok(!w.document.body.textContent.includes('synthetic-only'));
+});
