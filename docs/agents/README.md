@@ -68,7 +68,7 @@ Profile commands never send a request to X by default, because X can charge for 
 
 ## Analytics
 
-The read-only preset includes reports for the selected brands. A custom key can grant access to specific sources. **Panoramica** uses `brandChannelList`, `brandSeoGoalsList` and `brandAnalyticsStatus` with `localOnly: true` to show saved connections. **Social** uses the [read-only channel and publication reports](../../skills/brand-hub/references/publishing.md#measurement) in `brandAnalytics`. **Ricerca e SEO** uses Search Console. **Traffico ed eventi** uses GA4 independently. **Store app** uses [saved App Store Connect and Google Play reports](../../skills/brand-hub/references/stores.md). User-managed credentials stay on the host. See [server setup](../../deploy/mac-mini/STORES.md). Keep website events separate from app acquisitions. The brand's public website and the Google property have separate versions. Search data never grants a publishing channel.
+The read-only preset includes reports for the selected brands. A custom key can grant access to specific sources. **Fonti e collegamenti** uses `brandChannelList`, `brandSeoGoalsList` and `brandAnalyticsStatus` with `localOnly: true` to show saved connections. **Social** uses the [read-only channel and publication reports](../../skills/brand-hub/references/publishing.md#measurement) in `brandAnalytics`. **Ricerca e SEO** uses Search Console. **Crescita** combines search, social, acquisition and stores for a selected brand. **Utilizzo** reads verified GA4 Web, iOS and Android streams. Review [product reports](../../skills/brand-hub/references/web.md#product-reports) for filters, windows, denominators, missing data and recovery. **Store e download** uses [saved App Store Connect and Google Play reports](../../skills/brand-hub/references/stores.md). User-managed credentials stay on the host. See [server setup](../../deploy/mac-mini/STORES.md). Keep website events separate from app acquisitions. The brand's public website and the Google property have separate versions. Search data never grants a publishing channel.
 
 Growth Analyst connects to the same MCP endpoint as every other client. Check the effective grants before writing. Social analytics uses channel IDs from `brandChannelList`. Store discovery includes only the providers enabled on this key. An ID from another brand or a hidden provider cannot fetch a report. A Google connection change requires the separate `google` grant on all brands.
 
@@ -92,7 +92,12 @@ Growth Analyst connects to the same MCP endpoint as every other client. Check th
 | Read GA4 connection, stream and configured events | `brandAnalyticsStatus` | `ga4 status --brand ID` |
 | Choose from permitted streams | `brandAnalyticsStreams` | `ga4 streams --brand ID` |
 | Connect a GA4 stream or disconnect locally | `brandAnalyticsConnect` | `ga4 connect STREAM_ID --brand ID --brand-version B --version V` or `ga4 disconnect --brand ID --brand-version B --version V --confirm` |
-| Compare GA4 periods | `brandAnalyticsReport` | `ga4 report --brand ID --group landing --country IT --traffic googleOrganic --key-event open_store` |
+| Select verified apps (Google connection manager) | `brandAnalyticsConnect` with the full replacement appStreamIds | `ga4 connect WEB_STREAM_ID --brand ID --brand-version B --version V --apps IOS_ID,ANDROID_ID --realtime-web off` |
+| Compare active users and daily platform data | `brandAnalyticsReport` | `ga4 report --brand ID --group usage --platform all --days 28` |
+| Rank actions and read their active share | `brandAnalyticsReport` | `ga4 report --brand ID --group features --event-kind actions --rank-by eventCount --country IT --platform ios` |
+| Acquisition, first visits/opens, returning users or versions | `brandAnalyticsReport` | `ga4 report --brand ID --group acquisition` (also `starts`, `audience`, `versions`) |
+| Recent activity by platform | `brandAnalyticsReport` | `ga4 report --brand ID --group realtime --minutes 5` |
+| Compare GA4 website periods | `brandAnalyticsReport` | `ga4 report --brand ID --group landing --country IT --traffic googleOrganic --key-event open_store` |
 
 Check the respective report permission. Saving and archiving goals require SEO edit access. Use the independent GA4 version for GA4 operations, the Web version for Search Console operations and the relevant goal version for stored intents. Avoid mixing production and test streams. The two providers can report different dates, users, sessions and clicks.
 

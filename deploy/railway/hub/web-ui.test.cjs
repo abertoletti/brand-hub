@@ -40,12 +40,12 @@ test('Web dashboard pivots between query and page while keeping period and count
         if (q.dataState === 'all')
           return { metadata: { first_incomplete_date: '2026-03-01' } };
         const keys = q.dimensions?.map(
-          (k) => ({ date: q.startDate, query: term, page }[k])
+          (k) => ({ date: q.startDate, query: term, page })[k],
         );
         return { rows: [{ ...metric, keys }] };
       },
       input,
-      new Date('2026-03-03T19:00:00Z')
+      new Date('2026-03-03T19:00:00Z'),
     );
     return {
       ...data,
@@ -55,12 +55,20 @@ test('Web dashboard pivots between query and page while keeping period and count
     };
   };
   w.eval(
-    read('web-csv.js') + '\n' + read('web.js') + '\n' + read('web-insights.js')
+    read('ui.js') +
+      '\n' +
+      read('analytics-controls.js') +
+      '\n' +
+      read('web-csv.js') +
+      '\n' +
+      read('web.js') +
+      '\n' +
+      read('web-insights.js'),
   );
   await w.webAnalytics($('#view'), 'one');
   assert.equal($('[data-measure="clicks"] strong').textContent, '20');
   $('[data-measure="ctr"]').click();
-  assert.match($('svg').getAttribute('aria-label'), /^CTR/);
+  assert.match($('.trend-hit svg').getAttribute('aria-label'), /^CTR/);
   assert.equal($('img'), null);
   $('input[name="country"]').value = 'ITA';
   $('[data-key="query"]').click();
@@ -181,7 +189,7 @@ test('GA4 opens without a Search Console link and sends its own revision, filter
   assert.match(box.textContent, /soglie/);
   const form = box.querySelector('form');
   assert(form.elements.keyEvent.disabled);
-  const filters = form.querySelector('[data-filters]');
+  const filters = form.querySelector('[data-more]');
   assert(form.querySelector('[data-options]').hidden);
   filters.click();
   assert.equal(filters.getAttribute('aria-expanded'), 'true');
@@ -207,7 +215,11 @@ test('GA4 opens without a Search Console link and sends its own revision, filter
   const totals = box.querySelectorAll('.metric-grid .metric-item');
   assert.equal(totals[1].querySelector('strong').textContent, '0');
   assert.equal(totals[2].querySelector('strong').textContent, '—');
-  assert.match(totals[4].textContent, /4%\s+da 2% \(\+2 pp\)/);
+  assert.match(totals[4].textContent, /4%\s*\+2 pp/);
+  assert.match(
+    totals[4].parentElement.querySelector('[role=tooltip]').textContent,
+    /2%/,
+  );
   const match = box.querySelector('[data-match-dates]');
   assert(match.hidden);
   box.parentElement.dataset.startDate = '2026-03-01';
@@ -236,9 +248,102 @@ function insightWindow(t) {
     throw e;
   };
   w.eval(
-    ['web-csv.js', 'web.js', 'web-insights.js']
+    [
+      'ui.js',
+      'analytics-controls.js',
+      'web-csv.js',
+      'web.js',
+      'web-insights.js',
+    ]
       .map((file) => fs.readFileSync(__dirname + '/public/' + file, 'utf8'))
-      .join('\n')
+      .join('\n'),
   );
   return w;
 }
+
+test('GA4 management lists only candidates and writes the selected apps with both revisions. Revoked consent preserves recovery.', async (t) => {
+  const w = insightWindow(t);
+  const el = w.document.querySelector('#view');
+  w.state = { canManageTeam: true };
+  w.toast = () => {};
+  const calls = [];
+  let revoked = false;
+  w.api = async (path, { body }) => {
+    calls.push([path, JSON.parse(body)]);
+    if (revoked && path.endsWith('brandAnalyticsStreams'))
+      throw Error('Expired grant');
+    return {
+      version: 8,
+      brandVersion: 3,
+      website: 'https://example.org',
+      propertyId: '42',
+      streamId: '11',
+      state: 'connected',
+      configured: true,
+      environment: 'production',
+      appStreams: [],
+      availableApps: [
+        {
+          platform: 'ios',
+          streamId: '12',
+          appId: 'org.example.ios',
+          streamName: '<img src=x>',
+        },
+        {
+          platform: 'android',
+          streamId: '13',
+          appId: 'org.example.android',
+          streamName: 'main',
+        },
+      ],
+    };
+  };
+  await w.gaSettings(el, 'one', (fn) => fn);
+  assert.equal(el.querySelector('img'), null);
+  el.querySelector('[data-native]').click();
+  el.querySelector('[data-live-web]').click();
+  el.querySelector('[data-save-platforms]').click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls[1], [
+    '/web/brandAnalyticsConnect',
+    {
+      brandId: 'one',
+      brandVersion: 3,
+      version: 8,
+      streamId: '11',
+      appStreamIds: ['12'],
+      realtimeWeb: true,
+    },
+  ]);
+  revoked = true;
+  await w.gaSettings(el, 'one', (fn) => fn);
+  assert.equal(calls.at(-1)[1].localOnly, true);
+  assert(el.querySelector('[data-unlink]'));
+  assert(el.querySelector('[name=propertyId]'));
+  assert.equal(el.querySelector('[data-save-platforms]'), null);
+});
+test('SEO daily chart resolves nearest date with pointer or keyboard, including missing and zero', (t) => {
+  const w = insightWindow(t);
+  const el = w.document.querySelector('#view');
+  const range = { startDate: '2026-03-01', endDate: '2026-03-03' };
+  const points = [12, null, 0].map((clicks, i) => ({
+    date: '2026-03-0' + (i + 1),
+    metrics: { clicks },
+  }));
+  w.webChart(
+    el,
+    { dates: { current: range }, trend: { current: points } },
+    'clicks',
+    false,
+  );
+  assert.equal(el.querySelector('table'), null);
+  const slider = el.querySelector('[role=slider]');
+  slider.getBoundingClientRect = () => ({ left: 10, width: 400 });
+  slider.onpointermove({ clientX: 210 });
+  assert.match(slider.getAttribute('aria-valuetext'), /02\/03\/2026.*—/);
+  slider.onpointerdown({ clientX: 810 });
+  assert.match(slider.getAttribute('aria-valuetext'), /03\/03\/2026.*0/);
+  slider.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Home' }));
+  assert.match(slider.getAttribute('aria-valuetext'), /01\/03\/2026.*12/);
+  assert.equal(w.deltaLabel(7, 0), '+7 · % n.d.');
+});

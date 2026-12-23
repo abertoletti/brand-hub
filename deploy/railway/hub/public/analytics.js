@@ -1,11 +1,29 @@
-// The overview reads local connection state. Reports load only when opened.
+// Preserve report panels when moving between tabs of the same workspace.
 const analyticsSections = {
   overview: ['Panoramica', 'brands'],
   social: ['Social', 'social'],
   search: ['Ricerca e SEO', 'search'],
-  ga4: ['Traffico ed eventi', 'trend'],
-  stores: ['Store app', 'phone'],
+  acquisition: ['Acquisizione', 'trend'],
+  stores: ['Store e download', 'phone'],
+  usage: ['Utenti attivi', 'trend'],
+  features: ['Funzionalità', 'brands'],
+  audience: ['Ritorno', 'trend'],
+  realtime: ['Tempo reale', 'trend'],
+  ga4: ['Dettagli web', 'search'],
 };
+const shortSections = {
+  overview: 'Sintesi',
+  social: 'Social',
+  search: 'SEO',
+  acquisition: 'Acquisizione',
+  stores: 'Store',
+  usage: 'Attivi',
+  features: 'Funzioni',
+  audience: 'Ritorno',
+  realtime: 'In diretta',
+  ga4: 'Web',
+};
+const usageSections = ['usage', 'features', 'audience', 'realtime', 'ga4'];
 const searchPages = {
   search: 'Rendimento',
   goals: 'Obiettivi SEO',
@@ -31,27 +49,37 @@ function analytics() {
     if (channels.length) blocks.push({ id: 'unassigned', b: null, channels });
   }
   if (!$('#analytics-nav')) {
-    view.innerHTML = `<nav id="analytics-nav" aria-label="Sezioni Analytics">${Object.entries(
-      analyticsSections,
-    )
-      .map(
-        ([id, [label, icon]]) =>
-          `<a href="#analytics/${id}" data-section="${id}">${uiIcon(
-            icon,
-          )}${label}</a>`,
-      )
-      .join('')}</nav>
+    view.innerHTML = `<nav id="analytics-nav" aria-label="Sezioni Analytics">
+     <div class="analysis-modes"><a data-mode="overview">Crescita</a><a data-mode="usage">Utilizzo</a></div>
+     <div class="analysis-tabs">${Object.entries(analyticsSections)
+       .map(
+         ([id, [label, icon]]) =>
+           `<a href="#analytics/${id}" data-section="${id}">${uiIcon(icon)}<span class="tab-full">${label}</span><span class="tab-compact">${shortSections[id]}</span></a>`,
+       )
+       .join('')}</div></nav>
       <div id="analytics-head"></div><div class="analysis" id="reports"></div>`;
+  }
+  const inUsage = usageSections.includes(section);
+  for (const a of view.querySelectorAll('[data-section]'))
+    a.hidden = usageSections.includes(a.dataset.section) !== inUsage;
+  for (const a of view.querySelectorAll('[data-mode]')) {
+    if (inUsage === (a.dataset.mode === 'usage'))
+      a.setAttribute('aria-current', 'true');
+    else a.removeAttribute('aria-current');
   }
   document.title = analyticsSections[section][0] + ' · Analytics · Brand Hub';
   const isReport = section !== 'overview';
   const reports = $('#reports');
   const head = $('#analytics-head');
+  const link = head.querySelector('.growth-report')?.reportLink;
   reports.hidden = !isReport;
   function updateLinks(id) {
     const active = blocks.find((block) => block.id === id);
+    for (const a of view.querySelectorAll('[data-mode]'))
+      a.href =
+        '#analytics/' + a.dataset.mode + (active?.b ? '/' + active.id : '');
     for (const link of view.querySelectorAll(
-      '#analytics-nav a, .report-tabs a',
+      '#analytics-nav [data-section], .report-tabs a',
     )) {
       const target = link.dataset.section || link.dataset.page;
       const current = link.dataset.section
@@ -66,31 +94,42 @@ function analytics() {
         : '#analytics/' + target + (keep ? '/' + active.id : '');
     }
   }
-  if (!isReport) updateLinks(reports.dataset.focus);
-  if (section === 'overview') return analyticsOverview(head, blocks);
+  if (section === 'overview') {
+    const brands = blocks.filter((x) => x.b);
+    const block =
+      brands.find((x) => x.id === focus) ||
+      (!focus && brands.length === 1 ? brands[0] : null);
+    updateLinks(block?.id);
+    if (focus && !block) {
+      head.innerHTML = nothing(
+        'Brand fuori dalla selezione',
+        'Verifica il filtro dei brand.',
+        '<a class="text-link" href="#analytics">Torna ai brand →</a>',
+      );
+      return;
+    }
+    if (!block) return analyticsOverview(head, blocks);
+    head.innerHTML =
+      '<div class="card growth-report"></div><details class="all-sources"><summary>Fonti e collegamenti</summary><div></div></details>';
+    growthPanel(head.firstElementChild, block);
+    const more = head.lastElementChild;
+    more.ontoggle = () => {
+      if (more.open && !more.lastElementChild.children.length)
+        analyticsOverview(more.lastElementChild, blocks);
+    };
+    return;
+  }
   head.innerHTML =
     section === 'stores'
-      ? '<h2>Distribuzione delle app</h2><p>App Store Connect e Google Play Console · Confronta periodi completi per app e mercato. Ogni store conta le acquisizioni in modo diverso.</p>'
+      ? `<h2 class="store-intro">Distribuzione delle app ${reportInfo('Acquisizioni', '<span>App Store Connect e Google Play Console misurano le acquisizioni in modo diverso. Confronta periodi completi per app e mercato.</span>')}</h2>`
       : search
         ? `<div class="section-top"><h2>Google Search Console</h2>
        <nav class="report-tabs" aria-label="Rapporti di ricerca">${Object.entries(
          searchPages,
        )
          .map(([id, label]) => `<a data-page="${id}">${label}</a>`)
-         .join('')}</nav></div>
-       <p>${
-         {
-           search:
-             'Scopri quali ricerche e pagine portano clic dai risultati di Google.',
-           goals:
-             'Confronta i risultati di un gruppo di ricerche con il traguardo e la pagina attesa.',
-           index:
-             'Controlla se Google ha indicizzato un URL e quale versione ha scelto.',
-         }[page]
-       }</p>`
-        : section === 'social'
-          ? '<h2>Canali social</h2><p>Scegli un canale per seguire il pubblico, la visibilità e le ultime pubblicazioni.</p>'
-          : '<h2>Google Analytics 4</h2><p>Scopri da dove arrivano le visite al sito, su quali pagine iniziano e quali eventi generano.</p>';
+         .join('')}</nav></div>`
+        : `<h2 class="report-heading">${analyticsSections[section][0]}</h2>`;
   const eligible = blocks.filter(({ b }) => b || section === 'social');
   updateLinks(focus);
   const first =
@@ -145,16 +184,41 @@ function analytics() {
   };
   for (const panel of [...reports.children]) {
     const block = byId.get(panel.dataset.reportBrand);
+    // A KPI opens its matching period. Ordinary tab switches retain prior filters.
+    const fromSummary =
+      link?.hash === location.hash && link.brandId === block.id;
+    if (fromSummary) {
+      const old = panel.querySelector(`[data-area="${page}"]`);
+      old?.stopAnalytics?.();
+      old?.remove();
+      if (['acquisition', 'usage', 'features'].includes(page))
+        reportMemory.set(panel, {
+          days: link.days,
+          platform: 'all',
+          compare: true,
+        });
+    }
     panel.hidden = !eligible.includes(block);
     panel.open = block === first;
     if (panel.open && panel !== reports.firstElementChild)
       reports.prepend(panel);
-    for (const el of panel.querySelectorAll('[data-area]'))
+    for (const el of panel.querySelectorAll('[data-area]')) {
       el.hidden = el.dataset.area !== page;
+      if (el.hidden || !panel.open) el.stopAnalytics?.();
+    }
     const open = () => {
-      if (!panel.open || panel.querySelector(`[data-area="${page}"]`)) return;
+      const existing = panel.querySelector(`[data-area="${page}"]`);
+      if (!panel.open) {
+        existing?.stopAnalytics?.();
+        return;
+      }
+      if (existing) {
+        existing.refreshAnalytics?.();
+        return;
+      }
       const body = document.createElement('div');
       body.dataset.area = page;
+      if (fromSummary) body.initialDays = link.days;
       body.className = section === 'social' ? 'social-report' : 'web-analytics';
       panel.append(body);
       if (section === 'social') socialPanel(body, block);
@@ -167,7 +231,8 @@ function analytics() {
             block.id,
           )}/overview">Gestisci brand →</a>`;
       else if (section === 'ga4') gaPanel(body, block.id);
-      else webAnalytics(body, block.id, page);
+      else if (search) webAnalytics(body, block.id, page);
+      else productPanel(body, block.id, page);
     };
     panel.ontoggle = open;
     open();
@@ -215,20 +280,20 @@ function analyticsOverview(el, blocks) {
         : '<small>Solo social</small>';
     return `<div class="source-row"><div>${brandLabel(b)}${
       b?.data.website ? `<small>${esc(b.data.website)}</small>` : ''
-    }${b ? `<a class="text-link store-link" href="#analytics/stores/${esc(id)}">Store app →</a>` : ''}</div>
+    }${b ? `<a class="text-link store-link" href="#analytics/overview/${esc(id)}">Crescita →</a> <a class="text-link store-link" href="#analytics/usage/${esc(id)}">Utilizzo →</a> <a class="text-link store-link" href="#analytics/stores/${esc(id)}">Store →</a>` : ''}</div>
       ${social}${
         b?.data.website
           ? `<div data-source="search">${web}</div><div data-source="ga4">${web}</div>`
           : `<div class="source-empty">${web}</div>`
       }</div>`;
   };
-  el.innerHTML = `<h2>Fonti per brand</h2>
-    <p>Apri un report per leggere i dati aggiornati. Qui vedi i collegamenti salvati in Brand Hub.</p>
+  el.innerHTML = `<h2>Rendimento per brand</h2>
+    <p>Apri Crescita o Utilizzo per vedere i dati del brand. Qui trovi lo stato dei collegamenti.</p>
     <div class="card source-list">
       <div class="source-row source-head"><strong>Brand</strong>
         <strong>Social<small>Attività dei profili</small></strong>
         <strong>Ricerca e SEO<small>Visibilità su Google</small></strong>
-        <strong>Traffico ed eventi<small>Visite e azioni sul sito</small></strong></div>
+        <strong>Google Analytics<small>Sito e app</small></strong></div>
       ${blocks.map(row).join('')}
     </div>`;
   const list = el.querySelector('.source-list');
@@ -269,7 +334,13 @@ function analyticsOverview(el, blocks) {
               : info.goals.length === 1
                 ? '1 obiettivo SEO'
                 : info.goals.length + ' obiettivi SEO';
-          box.innerHTML = link(area, brandId, label, detail, !connected);
+          box.innerHTML = link(
+            ga ? 'usage' : area,
+            brandId,
+            label,
+            detail,
+            !connected,
+          );
         } catch (e) {
           showError(box, e, load);
         }

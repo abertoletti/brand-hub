@@ -9,7 +9,20 @@ const groups = {
 };
 function parameters(z) {
   return {
-    group: z.enum(Object.keys(groups)).optional(),
+    group: z
+      .enum([
+        ...Object.keys(groups),
+        ...require('./ga-product.cjs').productGroups,
+      ])
+      .optional(),
+    platform: z.enum(['all', 'web', 'ios', 'android']).optional(),
+    streamId: z.string().regex(/^\d+$/).optional(),
+    appVersion: z.string().trim().min(1).max(100).optional(),
+    eventKind: z.enum(['all', 'actions']).optional(),
+    rankBy: z.enum(['totalUsers', 'eventCount']).optional(),
+    eventName: z.string().trim().min(1).max(100).optional(),
+    minutes: z.union([z.literal(5), z.literal(30)]).optional(),
+    compare: z.boolean().optional(),
     countryId: z
       .string()
       .regex(/^[A-Za-z]{2}$/)
@@ -37,12 +50,23 @@ function metadata(replies) {
     sampled: info.some((m) => m.samplingMetadatas?.length),
     otherRow: info.some((m) => m.dataLossFromOtherRow),
     restrictions: info.some(
-      (m) => m.schemaRestrictionResponse?.activeMetricRestrictions?.length
+      (m) => m.schemaRestrictionResponse?.activeMetricRestrictions?.length,
     ),
     emptyReasons: info.map((m) => m.emptyReason).filter(Boolean),
   };
 }
 async function gaReport(auth, site, input, now = new Date()) {
+  if (
+    input.eventKind ||
+    input.rankBy ||
+    (input.platform && input.platform !== 'web') ||
+    (input.streamId && input.streamId !== site.streamId) ||
+    input.minutes ||
+    input.eventName ||
+    input.appVersion ||
+    input.compare !== undefined
+  )
+    fail('Rapporto del sito. Per le app scegli usage, acquisition o features.');
   const {
     group = 'events',
     traffic = 'all',
@@ -83,7 +107,7 @@ async function gaReport(auth, site, input, now = new Date()) {
           ...(keyEvent ? ['sessionKeyEventRate:' + keyEvent] : []),
         ];
   const metricNames = metrics.map((m) =>
-    m.startsWith('sessionKeyEventRate:') ? 'sessionKeyEventRate' : m
+    m.startsWith('sessionKeyEventRate:') ? 'sessionKeyEventRate' : m,
   );
   function values(row) {
     if (!row) return null;
@@ -96,7 +120,7 @@ async function gaReport(auth, site, input, now = new Date()) {
             ? Number(value)
             : null,
         ];
-      })
+      }),
     );
     if (keyEvent)
       m.estimatedSessionsWithKeyEvent =
@@ -155,7 +179,7 @@ async function gaReport(auth, site, input, now = new Date()) {
     ]);
     if (
       [whole, rows].some(
-        (r) => r.metadata?.timeZone && r.metadata.timeZone !== site.timeZone
+        (r) => r.metadata?.timeZone && r.metadata.timeZone !== site.timeZone,
       )
     )
       fail('Fuso GA4 modificato. Ricarica la configurazione.', 409);
@@ -177,14 +201,14 @@ async function gaReport(auth, site, input, now = new Date()) {
   for (const [key, p] of Object.entries({ current, previous })) {
     for (const row of p.rows) {
       const parts = fields.map(
-        (field, i) => row.dimensionValues?.[i]?.value ?? null
+        (field, i) => row.dimensionValues?.[i]?.value ?? null,
       );
       // Calendar dates differ across the two periods. Align daily positions by day offset.
       const id =
         group === 'daily'
           ? String(
               Date.parse(parts[0]?.replace(/^(....)(..)(..)$/, '$1-$2-$3')) -
-                Date.parse(dates[key].startDate)
+                Date.parse(dates[key].startDate),
             )
           : JSON.stringify(parts);
       if (!paired.has(id))
@@ -232,4 +256,4 @@ async function gaReport(auth, site, input, now = new Date()) {
     previousOffset: offset ? offset - 100 : null,
   };
 }
-module.exports = { gaReport, parameters };
+module.exports = { gaReport, parameters, metadata };
