@@ -228,12 +228,15 @@ def restore(old, new, runtime, folder):
     require(identity(old["tag"])["id"] == old["id"], "Rollback image changed")
     if env_value("BRAND_HUB_APP_IMAGE") != old["tag"]:
         switch_tag(new["tag"], old["tag"])
-    if file_hash(CLI) != old["cli"]:
-        original = (folder / "brandhub.before").read_bytes()
-        require(file_hash(CLI) == new["cli"] and digest(original) == old["cli"],
-                "CLI changed outside this release")
-        atomic(CLI, original, 0o755)
-    up()
+    try:
+        if file_hash(CLI) != old["cli"]:
+            original = (folder / "brandhub.before").read_bytes()
+            require(file_hash(CLI) == new["cli"] and digest(original) == old["cli"],
+                    "CLI changed outside this release")
+            atomic(CLI, original, 0o755)
+    finally:
+        # A concurrent client edit must not prevent restoring the app.
+        up()
     wait_ready(old, runtime)
 
 
@@ -260,9 +263,10 @@ def deploy(old, new, runtime, folder):
     except BaseException as error:
         try:
             restore(old, new, runtime, folder)
-        except BaseException:
+        except BaseException as rollback_error:
             record("rollback_failed")
-            raise
+            raise RuntimeError(f"Rollback could not be verified. Inspect {folder}: "
+                               + reason(rollback_error)) from rollback_error
         record("rolled_back")
         send("rolled_back", reason=reason(error))
         return
@@ -297,10 +301,11 @@ def session():
     folder = Path(tempfile.mkdtemp(prefix="pre-deploy-" + new["revision"][:8] + "-", dir=backups))
     send("backup", path=str(folder))
     backup(folder, app, old)
+    send("prepared")
+    receive("switch", 90)
     require(app_state(old) == (app, runtime) and file_hash(CLI) == old["cli"],
             "Release baseline changed during backup")
     require(identity(old["tag"])["id"] == old["id"], "Rollback image unavailable")
-    send("prepared")
     deploy(old, new, runtime, folder)
     # Keep the host lock during image retention, outside the rollback boundary.
     receive("finish", 300)

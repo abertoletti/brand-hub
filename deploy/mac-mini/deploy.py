@@ -164,9 +164,11 @@ def finalize(host, old, new, reserve):
     """Keep automatic rollback armed up to verified skill sync, never during pruning."""
     state = host.read("healthy", "rolled_back", timeout=600)
     confirmed = False
+    requested = False
 
     def commit():
-        nonlocal state, confirmed
+        nonlocal state, requested, confirmed
+        requested = True
         host.send("commit")
         state = host.read("committed", "rolled_back")
         require(state["event"] == "committed", "Final smoke check failed")
@@ -182,6 +184,10 @@ def finalize(host, old, new, reserve):
         if confirmed:
             raise RuntimeError("New release is healthy. Retry finish-deploy.py for cleanup.") from error
         if state["event"] != "rolled_back":
+            # A lost response to commit is ambiguous. Never issue a second
+            # decision that could race a successfully committed release.
+            if requested:
+                raise
             host.send("rollback")
             state = host.read("rolled_back", timeout=600)
         log(f"Final verification failed ({type(error).__name__})")
@@ -207,7 +213,9 @@ def deploy(revision, before):
             host.send("start", image=new)
             log("Backup directory " + host.read("backup")["path"])
             host.read("prepared", timeout=3600)
+            verify_checkout(revision, True)
             log("Database and uploads backups verified. Switching the app service.")
+            host.send("switch")
             finalize(host, current, new, reserve)
     log(f'Deployed and verified {new["tag"]} {new["id"]}')
 
@@ -244,5 +252,7 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
+    except subprocess.CalledProcessError as error:
+        sys.exit(f"Deployment stopped: {error.cmd[0]} exited with {error.returncode}")
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
         sys.exit(f"Deployment stopped: {error}")
