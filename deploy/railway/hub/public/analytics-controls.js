@@ -328,6 +328,7 @@ function reportChart(
     series,
     format = (v) => webNumber('', v),
     reverse = false,
+    ratio = false,
     minute = false,
     tools = '',
   },
@@ -340,10 +341,13 @@ function reportChart(
       '<p class="small">Nessun dato giornaliero disponibile per questi filtri.</p>';
     return;
   }
-  const max = Math.max(
-    1,
+  const peak = Math.max(
+    0,
     ...series.flatMap((s) => s.points.map((p) => p.value ?? 0)),
   );
+  // A CTR of 1 means 100%. Use the same zero-based scale for both curves,
+  // leaving headroom above the highest rate and a finite scale for real zeros.
+  const max = ratio ? Math.min(1, peak * 1.1 || 0.01) : Math.max(1, peak);
   const x = (i) => (len === 1 ? 300 : (i * 600) / (len - 1)),
     y = (v) => 6 + 98 * (reverse ? v / max : 1 - v / max);
   const date = (d) => (minute ? d : webDate(d));

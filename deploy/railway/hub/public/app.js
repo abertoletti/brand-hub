@@ -594,7 +594,8 @@ function render() {
     ? parts[0]
     : 'brands';
   const setting = ['agents', 'connections', 'settings', 'trash'].includes(page);
-  side.setAttribute('current', setting ? 'settings' : page);
+  const section = brand && tab === 'contents' ? 'contents' : page;
+  side.setAttribute('current', setting ? 'settings' : section);
   document.title = `${brand?.data.name || screenNames[page]} · Brand Hub`;
   $('#breadcrumb').textContent = brand?.data.name || screenNames[page];
   const app = $('#app');

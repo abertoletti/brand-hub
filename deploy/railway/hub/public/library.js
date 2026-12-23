@@ -10,6 +10,7 @@ function mediaLibrary() {
  <div id="library"></div>`;
   const kit = mediaView === 'kit';
   onSwitch((value) => {
+    if (value === mediaView) return;
     mediaView = value;
     mediaLibrary();
   });
@@ -67,20 +68,38 @@ function mediaLibrary() {
       location.assign('/media?brand=' + encodeURIComponent(b.id)),
     ),
   );
+  // Back from an episode should reopen the same search in this history entry.
+  const scope = preferenceKey(scopedParams({ view: mediaView }).toString());
+  const saved = history.state?.library;
+  const input = container.querySelector('#find-file');
   let page = 1,
     request = 0,
     timer;
+  if (saved?.scope === scope) {
+    input.value = saved.search;
+    page = saved.page;
+  }
   async function refresh() {
+    if (!container.isConnected) return;
+    const search = input.value;
+    history.replaceState(
+      { ...history.state, library: { scope, search, page } },
+      '',
+    );
     const token = ++request;
     const files = container.querySelector('#files');
     const query = scopedParams({
       page,
-      search: container.querySelector('#find-file').value,
+      search,
       unassigned: unassigned ? '1' : '0',
     });
     try {
       const data = await api('/library?' + query);
       if (!files.isConnected || request !== token) return;
+      if (page > 1 && !data.results.length) {
+        page = Math.max(1, Math.min(page - 1, data.pages || 1));
+        return refresh();
+      }
       if (!data.results.length) {
         files.innerHTML = nothing(
           unassigned ? 'Nessun file da assegnare' : 'Nessun file trovato',
@@ -92,7 +111,7 @@ function mediaLibrary() {
       }
       files.innerHTML =
         `<div class="library-grid">${data.results
-          .map(fileCard)
+          .map((file) => fileCard(file, true))
           .join('')}</div>` +
         (data.pages > 1
           ? `<div class="inline pager"><button class="btn secondary" id="previous-page" ${
@@ -151,7 +170,7 @@ function mediaLibrary() {
       if (token === request) showError(files, error, refresh);
     }
   }
-  $('#find-file').oninput = () => {
+  input.oninput = () => {
     clearTimeout(timer);
     request++;
     page = 1;
@@ -159,7 +178,8 @@ function mediaLibrary() {
   };
   refresh();
 }
-function fileCard(m) {
+// Episode previews have no editable media revision and the library owns the actions.
+function fileCard(m, manage = false) {
   const b = state.brands.find((item) => item.id === m.brandId);
   const url = safeExternal(m.path, location.origin);
   const kind = mediaKind(m);
@@ -177,7 +197,10 @@ function fileCard(m) {
             )}"></a>`;
   return `<article class="card file-card">${preview}${brandLabel(
     b,
-  )}<strong>${esc(m.originalName || m.name)}</strong>${mediaEpisodeLinks(m)}${
+  )}<strong>${esc(m.originalName || m.name)}</strong>${mediaEpisodeLinks(m)}${manage ? fileActions(m, b) : ''}</article>`;
+}
+function fileActions(m, b) {
+  return `${
     b
       ? `<button class="text-link" data-unassign-file="${esc(m.id)}">Togli dal brand</button>`
       : m.brandArchived
@@ -185,7 +208,7 @@ function fileCard(m) {
         : `<button class="text-link" data-assign-file="${esc(
             m.id,
           )}">Assegna al brand</button>`
-  }${m.brandArchived ? '' : `<button class="text-link delete" data-delete-file="${esc(m.id)}">Elimina</button>`}</article>`;
+  }${m.brandArchived ? '' : `<button class="text-link delete" data-delete-file="${esc(m.id)}">Elimina</button>`}`;
 }
 function assignFile(brandId, mediaId) {
   return api('/library/assign', {

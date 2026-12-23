@@ -722,7 +722,13 @@ function growthPanel(el, { id: brandId, b, channels }) {
   main.onclick = (e) => {
     const link = e.target.closest('a');
     if (link?.hash.startsWith('#analytics/'))
-      el.reportLink = { hash: link.hash, brandId, days };
+      el.reportLink = {
+        hash: link.hash,
+        brandId,
+        days,
+        channelId: link.closest('[data-channel-id]')?.dataset.channelId,
+        appId: link.closest('[data-store-app]')?.dataset.storeApp,
+      };
   };
   const href = (area) => `#analytics/${area}/${esc(brandId)}`;
   function load() {
@@ -796,6 +802,9 @@ function growthPanel(el, { id: brandId, b, channels }) {
         while (container.isConnected && next < queue.length) {
           const index = next++,
             item = items[index];
+          // Keep the identity attached to the tile even when requests finish out of order.
+          if (item.c) queue[index].dataset.channelId = item.c.id;
+          if (item.app) queue[index].dataset.storeApp = item.app.appId;
           await fill(queue[index], item.label, 1, () => render(item));
         }
       }
@@ -927,6 +936,7 @@ function growthPanel(el, { id: brandId, b, channels }) {
           sourceId: source.sourceId,
           version: source.version,
           days: span,
+          endDate: storeEndDate(app.sources),
           group: 'day',
           limit: 1,
         });
@@ -945,7 +955,7 @@ function growthPanel(el, { id: brandId, b, channels }) {
       });
       stores.insertAdjacentHTML(
         'beforeend',
-        '<small>Le acquisizioni degli store non sono attribuite alle singole campagne.</small>',
+        '<small>Tutti i mercati · Le acquisizioni degli store non sono attribuite alle singole campagne.</small>',
       );
     });
     const social = part('social');

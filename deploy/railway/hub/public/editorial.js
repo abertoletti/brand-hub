@@ -504,14 +504,34 @@ function groupPosts(posts) {
   }
   return [...groups.values()];
 }
+// The editor stores rich text. Parse it in an inert template and render only
+// escaped text, preserving paragraph breaks even in the expanded archive.
+function postText(content) {
+  const template = document.createElement('template');
+  template.innerHTML = content || '';
+  const fragment = template.content;
+  for (const el of fragment.querySelectorAll('script,style,template,noscript'))
+    el.remove();
+  for (const br of fragment.querySelectorAll('br')) br.replaceWith('\n');
+  for (const block of fragment.querySelectorAll(
+    'p,div,li,blockquote,h1,h2,h3,h4,h5,h6',
+  ))
+    block.append('\n');
+  return fragment.textContent.replaceAll('\u00a0', ' ').trim();
+}
 function postTitle(post) {
+  if (post.title?.trim()) return post.title;
+  const text = postText(post.content).replace(/\s+/g, ' ');
+  if (!text) return 'Post multimediale';
+  const chars = Array.from(text);
+  if (chars.length <= 110) return text;
+  const start = chars.slice(0, 110).join('');
+  const lastWord = start.lastIndexOf(' ');
   return (
-    post.title ||
-    post.content
-      .replace(/<[^>]*>/g, ' ')
-      .trim()
-      .slice(0, 110) ||
-    'Post multimediale'
+    (lastWord > 0 && chars[110] !== ' '
+      ? start.slice(0, lastWord)
+      : start
+    ).trimEnd() + '…'
   );
 }
 function postCard(group) {
@@ -555,7 +575,7 @@ function postCard(group) {
       (p) =>
         `<div class="post-variant">${
           channel(p) ? channelLabel(channel(p)) : ''
-        }${episodePostLink(p.id)}<p>${esc(p.content)}</p>${
+        }${episodePostLink(p.id)}<p>${esc(postText(p.content))}</p>${
           safeExternal(p.releaseURL)
             ? `<a class="text-link" href="${safeExternal(
                 p.releaseURL,

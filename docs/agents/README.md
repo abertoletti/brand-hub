@@ -76,6 +76,7 @@ Growth Analyst connects to the same MCP endpoint as every other client. Check th
 | --- | --- | --- |
 | List and assign projects with storeProjects on all brands | `brandStoreProjects`, `brandStoreAssign` | `stores projects --brand ID`, `stores assign --brand ID --file assignment.json --confirm` |
 | Discover store sources and coverage | `brandStoreApps`, `brandStoreStatus` | `stores apps --brand ID`, `stores status --brand ID --source SOURCE_ID` |
+| Match a Growth store card across all markets, using the app’s earliest complete date | `brandStoreApps`, `brandStoreReport` | `stores report --brand ID --source SOURCE_ID --version N --days 28 --end YYYY-MM-DD --group day` |
 | Compare complete store periods | `brandStoreReport` | `stores report --brand ID --source SOURCE_ID --version N --days 28 --market IT` |
 | Import a permitted source with storeSync on all brands | `brandStoreSync` | `stores sync --brand ID --source SOURCE_ID --version N --confirm` |
 | Read site, connection, property and versions | `brandWebsiteList` | `web status --brand ID` |
