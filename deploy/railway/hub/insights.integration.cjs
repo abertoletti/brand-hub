@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 async function testInsights({
   call,
   cli,
+  cliAs,
   browser,
   reader,
   growth,
@@ -134,7 +135,7 @@ async function testInsights({
         return {
           data: {
             name: 'properties/123',
-            displayName: 'Test GA',
+            displayName: 'Primary',
             timeZone: 'Europe/Rome',
           },
         };
@@ -290,6 +291,8 @@ async function testInsights({
       ['55'],
     );
     assert(!JSON.stringify(streams).includes('grant'));
+    assert.deepEqual(streams.defaults.appStreamIds, []);
+    assert.equal(streams.defaults.realtimeWeb, false);
     const link = { ...gaScope, version: streams.version, streamId: '55' };
     await assert.rejects(get('brandAnalyticsConnect', link));
     await assert.rejects(
@@ -472,6 +475,145 @@ async function testInsights({
     assert.deepEqual(
       (await get('brandAnalyticsReport', live)).platforms,
       (await ui('brandAnalyticsReport', live)).platforms,
+    );
+    // Newly authorized production scope has a web stream, a verified native
+    // pair, a sandbox, and another property's app. All transports agree.
+    async function authorizeProduction() {
+      const { url } = await ui('analytics-start', {
+        ...gaScope,
+        version: gaConnection.version,
+        propertyId: '123',
+        environment: 'production',
+      });
+      const state = new URL(url).searchParams.get('state');
+      const response = await fetch(callbackPath + state + '&code=code', {
+        redirect: 'manual',
+      });
+      assert.match(response.headers.get('location'), /ga4=select/);
+      const review = await ui('brandAnalyticsStreams', { brandId });
+      assert.deepEqual(
+        review,
+        await cliAs(manager.key, 'ga4', 'streams', '--brand', brandId),
+      );
+      assert.deepEqual(
+        review,
+        await call('brandAnalyticsStreams', { brandId }, manager.key),
+      );
+      return { ...link, version: review.version, defaults: review.defaults };
+    }
+    const { defaults, ...production } = await authorizeProduction();
+    assert.deepEqual(defaults.appStreamIds, ['57', '58']);
+    assert.equal(defaults.realtimeWeb, true);
+    assert.equal(defaults.reasons['59'], 'test');
+    await assert.rejects(
+      call(
+        'brandAnalyticsConnect',
+        { ...production, brandVersion: brandVersion - 1 },
+        manager.key,
+      ),
+    );
+    await assert.rejects(
+      ui('brandAnalyticsConnect', {
+        ...production,
+        automaticApps: true,
+        appStreamIds: ['57'],
+      }),
+    );
+    gaConnection = await call('brandAnalyticsConnect', production, manager.key);
+    assert.equal(gaConnection.automaticApps, true);
+    assert.equal(gaConnection.realtimeWeb, true);
+    assert.deepEqual(
+      gaConnection.appStreams.map((s) => s.streamId),
+      ['57', '58'],
+    );
+    const automatic = await get('brandAnalyticsStatus', { brandId });
+    assert.deepEqual(automatic, await ui('brandAnalyticsStatus', { brandId }));
+    assert.deepEqual(automatic, await cli('ga4', 'status', '--brand', brandId));
+    assert(!JSON.stringify(automatic).includes('sandbox'));
+    const args = [
+      'ga4',
+      'connect',
+      '55',
+      '--brand',
+      brandId,
+      '--brand-version',
+      String(brandVersion),
+      '--version',
+    ];
+    const pin = [
+      ...args,
+      String(gaConnection.version),
+      '--apps',
+      'none',
+      '--realtime-web',
+      'off',
+    ];
+    await assert.rejects(cliAs(reader.key, ...pin));
+    gaConnection = await cliAs(manager.key, ...pin);
+    await assert.rejects(cliAs(manager.key, ...pin));
+    assert.equal(gaConnection.automaticApps, false);
+    assert.equal(gaConnection.realtimeWeb, false);
+    assert.deepEqual(gaConnection.appStreams, []);
+    const onlyWeb = { ...query, version: gaConnection.version };
+    assert.deepEqual(
+      (await get('brandAnalyticsReport', onlyWeb)).selectedStreams.map(
+        (s) => s.streamId,
+      ),
+      ['55'],
+    );
+    await assert.rejects(
+      get('brandAnalyticsReport', {
+        ...live,
+        version: gaConnection.version,
+        platform: 'all',
+      }),
+    );
+    const { defaults: pinned, ...reconnect } = await authorizeProduction();
+    assert.deepEqual(pinned.appStreamIds, []);
+    assert.equal(pinned.realtimeWeb, false);
+    gaConnection = await ui('brandAnalyticsConnect', reconnect);
+    assert.deepEqual(gaConnection.appStreams, []);
+    assert.equal(gaConnection.realtimeWeb, false);
+    const restored = await call(
+      'brandAnalyticsStreams',
+      { brandId },
+      manager.key,
+    );
+    assert.deepEqual(restored.automaticAppStreamIds, ['57', '58']);
+    gaConnection = await cliAs(
+      manager.key,
+      ...args,
+      String(gaConnection.version),
+      '--apps',
+      'auto',
+    );
+    assert.equal(gaConnection.automaticApps, true);
+    assert.equal(gaConnection.realtimeWeb, false);
+    assert.deepEqual(
+      gaConnection.appStreams.map((s) => s.streamId),
+      ['57', '58'],
+    );
+    gaConnection = await cliAs(
+      manager.key,
+      ...args,
+      String(gaConnection.version),
+      '--realtime-web',
+      'on',
+    );
+    assert.equal(gaConnection.automaticApps, true);
+    assert.deepEqual(
+      gaConnection.appStreams.map((s) => s.streamId),
+      ['57', '58'],
+    );
+    const allLive = { ...live, platform: 'all', version: gaConnection.version };
+    const verifiedLive = await get('brandAnalyticsReport', allLive);
+    assert.deepEqual(
+      verifiedLive.selectedStreams.map((s) => s.streamId),
+      ['55', '57', '58'],
+    );
+    assert.deepEqual(
+      verifiedLive.selectedStreams,
+      (await ui('brandAnalyticsReport', allLive)).selectedStreams,
     );
     assert.equal((await get('brandWebsiteList', { brandId })).version, version);
     console.log(

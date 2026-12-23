@@ -217,7 +217,7 @@ function createWeb({ store, db, dep, provider = googleProvider(dep) }) {
         org + ':web:' + brandId,
         site.property
       );
-      const result = await report(query, a);
+      const result = await report(query, { ...a, siteId: site.siteId });
       const fetchedAt = new Date().toISOString();
       await commit(org, site, async (tx) => {
         const data = {
@@ -324,7 +324,7 @@ function operations(z, web) {
     ],
     [
       'brandSearchAnalytics',
-      'Google Web Search. Use version from brandWebsiteList. Last 28 final days vs prior by default. Group by query, page or queryPage. Filters precede limits. Continue with brandId, version and cursor alone. saved returns last 28-day overview. CTR is a ratio, delta.ctrPoints in percentage points. Missing is unknown.',
+      'Google Web Search. Use version from brandWebsiteList. Last 28 final days vs prior by default. Group by query, page, queryPage, country or device. For rows only, pass reportId with the same version, dates.current startDate/endDate and filters. Change group or sort freely. Continue with brandId, version and cursor alone. saved returns last 28-day overview. CTR is a ratio, delta.ctrPoints in percentage points. Missing is unknown.',
       { ...scope, ...inputs(z), saved: z.boolean().optional() },
       'read',
       web.analytics,

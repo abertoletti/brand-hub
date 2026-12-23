@@ -780,8 +780,7 @@
   font-size: 14px;
   font-weight: 560;
 }
-.period-check input,
-.ga-streams input {
+.period-check input {
   width: 18px;
   height: 18px;
   accent-color: var(--green);
@@ -823,8 +822,7 @@
   padding-top: 18px;
 }
 .advanced-grid,
-.date-pair,
-.ga-streams {
+.date-pair {
   background: var(--color-subtle);
   border-radius: 12px;
   padding: 16px;
@@ -840,16 +838,6 @@
   grid-column: 1/-1;
 }
 
-.ga-streams label {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding-block: 10px;
-}
-.ga-streams input {
-  flex-shrink: 0;
-}
-.ga-streams small,
 .product-kpis small,
 .product-kpis strong {
   display: block;
@@ -1773,5 +1761,249 @@
 @media (max-width: 379px) {
   .web-scroll .product-table tbody tr:has(:nth-child(4):last-child) td:before {
     min-height: 2.7em;
+  }
+}
+
+/* Same grids as the loaded reports. Keep space reserved even on a fast response. */
+.report-skeleton {
+  min-width: 0;
+  color: var(--color-muted);
+  font-size: 13px;
+  --sk-ink: #dce5da;
+  animation: sk-appear 0.16s ease-out 0.1s backwards;
+}
+.sk-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  overflow-wrap: anywhere;
+}
+.sk-status::before,
+.report-refresh[data-updating]::before {
+  content: '';
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid #c9d7c8;
+  border-top-color: var(--green);
+  animation: sk-rotate 1s linear infinite;
+}
+.sk-shapes {
+  pointer-events: none;
+  user-select: none;
+  animation: sk-breathe 1.65s ease-in-out infinite alternate;
+}
+.sk-bar {
+  display: block;
+  height: 11px;
+  background: var(--sk-ink);
+  border-radius: 5px;
+  max-width: 100%;
+}
+.sk-medium {
+  width: 68%;
+}
+.sk-short {
+  width: 42%;
+}
+.sk-value {
+  height: 24px;
+  width: 47%;
+  background: #cbd9ce;
+}
+.sk-shapes .sk-card {
+  min-height: 110px;
+  display: grid;
+  gap: 12px;
+  align-content: center;
+}
+.sk-shapes .sk-card .sk-value {
+  margin: 5px 0;
+}
+.sk-shapes .stat-tile:nth-child(even) .sk-medium {
+  width: 55%;
+}
+.sk-shapes .stat-tile:nth-child(even) .sk-value {
+  width: 36%;
+}
+.sk-status + .sk-shapes .metric-grid {
+  margin-block: 12px 16px;
+}
+.sk-tools,
+.sk-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 12px 0;
+}
+.sk-tools > i {
+  height: 40px;
+  width: min(42%, 254px);
+  border-radius: 8px;
+  background: var(--color-subtle);
+}
+.sk-tools > i + i {
+  width: min(39%, 190px);
+}
+.sk-line .sk-medium {
+  width: min(172px, 45%);
+}
+.sk-line .sk-short {
+  width: min(100px, 28%);
+}
+.sk-plot {
+  margin: 22px 0;
+}
+.sk-axis {
+  background: repeating-linear-gradient(
+    0deg,
+    #e1e7df 0 1px,
+    transparent 1px 25%
+  );
+  border-top: 1px solid #e1e7df;
+}
+.sk-axis svg {
+  width: 100%;
+  height: clamp(154px, 16vw, 232px);
+  display: block;
+  fill: none;
+  stroke: var(--sk-ink);
+  stroke-width: 6;
+}
+.sk-row,
+.sk-platform,
+.sk-post {
+  display: grid;
+  gap: clamp(10px, 2vw, 28px);
+  align-items: center;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+}
+.sk-row {
+  grid-template-columns: minmax(0, 2fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.sk-row > i {
+  width: 60%;
+  max-width: 84px;
+  justify-self: end;
+}
+.sk-row > i:first-child {
+  justify-self: start;
+  max-width: 238px;
+}
+.sk-row:nth-child(even) > i:first-child {
+  width: 80%;
+}
+.sk-row:first-child > i {
+  background: #ccd9cd;
+}
+.sk-post {
+  grid-template-columns: 46px minmax(0, 3fr) repeat(3, minmax(0, 1fr));
+}
+.sk-platform {
+  grid-template-columns: 36px 1fr 44px;
+}
+.sk-thumb {
+  height: 56px;
+}
+.sk-icon {
+  height: 36px;
+}
+.sk-switch {
+  height: 24px;
+  border-radius: 20px;
+}
+.sk-platform div i + i,
+.sk-post div i + i,
+[data-skeleton='source'] .sk-bar + i {
+  margin-top: 9px;
+}
+.sk-bars {
+  display: flex;
+  align-items: end;
+  gap: 4px;
+  height: 86px;
+  margin: 20px 0;
+}
+[data-skeleton='channel'] .sk-bars {
+  height: 148px;
+}
+.sk-bars i {
+  flex: 1;
+  height: 65%;
+  border-radius: 3px 3px 0 0;
+}
+.sk-bars i:nth-child(3n) {
+  height: 87%;
+}
+.sk-bars i:nth-child(3n + 1) {
+  height: 52%;
+}
+.sk-shapes .store-kpis > div {
+  gap: 12px;
+  min-height: 110px;
+}
+[data-skeleton='source'] {
+  padding: 8px 12px;
+}
+[data-skeleton='tile'] {
+  border-radius: 10px;
+  padding: 12px;
+  background: #f4f6f1;
+  min-height: 108px;
+}
+[data-skeleton='tile'] .sk-status {
+  line-height: 1.35;
+}
+[data-skeleton='tile'] .sk-value {
+  margin: 8px 0 12px;
+}
+.report-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-muted);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+@keyframes sk-appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sk-breathe {
+  to {
+    opacity: 0.55;
+  }
+}
+@keyframes sk-rotate {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .report-skeleton,
+  .sk-shapes,
+  .sk-status::before,
+  .report-refresh[data-updating]::before {
+    animation: none;
+  }
+}
+@media (max-width: 700px) {
+  .sk-shapes .sk-card {
+    min-height: 97px;
+  }
+  .sk-row {
+    padding: 15px 0;
+  }
+  .sk-post {
+    grid-template-columns: 38px minmax(0, 3fr) repeat(3, minmax(0, 1fr));
   }
 }

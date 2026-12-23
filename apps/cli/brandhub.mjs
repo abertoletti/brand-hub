@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { text as readText } from 'node:stream/consumers';
 
-export const version = '1.10.0';
+export const version = '1.11.0';
 const help = `Brand Hub CLI ${version} · Node 22.12+
 brandhub auth login --url https://HOST --key-file PATH
 brandhub status | tools [TOOL] | call TOOL [JSON | @file.json | @-]
@@ -89,9 +89,10 @@ brandhub ga4 status --brand ID [--local-only]
   --local-only reads saved connection details without contacting Google.
 brandhub ga4 streams --brand ID
 brandhub ga4 connect STREAM_ID --brand ID --brand-version N --version N
-  [--apps STREAM_ID,STREAM_ID|none] [--realtime-web on|off]
-  With no pending consent, --apps replaces the approved native streams on the current web connection.
-  Only enable realtime web for a dedicated stream. Check the property and environment first.
+  [--apps auto|STREAM_ID,STREAM_ID|none] [--realtime-web on|off]
+  Inspect ga4 streams first. After consent, omitted options use defaults or preserve previous choices.
+  Use --apps auto to restore matching production apps, IDs to pin a list, or none to exclude all.
+  --realtime-web on includes the whole chosen web stream. Check it is dedicated to this brand.
 brandhub ga4 disconnect --brand ID --brand-version N --version N --confirm
 brandhub ga4 report --brand ID [--version N] --group usage|features|audience|acquisition|starts|versions
   [--platform all|web|ios|android] [--stream ID] [--app-version VERSION] [--event NAME (usage or versions)]
@@ -106,7 +107,8 @@ brandhub web disconnect --brand ID --brand-version N --version N --confirm
 brandhub web search --brand ID [--version N] [--group query|page|queryPage|country|device]
   [--days 28 | --from DATE --to DATE] [--country ITA] [--device MOBILE]
   [--query TEXT --query-op contains] [--page URL --page-op equals] [--sort impressions]
-  [--file filters.json | --cursor CURSOR | --saved] [--csv]
+  [--file filters.json | --report-id ID | --cursor CURSOR | --saved] [--csv]
+  For rows only, repeat --version, --from and --to from dates.current and the same filters with --report-id ID.
   Google Web Search only. --csv writes the current page. Use JSON for nextCursor.
 brandhub profiles rules [--platform x]
 brandhub profiles inspect --brand ID [--channels ID,ID] [--cached] [--allow-paid ID,ID]
@@ -635,7 +637,8 @@ async function main(argv) {
       if (opts['realtime-web'] && !['on','off'].includes(opts['realtime-web']))
         throw Error('Use --realtime-web on or off');
       return call('brandAnalyticsConnect', {
-        appStreamIds: opts.apps === 'none' ? [] : opts.apps?.split(','),
+        automaticApps: opts.apps === 'auto' ? true : undefined,
+        appStreamIds: opts.apps === 'none' ? [] : opts.apps === 'auto' ? undefined : opts.apps?.split(','),
         realtimeWeb: opts['realtime-web'] ? opts['realtime-web'] === 'on' : undefined,
         brandId,
         version: Number(opts.version),
@@ -736,6 +739,7 @@ async function main(argv) {
             : undefined;
         Object.assign(filters, {
           group: opts.group,
+          reportId: opts['report-id'],
           days: opts.days ? Number(opts.days) : undefined,
           startDate: opts.from,
           endDate: opts.to,

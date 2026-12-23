@@ -29,6 +29,16 @@ const searchPages = {
   goals: 'Obiettivi SEO',
   index: 'Indicizzazione',
 };
+function analyticsStartup() {
+  const [, route] = location.hash.split('/');
+  const page =
+    Object.hasOwn(analyticsSections, route) || Object.hasOwn(searchPages, route)
+      ? route
+      : 'overview';
+  const kind = page === 'social' ? 'channel' : page;
+  $('#app').innerHTML =
+    `<h1>Analytics</h1><div class="card">${reportSkeleton(kind, { controls: true })}</div>`;
+}
 function analytics() {
   const view = $('#view');
   const [, route, focus] = location.hash.split('/');
@@ -271,19 +281,17 @@ function analyticsOverview(el, blocks) {
         : names.join(', ') || 'Collega un profilo',
       !!unlinked,
     );
-    const web = b?.data.website
-      ? '<small>Verifica…</small>'
-      : b
-        ? `<a href="#${esc(
-            id,
-          )}/overview" class="text-link">Aggiungi il sito →</a>`
-        : '<small>Solo social</small>';
+    const web = b
+      ? `<a href="#${esc(
+          id,
+        )}/overview" class="text-link">Aggiungi il sito →</a>`
+      : '<small>Solo social</small>';
     return `<div class="source-row"><div>${brandLabel(b)}${
       b?.data.website ? `<small>${esc(b.data.website)}</small>` : ''
     }${b ? `<a class="text-link store-link" href="#analytics/overview/${esc(id)}">Crescita →</a> <a class="text-link store-link" href="#analytics/usage/${esc(id)}">Utilizzo →</a> <a class="text-link store-link" href="#analytics/stores/${esc(id)}">Store →</a>` : ''}</div>
       ${social}${
         b?.data.website
-          ? `<div data-source="search">${web}</div><div data-source="ga4">${web}</div>`
+          ? `<div data-source="search"></div><div data-source="ga4"></div>`
           : `<div class="source-empty">${web}</div>`
       }</div>`;
   };
@@ -303,8 +311,12 @@ function analyticsOverview(el, blocks) {
     for (const box of row.querySelectorAll('[data-source]')) {
       const area = box.dataset.source;
       const ga = area === 'ga4';
+      const pending = reportSkeleton('source', {
+        label: ga ? 'Google Analytics' : 'Search Console',
+      });
+      box.innerHTML = pending;
       const load = async () => {
-        box.innerHTML = '<small>Verifica…</small>';
+        if (!box.querySelector('[data-skeleton]')) box.innerHTML = pending;
         try {
           const info = ga
             ? await webCall('brandAnalyticsStatus', {

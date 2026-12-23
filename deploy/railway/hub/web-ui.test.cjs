@@ -57,6 +57,8 @@ test('Web dashboard pivots between query and page while keeping period and count
   w.eval(
     read('ui.js') +
       '\n' +
+      read('analytics-loading.js') +
+      '\n' +
       read('analytics-controls.js') +
       '\n' +
       read('web-csv.js') +
@@ -65,14 +67,22 @@ test('Web dashboard pivots between query and page while keeping period and count
       '\n' +
       read('web-insights.js'),
   );
-  await w.webAnalytics($('#view'), 'one');
+  const first = w.webAnalytics($('#view'), 'one');
+  assert($('[data-skeleton=search] .sk-tools'));
+  await first;
+  assert.equal($('[data-skeleton]'), null);
   assert.equal($('[data-measure="clicks"] strong').textContent, '20');
   $('[data-measure="ctr"]').click();
   assert.match($('.trend-hit svg').getAttribute('aria-label'), /^CTR/);
   assert.equal($('img'), null);
   $('input[name="country"]').value = 'ITA';
   $('[data-key="query"]').click();
+  assert($('[data-summary] [data-skeleton=search] .sk-plot'));
+  assert($('[data-results] [data-skeleton=searchRows] .sk-row'));
+  assert.match($('[data-results]').textContent, /pagine/);
+  assert.equal($('[data-measure]'), null);
   await new Promise((resolve) => setImmediate(resolve));
+  assert.equal($('[data-skeleton]'), null);
   assert.deepEqual(requests[1], {
     brandId: 'one',
     version: 4,
@@ -91,6 +101,143 @@ test('Web dashboard pivots between query and page while keeping period and count
   $('form').reset();
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(requests.at(-1), { brandId: 'one', version: 4 });
+});
+
+test('SEO grouping, sort, paging and retry only replace the rows of the applied report', async (t) => {
+  const w = insightWindow(t);
+  const $ = (s) => w.document.querySelector(s);
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  const pending = [];
+  w.api = async (path, { body }) => {
+    if (path.endsWith('brandWebsiteList'))
+      return {
+        state: 'connected',
+        version: 3,
+        property: 'sc-domain:example.org',
+      };
+    return new Promise((resolve, reject) =>
+      pending.push({ input: JSON.parse(body), resolve, reject }),
+    );
+  };
+  w.showError = (el, err, retry) => {
+    assert.equal(el, $('[data-results]'));
+    el.innerHTML = '<button type="button" data-retry>Riprova</button>';
+    el.querySelector('button').onclick = retry;
+  };
+  async function answer(i, extras = {}) {
+    const { input, resolve } = pending[i];
+    const d = await report(
+      async (q) =>
+        q.dataState === 'all'
+          ? { metadata: { first_incomplete_date: '2026-03-01' } }
+          : {
+              rows: [
+                {
+                  keys: q.dimensions?.map((k) =>
+                    k === 'date' ? q.startDate : k,
+                  ),
+                  clicks: 4,
+                  impressions: 10,
+                  position: 1,
+                },
+              ],
+            },
+      input,
+      new Date('2026-03-03T19:00:00Z'),
+    );
+    const response = { ...d, offset: 0, rowCount: 1, ...extras };
+    resolve(response);
+    await settle();
+    return response;
+  }
+  const first = w.webAnalytics($('#view'), 'one');
+  await settle();
+  $('[data-breakdown=page]').click();
+  $('[data-breakdown=queryPage]').click();
+  assert.equal(pending.length, 1);
+  const summary = await answer(0);
+  assert.deepEqual(pending[1].input, {
+    brandId: 'one',
+    version: 3,
+    ...summary.dates.current,
+    reportId: summary.reportId,
+    group: 'queryPage',
+    sort: 'clicks',
+  });
+  await answer(1);
+  await first;
+  $('[data-measure=ctr]').click();
+  const chart = $('[data-chart] svg');
+  const card = $('[data-measure=ctr]');
+  const source = $('[data-summary] details');
+  source.open = true;
+  const stable = () => {
+    assert.equal($('[data-chart] svg'), chart);
+    assert.equal($('[data-measure=ctr]'), card);
+    assert.equal(card.getAttribute('aria-pressed'), 'true');
+    assert.equal(source.open, true);
+    assert.equal($('[data-summary] [data-skeleton]'), null);
+  };
+  $('[name=country]').value = 'ITA';
+  $('[data-breakdown=page]').click();
+  assert($('[data-results] [data-skeleton=searchRows]'));
+  stable();
+  $('[data-breakdown=query]').click();
+  $('[data-breakdown=query]').click();
+  assert.equal(pending.length, 4);
+  assert.equal(pending[3].input.country, undefined);
+  const rows = await answer(3, { nextCursor: 'next' });
+  await answer(2);
+  assert($('[data-key=query]'));
+  assert.equal($('[data-key=page]'), null);
+  $('[data-next]').click();
+  assert.deepEqual(pending[4].input, {
+    brandId: 'one',
+    version: 3,
+    cursor: 'next',
+  });
+  pending[4].resolve({
+    ...rows,
+    offset: 100,
+    rowCount: 101,
+    previousCursor: 'previous',
+    nextCursor: null,
+  });
+  await settle();
+  assert($('[data-back]'));
+  stable();
+  const sort = $('[name=sort]');
+  sort.value = 'impressions';
+  sort.dispatchEvent(new w.Event('change'));
+  assert.equal(pending[5].input.cursor, undefined);
+  assert.equal(pending[5].input.sort, 'impressions');
+  pending[5].reject(Error('Temporary error'));
+  await settle();
+  stable();
+  $('[data-retry]').click();
+  assert.deepEqual(pending[6].input, pending[5].input);
+  await answer(6, {
+    coverage: { truncated: { current: true }, rowLimitPerPeriod: 5000 },
+  });
+  assert.match($('[data-results] .warning').textContent, /5000/);
+  stable();
+  $('[data-breakdown=country]').click();
+  $('form').requestSubmit();
+  assert($('[data-summary] [data-skeleton=search]'));
+  assert.equal(pending[8].input.country, 'ITA');
+  assert.equal(pending[8].input.reportId, undefined);
+  const filtered = await answer(8);
+  pending[7].reject(Error('Late error'));
+  await settle();
+  assert.equal($('[data-retry]'), null);
+  assert.notEqual($('[data-chart] svg'), chart);
+  $('[name=country]').value = 'FRA';
+  $('[data-breakdown=device]').click();
+  assert.equal(pending[9].input.country, 'ITA');
+  assert.equal(pending[9].input.reportId, filtered.reportId);
+  await answer(9);
+  assert.equal($('[name=country]').value, 'FRA');
+  assert.equal($('[data-results] th').textContent, 'Dispositivo');
 });
 
 test('intent editor uses percent while the API stores ratios and the URL check escapes Google text', async (t) => {
@@ -251,6 +398,7 @@ function insightWindow(t) {
     [
       'ui.js',
       'analytics-controls.js',
+      'analytics-loading.js',
       'web-csv.js',
       'web.js',
       'web-insights.js',
@@ -346,4 +494,158 @@ test('SEO daily chart resolves nearest date with pointer or keyboard, including 
   slider.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Home' }));
   assert.match(slider.getAttribute('aria-valuetext'), /01\/03\/2026.*12/);
   assert.equal(w.deltaLabel(7, 0), '+7 · % n.d.');
+});
+
+test('GA4 setup uses the server defaults. The switch draft can be undone and sends reviewed IDs once', async (t) => {
+  const w = insightWindow(t);
+  const el = w.document.querySelector('#view');
+  w.state = { canManageTeam: true };
+  w.toast = () => {};
+  const selected = [];
+  const apps = [
+    {
+      streamId: '2',
+      platform: 'ios',
+      appId: 'org.example.app',
+      streamName: 'Main iOS',
+    },
+    {
+      streamId: '3',
+      platform: 'android',
+      appId: 'org.example.app',
+      streamName: 'Main Android',
+    },
+    {
+      streamId: '4',
+      platform: 'android',
+      appId: 'org.other.app',
+      streamName: 'Other',
+    },
+  ];
+  const pending = {
+    environment: 'production',
+    propertyName: 'Example',
+    appStreams: apps,
+    streams: [
+      { streamId: '1', host: 'www.example.org', streamName: 'Website' },
+    ],
+  };
+  const data = {
+    website: 'https://www.example.org',
+    configured: true,
+    version: 2,
+    brandVersion: 3,
+    state: 'select_stream',
+    pending,
+    defaults: {
+      webStreamId: '1',
+      realtimeWeb: true,
+      automaticApps: true,
+      appStreamIds: ['2', '3'],
+      reasons: { 2: 'store', 3: 'store', 4: 'review' },
+    },
+  };
+  w.api = async (path, { body }) => {
+    if (path.endsWith('brandAnalyticsConnect')) selected.push(JSON.parse(body));
+    return data;
+  };
+  await w.gaSettings(el, 'one', (f) => f);
+  const find = (s) => el.querySelector(s);
+  assert.equal(find('[data-stream]').value, '1');
+  assert.equal(find('[data-link]').disabled, false);
+  assert.equal(el.querySelectorAll('[role="switch"]:checked').length, 3);
+  assert.equal(find('[value="4"]').checked, false);
+  assert.match(find('[data-count]').textContent, /3 su 4 selezionate/);
+  const info = find('.info-trigger');
+  info.focus();
+  assert.equal(info.getAttribute('aria-expanded'), 'true');
+  info.dispatchEvent(
+    new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+  );
+  assert.equal(info.getAttribute('aria-expanded'), 'false');
+  find('[data-native]').click();
+  assert.match(find('[data-count]').textContent, /2 su 4/);
+  find('[data-undo]').click();
+  assert.equal(find('[data-native]').checked, true);
+  find('[data-link]').click();
+  find('[data-link]').click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(selected, [
+    {
+      brandId: 'one',
+      brandVersion: 3,
+      version: 2,
+      streamId: '1',
+      appStreamIds: ['2', '3'],
+      realtimeWeb: true,
+      automaticApps: true,
+    },
+  ]);
+  find('[data-native]').click();
+  find('[data-link]').click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(selected[1].automaticApps, undefined);
+  assert.deepEqual(selected[1].appStreamIds, ['3']);
+});
+
+test('GA4 keeps saved off switches, restores automatic apps only on request, and readers see no credentials or controls', async (t) => {
+  const w = insightWindow(t);
+  w.state = { canManageTeam: true };
+  w.toast = () => {};
+  const el = w.document.querySelector('#view');
+  const app = {
+    streamId: '2',
+    platform: 'ios',
+    appId: 'org.example',
+    streamName: 'Sample',
+  };
+  const data = {
+    website: 'https://www.example.org',
+    configured: true,
+    propertyId: '77',
+    streamId: '1',
+    version: 2,
+    brandVersion: 3,
+    environment: 'production',
+    state: 'connected',
+    platformsConfigured: true,
+    appStreams: [],
+    realtimeWeb: false,
+  };
+  const calls = [];
+  w.api = async (path, { body }) => {
+    calls.push(JSON.parse(body));
+    if (path.endsWith('brandAnalyticsStatus'))
+      return { ...data, appStreams: [app] };
+    return {
+      ...data,
+      availableApps: [app],
+      automaticAppStreamIds: ['2'],
+      defaults: {
+        webStreamId: '1',
+        realtimeWeb: false,
+        automaticApps: false,
+        appStreamIds: [],
+        reasons: { 2: 'excluded' },
+      },
+    };
+  };
+  const find = (s) => el.querySelector(s);
+  await w.gaSettings(el, 'one', (f) => f);
+  assert.equal(find('[data-ga-actions]').hidden, true);
+  assert.equal(find('[role="switch"]:checked'), null);
+  assert.equal(find('.ga-connection').open, false);
+  find('[data-auto-apps]').click();
+  assert.equal(find('[data-ga-actions]').hidden, false);
+  assert.equal(find('[data-native]').checked, true);
+  assert.equal(find('[data-live-web]').checked, false);
+  find('[data-save-platforms]').click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls[1].automaticApps, true);
+  assert.equal(calls[1].realtimeWeb, false);
+  w.state.canManageTeam = false;
+  await w.gaSettings(el, 'one', (f) => f);
+  assert.equal(find('input,form,[data-unlink],[data-auto-apps]'), null);
+  assert.equal(el.querySelectorAll('.ga-platform').length, 2);
+  assert(find('[data-open]'));
 });

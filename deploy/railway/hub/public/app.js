@@ -41,7 +41,10 @@ async function api(route, options = {}) {
         : { 'Content-Type': 'application/json', ...options.headers },
   });
   const data = await response.json();
-  if (!response.ok) throw Error(data.error || 'Operazione non riuscita.');
+  if (!response.ok)
+    throw Object.assign(Error(data.error || 'Operazione non riuscita.'), {
+      status: response.status,
+    });
   return data;
 }
 function toast(message, error = false) {
@@ -718,6 +721,7 @@ document.addEventListener('keydown', (e) => {
     toggleNav(false);
 });
 restoreComposerView();
+if (/^#analytics(?:\/|$)/.test(location.hash)) analyticsStartup();
 load().catch((error) => {
   $(
     '#app'

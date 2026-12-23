@@ -29,7 +29,14 @@ const storeGroups = {
   campaign: 'Campagna UTM',
 };
 function storeCall(name, input) {
-  return api('/stores/' + name, {
+  const send = [
+    'brandStoreApps',
+    'brandStoreProjects',
+    'brandStoreReport',
+  ].includes(name)
+    ? analyticsRead
+    : api;
+  return send('/stores/' + name, {
     method: 'POST',
     body: JSON.stringify(input),
   });
@@ -129,19 +136,24 @@ async function storePanel(el, brandId) {
     market = '',
     end = '';
   const find = (s) => el.querySelector(s);
-  async function load() {
-    const n = ++serial;
-    el.innerHTML = '<p role="status">Lettura delle app collegate…</p>';
+  async function load(refresh = false) {
+    const keep = refresh === true && find('[data-refresh]');
+    const done = keep && reportRefresh(keep);
+    const n = keep ? serial : ++serial;
+    if (!keep) el.innerHTML = reportSkeleton('stores', { controls: true });
     try {
       const data = await storeCall('brandStoreApps', { brandId });
-      if (n !== serial) return;
+      if (n !== serial) {
+        if (done) done();
+        return;
+      }
       el.innerHTML =
         title +
         (state.canManageTeam
           ? '<details class="store-manage"><summary>Gestisci progetti</summary><div data-projects></div></details>'
           : '') +
         '<div data-setup></div>';
-      find('[data-refresh]').onclick = load;
+      find('[data-refresh]').onclick = () => load(true);
       const manage = find('.store-manage');
       if (manage)
         manage.ontoggle = () => {
@@ -305,42 +317,58 @@ async function storePanel(el, brandId) {
                 'Nessun report importato. Controlla lo stato della fonte.';
               continue;
             }
-            body.textContent = 'Lettura del report…';
             const limit = both ? days : 14;
-            storeCall('brandStoreReport', {
-              ...scope,
-              days,
-              endDate,
-              market: market || undefined,
-              group,
-              limit,
-              offset,
-            })
-              .then((report) => {
-                if (seq !== serial) return;
-                if (endDate) period.display(report.dates);
-                body.innerHTML =
-                  (endDate
-                    ? ''
-                    : `<p class="web-meta">${shortRange(report.dates.current)}</p>`) +
-                  storeCards(report) +
-                  (both ? '' : storeTable(report));
-                const prev = body.querySelector('[data-prev]'),
-                  next = body.querySelector('[data-next]');
-                if (prev)
-                  prev.onclick = () => show(group, Math.max(0, offset - limit));
-                if (next) next.onclick = () => show(group, report.nextOffset);
-              })
-              .catch((e) => {
-                if (seq === serial) showError(body, e, load);
+            function readReport() {
+              body.innerHTML = reportSkeleton('store', {
+                label: storeNames[key],
+                count: key === 'apple' ? 4 : 3,
+                chart: group === 'day' && days <= limit,
+                table: !both,
               });
+              storeCall('brandStoreReport', {
+                ...scope,
+                days,
+                endDate,
+                market: market || undefined,
+                group,
+                limit,
+                offset,
+              })
+                .then((report) => {
+                  if (seq !== serial) return;
+                  if (endDate) period.display(report.dates);
+                  body.innerHTML =
+                    (endDate
+                      ? ''
+                      : `<p class="web-meta">${shortRange(report.dates.current)}</p>`) +
+                    storeCards(report) +
+                    (both ? '' : storeTable(report));
+                  const prev = body.querySelector('[data-prev]'),
+                    next = body.querySelector('[data-next]');
+                  if (prev)
+                    prev.onclick = () =>
+                      show(group, Math.max(0, offset - limit));
+                  if (next) next.onclick = () => show(group, report.nextOffset);
+                })
+                .catch((e) => {
+                  if (seq === serial)
+                    showError(
+                      body,
+                      e,
+                      reportInvalidated(e) ? () => load() : readReport,
+                    );
+                });
+            }
+            readReport();
           }
         }
         show();
       }
       selectApp(appId);
     } catch (e) {
-      if (n === serial) showError(el, e, load);
+      if (done && keep.isConnected && (n !== serial || !reportInvalidated(e)))
+        done(n === serial ? e : null);
+      else if (n === serial) showError(el, e, () => load());
     }
   }
   await load();
@@ -349,7 +377,7 @@ async function storePanel(el, brandId) {
 // The catalog is only available to administrators. Brand readers receive
 // materialized reports and never see other brands' or unassigned projects.
 async function manageStoreProjects(box, brandId, reload) {
-  box.textContent = 'Lettura dei progetti…';
+  box.innerHTML = reportSkeleton('projects');
   const retry = () => manageStoreProjects(box, brandId, reload);
   let result;
   try {

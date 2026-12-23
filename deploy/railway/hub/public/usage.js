@@ -395,7 +395,7 @@ async function productPanel(el, brandId, page) {
   const live = page === 'realtime',
     parent = el.parentElement;
   const status = () => productPanel(el, brandId, page);
-  el.textContent = 'Verifica delle piattaforme…';
+  el.innerHTML = reportSkeleton(page, { controls: true });
   let site;
   try {
     site = await webCall('brandAnalyticsStatus', { brandId });
@@ -593,9 +593,11 @@ async function productPanel(el, brandId, page) {
     clearTimeout(timer);
     const id = ++serial;
     detailId++;
-    if (!background) {
+    const refresh = background && live && find('[data-refresh]');
+    const stale = refresh && reportRefresh(refresh);
+    if (!refresh) {
       find('[data-updated]').replaceChildren();
-      result.innerHTML = '<p role="status">Lettura di Google Analytics…</p>';
+      result.innerHTML = reportSkeleton(group);
     }
     try {
       const d = await request(group, offset ? { offset } : {});
@@ -611,15 +613,19 @@ async function productPanel(el, brandId, page) {
       const box = find('[data-main]');
       if (live) {
         liveView(box, d);
-        find('[data-refresh]').onclick = () => load();
+        find('[data-refresh]').onclick = () => load(0, true);
       } else if (group === 'usage') activityView(box, d);
       else if (group === 'features')
         eventView(
           box,
           d,
-          async (eventName, target) => {
+          async function drill(eventName, target) {
             const n = ++detailId;
-            target.innerHTML = '<p>Caricamento…</p>';
+            target.innerHTML = reportSkeleton('usage', {
+              label: featureLabel(eventName),
+              count: 3,
+            });
+            target.scrollIntoView?.({ block: 'nearest' });
             try {
               const detail = await request('usage', { eventName });
               if (!target.isConnected || detailId !== n) return;
@@ -629,7 +635,8 @@ async function productPanel(el, brandId, page) {
               target.focus({ preventScroll: true });
               target.scrollIntoView?.({ block: 'nearest' });
             } catch (e) {
-              if (detailId === n) showError(target, e, () => load(offset));
+              if (detailId === n)
+                showError(target, e, () => drill(eventName, target));
             }
           },
           (params) => {
@@ -667,7 +674,10 @@ async function productPanel(el, brandId, page) {
         pager.append(b);
       }
     } catch (e) {
-      if (id === serial) showError(result, e, status);
+      if (id === serial && el.isConnected) {
+        if (stale && !reportInvalidated(e)) stale(e);
+        else showError(result, e, status);
+      }
     } finally {
       if (live && id === serial && el.isConnected)
         timer = setTimeout(() => {
@@ -682,8 +692,12 @@ async function productPanel(el, brandId, page) {
       current = { ...saved };
       sync();
       load();
-    } else if (live && onShow() && !result.querySelector('[role=status]'))
-      load();
+    } else if (
+      live &&
+      onShow() &&
+      !result.querySelector('[data-skeleton], .report-refresh[data-updating]')
+    )
+      load(0, true);
   };
   el.stopAnalytics = () => clearTimeout(timer);
   if (!reportMemory.has(parent)) reportMemory.set(parent, saved);
@@ -746,19 +760,49 @@ function growthPanel(el, { id: brandId, b, channels }) {
     const grid = (s) => `<div class="metric-grid product-kpis">${s}</div>`;
     const dateLine = (d, source) =>
       `<div class="summary-context">${shortRange(d.dates.current)} ${reportInfo(source, `<span>${esc(d.timeZone || 'Ora del Pacifico')}</span><span>Aggiornato ${gaTime(d.fetchedAt)}</span><span>Confronto ${rangeLabel(d.dates.previous)}</span>`)}</div>`;
-    function fill(box, fn) {
+    function fill(box, label, count, fn) {
       const read = async () => {
-        box.innerHTML = '<small>Lettura…</small>';
+        if (!box.querySelector('[data-skeleton]'))
+          box.innerHTML = reportSkeleton(count === 1 ? 'tile' : 'summary', {
+            label,
+            count,
+          });
         try {
           const html = await fn();
-          if (box.isConnected) box.innerHTML = html;
+          if (!box.isConnected || html === undefined) return;
+          if (!html) box.remove();
+          else box.innerHTML = html;
         } catch (e) {
-          showError(box, e, read);
+          showError(box, e, count === 1 && reportInvalidated(e) ? load : read);
         }
       };
       return read();
     }
-    fill(part('seo'), async () => {
+    // Populate queued cards too. A slow store or profile must not hide a ready neighbour.
+    function tiles(container, items, render) {
+      container.innerHTML = grid(
+        items
+          .map(
+            (item) =>
+              '<div>' +
+              reportSkeleton('tile', { label: item.label }) +
+              '</div>',
+          )
+          .join(''),
+      );
+      const queue = [...container.querySelector('.metric-grid').children];
+      let next = 0;
+      async function worker() {
+        while (container.isConnected && next < queue.length) {
+          const index = next++,
+            item = items[index];
+          await fill(queue[index], item.label, 1, () => render(item));
+        }
+      }
+      worker();
+      worker();
+    }
+    fill(part('seo'), 'Search Console', 2, async () => {
       const site = await webCall('brandWebsiteList', { brandId });
       if (site.state !== 'connected')
         return sourceSetup(site, brandId, 'Search Console');
@@ -790,7 +834,8 @@ function growthPanel(el, { id: brandId, b, channels }) {
         (d.coverage.partial ? '<small>Consolidamento incompleto.</small>' : '')
       );
     });
-    fill(part('ga'), async () => {
+    const ga = part('ga');
+    fill(ga, 'Google Analytics', 4, async () => {
       const site = await webCall('brandAnalyticsStatus', { brandId });
       if (site.state !== 'connected')
         return sourceSetup(site, brandId, 'Google Analytics 4');
@@ -803,11 +848,9 @@ function growthPanel(el, { id: brandId, b, channels }) {
           group,
         });
       const d = await get('usage');
-      if (!main.isConnected) return '';
-      const [events] = await Promise.allSettled([get('features')]);
-      const focus = events.value?.rows.find((r) => r.current);
+      if (!ga.isConnected) return;
       const web = d.rows.find((r) => r.keys.platform === 'web');
-      return (
+      ga.innerHTML =
         `<div class="summary-scope">${dateLine(d, 'Google Analytics 4')}<small>${site.environment === 'test' ? 'Test · ' : ''}${[...new Set(d.selectedStreams.map((s) => gaPlatforms[s.platform]))].join(' · ')}</small></div>` +
         reportNotes(d) +
         grid(
@@ -835,78 +878,74 @@ function growthPanel(el, { id: brandId, b, channels }) {
               '',
               d.dates,
             ) +
-            (focus
-              ? stat(
-                  featureLabel(focus.keys.eventName),
-                  focus.current.totalUsers,
-                  focus.previous?.totalUsers,
-                  'features',
-                  '',
-                  d.dates,
-                  'Utenti distinti che hanno compiuto l’azione più diffusa.',
-                )
-              : ''),
-        ) +
-        (events.status === 'rejected'
-          ? '<small>Dettaglio azioni non disponibile.</small>'
-          : '')
-      );
+            '<div data-feature-card></div>',
+        );
+      fill(ga.querySelector('[data-feature-card]'), 'azioni', 1, async () => {
+        const events = await get('features');
+        const focus = events.rows.find((r) => r.current);
+        return focus
+          ? stat(
+              featureLabel(focus.keys.eventName),
+              focus.current.totalUsers,
+              focus.previous?.totalUsers,
+              'features',
+              '',
+              events.dates,
+              'Utenti distinti che hanno compiuto l’azione più diffusa.',
+            )
+          : '';
+      });
     });
     const stores = part('stores');
-    fill(stores, async () => {
+    fill(stores, 'store', 2, async () => {
       const { apps } = await storeCall('brandStoreApps', { brandId });
-      if (!apps.length) return '<small>Nessuna app collegata.</small>';
-      const cards = [];
-      for (const app of apps)
-        for (const source of app.sources) {
-          if (!stores.isConnected) return '';
-          const apple = source.store === 'apple',
-            name =
-              app.name +
-              ' · ' +
-              (apple ? 'Primi download Apple' : 'Acquisizioni Play');
-          if (!source.lastSuccess) {
-            cards.push(
-              stat(
-                name,
-                null,
-                null,
-                'stores',
-                storeStates[source.state] || 'Dati in attesa',
-              ),
-            );
-            continue;
-          }
-          try {
-            const d = await storeCall('brandStoreReport', {
-              brandId,
-              sourceId: source.sourceId,
-              version: source.version,
-              days: span,
-              group: 'day',
-              limit: 1,
-            });
-            const m = d.metrics.find(
-              (m) => m.key === (apple ? 'firstDownloads' : 'acquisitions'),
-            );
-            cards.push(
-              stat(
-                name,
-                m.current,
-                m.previous,
-                'stores',
-                shortRange(d.dates.current),
-                d.dates,
-                source.timeZone + ' · ' + (storeStates[m.state] || m.state),
-              ),
-            );
-          } catch {
-            cards.push(stat(name, null, null, 'stores', 'Verifica la fonte'));
-          }
-        }
-      return (
-        grid(cards.join('')) +
-        '<small>Le acquisizioni degli store non sono attribuite alle singole campagne.</small>'
+      if (!stores.isConnected) return;
+      const items = apps.flatMap((app) =>
+        app.sources.map((source) => ({
+          app,
+          source,
+          label: source.store === 'apple' ? 'App Store' : 'Google Play',
+        })),
+      );
+      if (!items.length) return '<small>Nessuna app collegata.</small>';
+      tiles(stores, items, async ({ app, source }) => {
+        const apple = source.store === 'apple';
+        const name =
+          app.name +
+          ' · ' +
+          (apple ? 'Primi download Apple' : 'Acquisizioni Play');
+        if (!source.lastSuccess)
+          return stat(
+            name,
+            null,
+            null,
+            'stores',
+            storeStates[source.state] || 'Dati in attesa',
+          );
+        const d = await storeCall('brandStoreReport', {
+          brandId,
+          sourceId: source.sourceId,
+          version: source.version,
+          days: span,
+          group: 'day',
+          limit: 1,
+        });
+        const m = d.metrics.find(
+          (m) => m.key === (apple ? 'firstDownloads' : 'acquisitions'),
+        );
+        return stat(
+          name,
+          m.current,
+          m.previous,
+          'stores',
+          shortRange(d.dates.current),
+          d.dates,
+          source.timeZone + ' · ' + (storeStates[m.state] || m.state),
+        );
+      });
+      stores.insertAdjacentHTML(
+        'beforeend',
+        '<small>Le acquisizioni degli store non sono attribuite alle singole campagne.</small>',
       );
     });
     const social = part('social');
@@ -916,55 +955,44 @@ function growthPanel(el, { id: brandId, b, channels }) {
     }
     // Each network has its own supported windows and metric definitions.
     const socialDays = span === 7 ? 7 : 30;
-    social.innerHTML = `<small>Ultimi ${socialDays} giorni · finestre disponibili per canale</small><div class="metric-grid product-kpis">${channels.map(() => '<div></div>').join('')}</div>`;
-    const queue = [...social.querySelector('.metric-grid').children].map(
-      (box, i) => () =>
-        fill(box, async () => {
-          const c = channels[i],
-            name = providerName(c) + ' · ' + (c.customName || c.name);
-          if (c.providerIdentifier === 'x')
-            return stat(
-              name,
-              null,
-              null,
-              'social',
-              'Apri il report del canale',
-            );
-          if (c.refreshNeeded || c.disabled)
-            return stat(name, null, null, 'social', 'Verifica collegamento');
-          const qs = new URLSearchParams({
-            brandId,
-            days: socialDays,
-            view: 'overview',
-          });
-          const d = await api(
-            '/analytics/' + encodeURIComponent(c.id) + '?' + qs,
+    social.innerHTML = `<small>Ultimi ${socialDays} giorni · finestre disponibili per canale</small><div data-profiles></div>`;
+    tiles(
+      social.querySelector('[data-profiles]'),
+      channels.map((c) => ({ c, label: providerName(c) })),
+      async ({ c }) => {
+        const name = providerName(c) + ' · ' + (c.customName || c.name);
+        if (c.providerIdentifier === 'x')
+          return stat(name, null, null, 'social', 'Apri il report del canale');
+        if (c.refreshNeeded || c.disabled)
+          return stat(name, null, null, 'social', 'Verifica collegamento');
+        const qs = new URLSearchParams({
+          brandId,
+          days: socialDays,
+          view: 'overview',
+        });
+        const d = await analyticsRead(
+          '/analytics/' + encodeURIComponent(c.id) + '?' + qs,
+        );
+        const m =
+          d.metrics?.find((m) =>
+            ['Followers', 'Subscribers'].includes(m.original),
+          ) ||
+          d.metrics?.find(
+            (m) => m.aggregation === 'sum' && m.group === 'visibility',
           );
-          const m =
-            d.metrics?.find((m) =>
-              ['Followers', 'Subscribers'].includes(m.original),
-            ) ||
-            d.metrics?.find(
-              (m) => m.aggregation === 'sum' && m.group === 'visibility',
-            );
-          return stat(
-            name,
-            m?.value,
-            d.audienceChange != null &&
-              m &&
-              ['Followers', 'Subscribers'].includes(m.original)
-              ? m.value - d.audienceChange
-              : null,
-            'social',
-            m ? m.title + ' · ' + m.caption : 'Metrica non disponibile',
-          );
-        }),
+        return stat(
+          name,
+          m?.value,
+          d.audienceChange != null &&
+            m &&
+            ['Followers', 'Subscribers'].includes(m.original)
+            ? m.value - d.audienceChange
+            : null,
+          'social',
+          m ? m.title + ' · ' + m.caption : 'Metrica non disponibile',
+        );
+      },
     );
-    async function worker() {
-      while (social.isConnected && queue.length) await queue.shift()();
-    }
-    worker();
-    worker();
   }
   bindPeriod(el, {
     onPeriod: (n) => {

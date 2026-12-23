@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 async function testWeb({
   call,
   cli,
+  cliAs,
   browser,
   hub,
   brandId,
@@ -66,6 +67,7 @@ async function testWeb({
         },
       };
     };
+    const searches = [];
     oauth.request = async (opts) => {
       if (!opts.data)
         return {
@@ -81,6 +83,7 @@ async function testWeb({
         opts.url.includes('sc-domain%3Aexample.org/searchAnalytics/query')
       );
       assert.equal(opts.data.type, 'web');
+      searches.push(opts.data);
       const { dimensions, dataState, startDate } = opts.data;
       if (dataState === 'all')
         return { data: { metadata: { first_incomplete_date: '2026-03-01' } } };
@@ -103,9 +106,13 @@ async function testWeb({
       return {
         data: {
           rows,
-          responseAggregationType: dimensions?.includes('page')
-            ? 'byPage'
-            : 'byProperty',
+          responseAggregationType:
+            dimensions?.includes('page') ||
+            opts.data.dimensionFilterGroups?.[0].filters.some(
+              (f) => f.dimension === 'page'
+            )
+              ? 'byPage'
+              : 'byProperty',
         },
       };
     };
@@ -158,6 +165,7 @@ async function testWeb({
       'queryPage'
     );
     for (const key of [
+      'reportId',
       'dates',
       'rows',
       'trend',
@@ -199,6 +207,93 @@ async function testWeb({
       ).csv,
       /delta_ctr_pp/
     );
+    const filtered = {
+      ...args,
+      query: { operator: 'contains', expression: 'topic' },
+      page: { operator: 'contains', expression: 'example.org' },
+    };
+    const full = await browser('/web/' + name, filtered);
+    const same = await call(name, filtered, reader.key);
+    assert.deepEqual(full.totals, same.totals);
+    assert.equal(same.totalAggregation, 'byPage');
+    assert.equal(same.reportId, full.reportId);
+    assert.notEqual(same.reportId, result.reportId);
+    const detail = {
+      ...filtered,
+      ...full.dates.current,
+      reportId: full.reportId,
+      group: 'page',
+      sort: 'position',
+    };
+    searches.length = 0;
+    const table = await call(name, detail, reader.key);
+    const uiTable = await browser('/web/' + name, detail);
+    const cliTable = await cliAs(
+      reader.key,
+      'web',
+      'search',
+      '--brand',
+      brandId,
+      '--version',
+      String(version),
+      '--report-id',
+      full.reportId,
+      '--from',
+      detail.startDate,
+      '--to',
+      detail.endDate,
+      '--group',
+      'page',
+      '--sort',
+      'position',
+      '--query',
+      'topic',
+      '--page',
+      'example.org'
+    );
+    for (const key of [
+      'reportId',
+      'dates',
+      'property',
+      'filters',
+      'rows',
+      'group',
+      'sort',
+      'rowAggregation',
+      'coverage',
+    ]) {
+      assert.deepEqual(uiTable[key], table[key]);
+      assert.deepEqual(cliTable[key], table[key]);
+    }
+    assert.equal(table.reportId, full.reportId);
+    assert.equal(table.rowAggregation, 'byPage');
+    assert.equal(table.totals, undefined);
+    assert.equal(table.trend, undefined);
+    const tail = await call(
+      name,
+      { brandId, version, cursor: table.nextCursor },
+      reader.key
+    );
+    assert.equal(tail.offset, 100);
+    assert.equal(tail.reportId, table.reportId);
+    assert.equal(tail.trend, undefined);
+    await assert.rejects(
+      call(name, { ...detail, brandId: foreignId }, reader.key)
+    );
+    await assert.rejects(
+      call(name, { ...detail, version: version - 1 }, reader.key)
+    );
+    await assert.rejects(call(name, { ...detail, country: 'ITA' }, reader.key));
+    await browser(
+      '/web/' + name,
+      { ...detail, reportId: result.reportId },
+      409
+    );
+    assert.equal(searches.length, 6);
+    for (const q of searches) {
+      assert.deepEqual(q.dimensions, ['page']);
+      assert.deepEqual(q.dimensionFilterGroups[0].filters, full.filters);
+    }
     const archive = await call(
       name,
       { brandId, version, saved: true },
@@ -210,6 +305,7 @@ async function testWeb({
       await require('./insights.integration.cjs').testInsights({
         call,
         cli,
+        cliAs,
         browser,
         reader,
         growth,

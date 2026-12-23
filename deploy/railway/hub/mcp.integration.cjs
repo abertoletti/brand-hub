@@ -552,7 +552,7 @@ async function test() {
     return result;
   }
   await require('./web.integration.cjs').testWeb({
-    call, cli, browser, hub, brandId, foreignId: b.id, reader, writer, manager, dep, growth,
+    call, cli, cliAs, browser, hub, brandId, foreignId: b.id, reader, writer, manager, dep, growth,
   });
   await require('./stores.integration.cjs').testStores({
     call, cliAs, browser, workspace: org.id, brandId, foreignId: b.id, reader, writer, manager, dep, growth, createKey,
