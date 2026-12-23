@@ -1024,3 +1024,61 @@ summary {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.file-episode {
+  width: 100%;
+}
+.file-episode .inline {
+  gap: 0;
+}
+.file-episode .inline a {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+}
+.file-episode .inline a:hover {
+  background: var(--color-subtle);
+}
+.file-menu {
+  position: relative;
+  align-self: flex-end;
+  margin-top: auto;
+}
+.file-menu summary {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--green);
+  cursor: pointer;
+  list-style: none;
+}
+.file-menu summary::-webkit-details-marker {
+  display: none;
+}
+.file-menu summary:hover,
+.file-menu[open] summary {
+  background: var(--color-subtle);
+}
+.file-menu > button {
+  position: absolute;
+  right: 0;
+  bottom: 48px;
+  z-index: 5;
+  min-width: 132px;
+  min-height: 44px;
+  padding: 8px 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: var(--shadow-overlay);
+}
+.preview.no-frame {
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  text-align: center;
+  font-size: 13px;
+}

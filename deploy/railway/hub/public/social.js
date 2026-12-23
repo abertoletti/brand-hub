@@ -12,12 +12,41 @@ const socialNumber = (x, ratio, unit) =>
         : ratio
           ? socialPercent.format(x)
           : Number(x).toLocaleString('it-IT');
+const resultStates = {
+  pending: 'In attesa',
+  due: 'In raccolta',
+  missed: 'Rilevazione mancante',
+  unavailable: 'Dati non disponibili',
+  failed: 'Lettura non riuscita',
+  reconnect: 'Canale da ricollegare',
+  onRequest: 'Lettura su richiesta',
+  scheduled: 'Programmato',
+  draft: 'Bozza nel calendario',
+  error: 'Uscita non riuscita',
+  notPublished: 'Non pubblicato',
+};
 function socialValue({ title, value, caption, ratio, unit }) {
   return `<span>${esc(title)}</span><strong>${socialNumber(
     value,
     ratio,
     unit,
   )}</strong><small>${esc(caption)}</small>`;
+}
+// Keep the dates a value covers beside the number. Its definition, source and
+// reading time belong in the info tooltip.
+function socialPeriod({ window, aggregation, caption, coverage }) {
+  if (!window) return caption;
+  const range = shortRange({
+    startDate: window.from || window.to,
+    endDate: window.to,
+  });
+  if (aggregation === 'sum')
+    return coverage.reportedDays < coverage.requestedDays
+      ? `${range} · ${coverage.reportedDays} ${coverage.reportedDays === 1 ? 'giorno' : 'giorni'} su ${coverage.requestedDays}`
+      : range;
+  if (aggregation === 'period') return range;
+  if (aggregation === 'postsInPeriod') return 'Post usciti · ' + range;
+  return caption + ' · ' + range;
 }
 function socialDate(d) {
   return esc(
@@ -126,8 +155,7 @@ function socialOverview(body, report, provider, days, selection) {
       days,
     );
     if (historical) {
-      historical.caption =
-        'Ultima rilevazione · ' + webDate(historical.lastDate);
+      historical.caption = 'Ultima rilevazione';
       metrics.unshift(historical);
     }
   }
@@ -148,18 +176,46 @@ function socialOverview(body, report, provider, days, selection) {
     if (points.length > 1) audience.data = points;
     if (report.audienceChange != null) {
       const n = report.audienceChange;
-      audience.caption += ` · ${n > 0 ? '+' : ''}${socialNumber(n)} in ${days} giorni`;
+      audience.change = `${n > 0 ? '+' : ''}${socialNumber(n)} in ${days} giorni`;
     }
   }
+  const zone =
+    report.timeZone === 'America/Los_Angeles'
+      ? 'ora del Pacifico'
+      : report.timeZone;
   function group(key, title, description = '') {
     const list = metrics.filter((m) => m.group === key);
     if (!list.length) return '';
     const cards = list
       .map((m) => {
-        const value = socialValue(m);
-        if (m.data.length < 2)
-          return `<div class="metric-item">${value}${m.aggregation === 'latest' ? '<small>' + socialDate(m.lastDate) + '</small>' : ''}</div>`;
-        return `<button type="button" class="metric-item" data-index="${metrics.indexOf(m)}">${value}</button>`;
+        const value = socialValue({
+          ...m,
+          caption: [socialPeriod(m), m.change].filter(Boolean).join(' · '),
+        });
+        const card =
+          m.data.length < 2
+            ? `<div class="metric-item">${value}</div>`
+            : `<button type="button" class="metric-item" data-index="${metrics.indexOf(m)}">${value}</button>`;
+        const read = m.observedAt || report.observedAt;
+        const details = [
+          m.definition,
+          m.caption,
+          m.window?.requested && 'Date richieste alla piattaforma.',
+          provider === 'facebook' &&
+            m.aggregation === 'sum' &&
+            'Ogni data indica la fine dell’intervallo giornaliero.',
+          m.aggregation === 'sum' && zone && 'Fuso orario · ' + zone,
+          read
+            ? 'Letto il ' + planDate(read)
+            : 'Ora di lettura non indicata dalla fonte',
+        ];
+        return `<div class="stat-tile">${card}${reportInfo(
+          m.title,
+          details
+            .filter(Boolean)
+            .map((text) => `<span>${esc(text)}</span>`)
+            .join(''),
+        )}</div>`;
       })
       .join('');
     return `<section data-group="${key}"><h3>${title}</h3>${description}<div class="metric-grid">${cards}</div><div data-chart></div></section>`;
@@ -168,12 +224,8 @@ function socialOverview(body, report, provider, days, selection) {
     (m) => m.aggregation === 'sum' && m.group === 'visibility',
   );
   const end = daily?.lastDate;
-  const zone =
-    report.timeZone === 'America/Los_Angeles'
-      ? 'ora del Pacifico'
-      : report.timeZone;
   const range = end
-    ? `<p class="social-note">${provider === 'facebook' ? 'Fine ultimo intervallo' : 'Dati giornalieri fino al'} ${socialDate(end)}${zone ? ' · ' + esc(zone) : ''}. Le pubblicazioni più recenti possono già mostrare nuovi risultati.</p>`
+    ? `<p class="social-note">${provider === 'facebook' ? 'Fine ultimo intervallo' : 'Tutto il catalogo, dati giornalieri fino al'} ${socialDate(end)}. Le pubblicazioni più recenti possono già mostrare nuovi risultati.</p>`
     : '';
   const activity =
     provider === 'x'
@@ -208,11 +260,7 @@ function socialOverview(body, report, provider, days, selection) {
     'Tempo di visione',
     '<p class="small">Le medie si riferiscono all’ultimo giorno disponibile.</p>',
   );
-  const stamp = report.observedAt
-    ? `<small>Dati del canale letti il ${planDate(report.observedAt)}</small>`
-    : '';
   body.innerHTML =
-    stamp +
     profile +
     (missing.length
       ? `<p class="social-note">${missing.join(' · ')} — dati non disponibili per questo account.</p>`
@@ -387,12 +435,6 @@ function recentSocial(box, read, channel, brand, days) {
   ];
   const when = { now: 'Attuali', h24: 'Dopo 24 ore', h168: 'Dopo 7 giorni' };
   const provider = channel.providerIdentifier;
-  const unavailable = {
-    pending: 'In attesa',
-    due: 'In raccolta',
-    missed: 'Rilevazione mancante',
-    unavailable: 'Dati non disponibili',
-  };
   function values(post) {
     if (age === 'now')
       return { metrics: post.metrics, stamp: post.readAt, state: post.state };
@@ -443,7 +485,7 @@ function recentSocial(box, read, channel, brand, days) {
                 return `<div class="social-count"><small>${esc(m?.title || metricsLabels[k])}</small><strong>${m ? socialNumber(m.value, m.ratio, m.unit) : '—'}</strong></div>`;
               })
               .join('')
-          : `<small class="social-empty">${unavailable[status] || 'Dati non disponibili'}</small>`
+          : `<small class="social-empty">${resultStates[status] || 'Dati non disponibili'}</small>`
       }
       ${
         metrics.length
@@ -460,11 +502,18 @@ function recentSocial(box, read, channel, brand, days) {
         rows.some((p) => values(p).metrics.some((m) => m.label === k)),
       )
       .slice(0, 4);
+    const cumulative = report.metricWindow === 'sincePublication';
     const scope =
-      report.metricWindow === 'sincePublication'
-        ? 'Contatori dalla pubblicazione'
-        : 'Dati del social con finestra richiesta di 30 giorni';
-    box.innerHTML = `<p class="social-note">Uscite degli ultimi ${days} giorni in Brand Hub · ${scope}. ${age === 'now' ? 'I valori possono includere le attività di oggi.' : 'Prima lettura entro due ore dalla scadenza. Apri i dettagli per vedere l’orario effettivo.'}</p>
+      age !== 'now'
+        ? `Rilevazione ${age === 'h24' ? 'a 24 ore' : 'a 7 giorni'} dall’uscita`
+        : cumulative
+          ? 'Dall’uscita a oggi · dato cumulativo'
+          : 'Finestra richiesta di 30 giorni';
+    box.innerHTML = `<p class="social-note"><strong>${scope}</strong> ${reportInfo(
+      'Risultati dei singoli post',
+      `<span>Uscite degli ultimi ${days} giorni in Brand Hub. Contano solo il singolo post e non vanno confrontate con il totale giornaliero del canale.</span>
+      <span>${age === 'now' ? 'I valori possono includere le attività di oggi.' : 'Prima lettura entro due ore dalla scadenza.'} L’ora di lettura è nei dettagli di ogni post.</span>`,
+    )}</p>
       <div class="section-top social-filters">
       <label>Formato <select>${['', ...report.formats].map((f) => `<option value="${esc(f)}" ${format === f ? 'selected' : ''}>${esc(f || 'Tutti')}</option>`).join('')}</select></label>
       ${switcher(when, age)}

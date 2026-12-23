@@ -23,7 +23,7 @@ function buildTools(store, getAuth, dep, runtime) {
           destructiveHint: mode === 'update',
           idempotentHint: read,
           openWorldHint: ['brandPublish', 'brandPublicationUpdate', 'brandChannelLookup',
-            'brandConnectionRefresh','brandYouTubePreview','brandYouTubeApply','brandAnalytics','brandSearchAnalytics',
+            'brandConnectionRefresh','brandYouTubePreview','brandYouTubeApply','brandAnalytics','brandEpisodeResults','brandSearchAnalytics',
             'brandUrlInspection','brandSeoGoalReport','brandAnalyticsReport','brandAnalyticsStatus','brandAnalyticsStreams','brandAnalyticsConnect','brandStoreSync',
             'brandProfileInspect','brandProfilePermissions','brandProfilePrepare','brandProfilePlan','brandProfileApply','brandProfileDrift'].includes(id),
         },

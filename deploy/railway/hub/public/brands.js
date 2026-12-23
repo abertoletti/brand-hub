@@ -206,7 +206,7 @@ function addChannel(b) {
  <p class="small">Dopo il collegamento puoi assegnare il canale nella sezione Brand.</p>
  <a class="text-link" href="https://www.youtube.com/channel_switcher" target="_blank" rel="noopener">Crea un canale su YouTube ↗</a></div>`
   );
-  bind('associate-existing', manageAssociations);
+  bind('associate-existing', () => manageAssociations(b));
 }
 function renderBrand() {
   const b = brand.data;
@@ -296,7 +296,7 @@ function renderBrand() {
       return toast('Salva le modifiche al brand prima di continuare.', true);
     return fn();
   };
-  bind('manage', guarded(manageAssociations));
+  bind('manage', guarded(() => manageAssociations(brand)));
   for (const c of linked) bind('retire-' + c.id, guarded(() => retireChannel(c)));
   bind('stale-links', guarded(() => staleLinks(brand)));
   bind('archive-brand', guarded(() => archiveBrand(brand)));

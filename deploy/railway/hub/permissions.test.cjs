@@ -22,6 +22,7 @@ test('an agent only gets explicitly registered operations, independently of summ
     'brandStoreStatus',
     'brandSeoGoalSave',
     'brandAnalytics',
+    'brandEpisodeResults',
   ])
     assert.ok(available(growth, id), id);
   for (const id of [

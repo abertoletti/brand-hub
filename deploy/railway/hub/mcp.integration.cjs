@@ -186,6 +186,7 @@ async function test() {
     '/api/mediaSelection': ['brandMediaList'],
     '/api/publications/:post/analytics': ['brandAnalytics'],
     '/api/analytics/:channel': ['brandAnalytics'],
+    '/api/episodes/:episode/results': ['brandEpisodeResults'],
     '/api/composer': ['brandPublicationPrepare', 'brandPublicationGet'],
     '/api/composer/link': ['brandPublicationUpdate', 'brandPublish'],
   };
@@ -1058,6 +1059,52 @@ async function test() {
   );
   await assert.rejects(
     call('brandMediaList', { brandId, mediaIds: [orphan.id] }, reader.key),
+  );
+  // The dashboard, MCP and CLI read the same comparison.
+  const episodePath =
+    '/episodes/' + first.id + '/results?brandId=' + brandId + '&window=';
+  for (const window of ['24h', 'now']) {
+    const compared = await call(
+      'brandEpisodeResults',
+      { ...episodeArgs, window },
+      reader.key,
+    );
+    const shown = await browser(episodePath + window);
+    const terminal = await cli(
+      'episodes',
+      'results',
+      first.id,
+      '--brand',
+      brandId,
+      '--window',
+      window,
+    );
+    const rows = (r) =>
+      r.publications.map(({ observedAt, ...publication }) => publication);
+    assert.equal(compared.total, 2);
+    assert.equal(compared.episodeVersion, detail.episode.version);
+    assert.deepEqual(rows(shown), rows(compared));
+    assert.deepEqual(rows(terminal), rows(compared));
+    assert.deepEqual(shown.unpublished, compared.unpublished);
+    assert(compared.unpublished.some((p) => p.state === 'scheduled'));
+    if (window === 'now')
+      assert(compared.publications.every((p) => p.views === null));
+  }
+  const outdated = detail.episode.version + 1;
+  await assert.rejects(
+    call(
+      'brandEpisodeResults',
+      { ...episodeArgs, episodeVersion: outdated },
+      reader.key,
+    ),
+    /409/,
+  );
+  await browser(episodePath + '24h&episodeVersion=' + outdated, null, 409);
+  await browser(episodePath + '48h', null, 400);
+  await browser(episodePath.replace(brandId, b.id) + '24h', null, 404);
+  await assert.rejects(
+    call('brandEpisodeResults', { ...episodeArgs, brandId: b.id }, reader.key),
+    /403/,
   );
   const [live] = detail.publications.published;
   const metrics = { brandId, channelId: ch.id, postId: live.postId, days: 30 };

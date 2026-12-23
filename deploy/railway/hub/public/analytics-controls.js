@@ -366,7 +366,9 @@ function reportChart(
       .join(' ');
     return `<path class="line-${j}" d="${path}" fill="none" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" ${s.prior ? 'stroke-dasharray="5 5"' : ''}/>`;
   };
-  box.innerHTML = `${heading}<div class="chart-key"><div class="chart-legend">${series.map((s, i) => `<span class="line-${i}${s.prior ? ' dashed' : ''}">${esc(s.label)}</span>`).join('')}</div>
+  // Reserve the height from the whole series, not from the selected day.
+  const volume = series.some((s) => s.points.some((p) => p.detail));
+  box.innerHTML = `${heading}<div class="chart-key${volume ? ' with-volume' : ''}"><div class="chart-legend">${series.map((s, i) => `<span class="line-${i}${s.prior ? ' dashed' : ''}">${esc(s.label)}</span>`).join('')}</div>
  <div class="trend-reading" aria-live="polite"></div></div>
  <div class="web-chart"><div><small>${format(reverse ? 0 : max)}</small><small>${format(reverse ? max : 0)}</small></div>
  <section class="trend-hit" role="slider" tabindex="0" aria-label="${esc(title)}" aria-valuemin="1" aria-valuemax="${len}">
@@ -397,7 +399,7 @@ function reportChart(
             dots[j].style.left = x(index) / 6 + '%';
             dots[j].style.top = y(p.value) / 1.1 + '%';
           }
-          return `<span class="line-${j}">${esc(sameDate ? s.label : date(p?.date))} <b>${p?.value == null ? '—' : esc(format(p.value))}</b></span>`;
+          return `<span class="line-${j}">${esc(sameDate ? s.label : date(p?.date))} <b>${p?.value == null ? '—' : esc(format(p.value))}</b>${p?.note ? ' ' + esc(p.note) : ''}${p?.detail ? ` <small>${esc(p.detail)}</small>` : ''}</span>`;
         })
         .join(' ');
     zone.setAttribute('aria-valuenow', index + 1);

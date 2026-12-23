@@ -260,6 +260,38 @@ function routes({ router, db, store, app, base, wrap }) {
     }),
   );
   router.get(
+    '/api/episodes/:episode/results',
+    wrap(async (req, res) => {
+      const { brandId, window, channels, page, episodeVersion } = req.query;
+      if (typeof brandId !== 'string' || !brandId) fail('Brand mancante.');
+      if (
+        [window, channels].some(
+          (v) => v !== undefined && (typeof v !== 'string' || !v),
+        )
+      )
+        fail('Verifica i filtri dei risultati.');
+      const { socialReader, episodeResults } = require('./social.cjs');
+      res.json(
+        await episodeResults({
+          db,
+          store,
+          reader: socialReader(app, base),
+          org: req.org.id,
+          unpublished: true,
+          input: {
+            brandId,
+            episodeId: req.params.episode,
+            window,
+            channelIds: channels?.split(','),
+            page: page === undefined ? undefined : pageNumber(page),
+            episodeVersion:
+              episodeVersion === undefined ? undefined : Number(episodeVersion),
+          },
+        }),
+      );
+    }),
+  );
+  router.get(
     '/api/analytics/:channel',
     wrap(async (req, res) => {
       const days = Number(req.query.days);

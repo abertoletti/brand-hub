@@ -136,6 +136,7 @@ Start with `brandStatus`. `brandhub tools TOOL` returns the exact installed sche
 | Week or month, recurring posts, drafts and history | `brandCalendar`, `brandPostList` | `calendar --month YYYY-MM`, `calendar --from ISO --to ISO`, `posts list --view recurring` |
 | Channel visibility, audience history and coverage | `brandAnalytics` with `view: "overview"` | `analytics --channel CHANNEL --days 30 --view overview` |
 | Recent posts and 24-hour and 7-day results | `brandAnalytics` with `view: "recent"` | `analytics --channel CHANNEL --days 30 --view recent --format Reel --page 1` |
+| Compare the posts of one episode at 24 hours, 7 days or now | `brandEpisodeResults` | `episodes results ID --window 24h` |
 | Raw channel metrics | `brandAnalytics` | `analytics --channel CHANNEL --days 30` |
 | Metrics per occurrence | `brandAnalytics` | `analytics --channel CHANNEL --post POST --days 30` |
 | Audit profiles and permissions, prepare one review from the brand or custom artwork, apply approved fields, export the outstanding manual steps | `brandProfileInspect`, `brandProfilePermissions`, `brandProfilePrepare`, `brandProfileArtworkSelect`, `brandProfileArtworkHistory`, `brandProfileArtworkDelete`, `brandArtworkCreate`, `brandProfilePlan`, `brandProfileReview`, `brandProfileApply`, `brandProfileKit`, `brandProfileCalibrate` | `profiles inspect`, `profiles permissions`, `profiles prepare`, `profiles select`, `profiles versions`, `profiles delete`, `profiles artwork`, `profiles plan`, `profiles review`, `profiles apply`, `profiles kit`, `profiles calibrate` |

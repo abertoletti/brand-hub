@@ -103,6 +103,10 @@ The channel cache can last an hour. Each recent page reads up to five posts
 through the same service as the episode results. An edition supplies the format
 when linked. Otherwise the attachment type supplies a generic format.
 
+The comparison in **Episodio → Pubblicazioni** opens on saved 24-hour samples, so
+opening it makes no provider request. Its current window reads up to 10 posts per
+page, five at a time, and skips platforms marked as paid in `profile-rules.cjs`.
+
 The Hub creates `brand_hub.social_samples` at startup. After 30 seconds and
 every 15 minutes it checks assigned, active channels for due readings. It records
 one audience count per UTC day where supported, plus the first available post
@@ -330,7 +334,7 @@ and OAuth have broad access and must stay out of restricted agent setups.
 | Area | Tools | Usage |
 | --- | --- | --- |
 | System | `brandStatus` | Read workspace, version and granted capabilities. |
-| Publishing | `brandCalendar`, `brandPostList`, `brandPublicationPrepare`, `brandPublish`, `brandPublicationGet`, `brandPublicationUpdate`, `brandAnalytics` | Review the [permissions and publishing guide](../../../docs/agents/README.md). |
+| Publishing | `brandCalendar`, `brandPostList`, `brandPublicationPrepare`, `brandPublish`, `brandPublicationGet`, `brandPublicationUpdate`, `brandAnalytics`, `brandEpisodeResults` | Review the [permissions and publishing guide](../../../docs/agents/README.md). |
 | Publishing files | `brandMediaList`, `brandMediaSearch`, `brandMediaAssign` | Upload with `brandhub media upload`, reuse by ID, search the library and assign unowned files. |
 | Identity | `brandList`, `brandGet`, `brandCreate`, `brandUpdate` | Find a brand before creating it. Patch only the desired identity fields. |
 | Materials | `brandAssetList`, `brandAssetPreview`, `brandAssetUpload`, `brandAssetUpdate` | Upload raw standard Base64 PNG, JPEG or WebP up to 3,000,000 bytes before encoding. Rename or change the role to `logo`, `photo` or `cover`. |
@@ -348,7 +352,8 @@ Use `source` with the original `id` and `version` and a list of `episodes`
 when converting an existing proposal via `brandSeriesSave`. The conversion
 is atomic and rejects a second conversion. For a release, pass `editionId`
 and `editionVersion` to `brandPublish` with the approved content and channel.
-Use `brandAnalytics` with the returned `postId` for individual results.
+Use `brandAnalytics` with the returned `postId` for individual results and
+`brandEpisodeResults` to compare all posts of the episode in one window.
 
 For example, call `brandCreate` with `{"name":"Example"}`. Pass the returned
 `id` as `brandId` to `brandAssetUpload` with `name`, `role` and `base64`.

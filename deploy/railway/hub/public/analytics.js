@@ -133,7 +133,7 @@ function analytics() {
     section === 'stores'
       ? `<h2 class="store-intro">Distribuzione delle app ${reportInfo('Acquisizioni', '<span>App Store Connect e Google Play Console misurano le acquisizioni in modo diverso. Confronta periodi completi per app e mercato.</span>')}</h2>`
       : search
-        ? `<div class="section-top"><h2>Google Search Console</h2>
+        ? `<div class="section-top search-head"><h2>Google Search Console</h2>
        <nav class="report-tabs" aria-label="Rapporti di ricerca">${Object.entries(
          searchPages,
        )

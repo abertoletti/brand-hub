@@ -19,17 +19,17 @@ function checkpoint(published, hours, now) {
   return lag < 0 ? 'pending' : lag < 2 * hour ? 'due' : 'missed';
 }
 // A stalled provider must not stop other channels from reaching their slot.
-async function boundedRead(read, timeout = 30000) {
+async function boundedRead(read, timeout = 30000, fallback = []) {
   let timer;
   try {
     return await Promise.race([
       read(),
       new Promise((resolve) => {
-        timer = setTimeout(() => resolve([]), timeout);
+        timer = setTimeout(() => resolve(fallback), timeout);
       }),
     ]);
   } catch {
-    return [];
+    return fallback;
   } finally {
     clearTimeout(timer);
   }

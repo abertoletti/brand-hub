@@ -1,6 +1,7 @@
 // Content routes use shareable hashes. Keep channel selection while switching
 // between an episode's deliverables and publication history.
 const episodeFilters = new Map();
+let resultsWindow = '24h';
 const planDate = (date) =>
   new Date(date).toLocaleString('it-IT', {
     dateStyle: 'medium',
@@ -67,12 +68,29 @@ function mediaEpisodeLinks(m) {
   const items = state.editions.filter(
     (x) => x.data.brandId === m.brandId && x.data.mediaIds.includes(m.id),
   );
-  return items
-    .map((x) => {
-      const e = state.contents.find((c) => c.id === x.data.episodeId);
-      return e
-        ? `<a class="text-link" href="#${m.brandId}/contents/episode/${e.id}/media">${esc(e.data.title)} · ${esc(names[x.data.provider] || x.data.provider)} ${esc(x.data.format)}</a>`
-        : '';
+  // Two episodes can share a title. Only the ID says they are the same.
+  return [...new Set(items.map((x) => x.data.episodeId))]
+    .map((id) => {
+      const e = state.contents.find((c) => c.id === id);
+      if (!e) return '';
+      const href = `#${m.brandId}/contents/episode/${e.id}/media`;
+      const channels = items
+        .filter((x) => x.data.episodeId === id)
+        .map(({ data }) => {
+          const label = esc(
+            [
+              names[data.provider] || data.provider,
+              data.format,
+              data.account,
+              e.data.title,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+          );
+          return `<a href="${href}" aria-label="${label}" title="${label}">${platform({ providerIdentifier: data.provider })}</a>`;
+        })
+        .join('');
+      return `<div class="file-episode"><a class="text-link" href="${href}">${esc(e.data.title)}</a><div class="inline">${channels}</div></div>`;
     })
     .join('');
 }
@@ -151,11 +169,27 @@ function editorialContents(single) {
     return `<div class="plan-progress"><span><strong>${n} / ${g.episodes.length}</strong> approvati</span><div class="plan-dots">${g.episodes
       .map((e) => {
         const [cls, label] = episodeIndicator(e);
-        const t =
-          'Episodio ' + e.number + ' · ' + e.row.data.title + ' · ' + label;
+        const t = [e.row.data.title, label, episodeDate(e)]
+          .filter(Boolean)
+          .join(' · ');
         return `<a href="#${base}/${epUrl(e)}" aria-label="${esc(t)}" title="${esc(t)}" class="${cls}"><i></i></a>`;
       })
       .join('')}</div></div>`;
+  }
+  function episodeDate(e) {
+    const { last, next } = publicationStats(e.posts);
+    return [
+      last && 'Ultima uscita ' + planDate(last.publishDate),
+      next && 'Prossima ' + planDate(next.publishDate),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+  // The calendar decides the status. Approval stays visible when it differs.
+  function episodeState(e) {
+    const [cls, label] = episodeIndicator(e);
+    const reopened = !e.row.data.approved && cls !== 'draft';
+    return `<span class="plan-state ${cls}">${label}</span>${reopened ? '<span class="plan-state draft">Idea in bozza</span>' : ''}`;
   }
   function inlineStats(e) {
     const { published, scheduled, errors } = publicationStats(e.posts);
@@ -211,10 +245,11 @@ function editorialContents(single) {
         const d = e.row.data;
         return `<div class="plan-line">
       ${selectable ? (!d.approved ? `<input type="checkbox" data-plan-check value="${e.row.id}" aria-label="Seleziona ${esc(d.title)}">` : '<span></span>') : ''}
-      <a class="plan-grow" href="#${base}/${epUrl(e)}"><span class="plan-num">${String(e.number).padStart(2, '0')}</span><span>${esc(d.title)}
+      <a class="plan-grow" href="#${base}/${epUrl(e)}"><span>${esc(d.title)}
+      <small>${esc(episodeDate(e) || 'Nessuna uscita in calendario')}</small>
       ${verbose && d.body ? '<small>' + esc(d.body) + '</small>' : ''}
       ${d.feedback ? '<small class="plan-feedback">' + esc(d.feedback) + '</small>' : ''}</span></a>
-      <div class="inline">${badge(e.row)}${inlineStats(e)}${link(epUrl(e, e.editions.length ? 'channels' : 'idea'), 'Apri ' + uiIcon('next'), 'plan-open')}</div>
+      <div class="inline">${episodeState(e)}${inlineStats(e)}${link(epUrl(e, e.editions.length ? 'channels' : 'idea'), 'Apri ' + uiIcon('next'), 'plan-open')}</div>
      </div>`;
       })
       .join('')}</div>`;
@@ -660,8 +695,10 @@ function editorialContents(single) {
     }
     <div class="inline">${!d.approved ? button('Approva idea', () => review(g.brand, 'episode', [e.row], true), 'btn') : link(epUrl(e, 'channels'), 'Contenuti per canale →', 'btn')}${button('Modifica idea', () => episodeForm(g, e.row), 'btn secondary')}${button('Richiedi modifiche', () => review(g.brand, 'episode', [e.row], false))}${!d.approved && !e.editions.length && !e.posts.length ? button('Elimina episodio', () => deleteRecords(g.brand, 'episode', [e.row], base + '/series/' + g.series.id), 'text-link delete') : ''}</div></div>`;
     return `<div class="plan-context">${brandLabel(g.brand)} ${link('series/' + g.series.id, '← ' + esc(g.series.data.name))} ${link('todo', 'Da fare')}</div>
-    <div class="plan-head"><div class="inline"><span class="small">Episodio ${String(e.number).padStart(2, '0')}</span>${badge(e.row)}${inlineStats(e)}</div>
-    <h2>${esc(d.title)}</h2></div>
+    <div class="plan-head"><h2>${esc(d.title)}</h2>
+    <div class="inline">${episodeState(e)}${inlineStats(e)}<small>${esc(episodeDate(e) || 'Nessuna uscita in calendario')}</small></div>
+    <details><summary>Riferimenti dell’episodio</summary><p>Numero stabile nella rubrica · ${e.number}<br>ID · ${esc(e.row.id)}<br>Revisione · v${e.row.version}</p>
+    <p>Il numero è assegnato dal sistema e può differire da quello scritto nel titolo.</p></details></div>
     ${nav(
       [
         ['idea', 'Idea'],
@@ -721,9 +758,9 @@ function editorialContents(single) {
       .join('');
     return (
       (totals
-        ? '<div class="card plan-block"><h3>Riepilogo per social</h3>' +
+        ? '<section class="card plan-block" id="episode-results"><div class="section-top"><h3>Risultati dell’episodio</h3><div data-window></div></div><div data-comparison aria-live="polite"></div><details><summary>Uscite per social</summary>' +
           totals +
-          '</div>'
+          '</details></section>'
         : '') +
       (history ||
         nothing(
@@ -731,6 +768,163 @@ function editorialContents(single) {
           'Il calendario e lo storico si aggiornano con i post associati.',
         ))
     );
+  }
+  // Compare the posts in one window. Reading again discards older answers.
+  function episodeResults(e) {
+    const box = $('#episode-results');
+    if (!box) return;
+    const filter = episodeFilters.get(e.row.id);
+    const output = box.querySelector('[data-comparison]'),
+      windows = box.querySelector('[data-window]');
+    const labels = { '24h': 'Prime 24 ore', '7d': '7 giorni', now: 'Attuali' };
+    let requestId = 0,
+      report;
+    windows.innerHTML = switcher(labels, resultsWindow);
+    for (const tab of windows.querySelectorAll('button'))
+      tab.onclick = () => {
+        if (resultsWindow === tab.dataset.switch) return;
+        resultsWindow = tab.dataset.switch;
+        for (const other of windows.querySelectorAll('button'))
+          other.setAttribute('aria-pressed', String(other === tab));
+        read();
+      };
+    async function read(page = 1) {
+      const id = ++requestId;
+      const more = output.querySelector('[data-next]');
+      if (page === 1) output.innerHTML = reportSkeleton('publication');
+      else more.disabled = true;
+      try {
+        const next = await analyticsRead(
+          '/episodes/' +
+            encodeURIComponent(e.row.id) +
+            '/results?' +
+            new URLSearchParams({
+              brandId: e.group.brand.id,
+              episodeVersion: e.row.version,
+              window: resultsWindow,
+              page,
+              ...(filter && { channels: [...filter].join(',') }),
+            }),
+        );
+        if (id !== requestId || !output.isConnected) return;
+        if (page > 1) {
+          next.publications = report.publications.concat(next.publications);
+          next.unpublished = report.unpublished;
+        }
+        report = next;
+        output.innerHTML = comparison(report);
+        const following = output.querySelector('[data-next]');
+        if (following) following.onclick = () => read(report.nextPage);
+        const again = output.querySelector('[data-refresh]');
+        if (again) again.onclick = () => read();
+      } catch (error) {
+        if (id !== requestId || !output.isConnected) return;
+        // A newer revision needs the whole episode, not just another reading.
+        if (page === 1 || reportInvalidated(error))
+          return showError(
+            output,
+            error,
+            reportInvalidated(error)
+              ? () => load().catch((err) => toast(err.message, true))
+              : () => read(),
+          );
+        more.disabled = false;
+        toast(error.message, true);
+      }
+    }
+    read();
+  }
+  function comparison(report) {
+    const current = report.window === 'now';
+    const name = (p) =>
+      esc(
+        providerName({ providerIdentifier: p.provider }) +
+          ' · ' +
+          (p.format || 'Post'),
+      );
+    // Narrow screens stack the cells. The explicit roles keep it a table there.
+    const cell = (m, label) =>
+      `<td role="cell" data-label="${label}">${m ? `<strong>${socialNumber(m.value)}</strong>` : '<span role="img" aria-label="Non disponibile">—</span>'}</td>`;
+    function row(p, detail, status, info = '') {
+      return `<tr role="row"><th scope="row" role="rowheader"><div>${platform({ providerIdentifier: p.provider })}<span>${name(p)}${info}<small>${esc([p.account, ...detail].filter(Boolean).join(' · '))}</small></span></div></th>${
+        status
+          ? `<td role="cell" colspan="2">${status}</td>`
+          : cell(p.views, 'Visualizzazioni') + cell(p.likes, 'Mi piace')
+      }</tr>`;
+    }
+    // The reading time comes from the server. The clock on this device can differ.
+    const readAt = Date.parse(report.readAt) || Date.now();
+    const published = report.publications
+      .slice()
+      .sort((a, b) => (b.views?.value ?? -1) - (a.views?.value ?? -1))
+      .map((p) => {
+        const hours = Math.max(
+          0,
+          Math.floor((readAt - new Date(p.publishedAt)) / 3600000),
+        );
+        const age =
+          hours < 48
+            ? hours + (hours === 1 ? ' ora' : ' ore')
+            : Math.floor(hours / 24) + ' giorni';
+        const repeated =
+          p.occurrences > 1 &&
+          (p.republication ? 'Ripubblicazione · ' : '') +
+            `uscita ${p.occurrence} di ${p.occurrences}`;
+        const status =
+          p.state === 'measured'
+            ? ''
+            : resultStates[p.state] +
+              (p.state === 'pending' ? ` · uscito da ${age}` : '') +
+              (p.state === 'onRequest'
+                ? '<small>Usa Risultati nello storico.</small>'
+                : '');
+        // Name the provider's own measures instead of placing them in a column
+        // that promises views or likes.
+        const others = (p.metrics || [])
+          .filter((m) =>
+            [
+              ...(p.views ? [] : ['Plays', 'Impressions', 'Reach']),
+              ...(p.likes ? [] : ['Reactions']),
+            ].includes(m.original),
+          )
+          .map((m) => m.title + ' ' + socialNumber(m.value));
+        const info =
+          p.state === 'measured'
+            ? reportInfo(
+                name(p),
+                `<span>${p.metricWindow === 'sincePublication' ? 'Contatori cumulativi dall’uscita alla lettura.' : 'Finestra di 30 giorni richiesta alla piattaforma.'}</span>
+                <span>Ogni misura segue la definizione della piattaforma.</span>
+                <span>Letti il ${planDate(p.observedAt)}</span>`,
+              )
+            : '';
+        return row(
+          p,
+          [planDate(p.publishedAt), repeated, ...others],
+          status,
+          info,
+        );
+      });
+    const waiting = report.unpublished.map((p) =>
+      row(
+        p,
+        [
+          p.publishDate && planDate(p.publishDate),
+          p.count > 1 && p.count + ' uscite',
+        ],
+        resultStates[p.state],
+      ),
+    );
+    if (!published.length && !waiting.length)
+      return '<p class="small">Nessuna pubblicazione per i canali scelti.</p>';
+    const medians = report.comparable.map(
+      (g) =>
+        `<div class="section-top"><span>${name(g)} · ${esc(g.title)} <small>· ${g.count} pubblicazioni</small></span> <b>${socialNumber(g.median)}</b></div>`,
+    );
+    return `<table class="plan-results-table" role="table"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Pubblicazione</th><th scope="col" role="columnheader">Visualizzazioni</th><th scope="col" role="columnheader">Mi piace</th></tr></thead>
+      <tbody role="rowgroup">${published.join('')}${waiting.join('')}</tbody></table>
+      ${report.nextPage ? `<button type="button" class="btn secondary" data-next>Altre pubblicazioni · ${report.publications.length} di ${report.total}</button>` : ''}
+      <p>${current ? 'Età diverse: i post usciti prima hanno avuto più tempo.' : 'Letture salvate a parità di età, entro due ore dalla scadenza.'} Ogni social conta le visualizzazioni a modo suo. Il confronto è indicativo, senza somme fra canali.${current ? ' <button type="button" class="text-link" data-refresh>Rileggi</button>' : ''}</p>
+      ${medians.length ? `<details class="social-values"><summary>Mediane per formato</summary><div>${medians.join('')}</div></details>` : ''}`;
   }
   async function results(e, post, el) {
     const box = el.closest('.plan-event').querySelector('.plan-results');
@@ -790,6 +984,7 @@ function editorialContents(single) {
       box.innerHTML = files
         .map((f) => fileCard({ ...f, brandId: e.group.brand.id }))
         .join('');
+      loadFrames(box);
     } catch (error) {
       showError(box, error, () => episodeFiles(e));
     }
@@ -999,6 +1194,7 @@ function editorialContents(single) {
   else if (page === 'episode' && entry) {
     renderBody(episodeDetail(entry));
     if (tab === 'media') episodeFiles(entry);
+    if (tab === 'publications') episodeResults(entry);
   } else if (!id && sections.some(([key]) => key === page)) {
     renderBody(tabsHome());
     if (page === 'archive') loadArchive();

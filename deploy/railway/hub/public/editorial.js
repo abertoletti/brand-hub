@@ -152,6 +152,8 @@ function openPicker() {
 }
 document.addEventListener('click', (e) => {
   if (!e.target.closest('.picker')) closePicker();
+  for (const menu of document.querySelectorAll('.file-menu[open]'))
+    if (!menu.contains(e.target)) menu.open = false;
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('#options:not([hidden])')) {
@@ -282,6 +284,14 @@ function restoreComposerView() {
   history.replaceState(null, '', url);
   if (message) toast(message);
 }
+// One selected brand without channels cannot publish yet. Only a workspace
+// administrator can open the connection flow from here.
+function unconnectedBrand() {
+  const [b, ...others] = visibleBrands();
+  return selectedBrands && b && !others.length && !b.data.channelIds.length
+    ? b
+    : null;
+}
 function openEditor() {
   chooseBrand('Programma un post', visibleBrands(), (b) => {
     if (!b.data.channelIds.length) {
@@ -299,6 +309,7 @@ function calendar() {
     readPreference('calendarMode') === 'month' ? 'month' : 'week';
   const view = $('#view');
   const monthly = calendarMode === 'month';
+  const unconnected = unconnectedBrand();
   const from = calendarStart();
   const to = monthly ? monthStart(from, 1) : shiftDay(from, 7);
   const length = monthly ? shiftDay(to, -1).getDate() : 7;
@@ -326,9 +337,13 @@ function calendar() {
       }">${uiIcon('next')}</button>
       <button class="text-link" id="today">Oggi</button></div>
     ${switcher({ week: 'Settimana', month: 'Mese' }, calendarMode)}
-    <button id="open-editor" class="btn">${uiIcon(
-      'plus',
-    )} Programma post</button></div>
+    ${
+      !unconnected
+        ? `<button id="open-editor" class="btn">${uiIcon('plus')} Programma post</button>`
+        : state.canManageTeam
+          ? `<button id="connect-channel" class="btn">${uiIcon('plus')} Collega un canale</button>`
+          : ''
+    }</div>
     <div class="week${
       monthly ? ' month-grid' : ''
     }" role="group" aria-label="${heading}">${weekdays}${Array.from(
@@ -374,6 +389,7 @@ function calendar() {
   bind('next', () => move(adjacent(1), '#next'));
   bind('today', () => move(new Date(), '#today'));
   bind('open-editor', openEditor);
+  bind('connect-channel', () => addChannel(unconnected));
   onSwitch((mode) => {
     if (mode === calendarMode) return;
     if (selectedDay !== null) calendarAnchor = dateAt(selectedDay);
@@ -409,7 +425,15 @@ function calendar() {
     const visible = date ? byDay.get(localDate(date)) || [] : groups;
     container.innerHTML = visible.length
       ? visible.map(postCard).join('')
-      : nothing(
+      : unconnected
+        ? nothing(
+            'Nessun canale collegato',
+            state.canManageTeam
+              ? `Collega un canale a ${unconnected.data.name} per programmare i post. Il collegamento non pubblica nulla.`
+              : `Per programmare i post di ${unconnected.data.name} chiedi a chi amministra il workspace di collegare un canale.`,
+            '<a class="text-link" href="#contents">Vai ai contenuti →</a>',
+          )
+        : nothing(
           'Nessuna uscita in queste date',
           'Puoi preparare una bozza o scegliere un altro periodo.',
           '<a class="text-link" href="#contents">Vai ai contenuti →</a>',

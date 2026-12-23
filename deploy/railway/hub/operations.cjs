@@ -148,6 +148,35 @@ function register(
     },
   );
   tool(
+    'brandEpisodeResults',
+    'Compare the published posts of one episode in one window. 24h (default) and 7d use only samples saved at that age and never contact a provider. now reads current counters, up to 10 posts per page. Each row has account, format, publishedAt, observedAt, revisions, occurrence, metrics with definitions, views and likes. views and likes are null when the provider returns only other measures such as Impressions, Reach, Plays or Reactions, which stay in metrics under their own name. state is measured, pending, due, missed, unavailable, failed, reconnect or onRequest (the provider charges, use brandAnalytics with postId only if authorized). Never add views across networks. comparable has medians for posts with the same provider, format and age. Keys that can read the editorial plan also get unpublished rows. A stale episodeVersion returns 409.',
+    {
+      brandId,
+      episodeId: brandId,
+      episodeVersion: z.number().int().positive().optional(),
+      window: z.enum(['now', '24h', '7d']).optional(),
+      channelIds: z.array(channelId).min(1).max(40).optional(),
+      providers: z
+        .array(z.string().trim().min(1).max(80))
+        .min(1)
+        .max(40)
+        .optional(),
+      page: z.number().int().min(1).max(100000).optional(),
+    },
+    'read',
+    async (org, a) => {
+      const { episodeResults, socialReader } = require('./social.cjs');
+      return episodeResults({
+        db,
+        store,
+        reader: socialReader(app, base),
+        org,
+        input: a,
+        unpublished: available(getAuth(), 'brandEpisodeGet'),
+      });
+    },
+  );
+  tool(
     'brandMediaList',
     'List publishing media for the brand. Pass mediaIds from an edition for details in the exact selected order. kind is image, video or unknown; type is the raw upstream column and stays image for most videos.',
     { brandId, mediaIds: z.array(channelId).max(30).optional() },

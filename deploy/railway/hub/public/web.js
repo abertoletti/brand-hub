@@ -212,6 +212,15 @@ function webChart(box, data, key, compare) {
       points: data.trend[side].map((p) => ({
         date: p.date,
         value: p.metrics?.[key],
+        // A rate needs its volume. Without impressions there is no rate.
+        note:
+          key === 'ctr' && p.metrics && p.metrics.ctr == null
+            ? '(CTR non disponibile)'
+            : '',
+        detail:
+          key === 'ctr' && p.metrics
+            ? `${webNumber('clicks', p.metrics.clicks)} clic · ${webNumber('impressions', p.metrics.impressions)} impressioni`
+            : '',
       })),
     }),
   );
