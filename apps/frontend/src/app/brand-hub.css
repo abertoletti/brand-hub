@@ -8,6 +8,7 @@ body [role=dialog],body .mantine-Modal-content{border-radius:14px;box-shadow:0 1
 @media(max-width:1023px){body div:has(> #left-menu){width:224px;min-width:224px}#left-menu{position:static;width:184px;margin:0 20px}body .blurMe.overflow-hidden>div:first-child{height:64px}body .blurMe h1{font-size:21px}body .blurMe.overflow-hidden>div:first-child button[aria-label]{min-height:44px;min-width:44px}}
 @media(max-width:700px){body [role=dialog],body .mantine-Modal-content{border-radius:12px}body :is(input,textarea,select,[contenteditable=true]){font-size:16px}body .bg-btnPrimary{min-height:44px}body div:has(> #left-menu){max-width:calc(100vw - 40px)}}
 body [class*="bg-[#612BD3]" i],body [class*="bg-[#D82D7E]" i]{background-color:#234d42!important;color:#fffefb}body [class*="text-[#612BD3]" i],body [class*="text-[#D82D7E]" i]{color:#234d42!important}body [contenteditable=true]:empty:before{color:#526358!important}
+body path[fill*="_1930_1119"]{fill:#234d42}
 @media(prefers-reduced-motion:reduce){body *,body *:before,body *:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 /* Review fixes: readable time badge and named, keyboard-operable channel targets. */
 body .bg-newTableTextFocused.text-black{color:#fffefb!important}

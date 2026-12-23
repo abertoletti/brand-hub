@@ -1086,7 +1086,10 @@ export const Editor: FC<{
                               />
                             </>
                           )}
-                        <div
+                        <button
+                          type="button"
+                          aria-label={t('insert_emoji', 'Insert Emoji')}
+                          aria-expanded={emojiPickerOpen}
                           data-tooltip-id="tooltip"
                           data-tooltip-content={t(
                             'insert_emoji',
@@ -1096,7 +1099,7 @@ export const Editor: FC<{
                           onClick={() => setEmojiPickerOpen(!emojiPickerOpen)}
                         >
                           <EmojiIcon className="mobile:w-[20px] mobile:h-[20px]" />
-                        </div>
+                        </button>
                         <div className="relative">
                           {emojiPickerOpen && (
                             <div
