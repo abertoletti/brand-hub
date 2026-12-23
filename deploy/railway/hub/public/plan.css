@@ -320,10 +320,10 @@ a.plan-state:hover {
 }
 .plan-output {
   display: grid;
-  grid-template-columns: minmax(140px, 1.3fr) minmax(
-      100px,
-      0.9fr
-    ) 1fr 1fr minmax(142px, auto);
+  /* No track depends on its content, so every row matches the labels. */
+  grid-template-columns:
+    minmax(140px, 1.3fr) minmax(100px, 0.9fr) 1fr 1fr
+    minmax(142px, 1.4fr);
   align-items: center;
   gap: 12px;
 }
@@ -362,6 +362,12 @@ a.plan-state:hover {
 .plan-event .plan-grow {
   align-items: center;
   flex-wrap: wrap;
+}
+.plan-event .channel-name {
+  flex: 0 1 240px;
+}
+.plan-event .plan-line > .text-link {
+  min-width: 78px;
 }
 .plan-results:not([hidden]) {
   margin-top: 16px;

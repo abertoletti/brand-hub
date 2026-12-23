@@ -144,6 +144,13 @@ function openPicker() {
         location.hash.split('/').slice(0, 2).join('/'),
       );
     if (selectedBrands && mediaView === 'unassigned') mediaView = 'library';
+    // An episode or series of another brand has nothing to show here.
+    const [page, , id] = location.hash.slice(1).split('/');
+    const open =
+      page === 'contents' &&
+      [...state.series, ...state.contents].find((row) => row.id === id);
+    if (open && !includesBrand(open.data.brandId))
+      return navigate('contents/series');
     render();
     $('#scope').focus();
   };

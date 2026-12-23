@@ -9,6 +9,8 @@ function groupSources(all){
 }
 const inventoryId=key=>'inventory:'+crypto.createHash('sha256').update(key).digest('hex');
 const refreshing=new Set();
+// Google answers an expired or revoked login with this code.
+const readable=(warnings=[])=>warnings.map(w=>w==='invalid_grant'?'Accesso scaduto o revocato.':w);
 function credentialService({db,list,sources,encrypt,decrypt,google,configured,safeError}){
  async function find(org,id){const data=await sources(org),group=groupSources(data.all).find(g=>g.id===id||g.sources.some(s=>s.id===id));if(!group)fail('Credenziale non disponibile.',404);return {...data,group};}
  async function inventory(org,g){const rows=await db.$queryRawUnsafe("SELECT data FROM brand_hub.documents WHERE org_id=$1 AND id=$2 AND kind='inventory'",org,inventoryId(g.key));return rows[0]?.data;}
@@ -49,23 +51,25 @@ function credentialService({db,list,sources,encrypt,decrypt,google,configured,sa
   for(const g of groupSources(all)){
    const cache=await inventory(org,g);const raw=cache?decrypt(cache.resources,org):[];
    for(const c of existing.filter(c=>!c.inBetweenSteps&&g.sources.some(s=>s.id===c.id||s.rootId&&s.rootId===c.rootInternalId)&&(g.provider==='google'?c.providerIdentifier==='youtube':['facebook','instagram'].includes(c.providerIdentifier))))if(!raw.some(r=>r.platform===c.providerIdentifier&&r.externalId===c.internalId))raw.push({platform:c.providerIdentifier,externalId:c.internalId,name:c.customName||c.name,handle:c.profile||'',canConnect:!c.disabled&&!c.refreshNeeded,existingOnly:true});
-   credentials.push({id:g.id,stored:g.sources.some(s=>!s.existing)||!!cache,connected:connected(g,raw,existing).length,provider:g.provider,name:cache?.identity||g.name,identityId:g.identityId,refreshedAt:cache?.refreshedAt||null,status:cache?.status||'unrefreshed',warnings:cache?.warnings||[],resources:visible(raw,existing,brands)});
+   credentials.push({id:g.id,stored:g.sources.some(s=>!s.existing)||!!cache,connected:connected(g,raw,existing).length,provider:g.provider,name:cache?.identity||g.name,identityId:g.identityId,refreshedAt:cache?.refreshedAt||null,status:cache?.status||'unrefreshed',warnings:readable(cache?.warnings),resources:visible(raw,existing,brands)});
   }
   // A channel list whose login is gone still holds encrypted tokens. Show it until it is erased.
   const known=new Set(groupSources(all).map(g=>inventoryId(g.key)));
-  for(const row of await list(org,'inventory'))if(!known.has(row.id)){const raw=decrypt(row.data.resources,org),provider=raw.some(r=>r.platform==='youtube')?'google':'meta';credentials.push({id:row.id,stored:true,orphaned:true,connected:connected({provider,sources:[]},raw,existing).length,provider,name:row.data.identity,identityId:'',refreshedAt:row.data.refreshedAt,status:row.data.status,warnings:row.data.warnings,resources:visible(raw,existing,brands)});}
+  for(const row of await list(org,'inventory'))if(!known.has(row.id)){const raw=decrypt(row.data.resources,org),provider=raw.some(r=>r.platform==='youtube')?'google':'meta';credentials.push({id:row.id,stored:true,orphaned:true,connected:connected({provider,sources:[]},raw,existing).length,provider,name:row.data.identity,identityId:'',refreshedAt:row.data.refreshedAt,status:row.data.status,warnings:readable(row.data.warnings),resources:visible(raw,existing,brands)});}
   return {credentials,configured:{meta:configured('meta'),google:configured('google')}};
  }
  async function refresh(org,id){
   const {group:g}=await find(org,id),key=org+':'+g.key;if(refreshing.has(key))fail('Aggiornamento già in corso.',409);refreshing.add(key);
   try{
-   const old=await inventory(org,g),resources=new Map(),warnings=[],tokens=new Set();let successes=0,identity=g.name;
+   const old=await inventory(org,g),resources=new Map(),warnings=[],failed=[],tokens=new Set();let successes=0,identity=g.name;
    // A failed individual grant must not erase its previously retrieved channels.
    const previous=old?decrypt(old.resources,org):[];
    for(const s of g.sources){const token=s.refreshToken||s.token;if(tokens.has(token))continue;tokens.add(token);
     try{const r=g.provider==='meta'?await discoverMeta(s):await discoverGoogle(s,google);successes++;identity=r.identity||identity;warnings.push(...r.warnings);for(const item of r.resources){const k=resourceKey(item),prior=resources.get(k);if(!prior||item.canConnect)resources.set(k,{...item,sourceId:s.id});}}
-    catch(e){warnings.push(safeError(g.provider,e));for(const item of previous.filter(r=>r.sourceId===s.id))if(!resources.has(resourceKey(item)))resources.set(resourceKey(item),{...item,stale:true});}
+    catch(e){failed.push([s,e]);}
    }
+   // An expired login is not a problem once a newer one covers all its channels.
+   for(const [s,e] of failed){const lost=previous.filter(r=>r.sourceId===s.id&&!resources.has(resourceKey(r)));if(!successes||lost.length||e.message!=='invalid_grant')warnings.push(safeError(g.provider,e));for(const item of lost)resources.set(resourceKey(item),{...item,stale:true});}
    const data={identity,resources:encrypt(successes?[...resources.values()]:previous,org),refreshedAt:successes?new Date().toISOString():old?.refreshedAt||null,status:successes?(warnings.length?'partial':'ok'):'error',warnings:[...new Set(warnings)]};
    // The login can be removed while the provider answers. Never store its tokens again.
    await db.$transaction(async tx=>{

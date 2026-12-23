@@ -35,6 +35,7 @@ const state = {
     {
       id: 'c',
       providerIdentifier: 'instagram',
+      internalId: 'internal-c',
       name: 'C',
       refreshNeeded: true,
     },
@@ -816,6 +817,7 @@ test('store overview uses one brand, the earlier complete date and separate nati
   assert.equal(all('.store-report').length, 2);
   assert.equal($('.store-manage'), null);
   assert.match($('.store-list').textContent, /4%/);
+  assert.equal($('[data-market]').closest('[hidden]'), null);
   assert(
     calls
       .slice(1)
@@ -839,6 +841,16 @@ test('store overview uses one brand, the earlier complete date and separate nati
   market.value = '';
   market.dispatchEvent(new w.Event('change', { bubbles: true }));
   await settle();
+  assert(calls.slice(-1).every(([, a]) => !a.market));
+  market.value = 'IT';
+  market.dispatchEvent(new w.Event('change', { bubbles: true }));
+  await settle();
+  [...all('[data-period] button')]
+    .find((b) => b.textContent === 'Vedi tutti i mercati')
+    .click();
+  await settle();
+  assert.equal(market.value, '');
+  assert(!calls.at(-1)[1].market);
   const group = $('[data-group]');
   group.value = 'source';
   group.dispatchEvent(new w.Event('change', { bubbles: true }));
@@ -1841,6 +1853,40 @@ test('episode results discard a late window and offer to reload a stale episode'
   assert($('.plan-results-table'));
 });
 
+test('episode results start from current values until a first reading is saved', async (t) => {
+  const { $, calls } = await workspace(
+    t,
+    '#contents/episode/episode-one/publications',
+    (_, { window }) =>
+      episodeReport([
+        episodeRow(
+          'p',
+          window === 'now'
+            ? {
+                state: 'measured',
+                views: count('Views', 'Visualizzazioni', 31),
+                likes: null,
+                metrics: [],
+              }
+            : { state: 'pending' },
+        ),
+      ]),
+    false,
+    episodePlan,
+  );
+  await settle();
+  const tab = (key) => $(`#episode-results [data-switch="${key}"]`);
+  const windows = () => calls.map(([, input]) => input.window);
+  assert.deepEqual(windows(), ['24h', 'now']);
+  assert.equal(tab('now').getAttribute('aria-pressed'), 'true');
+  assert.equal($('.plan-results-table td').textContent, '31');
+  tab('24h').click();
+  await settle();
+  assert.deepEqual(windows(), ['24h', 'now', '24h']);
+  assert.equal(tab('24h').getAttribute('aria-pressed'), 'true');
+  assert.match($('.plan-results-table td').textContent, /In attesa/);
+});
+
 test('episode lists lead with title, date and written status. The stable number stays in the details', async (t) => {
   const { $, all } = await workspace(
     t,
@@ -2366,4 +2412,91 @@ test('calendar groups the outings of an episode by day with their own time, form
     calls.filter(([name]) => name === 'mediaSelection').length <= reads,
     'the loaded preview is reused',
   );
+});
+
+test('choosing another brand inside an episode opens the list of that brand', async (t) => {
+  const { w, $ } = await workspace(
+    t,
+    '#contents/episode/episode',
+    () => [],
+    false,
+    editorialFixtures,
+  );
+  $('#scope').click();
+  $('[data-only="two"]').click();
+  $('#apply-scope').click();
+  await settle();
+  assert.equal(w.location.hash, '#contents/series');
+  assert.doesNotMatch($('#app').textContent, /non disponibile/);
+});
+
+test('Accessi social lists every network and explains an expired login', async (t) => {
+  const { w, $ } = await workspace(t, '#connections', () => ({
+    configured: { meta: true, google: true },
+    credentials: [
+      {
+        id: 'google',
+        provider: 'google',
+        name: 'owner@example.org',
+        identityId: 'g',
+        refreshedAt: null,
+        status: 'error',
+        warnings: ['Accesso scaduto o revocato.'],
+        resources: [
+          {
+            platform: 'youtube',
+            externalId: 'yt',
+            integrationId: 'b',
+            name: 'B',
+            canConnect: true,
+          },
+        ],
+      },
+    ],
+  }));
+  assert.match($('#credential-google').textContent, /Accesso scaduto o revocato/);
+  assert.equal(
+    $('.credential-channel-status').textContent,
+    'Da verificareRicollega',
+  );
+  const other = $('[aria-label="Altri canali"]');
+  assert.deepEqual(
+    [...other.querySelectorAll('.channel-name strong')].map((c) => c.textContent),
+    ['A', 'C', 'D'],
+  );
+  assert.equal($('#reconnect-a').textContent, 'Rinnova accesso');
+  assert.equal($('#reconnect-c').textContent, 'Ricollega');
+  const asked = [];
+  w.fetch = async (path) => {
+    asked.push(path);
+    return { json: async () => ({}) };
+  };
+  $('#reconnect-c').click();
+  await settle();
+  assert.match($('#toast').textContent, /si rinnova dal suo menu/);
+  $('#reconnect-google-youtube-yt').click();
+  await settle();
+  assert.deepEqual(asked, [
+    '/api/integrations/social/instagram?refresh=internal-c',
+    '/api/integrations/social/youtube?refresh=yt',
+  ]);
+});
+
+test('the trash names the network of each channel', async (t) => {
+  const { $ } = await workspace(t, '#trash', () => ({
+    total: 1,
+    more: false,
+    results: [
+      {
+        kind: 'channel',
+        id: 'c',
+        version: 1,
+        title: 'Profilo',
+        provider: 'instagram',
+        brandId: null,
+        deletedAt: '2026-03-08T10:00:00Z',
+      },
+    ],
+  }));
+  assert.match($('.trash-item small').textContent, /^Canale Instagram · 8 mar/);
 });

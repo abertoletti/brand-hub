@@ -1,7 +1,7 @@
 // Content routes use shareable hashes. Keep channel selection while switching
 // between an episode's deliverables and publication history.
 const episodeFilters = new Map();
-let resultsWindow = '24h';
+let resultsWindow;
 const planDate = (date) =>
   new Date(date).toLocaleString('it-IT', {
     dateStyle: 'medium',
@@ -781,15 +781,20 @@ function editorialContents(single) {
       windows = box.querySelector('[data-window]');
     const labels = { '24h': 'Prime 24 ore', '7d': '7 giorni', now: 'Attuali' };
     let requestId = 0,
+      shown = resultsWindow || '24h',
       report;
-    windows.innerHTML = switcher(labels, resultsWindow);
+    windows.innerHTML = switcher(labels, shown);
+    function show(key) {
+      shown = key;
+      for (const tab of windows.querySelectorAll('button'))
+        tab.setAttribute('aria-pressed', String(tab.dataset.switch === key));
+      return read();
+    }
     for (const tab of windows.querySelectorAll('button'))
       tab.onclick = () => {
-        if (resultsWindow === tab.dataset.switch) return;
+        if (shown === tab.dataset.switch) return;
         resultsWindow = tab.dataset.switch;
-        for (const other of windows.querySelectorAll('button'))
-          other.setAttribute('aria-pressed', String(other === tab));
-        read();
+        show(resultsWindow);
       };
     async function read(page = 1) {
       const id = ++requestId;
@@ -804,12 +809,21 @@ function editorialContents(single) {
             new URLSearchParams({
               brandId: e.group.brand.id,
               episodeVersion: e.row.version,
-              window: resultsWindow,
+              window: shown,
               page,
               ...(filter && { channels: [...filter].join(',') }),
             }),
         );
         if (id !== requestId || !output.isConnected) return;
+        // Without a chosen window, start from current values until the first
+        // saved reading is available.
+        if (
+          !resultsWindow &&
+          shown === '24h' &&
+          next.publications.length &&
+          !next.publications.some((p) => p.state === 'measured')
+        )
+          return show('now');
         if (page > 1) {
           next.publications = report.publications.concat(next.publications);
           next.unpublished = report.unpublished;

@@ -34,6 +34,8 @@ const trashEffects = {
   shared_file_kept: () => 'Il file resta: lo usa un altro elemento',
   retry: () => 'Riprova la rimozione del file',
 };
+const trashKind = (r) =>
+  trashLabels[r.kind] + (r.provider ? ' ' + esc(names[r.provider] || r.provider) : '');
 const trashEffect = (effect) => {
   const [code, value] = effect.split(':');
   return trashEffects[code] ? trashEffects[code](value) : code;
@@ -312,7 +314,7 @@ function renderTrash(view) {
       ${result.results
         .map((r) => {
           const owner = state.brands.find((b) => b.id === r.brandId);
-          return `<label class="line-item trash-item"><input type="checkbox" value="${esc(key(r))}" ${chosen.has(key(r)) ? 'checked' : ''}><div><strong>${esc(r.title || r.id)}</strong><small>${trashLabels[r.kind]}${owner ? ' · ' + esc(owner.data.name) : r.brandId && r.kind !== 'brand' ? ' · brand archiviato' : ''} · ${planDate(r.deletedAt)}${r.bytes !== undefined ? ' · ' + fileSize(r.bytes) : ''}${r.state === 'PUBLISHED' ? ' · pubblicato' : ''}${r.credentials ? ' · contiene ancora un accesso' : ''}${r.error ? ' · rimozione non riuscita' : ''}</small></div></label>`;
+          return `<label class="line-item trash-item"><input type="checkbox" value="${esc(key(r))}" ${chosen.has(key(r)) ? 'checked' : ''}><div><strong>${esc(r.title || r.id)}</strong><small>${trashKind(r)}${owner ? ' · ' + esc(owner.data.name) : r.brandId && r.kind !== 'brand' ? ' · brand archiviato' : ''} · ${planDate(r.deletedAt)}${r.bytes !== undefined ? ' · ' + fileSize(r.bytes) : ''}${r.state === 'PUBLISHED' ? ' · pubblicato' : ''}${r.credentials ? ' · contiene ancora un accesso' : ''}${r.error ? ' · rimozione non riuscita' : ''}</small></div></label>`;
         })
         .join('')}${
         page > 1 || result.more
@@ -350,7 +352,7 @@ function renderTrash(view) {
     dialog(
       !check.ready ? 'Operazione non disponibile' : purge ? 'Elimina per sempre' : 'Ripristina',
       `<form id="trash-form"><ul>${check.items
-        .map((i) => `<li>${esc(i.title || i.id)} <small>${trashLabels[i.kind]}</small>${reasonLines(i.blockers)}${i.effects.map(trashEffect).filter(Boolean).map((t) => `<br><small>${esc(t)}</small>`).join('')}</li>`)
+        .map((i) => `<li>${esc(i.title || i.id)} <small>${trashKind({ ...chosen.get(key(i)), ...i })}</small>${reasonLines(i.blockers)}${i.effects.map(trashEffect).filter(Boolean).map((t) => `<br><small>${esc(t)}</small>`).join('')}</li>`)
         .join('')}</ul>${
         !check.ready
           ? `<p>Nessuna modifica. ${check.blocked} su ${check.total} ${check.blocked === 1 ? 'è bloccato' : 'sono bloccati'}.</p>`

@@ -193,6 +193,21 @@ function submitForm(selector, action) {
     }
   };
 }
+// The same renewal used by the publishing calendar, which also asks for the
+// details of accounts without a consent page.
+async function reconnectChannel(c) {
+  const response = await fetch(
+    `/api/integrations/social/${encodeURIComponent(c.providerIdentifier)}?refresh=${encodeURIComponent(c.internalId)}`,
+  );
+  const { url, err } = await response.json().catch(() => ({}));
+  if (!url?.startsWith('https://'))
+    throw Error(
+      err
+        ? 'Il social non risponde. Riprova tra poco.'
+        : 'Questo account si rinnova dal suo menu, in Aggiungi credenziale › Altri social.',
+    );
+  location.assign(url);
+}
 function addChannel(b) {
   dialog(
     'Aggiungi canale',
@@ -258,7 +273,7 @@ function renderBrand() {
        (c) =>
          `<div class="line-item">${channelLabel(c)}${
            c.refreshNeeded
-             ? '<a class="text-link" href="/launches?connect=1">Ricollega</a>'
+             ? `<button type="button" class="text-link" id="reconnect-${esc(c.id)}">Ricollega</button>`
              : c.providerIdentifier === 'youtube'
              ? `<a href="#${brand.id}/youtube" class="text-link">Personalizza</a>`
              : ''
@@ -298,7 +313,10 @@ function renderBrand() {
     return fn();
   };
   bind('manage', guarded(() => manageAssociations(brand)));
-  for (const c of linked) bind('retire-' + c.id, guarded(() => retireChannel(c)));
+  for (const c of linked) {
+    bind('retire-' + c.id, guarded(() => retireChannel(c)));
+    bind('reconnect-' + c.id, guarded(() => reconnectChannel(c)));
+  }
   bind('stale-links', guarded(() => staleLinks(brand)));
   bind('archive-brand', guarded(() => archiveBrand(brand)));
   webSettings($('#web-site'),brand,guarded);

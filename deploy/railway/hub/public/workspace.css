@@ -69,6 +69,17 @@ input[type='search'] {
   color: var(--color-text);
   font-size: 14px;
 }
+select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--color-control);
+  background: var(--color-surface);
+  border-radius: var(--radius-control);
+  padding: 8px 12px;
+  color: var(--color-text);
+  font-size: 14px;
+}
 input[type='search']:focus {
   border-color: var(--green);
 }
@@ -1030,6 +1041,10 @@ summary {
   min-height: 38px;
   display: inline-flex;
   align-items: center;
+}
+#trash-filter [type='search'] {
+  flex: 1 1 260px;
+  width: auto;
 }
 .trash-item {
   justify-content: flex-start;
