@@ -106,7 +106,7 @@ def run_worker(remote, files, known, apply):
     return False
 
 
-def finish(tag, previous, mode):
+def finish(tag, previous, mode, commit=None):
     if tag == previous:
         raise ValueError("The rollback tag must differ from the live tag")
     response = read_release(tag)
@@ -124,10 +124,12 @@ def finish(tag, previous, mode):
         for host in (True, False):
             if run_worker(host, files, known, False):
                 raise ValueError("A bot still has an outdated skill. Retry synchronization.")
-    if mode == "sync":
+    if mode == "sync" or commit:
         if read_release(tag) != response:
             raise ValueError("Release changed during synchronization. Check the live image.")
-    else:
+    if commit:
+        commit()
+    if mode != "sync":
         cmd = f"BRAND_HUB_SKILL_SHA256={digest} sh -s -- {tag} {previous or ''}"
         subprocess.run(SSH + [cmd], input=REMOTE, check=True)
     return 0
