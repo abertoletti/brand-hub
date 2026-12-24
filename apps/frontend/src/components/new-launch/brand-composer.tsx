@@ -84,9 +84,18 @@ const interactions = [
   'paste',
   'drop',
 ];
-function initialDate(day: string | null, existing?: Existing) {
+function initialDate(
+  day: string | null,
+  at: string | null,
+  existing?: Existing
+) {
   if (existing) return fromUtc(existing.posts[0].publishDate);
   const next = newDayjs().add(30, 'minute').startOf('minute');
+  // The planned time of an episode, as an instant in any timezone.
+  if (at && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00\.000Z$/.test(at)) {
+    const planned = fromUtc(at);
+    if (planned.isValid() && planned.isAfter(next)) return planned;
+  }
   if (day && /^\d{4}-\d{2}-\d{2}$/.test(day)) {
     const requested = newDayjs(day + 'T09:00:00');
     if (requested.isValid() && requested.format('YYYY-MM-DD') === day) {
@@ -184,7 +193,11 @@ function Session({ query }: { query: string }) {
           ),
         };
       }
-      const date = initialDate(params.get('day'), existing).locale('it');
+      const date = initialDate(
+        params.get('day'),
+        params.get('at'),
+        existing
+      ).locale('it');
       return { source, available, existing, date };
     },
     {

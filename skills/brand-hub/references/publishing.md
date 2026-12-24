@@ -1,6 +1,6 @@
 # Publishing and measurement
 
-Read `brandChannelList`. Match the brand, account and provider by integration ID, then check disabled and refreshNeeded. Read `brandCalendar` in UTC using an inclusive from and exclusive to. Advance offset by 200 for full pages. Check for duplicates by channel, time and content. `brandPostList` returns drafts, recurring or published posts by view. Advance page from 1 while more is true.
+Read `brandChannelList`. Match the brand, account and provider by integration ID, then check disabled and refreshNeeded. Read `brandCalendar` in UTC using an inclusive from and exclusive to. Advance offset by 200 for full pages. Check for duplicates by channel, time and content. `brandCalendar` contains only posts. The dashboard also shows episodes with a [planned date](editorial.md#planned-dates), which `brandPlannedEpisodes` returns. `brandPostList` returns drafts, recurring or published posts by view. Advance page from 1 while more is true.
 
 ## Weekly and monthly views
 

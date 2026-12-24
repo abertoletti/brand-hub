@@ -2,12 +2,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   editorialModel,
+  plannedEpisodes,
+  plannedStep,
   publicationStats,
   episodeIndicator,
   mediaKind,
 } = require('./public/plan-model.js');
 const { channelFormats } = require('./plan.cjs');
-const { tasks, episodeView } = require('./agent-plan.cjs');
+const { tasks, planned, episodeView } = require('./agent-plan.cjs');
 function fixture() {
   const brand = { id: 'a', data: { channelIds: ['ig', 'yt'] } };
   const edition = (id, channelId) => ({
@@ -218,4 +220,68 @@ test('Media kind comes from the stored path and ignores the default type column'
   assert.equal(mediaKind(row('/uploads/a.pdf', 'a.pdf')), 'unknown');
   assert.equal(mediaKind(row('https://cdn.example/a?f=x.mp4', 'a')), 'unknown');
   assert.equal(mediaKind(undefined), 'unknown');
+});
+
+test('A planned episode shows its next step until every edition has a post', () => {
+  const state = fixture();
+  const idea = state.contents[0].data;
+  idea.plannedFor = '2026-04-30T19:00';
+  const editions = state.editions;
+  const step = () => {
+    const model = editorialModel(state, state.brands);
+    return plannedStep(model.byEpisode.get('ep'));
+  };
+  assert.equal(step(), 'schedule');
+  editions[0].data = { ...editions[0].data, approved: false, text: 'Copy', mediaIds: [] };
+  assert.equal(step(), 'review');
+  editions[1].data = { ...editions[1].data, approved: false, text: '', mediaIds: [] };
+  assert.equal(step(), 'complete');
+  state.channels[1].refreshNeeded = true;
+  assert.equal(step(), 'channels');
+  state.editions = [];
+  assert.equal(step(), 'produce');
+  idea.approved = false;
+  assert.equal(step(), 'ideas');
+  idea.feedback = 'change';
+  assert.equal(step(), 'reviseIdeas');
+  state.series[0].data.paused = true;
+  assert.equal(step(), 'paused');
+
+  state.series[0].data.paused = false;
+  Object.assign(idea, { approved: true, feedback: '' });
+  state.editions = [editions[0], editions[2]];
+  state.channels[1].refreshNeeded = false;
+  state.linkedPosts = [post('a', 'QUEUE', '30')];
+  const partial = planned(editorialModel(state, state.brands), {});
+  assert.deepEqual(partial.steps, { schedule: 1 });
+  assert.equal(partial.items[0].editions, 2);
+  assert.equal(partial.items[0].editionsInCalendar, 1);
+  state.linkedPosts.push({
+    ...post('b', 'DRAFT', '30'),
+    channelId: 'yt',
+    editionId: 'video',
+  });
+  assert.equal(step(), null);
+  assert.equal(planned(editorialModel(state, state.brands), {}).count, 0);
+});
+test('Planned episodes use local days with an exclusive end', () => {
+  const state = fixture();
+  const row = (id, plannedFor) => ({
+    id,
+    version: 1,
+    data: { brandId: 'a', seriesId: 's', title: id, plannedFor },
+  });
+  state.contents = [
+    row('late', '2026-04-30T19:00'),
+    row('day', '2026-04-30'),
+    row('next', '2026-05-01'),
+    row('none'),
+  ];
+  state.editions = [];
+  const model = editorialModel(state, state.brands);
+  const ids = (range) => plannedEpisodes(model, range).map((p) => p.entry.row.id);
+  assert.deepEqual(ids(), ['day', 'late', 'next']);
+  assert.deepEqual(ids({ from: '2026-04-30', to: '2026-05-01' }), ['day', 'late']);
+  assert.deepEqual(ids({ to: '2026-04-30' }), []);
+  assert.deepEqual(ids({ seriesId: 'other' }), []);
 });

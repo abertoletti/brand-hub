@@ -42,6 +42,9 @@ const state = {
     { id: 'd', providerIdentifier: 'facebook', name: 'D' },
   ],
   linkedPosts: [],
+  series: [],
+  contents: [],
+  editions: [],
 };
 async function workspace(
   t,
@@ -2429,6 +2432,97 @@ test('calendar groups the outings of an episode by day with their own time, form
   $('[data-switch="month"]').click();
   assert.match($('.today b').textContent, /^\d+ oggi$/);
   await settle();
+});
+
+test('calendar shows planned episodes as work to do, apart from scheduled posts', async (t) => {
+  const day = (n) => {
+    const d = new Date();
+    d.setDate(d.getDate() + n);
+    return [
+      d.getFullYear(),
+      String(d.getMonth() + 1).padStart(2, '0'),
+      String(d.getDate()).padStart(2, '0'),
+    ].join('-');
+  };
+  const episode = (id, more) => ({
+    id,
+    version: 3,
+    data: { brandId: 'one', title: id, seriesId: 'series', ...more },
+  });
+  const fixtures = {
+    ...editorialFixtures,
+    contents: [
+      episode('episode', { approved: true, plannedFor: day(0) }),
+      episode('<b>idea</b>', { plannedFor: day(0) }),
+      episode('ready', { approved: true, plannedFor: day(0) + 'T23:15' }),
+      episode('undated', {}),
+    ],
+    linkedPosts: [
+      { postId: 'p1', brandId: 'one', episodeId: 'episode', editionId: 'story', channelId: 'a' },
+    ],
+  };
+  const { w, $, all, calls } = await workspace(
+    t,
+    '#calendar',
+    (name) =>
+      name === 'posts'
+        ? {
+            results: [
+              {
+                id: 'p1',
+                integrationId: 'a',
+                publishDate: new Date(day(0) + 'T12:00').toISOString(),
+                state: 'QUEUE',
+                content: '',
+              },
+            ],
+            more: false,
+          }
+        : [],
+    false,
+    fixtures,
+  );
+  dialogStub($);
+  await settle();
+  assert.deepEqual(
+    all('#posts .entry h3').map((el) => el.textContent),
+    ['<b>idea</b>', 'episode', 'ready'],
+  );
+  const [idea, scheduled, ready] = all('#posts .agenda-row');
+  assert.match(idea.querySelector('time').textContent, /orario da definire/);
+  assert.match(idea.querySelector('.entry-states').textContent, /Da fare · Idea da approvare/);
+  assert.match(ready.querySelector('time').textContent, /23:15/);
+  assert.match(ready.querySelector('.entry-states').textContent, /Contenuti da preparare/);
+  // One card: the scheduled post and what is left for the other channel.
+  assert.equal(scheduled.querySelector('.planned'), null);
+  assert.match(
+    scheduled.querySelector('.entry-states').textContent,
+    /Programmato.*Da fare · Contenuti da (approvare|completare)/s,
+  );
+  assert.match($('.today').getAttribute('aria-label'), /1 uscita, 3 da fare$/);
+  assert.equal(all('.today .indicators .todo').length, 1);
+  assert.match(w.plannedBadge({ plannedFor: day(-1), step: 'ideas' }), /In ritardo/);
+  assert.doesNotMatch(w.plannedBadge({ plannedFor: day(0), step: 'ideas' }), /In ritardo/);
+
+  idea.querySelector('[data-planned]').click();
+  $('#planned-form [name=plannedDay]').value = day(1);
+  $('#planned-form [name=plannedTime]').value = '19:00';
+  $('#planned-form').onsubmit({ preventDefault() {}, submitter: null });
+  await settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.find(([name]) => name === 'plan')[1])), {
+    brandId: 'one',
+    items: [{ id: '<b>idea</b>', version: 3, plannedFor: day(1) + 'T19:00' }],
+  });
+  await settle();
+  $('[data-switch="month"]').click();
+  await settle();
+  assert.match($('.today').textContent, /3 da fare.*1 uscita/s);
+  const planned = new URL(
+    w.composerUrl({ id: 'one' }, { draft: 'short', plannedFor: day(1) + 'T19:00' }),
+    w.location,
+  ).searchParams;
+  assert.equal(planned.get('day'), day(1));
+  assert.equal(planned.get('at'), new Date(day(1) + 'T19:00').toISOString());
 });
 
 test('choosing another brand inside an episode opens the list of that brand', async (t) => {

@@ -77,6 +77,18 @@ function optional(value, max) {
     fail('Testo non valido o troppo lungo.');
   return value.trim();
 }
+// A local day with an optional time, such as 2026-03-04 or 2026-03-04T19:00.
+function plannedDate(value) {
+  if (value === null) return undefined;
+  const [, day] =
+    (typeof value === 'string' &&
+      /^(\d{4}-\d{2}-\d{2})(T([01]\d|2[0-3]):[0-5]\d)?$/.exec(value)) ||
+    [];
+  const date = new Date(day + 'T00:00:00Z');
+  if (!day || isNaN(date) || date.toISOString().slice(0, 10) !== day)
+    fail('Indica un giorno valido, con orario facoltativo.');
+  return value;
+}
 function versioned(row, version) {
   if (row.version !== version)
     fail('La versione è cambiata. Ricarica prima di continuare.', 409);
@@ -162,6 +174,9 @@ function createPlan(db, store) {
       body: optional(a.body, 5000),
       motion: optional(a.motion, 2000),
       sources: optional(a.sources, 2000),
+      ...(a.plannedFor !== undefined && {
+        plannedFor: plannedDate(a.plannedFor),
+      }),
     };
   }
   async function isSource(org, brandId, id, tx = db) {
@@ -265,6 +280,60 @@ function createPlan(db, store) {
         feedback: '',
       };
       return store.save(org, id, 'content', data, version, tx);
+    });
+  }
+  // The planned date is not part of the idea, so approvals and posts stay as
+  // they are. Repeating a saved request changes nothing.
+  function plan(org, a) {
+    const { brandId, items, dryRun = false } = a;
+    if (
+      typeof dryRun !== 'boolean' ||
+      !Array.isArray(items) ||
+      !items.length ||
+      items.length > 200 ||
+      items.some((i) => i?.plannedFor === undefined) ||
+      new Set(items.map((i) => i.id)).size !== items.length
+    )
+      fail('Selezione non valida.');
+    return write(org, brandId, async (tx) => {
+      const rows = [];
+      for (const ref of items) {
+        const row = await owned(tx, org, brandId, 'content', ref.id);
+        if (!row.data.seriesId) fail('Assegna prima una rubrica.');
+        const plannedFor = plannedDate(ref.plannedFor);
+        const changed = row.data.plannedFor !== plannedFor;
+        rows.push({ row, plannedFor, changed, stale: changed && row.version !== ref.version });
+      }
+      const stale = rows.filter((r) => r.stale);
+      if (stale.length)
+        fail(
+          'Nessuna data salvata. Versioni attuali: ' +
+            stale
+              .map(({ row }) => `${row.data.title} (${row.id}) v${row.version}`)
+              .join(' · '),
+          409,
+        );
+      const result = [];
+      for (const { row, plannedFor, changed } of rows) {
+        const saved =
+          changed && !dryRun
+            ? await store.save(org, row.id, 'content', { ...row.data, plannedFor }, row.version, tx)
+            : row;
+        result.push({
+          id: row.id,
+          version: saved.version,
+          title: row.data.title,
+          changed,
+          from: row.data.plannedFor ?? null,
+          plannedFor: plannedFor ?? null,
+        });
+      }
+      return {
+        brandId,
+        ...(dryRun && { dryRun }),
+        changed: result.filter((r) => r.changed).length,
+        items: result,
+      };
     });
   }
   function edition(org, a) {
@@ -713,6 +782,7 @@ function createPlan(db, store) {
   return {
     series,
     episode,
+    plan,
     edition,
     review,
     remove,

@@ -30,6 +30,11 @@ accepts `--month YYYY-MM` using local time or an explicit TZ environment value.
 Channel authorization still uses the connection flow
 at `/launches?connect=1`.
 
+An episode can have a planned date, set from its page or by an agent. The
+calendar shows it with a dashed card and its next step until every edition has a
+post. It never schedules or publishes. The date is a local day with an optional
+time in `plannedFor` on the episode, and changing it keeps the approval.
+
 Contents opens a list of series. `#contents/episodes` groups episodes by brand
 and series. `#contents/todo` groups work by action and series, including
 unreviewed ideas, revisions, missing deliverables, approved editions awaiting a
@@ -345,7 +350,7 @@ and OAuth have broad access and must stay out of restricted agent setups.
 | YouTube | `brandYouTubePreview`, `brandYouTubeApply` | Review and apply explicitly confirmed channel branding. |
 | Lifecycle | `brandTrashList`, `brandTrashPreview`, `brandTrashRestore`, `brandTrashPurge`, `brandTrashHistory`, `brandMediaDelete`, `brandMediaUnassign`, `brandChannelRetire`, `brandChannelReactivate`, `brandConnectionRemove`, `brandEpisodeArrange`, `brandArchive`, `brandCalendarLinks`, `brandCalendarLinkDetach` | Trash, restore, purge and removal. Follow the [lifecycle guide](../../../skills/brand-hub/references/lifecycle.md). |
 | Deletion | `brandEditorialDelete`, `brandAssetDelete` | Preview with `dryRun`, then delete unused records by exact ID and version with `confirm`. Follow the [editorial guide](../../../skills/brand-hub/references/editorial.md#delete-unused-records). |
-| Editorial | `brandEditorialList`, `brandEditorialTasks`, `brandSeriesSave`, `brandEpisodeGet`, `brandEpisodeSave`, `brandEditionSave`, `brandEditorialReview` | Read the plan, tasks and available formats. Create a series with one draft per idea, review decisions and prepare editions by account and format. |
+| Editorial | `brandEditorialList`, `brandEditorialTasks`, `brandPlannedEpisodes`, `brandSeriesSave`, `brandEpisodeGet`, `brandEpisodeSave`, `brandEpisodePlan`, `brandEditionSave`, `brandEditorialReview` | Read the plan, tasks and available formats. Create a series with one draft per idea, review decisions and prepare editions by account and format. |
 | Legacy drafts | `brandContentList`, `brandContentGet`, `brandContentCreate`, `brandContentUpdate` | Read earlier proposals and maintain standalone drafts. |
 
 Use `source` with the original `id` and `version` and a list of `episodes`
