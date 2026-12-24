@@ -2358,7 +2358,7 @@ test('calendar groups the outings of an episode by day with their own time, form
     state,
     content,
   });
-  const { $, all, calls } = await workspace(
+  const { w, $, all, calls } = await workspace(
     t,
     '#calendar',
     (name, input) => {
@@ -2391,7 +2391,15 @@ test('calendar groups the outings of an episode by day with their own time, form
     ['Primo episodio', 'Fuori rubrica'],
   );
   const card = $('#posts .agenda-row');
-  assert.match(card.querySelector('time').textContent, /08:00–12:00/);
+  assert.match(card.querySelector('time').textContent, /^oggi \d.*08:00–12:00/);
+  assert.equal($('.today span').textContent, 'oggi');
+  for (const [n, name] of [[-1, 'ieri'], [1, 'domani']]) {
+    const d = new Date();
+    d.setDate(d.getDate() + n);
+    const near = { ...post('near', 'a', 8, 'QUEUE'), publishDate: d.toISOString() };
+    assert.match(w.postCard([[near]]), new RegExp('>' + name + ' ' + d.getDate() + ' '));
+  }
+  assert.equal($('[data-day][aria-pressed="true"]'), null);
   assert.match(card.querySelector('summary').textContent, /2 uscite/);
   assert.match(
     card.querySelector('.entry-states').textContent,
@@ -2418,6 +2426,9 @@ test('calendar groups the outings of an episode by day with their own time, form
     calls.filter(([name]) => name === 'mediaSelection').length <= reads,
     'the loaded preview is reused',
   );
+  $('[data-switch="month"]').click();
+  assert.match($('.today b').textContent, /^\d+ oggi$/);
+  await settle();
 });
 
 test('choosing another brand inside an episode opens the list of that brand', async (t) => {

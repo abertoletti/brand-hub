@@ -396,10 +396,12 @@ function calendar() {
           monthly
             ? ''
             : '<span>' +
-              d.toLocaleDateString('it-IT', { weekday: 'short' }) +
+              (isToday
+                ? 'oggi'
+                : d.toLocaleDateString('it-IT', { weekday: 'short' })) +
               '</span>'
         }
-        <b>${d.getDate()}</b><span class="indicators"></span></button>`;
+        <b>${d.getDate()}${monthly && isToday ? ' <small>oggi</small>' : ''}</b><span class="indicators"></span></button>`;
     },
   ).join('')}</div>
     <div class="section-top agenda-info">
@@ -636,12 +638,16 @@ function postCard(groups) {
       hour: '2-digit',
       minute: '2-digit',
     });
-  const dt = d.toLocaleDateString('it-IT', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
+  const near = ['ieri', 'oggi', 'domani'].find(
+    (_, i) => localDate(shiftDay(new Date(), i - 1)) === localDate(d),
+  );
+  const dt =
+    (near ? near + ' ' : '') +
+    d.toLocaleDateString('it-IT', {
+      day: 'numeric',
+      month: 'short',
+      ...(!near && { weekday: 'short', year: 'numeric' }),
+    });
   const several = groups.length > 1;
   const times = [...new Set([clock(first), clock(posts.at(-1))])].join('–');
   const episode = groups.map(groupEpisode).find(Boolean);
