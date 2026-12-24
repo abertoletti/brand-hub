@@ -595,8 +595,13 @@ summary {
   justify-items: center;
   background: transparent;
 }
-.week .today {
-  border-color: #8ba792;
+/* No outline here: it would look like the chosen day. */
+.week .today:not([aria-pressed='true']) > :is(span:first-child, b) {
+  color: var(--green);
+}
+.week .today > span:first-child,
+.month-grid .today small {
+  font-weight: 700;
 }
 .week button:hover {
   background: #edf2e8;
@@ -651,12 +656,11 @@ summary {
   min-width: 0;
   padding: 6px 10px;
 }
-.month-grid button.today {
-  border-color: var(--green);
-  box-shadow: inset 0 0 0 1px var(--green);
-}
 .month-grid button b {
   font-size: 16px;
+}
+.month-grid .today small {
+  font-size: 13px;
 }
 .month-grid button:has(.month-count):not(:hover, [aria-pressed='true']) {
   background: #f5f8f2;
@@ -892,8 +896,13 @@ summary {
     padding: 4px 0;
   }
   .month-grid .month-preview,
-  .month-grid .month-count span {
+  .month-grid .month-count span,
+  .month-grid .today small {
     display: none;
+  }
+  .month-grid .today b {
+    text-decoration: underline 2px;
+    text-underline-offset: 3px;
   }
   .month-grid .month-count {
     line-height: 18px;
