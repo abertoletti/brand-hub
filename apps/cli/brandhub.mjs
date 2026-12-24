@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { text as readText } from 'node:stream/consumers';
 
-export const version = '1.12.0';
+export const version = '1.13.0';
 const help = `Brand Hub CLI ${version} · Node 22.12+
 brandhub auth login --url https://HOST --key-file PATH
 brandhub status | tools [TOOL] | call TOOL [JSON | @file.json | @-]
@@ -38,6 +38,11 @@ brandhub episodes results ID --brand ID [--window 24h|7d|now] [--channels ID,ID]
   Compare the episode's posts. 24h and 7d use saved samples. now reads up to 10 posts per page.
 brandhub editions list --brand ID --episode ID [--channels ID,ID] [--providers youtube]
 brandhub episodes save --brand ID --file revision.json
+brandhub episodes planned --brand ID [--series ID] [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+  Episodes with a planned date that still need work. --to is exclusive. Use only --to TODAY for overdue ones.
+brandhub episodes plan --brand ID --file dates.json [--dry-run]
+  {"items":[{"id":"ID","version":N,"plannedFor":"YYYY-MM-DD"}]}, optional time THH:MM, null removes the date.
+  Never schedules or publishes. Approvals stay.
 brandhub episodes arrange ID:VERSION... --brand ID --series ID (--dry-run | --confirm)
   Send every episode of the resulting series in order. Episodes of other series move in.
 brandhub editions save --brand ID --file revision.json
@@ -547,6 +552,26 @@ async function main(argv) {
       items: refs(args.slice(2)),
       ...decision(),
     });
+  if (group === 'episodes' && action === 'planned')
+    return call('brandPlannedEpisodes', {
+      brandId,
+      seriesId: opts.series,
+      from: opts.from,
+      to: opts.to,
+    });
+  if (group === 'episodes' && action === 'plan') {
+    const { items } = await scopedInput();
+    return call('brandEpisodePlan', {
+      brandId,
+      // The saved output of a dry run is a valid file for the real call.
+      items: items?.map(({ id, version, plannedFor }) => ({
+        id,
+        version,
+        plannedFor,
+      })),
+      dryRun: opts['dry-run'],
+    });
+  }
   if (group === 'episodes' && action === 'arrange')
     return call('brandEpisodeArrange', {
       brandId,

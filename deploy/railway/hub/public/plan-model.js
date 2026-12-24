@@ -12,6 +12,18 @@ const editorialTaskLabels = {
   schedule: 'Programma le uscite',
   finish: 'Completa le bozze in calendario',
 };
+// What a planned episode still needs before its posts take over the calendar.
+const plannedStepLabels = {
+  paused: 'Rubrica in pausa',
+  ideas: 'Idea da approvare',
+  reviseIdeas: 'Idea da rivedere',
+  produce: 'Contenuti da preparare',
+  channels: 'Canali da verificare',
+  complete: 'Contenuti da completare',
+  revise: 'Contenuti da modificare',
+  review: 'Contenuti da approvare',
+  schedule: 'Da programmare',
+};
 
 function editorialModel(state, brands) {
   const scope = new Set(brands.map((b) => b.id));
@@ -109,29 +121,11 @@ function editorialModel(state, brands) {
         return task(data.feedback ? 'reviseIdeas' : 'ideas', entry);
       if (!entry.editions.length && !entry.posts.length) task('produce', entry);
       for (const edition of entry.editions) {
-        const c = edition.row.data;
-        if (
-          !edition.channel ||
-          edition.channel.disabled ||
-          edition.channel.refreshNeeded
-        ) {
-          task('channels', entry, edition);
-          continue;
-        }
+        const step = editionStep(edition);
         const current = edition.posts.filter(
           (p) => p.version === edition.row.version,
         );
-        if (!c.approved)
-          task(
-            c.feedback
-              ? 'revise'
-              : !c.text && !c.mediaIds.length
-              ? 'complete'
-              : 'review',
-            entry,
-            edition,
-          );
-        else if (!current.length) task('schedule', entry, edition);
+        if (step !== 'schedule' || !current.length) task(step, entry, edition);
       }
     });
   }
@@ -155,6 +149,44 @@ function editorialModel(state, brands) {
     pending,
     count,
   };
+}
+function editionStep({ row: { data }, channel }) {
+  if (!channel || channel.disabled || channel.refreshNeeded) return 'channels';
+  if (data.approved) return 'schedule';
+  if (data.feedback) return 'revise';
+  return !data.text && !data.mediaIds.length ? 'complete' : 'review';
+}
+// The planned date only fills the calendar until every edition has a post. It
+// comes back when a post leaves the calendar.
+function plannedStep(entry) {
+  const open = entry.editions.filter((e) => !e.posts.length);
+  if (entry.posts.length && !open.length) return null;
+  if (entry.group.series.data.paused) return 'paused';
+  const { approved, feedback } = entry.row.data;
+  if (!approved) return feedback ? 'reviseIdeas' : 'ideas';
+  if (!open.length) return 'produce';
+  const steps = open.map(editionStep);
+  return Object.keys(plannedStepLabels).find((key) => steps.includes(key));
+}
+// Days are local calendar dates, from inclusive and to exclusive.
+function plannedEpisodes(model, { from, to, seriesId } = {}) {
+  return [...model.byEpisode.values()]
+    .filter(({ row: { data } }) => {
+      const day = data.plannedFor?.slice(0, 10);
+      return (
+        day &&
+        (!from || day >= from) &&
+        (!to || day < to) &&
+        (!seriesId || data.seriesId === seriesId)
+      );
+    })
+    .map((entry) => ({
+      entry,
+      plannedFor: entry.row.data.plannedFor,
+      step: plannedStep(entry),
+    }))
+    .filter((item) => item.step)
+    .sort((a, b) => a.plannedFor.localeCompare(b.plannedFor));
 }
 function publicationStats(posts) {
   const sorted = posts
@@ -212,7 +244,10 @@ function mediaKind(file) {
 if (typeof module !== 'undefined')
   module.exports = {
     editorialTaskLabels,
+    plannedStepLabels,
     editorialModel,
+    plannedStep,
+    plannedEpisodes,
     publicationStats,
     episodeIndicator,
     mediaKind,

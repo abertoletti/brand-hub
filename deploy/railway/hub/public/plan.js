@@ -9,6 +9,42 @@ const planDate = (date) =>
   });
 const planPost = (path, data) =>
   api('/' + path, { method: 'POST', body: JSON.stringify(data) });
+function plannedLabel(plannedFor) {
+  const time = plannedFor.slice(11);
+  return (
+    plannedTime(plannedFor).toLocaleDateString('it-IT', {
+      dateStyle: 'medium',
+    }) + (time ? ', ' + time : '')
+  );
+}
+function plannedFields(plannedFor = '') {
+  return `<div class="pair">${field('plannedDay', 'Data prevista', plannedFor.slice(0, 10), 'date')}${field('plannedTime', 'Orario facoltativo', plannedFor.slice(11), 'time')}</div>`;
+}
+function plannedValue(f) {
+  const day = f.get('plannedDay'),
+    time = f.get('plannedTime');
+  if (time && !day) throw Error('Scegli anche il giorno.');
+  return day ? day + (time ? 'T' + time : '') : null;
+}
+function plannedForm(b, row) {
+  dialog(
+    'Data prevista',
+    `<form id="planned-form"><p>${esc(b.data.name)} · ${esc(row.data.title)}</p>
+    ${plannedFields(row.data.plannedFor)}
+    <p>L’episodio compare in calendario come cosa da fare. La data non programma né pubblica nulla. Lascia vuoto il giorno per toglierla.</p>
+    <button type="submit" class="btn">Salva data</button></form>`,
+  );
+  submitForm('#planned-form', async (f) => {
+    const plannedFor = plannedValue(f);
+    await planPost('plan', {
+      brandId: b.id,
+      items: [{ id: row.id, version: row.version, plannedFor }],
+    });
+    $('#dialog').close();
+    await load();
+    toast(plannedFor ? 'Data prevista salvata.' : 'Data prevista tolta.');
+  });
+}
 const deleteLabels = {
   episode: ['episodio', 'episodi'],
   edition: ['contenuto', 'contenuti'],
@@ -180,9 +216,11 @@ function editorialContents(single) {
   }
   function episodeDate(e) {
     const { last, next } = publicationStats(e.posts);
+    const { plannedFor } = e.row.data;
     return [
       last && 'Ultima uscita ' + planDate(last.publishDate),
       next && 'Prossima ' + planDate(next.publishDate),
+      plannedFor && plannedStep(e) && 'Prevista ' + plannedLabel(plannedFor),
     ]
       .filter(Boolean)
       .join(' · ');
@@ -489,12 +527,14 @@ function editorialContents(single) {
     ${available ? `<label class="field">Rubrica<select name="series">${available.map((item) => `<option value="${item.series.id}">${esc(item.series.data.name)}</option>`).join('')}</select></label>` : `<p>${esc(g.series.data.name)}</p>`}
     ${field('title', 'Titolo dell’idea', d.title)}${field('body', 'Idea', d.body, 'textarea')}
     ${field('motion', 'Spunto visivo', d.motion, 'textarea')}${field('sources', 'Fonti e verifiche', d.sources, 'textarea')}
+    ${row ? '' : plannedFields()}
     ${d.approved ? '<p>La modifica riapre l’idea in bozza. Le uscite in calendario restano invariate.</p>' : ''}
     <button class="btn" type="submit">Salva bozza</button></form>`,
     );
     submitForm('#episode-form', async (f) => {
       const result = await planPost('episodes', {
         ...Object.fromEntries(f),
+        ...(!row && { plannedFor: plannedValue(f) }),
         brandId: g.brand.id,
         seriesId: f.get('series') || g.series.id,
         id: row?.id,
@@ -535,7 +575,9 @@ function editorialContents(single) {
     return `<a class="text-link" href="${esc(composerUrl(b, { post: p.postId }))}">${what} →</a>`;
   }
   function compose(e, c, label) {
-    return `<a class="btn secondary" href="${esc(composerUrl(e.group.brand, { draft: c.row.id }))}">${label} →</a>`;
+    const { plannedFor } = e.row.data;
+    const next = !c.posts.length && plannedFor && plannedTime(plannedFor) > new Date();
+    return `<a class="btn secondary" href="${esc(composerUrl(e.group.brand, { draft: c.row.id, plannedFor: next ? plannedFor : '' }))}">${label} →</a>`;
   }
   function account(c) {
     const d = c.row.data;
@@ -699,7 +741,7 @@ function editorialContents(single) {
     <div class="inline">${!d.approved ? button('Approva idea', () => review(g.brand, 'episode', [e.row], true), 'btn') : link(epUrl(e, 'channels'), 'Contenuti per canale →', 'btn')}${button('Modifica idea', () => episodeForm(g, e.row), 'btn secondary')}${button('Richiedi modifiche', () => review(g.brand, 'episode', [e.row], false))}${!d.approved && !e.editions.length && !e.posts.length ? button('Elimina episodio', () => deleteRecords(g.brand, 'episode', [e.row], base + '/series/' + g.series.id), 'text-link delete') : ''}</div></div>`;
     return `<div class="plan-context">${brandLabel(g.brand)} ${link('series/' + g.series.id, '← ' + esc(g.series.data.name))} ${link('todo', 'Da fare')}</div>
     <div class="plan-head"><h2>${esc(d.title)}</h2>
-    <div class="inline">${episodeState(e)}${inlineStats(e)}<small>${esc(episodeDate(e) || 'Nessuna uscita in calendario')}</small></div>
+    <div class="inline">${episodeState(e)}${inlineStats(e)}<small>${esc(episodeDate(e) || 'Nessuna uscita in calendario')}</small>${plannedStep(e) ? button(d.plannedFor ? 'Cambia data' : 'Imposta data prevista', () => plannedForm(g.brand, e.row)) : ''}</div>
     <details><summary>Riferimenti dell’episodio</summary><p>Numero stabile nella rubrica · ${e.number}<br>ID · ${esc(e.row.id)}<br>Revisione · v${e.row.version}</p>
     <p>Il numero è assegnato dal sistema e può differire da quello scritto nel titolo.</p></details></div>
     ${nav(

@@ -117,6 +117,7 @@ Start with `brandStatus`. `brandhub tools TOOL` returns the exact installed sche
 | Full plan and task queue | `brandEditorialList`, `brandEditorialTasks` | `editorial list`, `editorial todo` |
 | Create, convert, edit, pause or resume a series | `brandSeriesSave` | `series save --file -` |
 | Add or edit an idea | `brandEpisodeSave` | `episodes save --file -` |
+| Set, move or clear planned dates, and read the planned episodes that still need work | `brandEpisodePlan`, `brandPlannedEpisodes` | `episodes plan --file - --dry-run`, `episodes planned --from DAY --to DAY` |
 | Inspect one idea, its editions, files and publication history | `brandEpisodeGet` | `episodes get ID`, `editions list --episode ID` |
 | Save complete channel and format revisions | `brandEditionSave` | `editions save --file -` |
 | Record an approval or request revisions by ID and version | `brandEditorialReview` | `editorial review --file - --confirm` |

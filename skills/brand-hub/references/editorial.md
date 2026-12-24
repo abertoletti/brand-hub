@@ -28,6 +28,31 @@ Use `brandSeriesSave` or `brandhub series save --brand BRAND --file -`. Up to 10
 
 For edits send id, version and name. Include paused=true to pause or false to resume. Initial episodes and source apply only to new series. Use `brandEpisodeSave` or `brandhub episodes save --brand BRAND --file -` to add a later episode with seriesId and title. Include the complete brief (body, motion, sources) and current id and version for edits. An edit returns the idea to draft.
 
+## Planned dates
+
+An episode can have a planned date before anything is approved or produced. Keep it in `plannedFor`, not in the body, so the dashboard calendar can show it as **Da fare** with the next step. It is a local day with an optional time, `2027-01-13` or `2027-01-13T19:00`. Leave the time out until the owner decides it.
+
+Set, move or clear dates with `brandEpisodePlan` or `brandhub episodes plan`. Send exact id and version for up to 200 episodes, all or none.
+
+```json
+{"brandId":"BRAND","items":[{"id":"EPISODE_A","version":2,"plannedFor":"2027-01-13"},{"id":"EPISODE_B","version":1,"plannedFor":null}]}
+```
+
+```sh
+brandhub episodes plan --brand BRAND --file dates.json --dry-run
+brandhub episodes plan --brand BRAND --file dates.json
+brandhub episodes planned --brand BRAND --series SERIES --from 2027-01-01 --to 2027-02-01
+```
+
+- `plannedFor: null` removes the date. The day alone removes the time.
+- Approvals, editions and posts stay as they are, but the episode version goes up. Read it again before a review.
+- A 409 lists the current versions and saves nothing. Repeating a request that was already saved returns `changed: 0`.
+- New episodes accept `plannedFor` in `brandSeriesSave` and `brandEpisodeSave`. An edit that omits it keeps the date.
+
+`brandPlannedEpisodes` returns `count`, `steps` and the open episodes with `step`, `label`, `editions` and `editionsInCalendar`. The steps are paused, ideas, reviseIdeas, produce, channels, complete, revise, review and schedule. `to` is exclusive. For overdue episodes pass only `to` with the current day. An episode leaves the list when every edition has a calendar post, including a draft or a failed one, which `brandCalendar` and `brandEditorialTasks` report. It returns when a post is removed.
+
+A planned date gives no authority to approve, schedule or publish. When the editions are approved, ask for the exact time and follow [Publishing](publishing.md).
+
 ## Record separate decisions
 
 Only record an explicit decision on the exact versions reviewed. Call `brandEditorialReview` or `brandhub editorial review --brand BRAND --file - --confirm`. Review up to 200 items of one kind atomically. A stale version invalidates the batch. Use approved=false and feedback to request changes. Re-read each new version.

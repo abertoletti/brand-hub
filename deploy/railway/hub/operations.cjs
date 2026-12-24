@@ -65,7 +65,7 @@ function register(
   );
   tool(
     'brandCalendar',
-    'Read a brand calendar, including drafts and failures. Null brandId selects unassigned channels for workspace-wide readers only. Pass UTC instants of local week or month boundaries (from inclusive, to exclusive). Up to 200 variants per page. Group equal nonempty batchId, publishDate and state within one brand.',
+    'Read a brand calendar, including drafts and failures. Planned episodes without posts are in brandPlannedEpisodes. Null brandId selects unassigned channels for workspace-wide readers only. Pass UTC instants of local week or month boundaries (from inclusive, to exclusive). Up to 200 variants per page. Group equal nonempty batchId, publishDate and state within one brand.',
     {
       brandId: brandId.nullable(),
       from: z.string().datetime(),
@@ -270,6 +270,7 @@ function register(
     body: z.string().max(5000).optional(),
     motion: z.string().max(2000).optional(),
     sources: z.string().max(2000).optional(),
+    plannedFor: z.string().max(16).nullable().optional(),
   };
   tool(
     'brandEditorialList',
@@ -295,10 +296,24 @@ function register(
   );
   tool(
     'brandEpisodeSave',
-    'Save a draft episode in a series. Editing the brief resets its approval.',
+    'Save a draft episode in a series. Editing the brief resets its approval. To change only the planned date use brandEpisodePlan.',
     { ...edit, seriesId: brandId, ...idea },
     'update',
     (org, a) => store.plan.episode(org, a),
+  );
+  tool(
+    'brandEpisodePlan',
+    'Set, move or clear the planned date of up to 200 episodes, all or none. plannedFor is a local day with an optional time (2026-03-04 or 2026-03-04T19:00), null removes it. Send the day alone to remove the time. The dashboard calendar shows these episodes as work to do. Keeps approvals and posts and never schedules or publishes. dryRun true changes nothing. Repeating a saved request is safe.',
+    {
+      brandId,
+      items: z
+        .array(ref.extend({ plannedFor: z.string().max(16).nullable() }).strict())
+        .min(1)
+        .max(200),
+      dryRun: z.boolean().optional(),
+    },
+    'update',
+    (org, a) => store.plan.plan(org, a),
   );
   tool(
     'brandEditionSave',

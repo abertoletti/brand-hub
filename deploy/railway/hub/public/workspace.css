@@ -185,6 +185,11 @@ small,
   padding: 4px 8px;
   border-radius: 6px;
 }
+.badge.todo {
+  color: #5b5410;
+  background: transparent;
+  border: 1px dashed #a89b3c;
+}
 .return-link {
   display: inline-flex;
   font-size: 14px;
@@ -627,6 +632,9 @@ summary {
   width: 6px;
   border-radius: 50%;
 }
+.indicators .todo {
+  border: 1.5px solid #8a7d1f;
+}
 .week button[aria-pressed='true'] i {
   box-shadow: 0 0 0 1px #fff;
 }
@@ -668,6 +676,9 @@ summary {
 .month-grid .month-count {
   grid-column: 1/-1;
   font-weight: 600;
+}
+.month-grid button:not([aria-pressed='true']) .todo {
+  color: #5b5410;
 }
 .month-grid .month-preview {
   grid-column: 1/-1;
@@ -730,6 +741,11 @@ summary {
 .entry h3 {
   margin: 6px 0;
   font-size: 16px;
+}
+.entry.planned {
+  background: transparent;
+  border-style: dashed;
+  border-color: #bdc7b8;
 }
 .entry-main {
   display: flex;
@@ -910,6 +926,13 @@ summary {
     border-radius: 5px;
     background: var(--green);
     color: var(--color-surface);
+  }
+  .month-grid .month-count.todo {
+    border: 1px dashed #a89b3c;
+    background: transparent;
+  }
+  .month-grid .month-count.todo:has(~ .month-count) {
+    display: none;
   }
   .month-grid [aria-pressed='true'] .month-count {
     background: var(--color-surface);

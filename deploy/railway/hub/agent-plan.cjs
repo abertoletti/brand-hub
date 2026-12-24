@@ -2,6 +2,8 @@ const { fail } = require('./domain.cjs');
 const {
   editorialModel,
   editorialTaskLabels,
+  plannedEpisodes,
+  plannedStepLabels,
   publicationStats,
 } = require('./public/plan-model.js');
 
@@ -30,6 +32,7 @@ function tasks(model) {
           episodeVersion: entry.row.version,
           number: entry.number,
           title: entry.row.data.title,
+          plannedFor: entry.row.data.plannedFor,
           feedback: (edition?.row || entry.row).data.feedback || undefined,
           ...(edition && {
             editionId: edition.row.id,
@@ -54,6 +57,28 @@ function tasks(model) {
       title: data.title,
     })),
   };
+}
+
+// The same open episodes the dashboard calendar shows next to the posts.
+function planned(model, range) {
+  const items = plannedEpisodes(model, range).map(
+    ({ entry, plannedFor, step }) => ({
+      episodeId: entry.row.id,
+      episodeVersion: entry.row.version,
+      number: entry.number,
+      title: entry.row.data.title,
+      seriesId: entry.group.series.id,
+      series: entry.group.series.data.name,
+      plannedFor,
+      step,
+      label: plannedStepLabels[step],
+      editions: entry.editions.length,
+      editionsInCalendar: entry.editions.filter((e) => e.posts.length).length,
+    }),
+  );
+  const steps = {};
+  for (const { step } of items) steps[step] = (steps[step] || 0) + 1;
+  return { count: items.length, steps, items };
 }
 
 function summary(posts) {
@@ -144,6 +169,19 @@ function registerPlanReads(
     'read',
     async (org, a) => episodeView(await modelFor(store, org, a.brandId), a),
   );
+  const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+  tool(
+    'brandPlannedEpisodes',
+    'List episodes with a planned date that still need work, as shown in the dashboard calendar: step, label and how many editions are already in the calendar. from is inclusive and to exclusive, both local days (YYYY-MM-DD). Pass only to with the current day for overdue episodes. An episode leaves this list once every edition has a calendar post. Read actual posts with brandCalendar.',
+    {
+      brandId,
+      seriesId: brandId.optional(),
+      from: day.optional(),
+      to: day.optional(),
+    },
+    'read',
+    async (org, a) => planned(await modelFor(store, org, a.brandId), a),
+  );
   tool(
     'brandPublicationPrepare',
     'Build the exact post and edition references from an approved revision without saving or publishing. Check integrationSchema and complete platform settings before brandPublish. Date is UTC.',
@@ -199,4 +237,4 @@ function registerPlanReads(
     },
   );
 }
-module.exports = { registerPlanReads, modelFor, tasks, episodeView };
+module.exports = { registerPlanReads, modelFor, tasks, planned, episodeView };

@@ -180,6 +180,7 @@ async function test() {
       'brandEditorialTasks',
     ],
     '/api/episodes': ['brandEpisodeGet', 'brandEpisodeSave'],
+    '/api/plan': ['brandEpisodePlan', 'brandPlannedEpisodes'],
     '/api/editions': ['brandEditionSave'],
     '/api/review': ['brandEditorialReview'],
     '/api/delete': ['brandEditorialDelete', 'brandAssetDelete'],
@@ -1562,6 +1563,106 @@ async function test() {
   console.log(
     'Browser calendar, series, multi-brand media, analytics and ownership checks passed',
   );
+
+  // Planned dates. They keep approvals, versions are exact and a batch is all
+  // or none.
+  const plannedPosts = await db.post.count();
+  const plannedSeries = await call(
+    'brandSeriesSave',
+    {
+      brandId,
+      name: 'Planned series',
+      episodes: [
+        { title: 'Dated', plannedFor: '2027-01-06' },
+        { title: 'Undated' },
+      ],
+    },
+    writer.key,
+  );
+  const [dated, undated] = plannedSeries.episodes;
+  const plannedRange = { brandId, seriesId: plannedSeries.id };
+  const listPlanned = (more = {}, key = reader.key) =>
+    call('brandPlannedEpisodes', { ...plannedRange, ...more }, key);
+  assert.deepEqual(
+    (await listPlanned()).items.map((i) => [i.episodeId, i.plannedFor, i.step]),
+    [[dated.id, '2027-01-06', 'ideas']],
+  );
+  const [approvedIdea] = await call(
+    'brandEditorialReview',
+    { brandId, kind: 'episode', items: [{ id: dated.id, version: 1 }], approved: true },
+    writer.key,
+  );
+  const dates = {
+    brandId,
+    items: [
+      { id: dated.id, version: approvedIdea.version, plannedFor: '2027-01-13T19:00' },
+      { id: undated.id, version: 1, plannedFor: '2027-01-20' },
+    ],
+  };
+  // A read-only key does not even see the tool.
+  await assert.rejects(call('brandEpisodePlan', dates, reader.key));
+  await assert.rejects(
+    call('brandEpisodePlan', { ...dates, brandId: b.id }, writer.key),
+  );
+  for (const plannedFor of ['2027-02-30', '2027-01-06T25:00', 'tomorrow', ''])
+    await browser(
+      '/plan',
+      { brandId, items: [{ ...dates.items[1], plannedFor }] },
+      400,
+    );
+  const stalePlan = {
+    brandId,
+    items: [dates.items[1], { ...dates.items[0], version: 1 }],
+  };
+  const { error: conflict } = await browser('/plan', stalePlan, 409);
+  assert.match(conflict, new RegExp('Dated \\(' + dated.id + '\\) v2'));
+  assert.equal((await listPlanned()).count, 1);
+  const datesFile = '/tmp/' + randomUUID() + '.json';
+  const writeDates = (value) =>
+    require('node:fs/promises').writeFile(datesFile, JSON.stringify(value));
+  await writeDates(dates);
+  const setDates = (...more) =>
+    cli('episodes', 'plan', '--brand', brandId, '--file', datesFile, ...more);
+  const previewed = await setDates('--dry-run');
+  assert.equal(previewed.changed, 2);
+  assert.equal((await listPlanned()).count, 1);
+  await writeDates(previewed);
+  assert.deepEqual(
+    (await setDates()).items.map((i) => [i.from, i.plannedFor, i.version]),
+    [
+      ['2027-01-06', '2027-01-13T19:00', 3],
+      [null, '2027-01-20', 2],
+    ],
+  );
+  // A repeated request finds the same dates and saves nothing.
+  assert.equal((await setDates()).changed, 0);
+  assert.deepEqual((await listPlanned()).steps, { produce: 1, ideas: 1 });
+  assert.deepEqual(
+    (
+      await cli('episodes', 'planned', '--brand', brandId, '--series', plannedSeries.id,
+        '--from', '2027-01-13', '--to', '2027-01-20')
+    ).items.map((i) => i.title),
+    ['Dated'],
+  );
+  await assert.rejects(listPlanned({ brandId: b.id }), /403/);
+  // Editing the idea reopens it and keeps its date. The dashboard clears it.
+  const edited = await call(
+    'brandEpisodeSave',
+    { brandId, seriesId: plannedSeries.id, id: dated.id, version: 3, title: 'Dated again' },
+    writer.key,
+  );
+  assert.equal(edited.data.plannedFor, '2027-01-13T19:00');
+  assert.equal(edited.data.approved, false);
+  await browser('/plan', {
+    brandId,
+    items: [{ id: dated.id, version: edited.version, plannedFor: null }],
+  });
+  assert.deepEqual(
+    (await listPlanned()).items.map((i) => i.title),
+    ['Undated'],
+  );
+  assert.equal(await db.post.count(), plannedPosts);
+  console.log('Planned dates, conflicts, repeats and access checks passed');
 
   const uploadURL = hub.replace(
     '/hub/api',

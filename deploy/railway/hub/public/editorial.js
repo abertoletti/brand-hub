@@ -252,7 +252,7 @@ function restoreCalendar() {
   selectedDay = saved.selected;
   calendarAnchor = saved.date ? new Date(saved.date + 'T00:00:00') : new Date();
 }
-function composerUrl(b, { draft, post } = {}) {
+function composerUrl(b, { draft, post, plannedFor } = {}) {
   const from = document.querySelector('#posts') ? 'calendar' : 'contents';
   const q = new URLSearchParams({ brand: b?.id || 'unassigned', from });
   if (from === 'calendar') {
@@ -272,6 +272,11 @@ function composerUrl(b, { draft, post } = {}) {
   const episode = location.hash.match(/\/episode\/([a-f0-9-]{36})(?:\/|$)/);
   if (episode) q.set('episode', episode[1]);
   if (draft) q.set('draft', draft);
+  if (plannedFor) {
+    q.set('day', plannedFor.slice(0, 10));
+    if (plannedFor.includes('T'))
+      q.set('at', plannedTime(plannedFor).toISOString());
+  }
   if (post) q.set('post', post);
   return '/compose?' + q;
 }
@@ -445,6 +450,29 @@ function calendar() {
   let groups;
   const byDay = new Map(),
     files = new Map();
+  const planned = plannedEpisodes(editorialModel(state, visibleBrands()), {
+    from: localDate(from),
+    to: localDate(to),
+  });
+  // Planned episodes without a time come first. One that already has posts on
+  // the same day only adds what is left to its card.
+  function dayCards(date) {
+    const day = localDate(date);
+    const todo = new Map(
+      planned
+        .filter((item) => item.plannedFor.startsWith(day))
+        .map((item) => [item.entry.row.id, item]),
+    );
+    const cards = groupEpisodes(byDay.get(day) || []).map((group) => {
+      const id = group.map(groupEpisode).find(Boolean)?.item.id;
+      const item = todo.get(id);
+      todo.delete(id);
+      return [new Date(group[0][0].publishDate), postCard(group, item)];
+    });
+    for (const item of todo.values())
+      cards.push([plannedTime(item.plannedFor), plannedCard(item)]);
+    return cards.sort((a, b) => a[0] - b[0]).map(([, html]) => html);
+  }
   function display() {
     saveCalendar(today >= from && today < to);
     for (const btn of buttons)
@@ -459,10 +487,10 @@ function calendar() {
     $('#all-days').hidden = !date;
     if (!groups) return;
     const visible = date
-      ? groupEpisodes(byDay.get(localDate(date)) || [])
-      : [...byDay.values()].flatMap(groupEpisodes);
+      ? dayCards(date)
+      : Array.from({ length }, (_, i) => dayCards(dateAt(i))).flat();
     container.innerHTML = visible.length
-      ? visible.map(postCard).join('')
+      ? visible.join('')
       : unconnected
         ? nothing(
             'Nessun canale collegato',
@@ -483,6 +511,11 @@ function calendar() {
       selectedDay = selectedDay === +btn.dataset.day ? null : +btn.dataset.day;
       display();
     };
+  container.onclick = (e) => {
+    const id = e.target.closest('[data-planned]')?.dataset.planned;
+    const item = planned.find((p) => p.entry.row.id === id);
+    if (item) plannedForm(item.entry.group.brand, item.entry.row);
+  };
   bind('all-days', () => {
     buttons[selectedDay].focus({ preventScroll: true });
     selectedDay = null;
@@ -511,9 +544,18 @@ function calendar() {
     for (const btn of buttons) {
       const date = dateAt(+btn.dataset.day);
       const entries = byDay.get(localDate(date)) || [];
+      const todo = planned.filter((p) =>
+        p.plannedFor.startsWith(localDate(date)),
+      );
       const count =
         entries.length === 1 ? '1 uscita' : entries.length + ' uscite';
-      btn.setAttribute('aria-label', fullDate(date) + ', ' + count);
+      btn.setAttribute(
+        'aria-label',
+        fullDate(date) +
+          ', ' +
+          count +
+          (todo.length ? ', ' + todo.length + ' da fare' : ''),
+      );
       const owners = new Set(
         entries.map(([p]) => channelOwner(p.integrationId)),
       );
@@ -523,8 +565,19 @@ function calendar() {
           (b) =>
             `<i style="background:${esc(b?.data.color || '#81917f')}"></i>`,
         )
+        .concat(todo.length ? '<i class="todo"></i>' : [])
         .join('');
-      if (!monthly || !entries.length) continue;
+      if (!monthly) continue;
+      if (todo.length)
+        btn.insertAdjacentHTML(
+          'beforeend',
+          `<span class="month-count todo">${todo.length}<span> da fare</span></span>${
+            entries.length
+              ? ''
+              : `<span class="month-preview">${esc(todo[0].entry.row.data.title)}</span>`
+          }`,
+        );
+      if (!entries.length) continue;
       const first = entries[0][0];
       const time = new Date(first.publishDate).toLocaleTimeString('it-IT', {
         hour: '2-digit',
@@ -623,11 +676,67 @@ const postStates = {
   ERROR: 'Errore',
 };
 function stateBadge(value, count = 0) {
-  return `<span class="badge ${value === 'ERROR' ? 'warning' : ''}">${esc(
+  return `<span class="badge ${
+    { ERROR: 'warning', DRAFT: 'todo' }[value] || ''
+  }">${esc(
     postStates[value] || value,
   )}${count ? ' · ' + count : ''}</span>`;
 }
-function postCard(groups) {
+function agendaDate(d) {
+  const near = ['ieri', 'oggi', 'domani'].find(
+    (_, i) => localDate(shiftDay(new Date(), i - 1)) === localDate(d),
+  );
+  return (
+    (near ? near + ' ' : '') +
+    d.toLocaleDateString('it-IT', {
+      day: 'numeric',
+      month: 'short',
+      ...(!near && { weekday: 'short', year: 'numeric' }),
+    })
+  );
+}
+function plannedTime(plannedFor) {
+  return new Date(
+    plannedFor.includes('T') ? plannedFor : plannedFor + 'T00:00:00',
+  );
+}
+function plannedBadge({ plannedFor, step }) {
+  const late = plannedFor.slice(0, 10) < localDate(new Date());
+  return `${late ? '<span class="badge warning">In ritardo</span>' : ''}<span class="badge todo">Da fare · ${esc(plannedStepLabels[step])}</span>`;
+}
+// An episode with a planned date and no posts yet. Nothing goes out from here.
+function plannedCard(item) {
+  const { row, group, editions } = item.entry;
+  const d = plannedTime(item.plannedFor);
+  const channels = [
+    ...new Set(editions.map((e) => e.channel).filter(Boolean)),
+  ];
+  return `<div class="agenda-row"><time datetime="${esc(
+    item.plannedFor,
+  )}">${agendaDate(d)}<small>${
+    item.plannedFor.slice(11) || 'orario da definire'
+  }</small></time>
+  <details class="card entry planned"><summary><div class="entry-main"><div>${brandLabel(
+    group.brand,
+  )}<h3>${esc(row.data.title)}</h3><div class="inline">${channels
+    .map(platform)
+    .join('')}<span class="small">${esc(
+    group.series.data.name,
+  )}</span></div></div></div><div class="inline entry-states">${plannedBadge(
+    item,
+  )}</div>${uiIcon('down')}</summary>
+  <div class="post-variant"><p>${esc(
+    row.data.body || 'Nessuna descrizione.',
+  )}</p><p class="small">Data prevista. Non esce nulla finché i contenuti non sono approvati e programmati.</p></div>
+  <div class="inline"><a class="text-link" href="#${
+    group.brand.id
+  }/contents/episode/${row.id}/${
+    editions.length ? 'channels' : 'idea'
+  }">Apri episodio →</a><button type="button" class="text-link" data-planned="${esc(
+    row.id,
+  )}">Cambia data</button></div></details></div>`;
+}
+function postCard(groups, plan) {
   const posts = groups.flat(),
     first = posts[0],
     b = channelOwner(first.integrationId),
@@ -638,16 +747,6 @@ function postCard(groups) {
       hour: '2-digit',
       minute: '2-digit',
     });
-  const near = ['ieri', 'oggi', 'domani'].find(
-    (_, i) => localDate(shiftDay(new Date(), i - 1)) === localDate(d),
-  );
-  const dt =
-    (near ? near + ' ' : '') +
-    d.toLocaleDateString('it-IT', {
-      day: 'numeric',
-      month: 'short',
-      ...(!near && { weekday: 'short', year: 'numeric' }),
-    });
   const several = groups.length > 1;
   const times = [...new Set([clock(first), clock(posts.at(-1))])].join('–');
   const episode = groups.map(groupEpisode).find(Boolean);
@@ -657,7 +756,7 @@ function postCard(groups) {
       posts.map((p) => postEdition(p.id)?.data.mediaIds[0]).filter(Boolean),
     ),
   ];
-  return `<div class="agenda-row"><time datetime="${d.toISOString()}">${dt}<small>${times}</small></time>
+  return `<div class="agenda-row"><time datetime="${d.toISOString()}">${agendaDate(d)}<small>${times}</small></time>
   <details class="card entry"><summary><div class="entry-main">${
     media.length
       ? `<span class="entry-media" data-brand="${esc(b?.id)}" data-media="${esc(
@@ -682,7 +781,7 @@ function postCard(groups) {
         states.length > 1 && groups.filter(([p]) => p.state === value).length,
       ),
     )
-    .join('')}</div>${uiIcon('down')}</summary>
+    .join('')}${plan ? plannedBadge(plan) : ''}</div>${uiIcon('down')}</summary>
   ${
     episode
       ? `<a class="text-link" href="#${episode.link.brandId}/contents/episode/${episode.item.id}/publications">Apri episodio →</a>`

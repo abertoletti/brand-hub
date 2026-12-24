@@ -81,6 +81,7 @@ const features = {
       'brandEditorialList',
       'brandEditorialTasks',
       'brandEpisodeGet',
+      'brandPlannedEpisodes',
       'brandPublicationPrepare',
     ],
     [
@@ -88,6 +89,7 @@ const features = {
       'brandContentUpdate',
       'brandSeriesSave',
       'brandEpisodeSave',
+      'brandEpisodePlan',
       'brandEditionSave',
       'brandEpisodeArrange',
       'brandEditorialReview',

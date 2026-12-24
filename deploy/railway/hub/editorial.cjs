@@ -203,6 +203,7 @@ function routes({ router, db, store, app, base, wrap }) {
   for (const [path, action] of Object.entries({
     series: 'series',
     episodes: 'episode',
+    plan: 'plan',
     editions: 'edition',
     review: 'review',
     mediaSelection: 'media',

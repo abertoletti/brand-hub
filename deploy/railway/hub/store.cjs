@@ -314,6 +314,7 @@ function createStore(db, sharp, uploadDir) {
     const seriesId = input.seriesId ?? previous?.data.seriesId;
     if (seriesId && (await get(org, seriesId, 'series', tx)).data.brandId !== brandId)
       fail('Rubrica di un altro brand.');
+    const plannedFor = previous?.data.plannedFor;
     const title = text(input.title, 150);
     if (!title) fail('Inserisci un titolo.');
     const variants = {};
@@ -327,7 +328,7 @@ function createStore(db, sharp, uploadDir) {
       org,
       id,
       'content',
-      { brandId, title, body: text(input.body, 5000), variants, ...(seriesId ? { seriesId } : {}) },
+      { brandId, title, body: text(input.body, 5000), variants, ...(seriesId ? { seriesId } : {}), ...(plannedFor ? { plannedFor } : {}) },
       version,
       tx
     );
