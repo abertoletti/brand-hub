@@ -232,7 +232,7 @@ function analytics() {
         body.initialDays = link.days;
         if (section === 'social') body.initialChannelId = link.channelId;
         if (section === 'stores')
-          body.initialStore = { appId: link.appId, market: '' };
+          body.initialStore = { appId: link.appId };
       }
       body.className = section === 'social' ? 'social-report' : 'web-analytics';
       panel.append(body);

@@ -818,6 +818,7 @@ test('store overview uses one brand, the earlier complete date and separate nati
   assert.equal($('.store-manage'), null);
   assert.match($('.store-list').textContent, /4%/);
   assert.equal($('[data-market]').closest('[hidden]'), null);
+  assert.equal($('[data-market]').value, '');
   assert(
     calls
       .slice(1)
@@ -825,7 +826,7 @@ test('store overview uses one brand, the earlier complete date and separate nati
         ([, a]) =>
           a.brandId === 'one' &&
           a.endDate === '2026-03-09' &&
-          a.market === 'IT',
+          !a.market,
       ),
   );
   $('[data-store="play"]').click();
@@ -833,18 +834,16 @@ test('store overview uses one brand, the earlier complete date and separate nati
   assert($('[data-skeleton=store] .sk-table'));
   await settle();
   assert.equal($('[data-skeleton]'), null);
-  assert.equal($('[data-group] option[value="source"]'), null);
+  assert($('[data-group] option[value="source"]'));
   $('[data-next]').click();
   await settle();
   assert.equal(calls.at(-1)[1].offset, 14);
   const market = $('[data-market]');
-  market.value = '';
-  market.dispatchEvent(new w.Event('change', { bubbles: true }));
-  await settle();
-  assert(calls.slice(-1).every(([, a]) => !a.market));
   market.value = 'IT';
   market.dispatchEvent(new w.Event('change', { bubbles: true }));
   await settle();
+  assert.equal(calls.at(-1)[1].market, 'IT');
+  assert.equal($('[data-group] option[value="source"]'), null);
   [...all('[data-period] button')]
     .find((b) => b.textContent === 'Vedi tutti i mercati')
     .click();
@@ -899,7 +898,6 @@ test('administrators register a project, detach with its version and link a deta
   const fill = (key, value) =>
     ($('.store-editor [name="' + key + '"]').value = value);
   fill('name', 'Sample <i>');
-  fill('market', 'it');
   fill('appleId', '123456789');
   fill('playId', 'org.example.app');
   fill('requests', 'ongoing, history');
@@ -914,20 +912,28 @@ test('administrators register a project, detach with its version and link a deta
     confirm: true,
     project: {
       name: 'Sample <i>',
-      market: 'IT',
       appleId: '123456789',
       playId: 'org.example.app',
       appleRequests: ['ongoing', 'history'],
     },
   });
+  projects[0].project.market = 'IT';
   await open();
   assert.equal($('.store-assignment i'), null);
+  $('[data-edit]').click();
+  fill('name', 'Renamed');
+  $('.store-editor [type=submit]').click();
+  await settle();
+  assert.equal(last().action, 'edit');
+  assert.equal(last().project.name, 'Renamed');
+  assert.equal(last().project.market, 'IT');
+  await open();
   $('[data-unlink]').click();
   await settle();
   assert.deepEqual(last(), {
     action: 'unlink',
     appId: 'example',
-    version: 1,
+    version: 2,
     brandId: 'one',
     confirm: true,
   });
@@ -937,7 +943,7 @@ test('administrators register a project, detach with its version and link a deta
   assert.deepEqual(last(), {
     action: 'link',
     appId: 'example',
-    version: 2,
+    version: 3,
     brandId: 'one',
     confirm: true,
   });
@@ -2480,6 +2486,47 @@ test('Accessi social lists every network and explains an expired login', async (
     '/api/integrations/social/instagram?refresh=internal-c',
     '/api/integrations/social/youtube?refresh=yt',
   ]);
+});
+
+test('Accessi social names the buttons that clear a notice on working channels', async (t) => {
+  const { $ } = await workspace(t, '#connections', () => ({
+    configured: { meta: true, google: true },
+    credentials: ['google', 'meta', 'orphaned'].map((id) => ({
+      id,
+      provider: id === 'meta' ? 'meta' : 'google',
+      orphaned: id === 'orphaned',
+      name: 'owner@example.org',
+      identityId: id,
+      refreshedAt: '2026-03-08T10:00:00Z',
+      status: 'partial',
+      warnings: ['Accesso scaduto o revocato.'],
+      resources: [
+        {
+          platform: id === 'meta' ? 'instagram' : 'youtube',
+          externalId: 'x',
+          integrationId: 'b',
+          name: 'B',
+          canConnect: true,
+        },
+      ],
+    })),
+  }));
+  for (const [id, label] of [
+    ['google', 'Autorizza un altro canale'],
+    ['meta', 'Modifica canali autorizzati'],
+  ]) {
+    assert.equal($('#credential-' + id + ' .credential-channel-status').textContent, 'Collegato');
+    assert.equal($('#authorize-' + id).textContent, label);
+    assert.match(
+      $('#credential-' + id + ' .credential-message').textContent,
+      new RegExp('Premi Aggiorna canali. Se l’avviso resta, usa ' + label),
+    );
+  }
+  // Its login is gone, so its channels cannot be read again.
+  assert.match(
+    $('#credential-orphaned .credential-message').textContent,
+    /conservati. Usa Autorizza un altro canale/,
+  );
 });
 
 test('the trash names the network of each channel', async (t) => {

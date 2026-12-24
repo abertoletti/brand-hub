@@ -4,12 +4,12 @@ Use the authorized MCP server or CLI for one workspace, brand, app and market at
 
 ## Read the same data as Analytics → Crescita → Store e download
 
-1. Call `brandStatus` and `brandList`. Pass the exact `brandId` to `brandStoreApps`. Each configured app has a stable `appId`, optional default market and sources. Use the returned `sourceId` and `version` separately for each source. A source also carries its native Apple ID or Android package. A disconnected brand has no apps.
+1. Call `brandStatus` and `brandList`. Pass the exact `brandId` to `brandStoreApps`. Each configured app has a stable `appId`, optional configured market, which does not filter anything by itself, and sources. Use the returned `sourceId` and `version` separately for each source. A source also carries its native Apple ID or Android package. A disconnected brand has no apps.
 2. `brandStoreStatus` takes `brandId` and `sourceId`. Read `state`, `lastAttempt`, `lastSuccess`, `timeZone`, `available`, `completeThrough` and `filters`. Only use identifiers returned for this brand.
 3. `brandStoreReport` takes `brandId`, `sourceId`, `version`, optional `days` (1–180, default 28), inclusive `endDate` (YYYY-MM-DD), `market`, `group`, `offset` and `limit` (1–100). The UI uses the earlier complete date for a paired overview and the source’s own date for an individual report. For an exact repeat, send the same explicit end date, filters and version. Keep the two native time zones visible.
 4. Iterate `nextOffset` with all other arguments unchanged. The metrics include every matching row before pagination. Day rows align the previous date by position. Report the visible count, `totalRows` and unavailable data. Never add the totals across pages or across cuts. For a 409, refresh the app list and restart at offset zero. For 403 or 404 verify scope and the binding with the owner.
 
-To reproduce a **Crescita → Panoramica** card, use its app and all markets. Omit `market`, set `group` to `day` and use the earliest available `completeThrough` among that app’s sources as `endDate`. Following a card keeps that app, market scope and period. Opening **Store e download** directly starts with the project's configured market if present. A synchronized source can have no observations for that filter. Read each metric’s state and measured days. Preserve nulls and measured zeros separately.
+To reproduce a **Crescita → Panoramica** card, use its app and all markets. Omit `market`, set `group` to `day` and use the earliest available `completeThrough` among that app’s sources as `endDate`. Following a card keeps that app and period. **Store e download** always starts with all markets, also when the project has a configured market. A synchronized source can have no observations for a chosen market. Read each metric’s state and measured days. Preserve nulls and measured zeros separately.
 
 ```sh
 brandhub stores apps --brand ID
