@@ -45,7 +45,7 @@ Use `brandhub status` for the workspace ID. Prepare `~/Services/brand-hub/store-
 
 Add one entry per workspace. Keep keys, account IDs and buckets on the host. A workspace can use one team and one Play account. Each new app on those accounts reuses the same credentials. A different Apple team or Play account needs its own authorization.
 
-In **Analytics → Store app → Gestisci progetti**, an administrator enters a project name, an optional default market, the numeric Apple ID with any report request IDs and/or the Android package. Each Apple app has its own report request even when its reader is shared. Each native ID is unique within the workspace. To move a project, detach it from its current brand before linking it elsewhere. Only linked projects are imported. A newly linked brand starts with its own snapshot. No host configuration change is needed when registering a new project.
+In **Analytics → Store app → Gestisci progetti**, an administrator enters a project name, the numeric Apple ID with any report request IDs and/or the Android package. Each Apple app has its own report request even when its reader is shared. Each native ID is unique within the workspace. To move a project, detach it from its current brand before linking it elsewhere. Only linked projects are imported. A newly linked brand starts with its own snapshot. No host configuration change is needed when registering a new project.
 
 Use exact filenames within the private directory. Stage changes locally and replace the manifest atomically. Removing a binding hides the snapshot immediately. A stored snapshot is derived brand data and is removed on brand purge. The mounted reader keys are managed separately by the owner.
 

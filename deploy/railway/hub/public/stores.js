@@ -175,10 +175,7 @@ async function storePanel(el, brandId) {
       function selectApp(id) {
         const app = data.apps.find((a) => a.appId === id) || data.apps[0];
         if (appId !== app.appId) {
-          market =
-            !appId && el.initialStore
-              ? el.initialStore.market
-              : app.market || '';
+          market = '';
           end = '';
           active = 'both';
         }
@@ -457,7 +454,6 @@ async function manageStoreProjects(box, brandId, reload) {
       <strong>${item ? 'Modifica progetto' : 'Nuovo progetto'} · ${esc(brandName(brandId))}</strong>
       <div class="web-filters store-fields">
         <label>Nome progetto<input name="name" required maxlength="100" value="${esc(p.name || '')}"></label>
-        <label>Mercato iniziale<input name="market" maxlength="2" placeholder="IT" value="${esc(p.market || '')}"></label>
         <label>ID Apple<input name="appleId" inputmode="numeric" placeholder="ID numerico" value="${esc(p.appleId || '')}"></label>
         <label>Pacchetto Android<input name="playId" placeholder="it.esempio.app" value="${esc(p.playId || '')}"></label>
       </div>
@@ -474,7 +470,8 @@ async function manageStoreProjects(box, brandId, reload) {
       const value = (k) => form.elements.namedItem(k).value.trim() || undefined;
       const project = {
         name: value('name'),
-        market: value('market')?.toUpperCase(),
+        // Set by agents. The form must not erase it.
+        market: p.market,
         appleId: value('appleId'),
         playId: value('playId'),
         appleRequests: value('requests')
