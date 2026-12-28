@@ -1123,6 +1123,10 @@ export class PostsService {
           return counted > (maximumCharacters || 1000000);
         });
 
+        // The workflow publishes only the first item on these channels
+        const commentsNotSupported =
+          (post.value || []).length > 1 && !provider.comment;
+
         return {
           id: integration.id,
           identifier: integration.providerIdentifier,
@@ -1132,6 +1136,7 @@ export class PostsService {
           errors,
           emptyContent,
           tooLong,
+          commentsNotSupported,
           maximumCharacters,
         };
       })

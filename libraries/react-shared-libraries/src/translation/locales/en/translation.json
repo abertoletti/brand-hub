@@ -737,6 +737,8 @@
   "tag_name": "Name",
   "post_save_failed": "Could not save the post",
   "post_is_too_long": "post is too long, please fix it",
+  "comments_not_published": "comments are not supported here, only the first post will be published.",
+  "continue_without_comments": "Continue without comments",
   "your_post_should_have_at_least_one_character_or_one_image": "Your post should have at least one character or one image.",
   "internal_edit": "Internal Edit",
   "are_you_sure_go_back_to_global_mode": "This action is irreversible. Are you sure you want to go back to global mode?",

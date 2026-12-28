@@ -735,6 +735,8 @@
   "tag_name": "Nome",
   "post_save_failed": "Impossibile salvare il post",
   "post_is_too_long": "il post è troppo lungo, per favore correggilo",
+  "comments_not_published": "qui i commenti non sono supportati, verrà pubblicato solo il primo post.",
+  "continue_without_comments": "Continua senza commenti",
   "your_post_should_have_at_least_one_character_or_one_image": "Il tuo post deve contenere almeno un carattere o un'immagine.",
   "internal_edit": "Modifica interna",
   "are_you_sure_go_back_to_global_mode": "Questa azione è irreversibile. Sei sicuro di voler tornare alla modalità globale?",

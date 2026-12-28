@@ -77,6 +77,50 @@ and artifacts/brand-hub/. No fabricated clients, testimonials or success metrics
 4. Make connected, missing, expired and unauthorized states unambiguous.
 5. Keep the product generic and isolate each workspace's data.
 
+## Meta public launch checklist
+
+The first public release covers channel connection, publishing and read-only
+insights for Facebook Pages and professional Instagram accounts. Comment
+management, including automated first comments, is out of scope. Aggregate
+comment counts can remain in insights where available.
+
+- [x] Confirm that the service operator's portfolio owns Brand Hub and has passed
+  [Business Verification](https://developers.facebook.com/docs/development/release/business-verification/)
+  for developer permissions. Verified in Meta Business Suite on 2026-12-28.
+- [x] Confirm full access to the portfolio and the app for the operator.
+- [x] Confirm the irreversible Tech Provider choice with the owner and
+  select it for Brand Hub. On 2026-12-28 the app showed Business Verification
+  as verified, App Review as not submitted and the app as unpublished.
+- [x] Leave Instagram Unified Login out of the first release, as the owner decided
+  on 2026-12-28. Meta recommends it for new integrations but had
+  [announced no retirement date](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/migration)
+  for existing setups. It issues system-user tokens through a `config_id`
+  instead of the user and Page tokens Brand Hub stores, so it needs its own
+  discovery, renewal and revocation path. Meta's default configuration also asks
+  for ads, messaging and comment permissions. Exclude them when adopting it.
+- [x] Stop requesting comment permissions and publishing comments in Hub, the
+  inherited Facebook and Instagram providers, the composer, MCP and CLI.
+- [ ] After that release is live, remove `pages_manage_engagement` and
+  `instagram_manage_comments` from the Meta use cases and review draft. Both were
+  listed on 2026-12-28. Doing it earlier can break sign-in while the running
+  version still requests them. Check Meta's test list again afterwards and skip
+  the pending Facebook comment test.
+- [ ] Configure the public site and OAuth redirects. The current address is only
+  reachable inside the private network, so Meta's reviewers cannot open it.
+  Rewrite the privacy, terms and deletion pages, which describe a private
+  instance on its former hosting, for external workspaces. Document that
+  publishing media are accessible to anyone with the URL, without adding an
+  in-app alert.
+- [ ] Decide whether to drop `business_management`. The running Hub connects
+  channels without it (`META_INCLUDE_BUSINESS_PORTFOLIOS=false`). The inherited
+  Facebook and Instagram providers still require it.
+  Reconcile the consent screens, use cases and draft before submission.
+  Meta warns that a submission under review cannot be edited or canceled.
+- [ ] Prepare App Review evidence for the permissions actually used. Test both
+  platforms with synthetic data, including denied access and stale revisions,
+  then verify the approved flows with an authorized external test account.
+  Meta [retired the separate Access Verification step](https://developers.facebook.com/blog/post/2026/10/09/retiring-access-verification-for-tech-provider-apps).
+
 ## Open Decisions
 
 Public availability, pricing and client collaboration roles are not yet decided.

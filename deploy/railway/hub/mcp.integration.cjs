@@ -37,7 +37,9 @@ async function test() {
   } = require('/app/apps/backend/dist/libraries/nestjs-libraries/src/chat/tools/integration.schedule.post.js');
   let persist = false;
   const posting = {
-    validatePosts: async () => [{ valid: true, errors: true }],
+    validatePosts: async (_, [{ value }]) => [
+      { name: 'Fixture', valid: true, errors: true, commentsNotSupported: value.length > 1 },
+    ],
     async createPost(organizationId, body, method, keepGroup) {
       if (!persist) return [{ postId: 'fixture', integration: channel.id }];
       assert.equal(method, 'MCP');
@@ -462,6 +464,22 @@ async function test() {
   await assert.rejects(call('brandPublish', publish, writer.key));
   await assert.rejects(
     call('brandPublish', { ...publish, brandId: b.id }, publisher.key),
+  );
+  await assert.rejects(
+    call(
+      'brandPublish',
+      {
+        ...publish,
+        post: {
+          ...post,
+          type: 'schedule',
+          date: new Date(Date.now() + 3600000).toISOString(),
+          postsAndComments: [...post.postsAndComments, { content: '<p>Comment</p>', attachments: [] }],
+        },
+      },
+      publisher.key,
+    ),
+    /does not support comments/,
   );
   assert.equal(
     (await call('brandPublish', publish, publisher.key))[0].postId,
