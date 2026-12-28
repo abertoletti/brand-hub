@@ -238,10 +238,13 @@ function registerPublications(
         (post.type !== 'draft' &&
           (!validation.valid ||
             validation.errors !== true ||
-            validation.tooLong))
+            validation.tooLong ||
+            validation.commentsNotSupported))
       )
         fail(
           validation?.settingsError ||
+            (validation?.commentsNotSupported &&
+              'Questo canale non pubblica commenti. Usa un solo contenuto.') ||
             'Controlla testo, media e opzioni del canale.',
         );
       const [saved] = await posts.createPost(

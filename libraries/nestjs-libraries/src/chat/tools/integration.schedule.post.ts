@@ -236,6 +236,14 @@ If validation fails, the result contains output.errors describing what to fix; t
               };
             }
 
+            if (validation.commentsNotSupported) {
+              return {
+                output: {
+                  errors: `${validation.name}: This channel does not support comments, keep only the first item of postsAndComments, and try integrationSchedulePostTool again.`,
+                },
+              };
+            }
+
             if (validation.tooLong) {
               return {
                 output: {

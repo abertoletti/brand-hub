@@ -46,7 +46,6 @@ export class InstagramProvider
     'pages_read_engagement',
     'business_management',
     'instagram_content_publish',
-    'instagram_manage_comments',
     'instagram_manage_insights',
   ];
   override maxConcurrentJob = 400;
@@ -390,14 +389,6 @@ export class InstagramProvider
         type: 'bad-body' as const,
         value:
           'Instagram detected that your post is spam, please try again with different content',
-      };
-    }
-
-    if (body.indexOf('1772107') > -1) {
-      return {
-        type: 'bad-body' as const,
-        value:
-          'Instagram did not add the comment, the post itself was published. Please try again with different comment text',
       };
     }
 
@@ -1179,48 +1170,6 @@ export class InstagramProvider
       pendingData = result.pendingData;
       await timer(30000);
     }
-  }
-
-  async comment(
-    id: string,
-    postId: string,
-    lastCommentId: string | undefined,
-    token: string,
-    postDetails: PostDetails<InstagramDto>[],
-    integration: Integration,
-    type = 'graph.facebook.com'
-  ): Promise<PostResponse[]> {
-    const [accessToken, userToken] = token.split('___');
-    const [commentPost] = postDetails;
-
-    const { id: commentId } = await (
-      await this.fetch(
-        `https://${type}/${META_GRAPH_API_VERSION}/${postId}/comments?message=${encodeURIComponent(
-          commentPost.message
-        )}&access_token=${accessToken}`,
-        {
-          method: 'POST',
-        }
-      )
-    ).json();
-
-    // Get the permalink from the parent post
-    const { permalink } = await (
-      await this.fetch(
-        `https://${type}/${META_GRAPH_API_VERSION}/${postId}?fields=permalink&access_token=${
-          userToken || accessToken
-        }`
-      )
-    ).json();
-
-    return [
-      {
-        id: commentPost.id,
-        postId: commentId,
-        releaseURL: permalink,
-        status: 'success',
-      },
-    ];
   }
 
   private setTitle(name: string) {

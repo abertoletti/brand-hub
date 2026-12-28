@@ -1,9 +1,8 @@
 const crypto=require('node:crypto');
 const {cleanBrand,fail,text}=require('./domain.cjs');
 const {resourceKey,propose,seal,unseal,discoverMeta,discoverGoogle,publicResource}=require('./discovery.cjs');
-// Page-comment moderation adds a separate Meta dependency (pages_read_user_content).
-// This onboarding needs discovery, publishing and insights, not that extra access.
-const META_SCOPES=['pages_show_list','pages_manage_posts','pages_read_engagement','read_insights','instagram_basic','instagram_content_publish','instagram_manage_comments','instagram_manage_insights'];
+// Discovery, publishing and insights only. Comment management is out of scope.
+const META_SCOPES=['pages_show_list','pages_manage_posts','pages_read_engagement','read_insights','instagram_basic','instagram_content_publish','instagram_manage_insights'];
 const GOOGLE_SCOPES=['https://www.googleapis.com/auth/userinfo.profile','https://www.googleapis.com/auth/userinfo.email','https://www.googleapis.com/auth/youtube','https://www.googleapis.com/auth/yt-analytics.readonly'];
 function connectionContext({db,list,dep}){
  const google=dep('googleapis').google,secret=process.env.JWT_SECRET;

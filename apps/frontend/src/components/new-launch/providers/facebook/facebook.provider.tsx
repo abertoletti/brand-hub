@@ -135,6 +135,7 @@ export const FacebookSettings = () => {
 
 export default withProvider<FacebookDto>({
   postComment: PostComment.COMMENT,
+  comments: false,
   minimumCharacters: [],
   SettingsComponent: FacebookSettings,
   CustomPreviewComponent: FacebookPreview,

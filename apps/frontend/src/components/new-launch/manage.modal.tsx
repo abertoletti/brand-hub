@@ -868,6 +868,29 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
             return;
           }
         }
+
+        const withoutComments = notDrafts.filter(
+          (p: any) => p.commentsNotSupported
+        );
+
+        if (
+          withoutComments.length &&
+          !(await deleteDialog(
+            `${withoutComments
+              .map(
+                (p: any) =>
+                  `${capitalize(p.identifier.split('-')[0])} (${p.name})`
+              )
+              .join(', ')}: ${t(
+              'comments_not_published',
+              'comments are not supported here, only the first post will be published.'
+            )}`,
+            t('continue_without_comments', 'Continue without comments')
+          ))
+        ) {
+          setLoading(false);
+          return;
+        }
       }
 
       const shortlinkPreference = shortlinkPreferenceData?.shortlink || 'ASK';
