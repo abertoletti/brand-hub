@@ -6,9 +6,9 @@ Only the latest version of the `main` branch receives security fixes.
 
 ## Reporting a vulnerability
 
-Report it privately through [GitHub](https://github.com/abertoletti/brand-hub/security/advisories/new). Do not open a public issue or pull request, and do not share details until a fix is available.
+Open an [issue](https://github.com/abertoletti/brand-hub/issues/new) that only says you found a security problem, with no detail about it. The maintainer answers there and agrees on a private way to receive the report. Do not share details in public, in issues or pull requests, until a fix is available.
 
-Please include:
+In the private report please include:
 
 - A clear description of the vulnerability and its impact
 - Steps to reproduce it, with a proof of concept where possible
