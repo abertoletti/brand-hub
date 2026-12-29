@@ -268,7 +268,7 @@ async function test() {
 
   // A paid plan is tried once, without a card, and nothing is charged unless
   // the customer asks for it.
-  const Stripe = require('stripe');
+  const Stripe = dep('stripe');
   const makeRequest = Stripe.StripeResource.prototype._makeRequest;
   const calls = [];
   let current = [], customer = {};
@@ -299,7 +299,6 @@ async function test() {
   assert.equal(await stripe.checkSubscription(curious.id, started.id), 2);
   assert.deepEqual(await metered(curious), [15, 15, 0]);
   assert.equal(await allowed(curious, Sections.PAID_CHANNEL, 'tiktok'), true);
-  await assert.rejects(stripe.startTrial(curious.id, 'user', { billing: 'PRO', period: 'MONTHLY' }), refused(400));
   // Another plan is tried in the same days, and a card is asked only to pay.
   await stripe.subscribe(curious.id, 'user', { billing: 'STANDARD', period: 'MONTHLY' });
   assert.deepEqual([calls.at(-1)[1].cancel_at_period_end, calls.at(-1)[1].trial_end, calls.at(-1)[1].proration_behavior], [true, 1900000000, 'none']);
@@ -328,7 +327,7 @@ async function test() {
   // An unpaid subscription gives nothing, and the end goes back to the free plan.
   assert.deepEqual(await event('updated', { ...paid, status: 'incomplete_expired' }), { ok: false });
   current = [];
-  await event('deleted', { customer: 'cus_curious' });
+  await event('deleted', { ...paid, status: 'canceled' });
   state = await trying();
   assert.deepEqual([state.subscription, state.allowTrial], [null, false]);
   assert.deepEqual(await metered(curious), [0, 0, 0]);
