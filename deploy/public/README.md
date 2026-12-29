@@ -35,7 +35,7 @@ To open registration, set `DISABLE_REGISTRATION=false`, `TERMS_URL` and `PRIVACY
 | `TERMS_URL`, `PRIVACY_URL` | Links under the sign-in form, shown when both are set |
 | `ENCRYPTION_KEY` | Encrypts channel tokens. Losing it means connecting every channel again |
 
-Leave `NEXT_PUBLIC_FACEBOOK_PIXEL` and `NEXT_PUBLIC_GTM_ID` out. `STRIPE_PUBLISHABLE_KEY` also loads the Dub attribution script, which stores its own cookies. The legal drafts promise technical cookies only, so resolve that before turning billing on. Redeemed promotional codes are erased with their workspace, so they would need a separate record too.
+Leave `NEXT_PUBLIC_FACEBOOK_PIXEL`, `NEXT_PUBLIC_GTM_ID` and `DUB_REFER_DOMAIN` out: each loads a tracking script with its own cookies, and the legal drafts promise technical cookies only. Redeemed promotional codes are erased with their workspace, so they would need a separate record too.
 
 ## Backups
 

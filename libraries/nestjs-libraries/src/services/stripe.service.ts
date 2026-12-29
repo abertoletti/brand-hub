@@ -23,6 +23,13 @@ import { STRIPE_PROVIDER } from '@gitroom/nestjs-libraries/services/payment/paym
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || 'sk_nothing');
 
+// Stripe needs an address, and some logins (wallets) have none. The placeholder
+// stays on this installation's domain, so no receipt reaches somebody else.
+const billingEmail = (email: string) =>
+  email.indexOf('@') > -1
+    ? email
+    : `${email}@${new URL(process.env.FRONTEND_URL!).hostname}`;
+
 @PaymentProvider({ provider: STRIPE_PROVIDER })
 export class StripeService extends PaymentProviderAbstract {
   platform: PaymentPlatform = 'web';
@@ -408,7 +415,7 @@ export class StripeService extends PaymentProviderAbstract {
       [...emailByCustomer].map(([customerId, email]) =>
         stripe.customers
           .update(customerId, {
-            email: email.indexOf('@') > -1 ? email : `${email}@postiz.com`,
+            email: billingEmail(email),
           })
           .catch(() => {})
       )
@@ -422,10 +429,7 @@ export class StripeService extends PaymentProviderAbstract {
 
     const users = await this._organizationService.getTeam(organization.id);
     const customer = await stripe.customers.create({
-      email:
-        users.users[0].user.email.indexOf('@') > -1
-          ? users.users[0].user.email
-          : `${users.users[0].user.email}@postiz.com`,
+      email: billingEmail(users.users[0].user.email),
       name: organization.name,
     });
     await this._subscriptionService.updateCustomerId(
@@ -761,10 +765,7 @@ export class StripeService extends PaymentProviderAbstract {
 
     try {
       await stripe.customers.update(customer, {
-        email:
-          user.email.indexOf('@') > -1
-            ? user.email
-            : `${user.email}@postiz.com`,
+        email: billingEmail(user.email),
         ...(body.dub
           ? {
               metadata: {

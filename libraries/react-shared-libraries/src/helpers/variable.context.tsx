@@ -29,7 +29,7 @@ interface VariableContextInterface {
   disableImageCompression: boolean;
   disableXAnalytics: boolean;
   language: string;
-  dub: boolean;
+  dubReferDomain: string;
   transloadit: string[];
   mediaProcessing: boolean;
   sentryDsn: string;
@@ -67,7 +67,7 @@ const VariableContext = createContext({
   disableImageCompression: false,
   disableXAnalytics: false,
   language: '',
-  dub: false,
+  dubReferDomain: '',
   transloadit: [],
   mediaProcessing: false,
   sentryDsn: '',
