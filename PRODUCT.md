@@ -137,8 +137,6 @@ comment counts can remain in insights where available.
   clear prices and renewal dates, cancellation, 30-day price notices and the
   online withdrawal function required for consumers since 19 June 2026 (Italian
   Consumer Code, article 54-bis). Check the inherited Stripe billing against it.
-  Turning Stripe on also shows the crypto wallet login, whose styles load a font
-  from Google.
 - [ ] Decide whether to drop `business_management`. The running Hub connects
   channels without it (`META_INCLUDE_BUSINESS_PORTFOLIOS=false`). The inherited
   Facebook and Instagram providers still require it.
