@@ -27,6 +27,7 @@ export const BillingComponent = () => {
           method: 'POST',
           body: JSON.stringify({ provider: 'stripe' }),
         });
+        mutate('/user/self');
         mutate('/user/subscription');
         mutate('/billing/metered-posts');
       } catch (err) {}

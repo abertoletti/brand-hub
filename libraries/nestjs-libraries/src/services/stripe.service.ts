@@ -5,6 +5,7 @@ import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/s
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { BillingSubscribeDto } from '@gitroom/nestjs-libraries/dtos/billing/billing.subscribe.dto';
+import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { groupBy, sortBy } from 'lodash';
 import dayjs from 'dayjs';
 import { postsPack, pricing, trial } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
@@ -99,18 +100,21 @@ export class StripeService extends PaymentProviderAbstract {
 
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        const current = await this.applyLiveSubscription(customer);
-        // the first payment is still open, or was never made: nothing to remove
-        if (
-          !current &&
-          status !== 'incomplete' &&
-          status !== 'incomplete_expired'
-        ) {
-          await this._subscriptionService.deleteSubscription(
-            customer,
-            STRIPE_PROVIDER
-          );
-        }
+        await this.lockCustomer(customer, async () => {
+          const current = await this.applyLiveSubscription(customer);
+          // the first payment is still open, or was never made: nothing to
+          // remove
+          if (
+            !current &&
+            status !== 'incomplete' &&
+            status !== 'incomplete_expired'
+          ) {
+            await this._subscriptionService.deleteSubscription(
+              customer,
+              STRIPE_PROVIDER
+            );
+          }
+        });
         return { ok: true };
       } catch (err) {
         console.error(
@@ -128,14 +132,32 @@ export class StripeService extends PaymentProviderAbstract {
       }
     }
 
-    // syncSubscription repairs it when the customer opens the billing page
+    // Stripe sends the event again, and syncSubscription repairs the plan when
+    // the customer opens the billing page
     return { ok: false };
+  }
+
+  // What Stripe has is read and stored by one request at a time, or a slower one
+  // would store what was true before
+  private async lockCustomer<T>(customer: string, func: () => Promise<T>) {
+    const key = `stripe-customer:${customer}`;
+    for (let i = 0; i < 6; i++) {
+      if (await ioRedis.set(key, '1', 'EX', 30, 'NX')) {
+        try {
+          return await func();
+        } finally {
+          await ioRedis.del(key);
+        }
+      }
+      await timer(500);
+    }
+    throw new Error('The customer is being updated by another request');
   }
 
   // Stores the subscription the customer has on Stripe and returns it. A
   // customer has one: a paid plan wins over a trial, then the oldest is kept.
   private async applyLiveSubscription(customer: string) {
-    const order = ['active', 'past_due', 'trialing'];
+    const order = ['active', 'past_due', 'trialing', 'unpaid', 'paused'];
     const [current, ...others] = sortBy(
       (await this.getLiveSubscriptions(customer)).filter(
         (f) =>
@@ -143,7 +165,11 @@ export class StripeService extends PaymentProviderAbstract {
       ),
       [(f) => order.indexOf(f.status), 'created', 'id']
     );
-    if (!current) {
+    if (
+      !current ||
+      current.status === 'unpaid' ||
+      current.status === 'paused'
+    ) {
       return undefined;
     }
 
@@ -204,7 +230,9 @@ export class StripeService extends PaymentProviderAbstract {
       return { active: false };
     }
 
-    const current = await this.applyLiveSubscription(customer);
+    const current = await this.lockCustomer(customer, () =>
+      this.applyLiveSubscription(customer)
+    );
     const sessions = await stripe.checkout.sessions.list({
       customer,
       status: 'complete',
@@ -473,6 +501,7 @@ export class StripeService extends PaymentProviderAbstract {
       await stripe.subscriptions.list({
         customer,
         status: 'all',
+        limit: 100,
         expand: ['data.latest_invoice'],
       })
     ).data.filter(

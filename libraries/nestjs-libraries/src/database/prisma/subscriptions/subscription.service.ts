@@ -178,7 +178,11 @@ export class SubscriptionService {
   }
 
   async deleteSubscription(customerId: string, provider: string) {
-    if (!(await this.isManagedBy(customerId, provider))) {
+    const current =
+      await this._subscriptionRepository.getSubscriptionByCustomerId(
+        customerId
+      );
+    if (current && (current.isLifetime || current.provider !== provider)) {
       return { count: 0 };
     }
     await this.modifySubscription(
