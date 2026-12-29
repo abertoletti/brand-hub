@@ -207,6 +207,14 @@ def backup(folder, app, old):
     run("shasum", "-a", "256", "-c", "SHA256SUMS", timeout=900, cwd=folder)
 
 
+def keep_last_backup(folder):
+    # Each one holds credentials and a full database copy. Only folders made by
+    # this script are removed, never one that an operator saved or linked here.
+    for other in folder.parent.glob("pre-deploy-*"):
+        if other != folder and other.is_dir() and not other.is_symlink():
+            shutil.rmtree(other)
+
+
 def send(event, **fields):
     print(json.dumps(dict(event=event, **fields)), flush=True)
 
@@ -271,8 +279,9 @@ def deploy(old, new, runtime, folder):
                                + reason(rollback_error)) from rollback_error
         record("rolled_back")
         send("rolled_back", reason=reason(error))
-        return
+        return False
     send("committed")
+    return True
 
 
 def reason(error):
@@ -308,9 +317,11 @@ def session():
     require(app_state(old) == (app, runtime) and file_hash(CLI) == old["cli"],
             "Release baseline changed during backup")
     require(identity(old["tag"])["id"] == old["id"], "Rollback image unavailable")
-    deploy(old, new, runtime, folder)
+    committed = deploy(old, new, runtime, folder)
     # Keep the host lock during image retention, outside the rollback boundary.
     receive("finish", 300)
+    if committed:
+        keep_last_backup(folder)
 
 
 if __name__ == "__main__":
