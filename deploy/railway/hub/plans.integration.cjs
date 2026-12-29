@@ -271,16 +271,18 @@ async function test() {
   const Stripe = dep('stripe');
   const makeRequest = Stripe.StripeResource.prototype._makeRequest;
   const calls = [];
-  let current = [], customer = {};
+  let current = [], customer = {}, sessions = [], broken = 0;
   Stripe.StripeResource.prototype._makeRequest = async function (args, spec) {
     const path = spec.fullPath || spec.path || '';
     const call = `${spec.method || 'GET'} ${path}`;
-    if (call === 'POST /v1/subscriptions') { calls.push(['create', args[0]]); current = [{ id: 'sub_1', created: 1, status: 'trialing', trial_end: 1900000000, items: { data: [{ id: 'si_1' }] }, metadata: args[0].metadata }]; return current[0]; }
-    if (call.startsWith('DELETE /v1/subscriptions/')) { calls.push(['cancel', args[0]]); return {}; }
+    if (broken && broken--) throw new Error('Stripe is down');
+    if (call === 'POST /v1/subscriptions') { calls.push(['create', args[0]]); current = [{ id: 'sub_1', created: 1, status: 'trialing', trial_end: 1900000000, cancel_at: 1900000000, items: { data: [{ id: 'si_1' }] }, metadata: args[0].metadata }]; return current[0]; }
+    if (call.startsWith('DELETE /v1/subscriptions/')) { calls.push(['cancel', args[0]]); current = current.filter((s) => s.id !== args[0]); return {}; }
     if (call.startsWith('POST /v1/subscriptions/')) { calls.push(['update', args[1]]); return current[0]; }
     if (call === 'GET /v1/subscriptions') return { data: current };
     if (call.startsWith('GET /v1/subscriptions/')) return { ...current[0], latest_invoice: null };
     if (call.startsWith('GET /v1/customers/')) return { id: args[0], ...customer };
+    if (call.includes('/v1/checkout/sessions')) return { data: sessions };
     if (call.includes('billing_portal')) { calls.push(['portal', args[0]]); return { url: 'https://billing.example.org' }; }
     if (call.includes('/v1/prices')) return { data: [{ id: 'price_1', recurring: { interval: 'month' }, unit_amount: 900, currency: 'eur' }], id: 'price_1' };
     if (call.includes('/v1/products')) return { data: [{ id: 'prod_1', name: 'STANDARD', active: true }], id: 'prod_1' };
@@ -288,11 +290,11 @@ async function test() {
   };
   const curious = await workspace(null);
   await db.organization.update({ where: { id: curious.id }, data: { allowTrial: true, paymentId: 'cus_curious' } });
-  const event = (type, data) => stripe.processWebhook({ id: 'evt', type: 'customer.subscription.' + type, data: { object: { ...current[0], customer: 'cus_curious', ...data } } });
+  const event = (type, status, id = 'sub_1') => stripe.processWebhook({ id: 'evt', type: 'customer.subscription.' + type, data: { object: { id, status, customer: 'cus_curious', metadata: { service: 'gitroom' } } } });
   const started = await stripe.startTrial(curious.id, 'user', { billing: 'STANDARD', period: 'MONTHLY' });
   const [[, trialSent]] = calls;
   assert.deepEqual([trialSent.trial_period_days, trialSent.cancel_at_period_end, trialSent.trial_settings.end_behavior.missing_payment_method, trialSent.metadata.billing], [7, true, 'cancel', 'STANDARD']);
-  await event('created', { cancel_at: 1900000000 });
+  assert.deepEqual(await event('created', 'trialing'), { ok: true });
   const trying = () => db.organization.findUnique({ where: { id: curious.id }, include: { subscription: true } });
   let state = await trying();
   assert.deepEqual([state.isTrailing, state.allowTrial, state.subscription.subscriptionTier, +state.subscription.cancelAt], [true, false, 'STANDARD', 1900000000000]);
@@ -307,30 +309,56 @@ async function test() {
   customer = { invoice_settings: { default_payment_method: 'pm_1' } };
   assert.deepEqual(await stripe.finishTrial(state), { requiresAction: false });
   assert.deepEqual(calls.at(-1), ['update', { cancel_at_period_end: false, trial_end: 'now' }]);
-  await event('updated', { status: 'active', cancel_at: null });
-  current[0].status = 'active';
+  // The events come late, twice and in any order: Stripe's present counts.
+  Object.assign(current[0], { status: 'active', cancel_at: null });
+  await event('updated', 'active');
+  await event('created', 'trialing');
   await assert.rejects(stripe.startTrial(curious.id, 'user', { billing: 'PRO', period: 'MONTHLY' }), refused(400));
   current[0].status = 'past_due';
   assert.deepEqual(await stripe.subscribe(curious.id, 'user', { billing: 'PRO', period: 'MONTHLY' }), { portal: 'https://billing.example.org' });
   state = await trying();
   assert.deepEqual([state.isTrailing, state.subscription.cancelAt], [false, null]);
   assert.deepEqual(await metered(curious), [50, 50, 0]);
-  // A checkout paid while a trial is on replaces it, a second trial does not.
-  const paid = { id: 'sub_2', created: 2, status: 'active', metadata: { ...current[0].metadata, billing: 'PRO' } };
-  current = [{ ...current[0], status: 'trialing' }, paid];
-  await event('created', paid);
-  assert.deepEqual(calls.at(-1), ['cancel', 'sub_1']);
-  assert.equal((await trying()).subscription.subscriptionTier, 'PRO');
-  current[1].status = 'trialing';
-  await event('created', current[1]);
-  assert.deepEqual(calls.at(-1), ['cancel', 'sub_2']);
-  // An unpaid subscription gives nothing, and the end goes back to the free plan.
-  assert.deepEqual(await event('updated', { ...paid, status: 'incomplete_expired' }), { ok: false });
+  // A paid plan replaces a trial, whichever came first. Of two paid ones the
+  // oldest stays and the days of the other are not lost.
+  const plan = (id, created, status, billing) => ({ id, created, status, cancel_at: null, items: { data: [{ id: 'si_' + id }] }, metadata: { service: 'gitroom', billing, period: 'MONTHLY', uniqueId: id } });
+  const tier = async () => (await trying()).subscription?.subscriptionTier;
+  current = [plan('sub_1', 1, 'trialing', 'STANDARD'), plan('sub_2', 2, 'active', 'PRO')];
+  await event('created', 'active', 'sub_2');
+  assert.deepEqual([calls.at(-1), await tier()], [['cancel', 'sub_1'], 'PRO']);
+  current.push(plan('sub_3', 3, 'active', 'TEAM'), { ...plan('other', 0, 'active', 'ULTIMATE'), metadata: {} });
+  await event('created', 'active', 'sub_3');
+  assert.deepEqual([calls.at(-1), await tier()], [['cancel', 'sub_3'], 'PRO']);
+  // The end of an old subscription does not touch the one that is on, and an
+  // unpaid first payment changes nothing.
+  await event('deleted', 'canceled', 'sub_1');
+  assert.equal(await tier(), 'PRO');
   current = [];
-  await event('deleted', { ...paid, status: 'canceled' });
+  await event('updated', 'incomplete_expired', 'sub_4');
+  assert.equal(await tier(), 'PRO');
+  // Stripe unreachable for a moment, then for longer: never an exception, and
+  // the billing page gives back what was paid. It never takes a plan away.
+  broken = 1;
+  assert.deepEqual(await event('deleted', 'canceled', 'sub_2'), { ok: true });
   state = await trying();
   assert.deepEqual([state.subscription, state.allowTrial], [null, false]);
   assert.deepEqual(await metered(curious), [0, 0, 0]);
+  current = [plan('sub_5', 5, 'active', 'PRO')];
+  sessions = [{ id: 'cs_9', mode: 'payment', payment_status: 'paid', metadata: { service: 'gitroom', organizationId: curious.id, posts: '100' } }];
+  broken = 3;
+  assert.deepEqual(await event('created', 'active', 'sub_5'), { ok: false });
+  assert.equal(await tier(), undefined);
+  for (let i = 0; i < 2; i++) assert.deepEqual(await stripe.syncSubscription(curious.id), { active: true });
+  assert.equal(await tier(), 'PRO');
+  assert.deepEqual(await metered(curious), [150, 150, 100]);
+  current = [];
+  assert.deepEqual(await stripe.syncSubscription(curious.id), { active: false });
+  assert.equal(await tier(), 'PRO');
+  // A plan nobody pays any more is not kept.
+  current = [plan('sub_5', 5, 'unpaid', 'PRO')];
+  await event('updated', 'unpaid', 'sub_5');
+  assert.equal(await tier(), undefined);
+  current = [];
   await assert.rejects(stripe.startTrial(curious.id, 'user', { billing: 'PRO', period: 'MONTHLY' }), refused(400));
   Stripe.StripeResource.prototype._makeRequest = makeRequest;
 

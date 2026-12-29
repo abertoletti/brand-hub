@@ -5,10 +5,12 @@ import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/s
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { BillingSubscribeDto } from '@gitroom/nestjs-libraries/dtos/billing/billing.subscribe.dto';
-import { groupBy } from 'lodash';
+import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
+import { groupBy, sortBy } from 'lodash';
 import dayjs from 'dayjs';
 import { postsPack, pricing, trial } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
+import { timer } from '@gitroom/helpers/utils/timer';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
 import {
   PaymentInvoice,
@@ -69,11 +71,9 @@ export class StripeService extends PaymentProviderAbstract {
       case 'invoice.payment_succeeded':
         return this.paymentSucceeded(event);
       case 'customer.subscription.created':
-        return this.createSubscription(event);
       case 'customer.subscription.updated':
-        return this.updateSubscription(event);
       case 'customer.subscription.deleted':
-        return this.deleteSubscription(event);
+        return this.subscriptionChanged(event);
       case 'checkout.session.completed':
       case 'checkout.session.async_payment_succeeded':
         return this.postsPackPaid(event.data.object);
@@ -82,137 +82,167 @@ export class StripeService extends PaymentProviderAbstract {
     }
   }
 
-  // the first payment is still open, or was never made
-  private isUnpaid(subscription: Stripe.Subscription) {
-    return (
-      subscription.status === 'incomplete' ||
-      subscription.status === 'incomplete_expired'
-    );
-  }
+  // These events arrive late, twice or in another order: they only say whose
+  // subscription changed, and what is stored is what Stripe has now.
+  // Never throws, it runs inside the subscription webhooks.
+  private async subscriptionChanged(
+    event:
+      | Stripe.CustomerSubscriptionCreatedEvent
+      | Stripe.CustomerSubscriptionUpdatedEvent
+      | Stripe.CustomerSubscriptionDeletedEvent
+  ) {
+    const { id, status } = event.data.object;
+    const customer = event.data.object.customer as string;
+    if (event.type === 'customer.subscription.deleted') {
+      // runs in the background so it can never fail or slow down the webhook
+      this.keepCardOfUnpaidInvoices(id).catch((err) => {});
+    }
 
-  async createSubscription(event: Stripe.CustomerSubscriptionCreatedEvent) {
-    const { uniqueId, billing, period } = event.data.object.metadata as {
-      billing: 'STANDARD' | 'PRO';
-      period: 'MONTHLY' | 'YEARLY';
-      uniqueId: string;
-    };
-
-    const liveSubscriptions = await this.getLiveSubscriptions(
-      event.data.object.customer as string
-    );
-    // a plan that was paid takes the place of a trial, whichever came first
-    const replaced =
-      event.data.object.status === 'active'
-        ? liveSubscriptions.filter((f) => f.status === 'trialing')
-        : [];
-    for (const f of replaced) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        await stripe.subscriptions.cancel(f.id);
+        await this.lockCustomer(customer, async () => {
+          const current = await this.applyLiveSubscription(customer);
+          // the first payment is still open, or was never made: nothing to
+          // remove
+          if (
+            !current &&
+            status !== 'incomplete' &&
+            status !== 'incomplete_expired'
+          ) {
+            await this._subscriptionService.deleteSubscription(
+              customer,
+              STRIPE_PROVIDER
+            );
+          }
+        });
+        return { ok: true };
       } catch (err) {
         console.error(
-          'stripe_trial_cancel_failed',
-          { stripe_event_id: event.id, stripe_subscription_id: f.id },
+          'stripe_subscription_event_failed',
+          {
+            stripe_event_type: event.type,
+            stripe_event_id: event.id,
+            stripe_subscription_id: id,
+            stripe_customer_id: customer,
+            attempt,
+          },
+          err
+        );
+        await timer(attempt * 1000);
+      }
+    }
+
+    // Stripe sends the event again, and syncSubscription repairs the plan when
+    // the customer opens the billing page
+    return { ok: false };
+  }
+
+  // What Stripe has is read and stored by one request at a time, or a slower one
+  // would store what was true before
+  private async lockCustomer<T>(customer: string, func: () => Promise<T>) {
+    const key = `stripe-customer:${customer}`;
+    for (let i = 0; i < 6; i++) {
+      if (await ioRedis.set(key, '1', 'EX', 30, 'NX')) {
+        try {
+          return await func();
+        } finally {
+          await ioRedis.del(key);
+        }
+      }
+      await timer(500);
+    }
+    throw new Error('The customer is being updated by another request');
+  }
+
+  // Stores the subscription the customer has on Stripe and returns it. A
+  // customer has one: a paid plan wins over a trial, then the oldest is kept.
+  private async applyLiveSubscription(customer: string) {
+    const order = ['active', 'past_due', 'trialing', 'unpaid', 'paused'];
+    const [current, ...others] = sortBy(
+      (await this.getLiveSubscriptions(customer)).filter(
+        (f) =>
+          f.metadata?.service === 'gitroom' && order.indexOf(f.status) > -1
+      ),
+      [(f) => order.indexOf(f.status), 'created', 'id']
+    );
+    if (
+      !current ||
+      current.status === 'unpaid' ||
+      current.status === 'paused'
+    ) {
+      return undefined;
+    }
+
+    for (const other of others) {
+      try {
+        // the days already paid stay on the account of the customer
+        await stripe.subscriptions.cancel(
+          other.id,
+          other.status === 'active' ? { prorate: true, invoice_now: true } : {}
+        );
+        console.log('stripe_duplicate_subscription_cancelled', {
+          stripe_subscription_id: other.id,
+          stripe_kept_id: current.id,
+          stripe_customer_id: customer,
+        });
+      } catch (err) {
+        console.error(
+          'stripe_duplicate_subscription_cancel_failed',
+          { stripe_subscription_id: other.id, stripe_customer_id: customer },
           err
         );
       }
     }
-    const isDuplicate = liveSubscriptions.some(
-      (f) =>
-        f.id !== event.data.object.id &&
-        !replaced.includes(f) &&
-        (f.created < event.data.object.created ||
-          (f.created === event.data.object.created &&
-            f.id < event.data.object.id))
-    );
-    if (isDuplicate) {
-      if (liveSubscriptions.some((f) => f.id === event.data.object.id)) {
-        await stripe.subscriptions.cancel(event.data.object.id);
-      }
-      console.log('stripe_duplicate_subscription_cancelled', {
-        stripe_event_type: event.type,
-        stripe_event_id: event.id,
-        stripe_subscription_id: event.data.object.id,
-      });
-      return { ok: true };
-    }
 
-    if (this.isUnpaid(event.data.object)) {
-      return { ok: false };
-    }
-
-    return this._subscriptionService.createOrUpdateSubscription(
-      STRIPE_PROVIDER,
-      event.data.object.status !== 'active',
-      uniqueId,
-      event.data.object.customer as string,
-      pricing[billing].channel!,
-      billing,
-      period,
-      event.data.object.cancel_at
-    );
-  }
-  async updateSubscription(event: Stripe.CustomerSubscriptionUpdatedEvent) {
-    const { uniqueId, billing, period } = event.data.object.metadata as {
+    const { uniqueId, billing, period } = current.metadata as {
       billing: 'STANDARD' | 'PRO';
       period: 'MONTHLY' | 'YEARLY';
       uniqueId: string;
     };
-
-    if (this.isUnpaid(event.data.object)) {
-      return { ok: false };
-    }
-
-    return this._subscriptionService.createOrUpdateSubscription(
-      STRIPE_PROVIDER,
-      event.data.object.status !== 'active',
-      uniqueId,
-      event.data.object.customer as string,
-      pricing[billing].channel!,
-      billing,
-      period,
-      event.data.object.cancel_at
-    );
-  }
-
-  async deleteSubscription(event: Stripe.CustomerSubscriptionDeletedEvent) {
-    // runs in the background so it can never fail or slow down the webhook
-    this.keepCardOfUnpaidInvoices(event.data.object.id).catch((err) => {});
-    const customer = event.data.object.customer as string;
-    const [survivor] = await this.getLiveSubscriptions(customer);
-    if (!survivor) {
-      await this._subscriptionService.deleteSubscription(
-        customer,
-        STRIPE_PROVIDER
-      );
-      return;
-    }
-
-    const { uniqueId, billing, period } = survivor.metadata as {
-      billing: 'STANDARD' | 'PRO';
-      period: 'MONTHLY' | 'YEARLY';
-      uniqueId: string;
-    };
-    console.log('stripe_subscription_deleted_survivor_kept', {
-      stripe_event_type: event.type,
-      stripe_event_id: event.id,
-      stripe_subscription_id: event.data.object.id,
-      stripe_survivor_id: survivor.id,
-      outcome: pricing[billing] && period ? 'resynced' : 'metadata_missing',
-    });
     if (!pricing[billing] || !period) {
-      return;
+      console.error('stripe_subscription_metadata_missing', {
+        stripe_subscription_id: current.id,
+        stripe_customer_id: customer,
+      });
+      return current;
     }
 
-    return this._subscriptionService.createOrUpdateSubscription(
+    await this._subscriptionService.createOrUpdateSubscription(
       STRIPE_PROVIDER,
-      survivor.status !== 'active',
+      current.status !== 'active',
       uniqueId,
       customer,
       pricing[billing].channel!,
       billing,
       period,
-      survivor.cancel_at
+      current.cancel_at
     );
+    return current;
+  }
+
+  // Gives the customer what was paid, also when a webhook was lost. It never
+  // removes a plan: that is only up to the webhooks.
+  override async syncSubscription(organizationId: string) {
+    const customer = process.env.STRIPE_PUBLISHABLE_KEY
+      ? await this.getCustomerByOrganizationId(organizationId)
+      : '';
+    if (!customer?.startsWith('cus_')) {
+      return { active: false };
+    }
+
+    const current = await this.lockCustomer(customer, () =>
+      this.applyLiveSubscription(customer)
+    );
+    const sessions = await stripe.checkout.sessions.list({
+      customer,
+      status: 'complete',
+      limit: 100,
+    });
+    for (const session of sessions.data) {
+      await this.postsPackPaid(session);
+    }
+
+    return { active: !!current };
   }
 
   // Never throws, it is used by code that runs inside Stripe webhooks.
@@ -471,6 +501,7 @@ export class StripeService extends PaymentProviderAbstract {
       await stripe.subscriptions.list({
         customer,
         status: 'all',
+        limit: 100,
         expand: ['data.latest_invoice'],
       })
     ).data.filter(
@@ -1101,6 +1132,17 @@ export class StripeService extends PaymentProviderAbstract {
       )?.status === 'canceled'
     ) {
       return 1;
+    }
+
+    // the webhook is late or was lost, the poll does not wait for it
+    try {
+      await this.syncSubscription(organizationId);
+    } catch (err) {
+      console.error(
+        'stripe_check_sync_failed',
+        { organization_id: organizationId },
+        err
+      );
     }
 
     return 0;
