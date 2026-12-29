@@ -895,5 +895,18 @@
   "billing_posts_a_month": "월 게시물 {{total}}개",
   "billing_agents": "Claude와 ChatGPT에서 모두 관리",
   "billing_fewer_people": "새 요금제의 인원이 현재 팀 인원보다 적습니다. 마지막에 참여한 구성원은 다시 업그레이드할 때까지 접근할 수 없습니다.",
-  "billing_vat_included": "부가세 포함 가격"
+  "billing_vat_included": "부가세 포함 가격",
+  "billing_x_posts_a_month": "월 X 게시물 {{total}}개",
+  "billing_x_pack_only": "X 게시물은 별도 패키지로 제공",
+  "billing_x_posts": "X 게시물",
+  "billing_x_left": "이번 달 요금제에 {{total}}개 중 {{left}}개 남음",
+  "billing_x_free": "현재 요금제에는 X 게시물이 포함되어 있지 않습니다. 패키지를 구매하면 X를 연결하고 게시할 수 있습니다.",
+  "billing_x_pack_left": "패키지에서 {{total}}개 남음",
+  "billing_x_link": "링크가 있는 게시물은 X의 요금이 훨씬 높아 15개로 계산됩니다. 패키지의 게시물은 만료되지 않습니다.",
+  "billing_x_pack_paid": "감사합니다! 결제가 확인되는 즉시 패키지의 게시물이 여기에 표시됩니다.",
+  "billing_x_buy": "{{price}} €에 게시물 {{total}}개 구매",
+  "billing_x_pack_failed": "결제 페이지를 열 수 없습니다. 다시 시도해 주세요.",
+  "link_counts_more": "링크가 있는 게시물은 요금제의 게시물 {{total}}개로 계산됩니다.",
+  "continue_with_link": "링크를 포함하고 계속",
+  "billing_free_plan": "무료"
 }

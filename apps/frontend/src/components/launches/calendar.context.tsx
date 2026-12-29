@@ -7,6 +7,7 @@ export interface Integrations {
   inBetweenSteps: boolean;
   editor: 'none' | 'normal' | 'markdown' | 'html';
   stripLinks?: boolean;
+  linkPosts?: number;
   display: string;
   identifier: string;
   type: string;

@@ -792,6 +792,17 @@ export class PostsRepository {
         releaseURL,
         releaseId: postId,
       },
+      select: {
+        id: true,
+        organizationId: true,
+        parentPostId: true,
+        content: true,
+        integration: {
+          select: {
+            providerIdentifier: true,
+          },
+        },
+      },
     });
   }
 
@@ -920,6 +931,35 @@ export class PostsRepository {
         publishDate: {
           gte: from,
           lt: to,
+        },
+      },
+    });
+  }
+
+  // What is still to be published on some platforms, comments included
+  getQueuedMessages(orgId: string, providers: string[]) {
+    return this._post.model.post.findMany({
+      where: {
+        organizationId: orgId,
+        deletedAt: null,
+        state: 'QUEUE',
+        integration: {
+          providerIdentifier: {
+            in: providers,
+          },
+        },
+      },
+      select: {
+        id: true,
+        group: true,
+        parentPostId: true,
+        publishDate: true,
+        content: true,
+        integrationId: true,
+        integration: {
+          select: {
+            providerIdentifier: true,
+          },
         },
       },
     });

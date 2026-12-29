@@ -88,7 +88,10 @@ export class PermissionsService {
           if (
             options.all_channels ||
             !provider ||
-            this._integrationService.isFreeChannel(provider)
+            this._integrationService.isFreeChannel(
+              provider,
+              !!(await this._subscriptionService.getPackPosts(orgId))
+            )
           ) {
             can(action, section);
           }

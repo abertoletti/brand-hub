@@ -1004,5 +1004,20 @@
   "billing_posts_a_month": "{{total}} post al mese",
   "billing_agents": "Gestisci tutto da Claude e ChatGPT",
   "billing_fewer_people": "Il nuovo piano comprende meno persone di quelle nel tuo team. Gli ultimi arrivati perderanno l’accesso finché non passi di nuovo a un piano più grande.",
-  "billing_vat_included": "Prezzi IVA inclusa"
+  "billing_vat_included": "Prezzi IVA inclusa",
+  "billing_x_posts_a_month": "{{total}} post su X al mese",
+  "billing_x_pack_only": "Post su X con un pacchetto a parte",
+  "billing_x_posts": "Post su X",
+  "billing_x_left": "Nel tuo piano ne restano {{left}} su {{total}} per questo mese",
+  "billing_x_free": "Il tuo piano non comprende post su X. Con un pacchetto puoi collegare X e pubblicare.",
+  "billing_x_pack_left": "{{total}} rimasti dai pacchetti",
+  "billing_x_link": "Un post con un link vale 15, perché X lo fa pagare molto di più. I post dei pacchetti non scadono.",
+  "billing_x_pack_paid": "Grazie! I post del pacchetto compaiono qui appena il pagamento è confermato.",
+  "billing_x_buy": "Compra {{total}} post a {{price}} €",
+  "billing_x_pack_failed": "Non siamo riusciti ad aprire la pagina di pagamento. Riprova.",
+  "link_counts_more": "un post con un link vale {{total}} post del tuo piano.",
+  "continue_with_link": "Continua con il link",
+  "billing_free_plan": "Gratis",
+  "faq_how_can_i_delete_my_account": "Come elimino il mio account?",
+  "faq_delete_account_description": "Se non vuoi più usare Brand Hub puoi eliminare il tuo account, con tutte le organizzazioni, i canali e i post. L’azione non si può annullare."
 }

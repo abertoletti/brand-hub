@@ -80,8 +80,8 @@ export class GenerateVideoTool implements AgentToolInterface {
             jobId: value.jobId,
           };
         } catch (err) {
-          // SubscriptionException (402) carries { section, action } and its
-          // message is just "Subscription Exception", so translate it
+          // the message of a SubscriptionException (402) talks to a customer,
+          // the agent gets a shorter one
           const message =
             err instanceof HttpException && err.getStatus() === 402
               ? 'No AI video credits are available on this account.'

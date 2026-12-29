@@ -322,6 +322,28 @@ export class SubscriptionRepository {
     });
   }
 
+  // One publication on a platform that charges for every post. Both rows are
+  // always written, so publishing twice with the same id changes nothing.
+  chargeMeteredPosts(
+    id: string,
+    organizationId: string,
+    included: number,
+    pack: number
+  ) {
+    return this._credits.model.credits.createMany({
+      data: [
+        { id, organizationId, type: 'metered_posts', credits: included },
+        {
+          id: `${id}-pack`,
+          organizationId,
+          type: 'metered_posts_pack',
+          credits: -pack,
+        },
+      ],
+      skipDuplicates: true,
+    });
+  }
+
   refundCredits(organizationId: string, id: string) {
     return this._credits.model.credits.deleteMany({
       where: {

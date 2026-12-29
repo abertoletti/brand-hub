@@ -107,7 +107,8 @@ function createLifecycle({ db, store, app, storage }) {
     if (row.refreshNeeded) fail('reconnect_required · Ricollega l’account con un nuovo accesso: le credenziali non vengono ripristinate.', 409);
     if (!row.disabled) fail('Il canale è già attivo.', 409);
     const plan = await usage.plan(db, org);
-    await service('integrations/integration', 'IntegrationService').enableChannel(org, plan?.channel, channelId, plan?.all_channels);
+    const pack = !!(await service('subscriptions/subscription', 'SubscriptionService').getPackPosts(org));
+    await service('integrations/integration', 'IntegrationService').enableChannel(org, plan?.channel, channelId, plan?.all_channels, pack);
     await usage.record(db, org, actor, 'reactivate', [{ kind: 'channel', id: channelId }]);
     return { channelId, active: true, postsStayDrafts: true };
   }

@@ -48,7 +48,7 @@ for (const [file, name, args, providerMethod, releaseId] of routes) {
     const context = {
       getIntegrationById: async () => integration,
       _postRepository: { getPostById: async () => ({ id: 'post', releaseId, integration }) },
-      _integrationManager: { getSocialIntegration: () => provider },
+      _integrationManager: { getSocialIntegration: () => provider, isMetered: () => false },
       _refreshIntegrationService: { refresh: async () => { calls.push(['refresh']); return { accessToken: 'renewed' }; } },
       resolveRelease: async () => ({ releaseId }),
     };

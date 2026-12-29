@@ -895,5 +895,18 @@
   "billing_posts_a_month": "{{total}} publicações por mês",
   "billing_agents": "Gerencie tudo pelo Claude e ChatGPT",
   "billing_fewer_people": "O novo plano inclui menos pessoas do que a sua equipe tem. Os últimos membros a entrar perderão o acesso até que você volte a um plano maior.",
-  "billing_vat_included": "Preços com IVA incluído"
+  "billing_vat_included": "Preços com IVA incluído",
+  "billing_x_posts_a_month": "{{total}} publicações no X por mês",
+  "billing_x_pack_only": "Publicações no X com um pacote à parte",
+  "billing_x_posts": "Publicações no X",
+  "billing_x_left": "Restam {{left}} de {{total}} este mês no seu plano",
+  "billing_x_free": "O seu plano não inclui publicações no X. Com um pacote, você pode conectar o X e publicar.",
+  "billing_x_pack_left": "{{total}} restantes dos seus pacotes",
+  "billing_x_link": "Uma publicação com um link conta como 15, porque o X cobra muito mais por ela. As publicações de um pacote não expiram.",
+  "billing_x_pack_paid": "Obrigado! As publicações do seu pacote aparecem aqui assim que o pagamento for confirmado.",
+  "billing_x_buy": "Comprar {{total}} publicações por {{price}} €",
+  "billing_x_pack_failed": "Não foi possível abrir a página de pagamento. Tente novamente.",
+  "link_counts_more": "uma publicação com um link conta como {{total}} publicações do seu plano.",
+  "continue_with_link": "Continuar com o link",
+  "billing_free_plan": "Grátis"
 }

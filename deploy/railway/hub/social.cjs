@@ -65,6 +65,11 @@ function attachment(post) {
     return { format: 'Post' };
   }
 }
+// Where every read is paid, a public instance reads a post only once, a week
+// after it is out (see checkPostAnalytics).
+const readOnce = (provider) =>
+  !!process.env.STRIPE_PUBLISHABLE_KEY &&
+  !!platforms[platformFor(provider)]?.paid;
 const metricWindow = (provider) =>
   [
     'youtube',
@@ -186,6 +191,7 @@ async function recent({
     to: new Date(now),
     window: 'publishedInRange',
     metricWindow: metricWindow(channel.providerIdentifier),
+    ...(readOnce(channel.providerIdentifier) && { readOnce: true }),
     formats: [...new Set(all.map((p) => p.format))],
     page,
     total: matching.length,
@@ -269,6 +275,7 @@ async function socialReport({
           ? 'UTC'
           : null,
     observedAt: metrics.find((m) => m.observedAt)?.observedAt || null,
+    ...(readOnce(provider) && { readOnce: true }),
   };
 }
 // Compare the publications of one episode in a single window. The 24h and 7d

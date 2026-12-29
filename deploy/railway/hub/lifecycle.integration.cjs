@@ -70,6 +70,7 @@ async function test() {
   let role = 'ADMIN';
   const services = {
     PrismaService: db, PostsService: posts, IntegrationService: integrations,
+    SubscriptionService: { getPackPosts: async () => 0 },
     AuthMiddleware: { use(req, res, next) { req.org = { ...org, users: [{ disabled: false, role }] }; req.user = { id: 'owner', name: 'Fixture' }; next(); } },
     OrganizationService: { getOrgByApiKey: (key) => (key === 'one' ? org : key === 'two' ? other : null) },
     OAuthService: { getOrgByOAuthToken: (key) => (key === 'pos_owner' ? { organization: org } : null) },

@@ -115,7 +115,7 @@ function profileAccount(account) {
  <div class="section-top"><div class="channel-name">${platform(channel)}<div><h2 id="account-${esc(account.channelId)}">${esc(account.account)}</h2><small>${esc(account.label)} · letto: ${profileDate(account.readAt)}</small></div></div>
  <span class="badge ${r.ready ? 'profile-ok' : 'muted'}">${r.ready ? 'Pronto' : `${done} di ${r.required}`}</span></div>
  ${c.error ? `<p class="note warning">${esc(c.error.message)}${c.action ? ` <a class="text-link" href="${esc(c.action.url)}">Ricollega</a>` : ''}</p>` : ''}
- ${c.skipped ? `<p class="note">${esc(c.skipped.message)} Puoi usare il confronto e il kit manuale. <button class="btn ghost" id="paid-${esc(account.channelId)}">Leggi a pagamento</button></p>` : ''}
+ ${c.skipped ? `<p class="note">${esc(c.skipped.message)} Puoi usare il confronto e il kit manuale.${c.skipped.manualOnly ? '' : ` <button class="btn ghost" id="paid-${esc(account.channelId)}">Leggi a pagamento</button>`}</p>` : ''}
  <p class="small">${esc(coverageText(account.coverage))}${account.coverage.notApplicable.map((f) => ' · ' + esc(f.message)).join('')}${account.links.bio?.shown && account.links.website.verification !== 'api_verified' ? ' · L’indirizzo nella bio è solo testo e non vale come link.' : ''}</p>
  <div class="profile-table" role="table" aria-label="Campi di ${esc(account.label)}"><div role="row" class="profile-row profile-head"><span role="columnheader">Campo</span><span role="columnheader">Sul profilo</span><span role="columnheader">Desiderato</span><span role="columnheader">Stato</span></div>
  ${account.fields.map((f) => `<div role="row" class="profile-row"><strong role="cell">${esc(f.label)}${f.required ? '' : '<small>Facoltativo</small>'}</strong>

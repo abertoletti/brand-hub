@@ -895,5 +895,18 @@
   "billing_posts_a_month": "月{{total}}件の投稿",
   "billing_agents": "ClaudeとChatGPTからすべてを管理",
   "billing_fewer_people": "新しいプランの人数はチームの人数より少なくなります。最後に参加したメンバーは、再度アップグレードするまでアクセスできなくなります。",
-  "billing_vat_included": "価格は税込みです"
+  "billing_vat_included": "価格は税込みです",
+  "billing_x_posts_a_month": "Xへの投稿 月{{total}}件",
+  "billing_x_pack_only": "Xへの投稿は別売りパックで",
+  "billing_x_posts": "Xへの投稿",
+  "billing_x_left": "今月のプランの残り：{{total}}件中{{left}}件",
+  "billing_x_free": "ご利用のプランにはXへの投稿が含まれていません。パックを購入するとXを接続して投稿できます。",
+  "billing_x_pack_left": "パックの残り：{{total}}件",
+  "billing_x_link": "リンク付きの投稿は、Xの料金が大幅に高いため15件として数えます。パックの投稿に有効期限はありません。",
+  "billing_x_pack_paid": "ありがとうございます！お支払いが確認され次第、パックの投稿がここに表示されます。",
+  "billing_x_buy": "{{total}}件の投稿を{{price}} €で購入",
+  "billing_x_pack_failed": "支払いページを開けませんでした。もう一度お試しください。",
+  "link_counts_more": "リンク付きの投稿は、プランの投稿{{total}}件として数えます。",
+  "continue_with_link": "リンク付きで続ける",
+  "billing_free_plan": "無料"
 }

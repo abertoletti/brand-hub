@@ -25,7 +25,7 @@ export class VideoActivity {
     try {
       return await this._mediaService.generateVideo(org, body);
     } catch (err) {
-      // only the message survives the workflow failure, and a SubscriptionException's is not readable
+      // only the message survives the workflow failure
       if (err instanceof HttpException && err.getStatus() === 402) {
         throw new Error('No AI video credits are available on this account.');
       }

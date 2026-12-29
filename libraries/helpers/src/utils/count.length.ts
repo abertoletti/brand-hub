@@ -1,5 +1,6 @@
 // @ts-ignore
 import twitter from 'twitter-text';
+import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 
 export const textSlicer = (
   integrationType: string,
@@ -36,6 +37,21 @@ export const textSlicer = (
 
 export const weightedLength = (text: string): number => {
   return twitter.parseTweet(text).weightedLength;
+};
+
+// Everything X turns into a link, also without https://. The tag of another post
+// counts too: it becomes the address of that post when this one is published.
+export const publishesLink = (message: string): boolean => {
+  const text = stripHtmlValidation(
+    'normal',
+    message,
+    true,
+    false,
+    !/<\/?[a-z][\s\S]*>/i.test(message)
+  );
+  return (
+    twitter.extractUrls(text).length > 0 || /\(post:[a-zA-Z0-9-_]+\)/.test(text)
+  );
 };
 
 export const countLength = (integrationType: string, text: string): number => {

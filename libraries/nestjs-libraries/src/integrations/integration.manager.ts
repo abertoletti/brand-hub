@@ -1,6 +1,8 @@
 import 'reflect-metadata';
 
 import { Injectable } from '@nestjs/common';
+import { sumBy } from 'lodash';
+import { publishesLink } from '@gitroom/helpers/utils/count.length';
 import { XProvider } from '@gitroom/nestjs-libraries/integrations/social/x.provider';
 import { SocialProvider } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { LinkedinProvider } from '@gitroom/nestjs-libraries/integrations/social/linkedin.provider';
@@ -92,6 +94,27 @@ export class IntegrationManager {
       .includes(identifier);
   }
 
+  // The platforms that charge us for every call. Only a public instance pays
+  // them for somebody else: without billing nothing is counted or held back.
+  isMetered(identifier: string) {
+    return (
+      !!process.env.STRIPE_PUBLISHABLE_KEY &&
+      !!this.getSocialIntegration(identifier)?.linkPosts
+    );
+  }
+
+  // How many of the posts of the plan these messages take once published
+  countMeteredPosts(identifier: string, messages: string[]) {
+    if (!this.isMetered(identifier)) {
+      return 0;
+    }
+
+    const { linkPosts, stripLinks } = this.getSocialIntegration(identifier);
+    return sumBy(messages, (message) =>
+      !stripLinks?.() && publishesLink(message || '') ? linkPosts! : 1
+    );
+  }
+
   // Note: a target provider that implements `reConnect` is not supported - the
   // connect callback would run reConnect with the old app-scoped id before the
   // migration is attempted.
@@ -170,7 +193,10 @@ export class IntegrationManager {
   // channel's token as its first argument, so only @Tool methods and the ones
   // marked @DashboardFunction may be run that way.
   isDashboardCallable(provider: SocialProvider, methodName: string) {
-    if (typeof (provider as any)[methodName] !== 'function') {
+    if (
+      typeof (provider as any)[methodName] !== 'function' ||
+      this.isMetered(provider.identifier)
+    ) {
       return false;
     }
 
@@ -206,6 +232,7 @@ export class IntegrationManager {
 
   getAllPlugs() {
     return socialIntegrationList
+      .filter((p) => !this.isMetered(p.identifier))
       .map((p) => {
         return {
           name: p.name,
@@ -228,6 +255,11 @@ export class IntegrationManager {
 
   getInternalPlugs(providerName: string) {
     const p = socialIntegrationList.find((p) => p.identifier === providerName)!;
+    // plugs read the likes and post by themselves, outside of the plan
+    if (this.isMetered(providerName)) {
+      return { internalPlugs: [] };
+    }
+
     return {
       internalPlugs:
         (

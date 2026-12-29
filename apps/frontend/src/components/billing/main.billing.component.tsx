@@ -9,7 +9,10 @@ import ReactLoading from '@gitroom/frontend/components/layout/loading';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import clsx from 'clsx';
-import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import {
+  postsPack,
+  pricing,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { FAQComponent } from '@gitroom/frontend/components/billing/faq.component';
 import { useBillingFeatures } from '@gitroom/frontend/components/billing/billing.features';
 import { BillingHistory } from '@gitroom/frontend/components/billing/billing.history.component';
@@ -146,7 +149,7 @@ const BillingCycle: FC<{
 
   return (
     <div className="flex items-center gap-[16px] rounded-[12px] border border-newTableBorder bg-newBgColorInner shadow-previewShadow px-[24px] py-[20px] mobile:flex-col mobile:items-stretch mobile:p-[16px]">
-      <div className="w-[48px] h-[48px] rounded-full bg-[#612bd3]/10 text-[#612bd3] flex items-center justify-center shrink-0 mobile:hidden">
+      <div className="w-[48px] h-[48px] rounded-full bg-btnSimple text-btnText flex items-center justify-center shrink-0 mobile:hidden">
         <svg
           xmlns="http://www.w3.org/2000/svg"
           width="24"
@@ -181,10 +184,11 @@ const BillingCycle: FC<{
               {'. '}
             </>
           )}
-          {t(
-            'billing_ai_credits_reset_monthly',
-            'AI credits reset every month.'
-          )}
+          {!!usage.length &&
+            t(
+              'billing_ai_credits_reset_monthly',
+              'AI credits reset every month.'
+            )}
         </div>
       </div>
       <div className="flex gap-[8px] mobile:flex-col">
@@ -204,6 +208,113 @@ const BillingCycle: FC<{
           </div>
         ))}
       </div>
+    </div>
+  );
+};
+
+const useMeteredPosts = (waiting: boolean) => {
+  const fetch = useFetch();
+  return useSWR<{ included: number; left: number; pack: number }>(
+    '/billing/metered-posts',
+    async () => {
+      const response = await fetch('/billing/metered-posts');
+      if (!response.ok) {
+        throw new Error('Failed to load the posts on X');
+      }
+      return response.json();
+    },
+    {
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+      // the posts of a pack arrive with the Stripe webhook
+      refreshInterval: waiting ? 5000 : 0,
+    }
+  );
+};
+
+const PostsPack: FC = () => {
+  const t = useT();
+  const fetch = useFetch();
+  const toaster = useToaster();
+  const queryParams = useSearchParams();
+  const bought = !!queryParams.get('pack');
+  const { data } = useMeteredPosts(bought);
+  const [loading, setLoading] = useState(false);
+
+  const buy = useCallback(async () => {
+    setLoading(true);
+    const response = await fetch('/billing/posts-pack', { method: 'POST' });
+    const { url } = response.ok ? await response.json() : { url: null };
+    if (url) {
+      window.location.href = url;
+      return;
+    }
+    toaster.show(
+      t(
+        'billing_x_pack_failed',
+        'We could not open the payment page. Please try again.'
+      ),
+      'warning'
+    );
+    setLoading(false);
+  }, [t]);
+
+  if (typeof data?.included !== 'number') {
+    return null;
+  }
+
+  return (
+    <div className="flex items-center gap-[16px] rounded-[12px] border border-newTableBorder bg-newBgColorInner shadow-previewShadow px-[24px] py-[20px] mobile:flex-col mobile:items-stretch mobile:p-[16px]">
+      <div className="flex-1 flex flex-col gap-[4px]">
+        <div className="text-[16px] font-[600]">
+          {t('billing_x_posts', 'Posts on X')}
+        </div>
+        <div className="text-[14px]">
+          {data.included
+            ? t(
+                'billing_x_left',
+                '{{left}} of {{total}} left this month in your plan',
+                { left: data.left, total: data.included }
+              )
+            : t(
+                'billing_x_free',
+                'Your plan does not include posts on X. With a pack you can connect X and publish.'
+              )}
+          {!!data.pack && (
+            <>
+              {' · '}
+              {t('billing_x_pack_left', '{{total}} left from your packs', {
+                total: data.pack,
+              })}
+            </>
+          )}
+        </div>
+        <div className="text-[14px] text-textItemBlur">
+          {t(
+            'billing_x_link',
+            'A post with a link counts as 15, because X charges much more for it. The posts of a pack do not expire.'
+          )}
+        </div>
+        {bought && (
+          <div className="text-[14px] text-textItemBlur">
+            {t(
+              'billing_x_pack_paid',
+              'Thank you! The posts of your pack appear here as soon as the payment is confirmed.'
+            )}
+          </div>
+        )}
+      </div>
+      <button
+        type="button"
+        disabled={loading}
+        onClick={buy}
+        className="h-[44px] px-[16px] rounded-[8px] bg-btnSimple text-btnText text-[14px] font-[500] hover:opacity-80 transition-opacity disabled:opacity-50"
+      >
+        {t('billing_x_buy', 'Buy {{total}} posts for {{price}} €', {
+          total: postsPack.posts,
+          price: postsPack.price,
+        })}
+      </button>
     </div>
   );
 };
@@ -264,7 +375,11 @@ const PlanCard: FC<{
         />
       ))}
       <div className="flex items-center justify-between gap-[8px] min-h-[26px]">
-        <div className="text-[18px] font-[600]">{pricing[name].name}</div>
+        <div className="text-[18px] font-[600]">
+          {name === 'FREE'
+            ? t('billing_free_plan', 'Free')
+            : pricing[name].name}
+        </div>
         {current && (
           <div className="flex items-center gap-[6px] h-[26px] px-[10px] rounded-full bg-white/15 text-[12px] font-[600] uppercase whitespace-nowrap">
             <span className="w-[6px] h-[6px] rounded-full bg-[#32D583]" />
@@ -842,7 +957,7 @@ export const MainBillingComponent: FC<{
             )}
           >
             {t('billing_yearly', 'Yearly')}
-            <div className="bg-[#AA0FA4] text-white text-[12px] px-[6px] rounded-[4px]">
+            <div className="bg-[#AA0FA4] text-white text-[12px] px-[6px] rounded-[4px] whitespace-nowrap">
               {t('billing_two_months_free', '2 months free')}
             </div>
           </div>
@@ -907,6 +1022,7 @@ export const MainBillingComponent: FC<{
           );
         })}
       </div>
+      <PostsPack />
       {!!subscription?.id && (
         <BillingCycle
           tier={sub?.subscriptionTier || subscription.subscriptionTier}
@@ -915,7 +1031,7 @@ export const MainBillingComponent: FC<{
       )}
       {!!subscription?.id && (
         <div className="flex items-center gap-[16px] rounded-[12px] border border-newTableBorder bg-newBgColorInner shadow-previewShadow px-[24px] py-[20px] mobile:flex-col mobile:items-stretch mobile:p-[16px]">
-          <div className="w-[48px] h-[48px] rounded-full bg-[#612bd3]/10 text-[#612bd3] flex items-center justify-center shrink-0 mobile:hidden">
+          <div className="w-[48px] h-[48px] rounded-full bg-btnSimple text-btnText flex items-center justify-center shrink-0 mobile:hidden">
             <svg
               xmlns="http://www.w3.org/2000/svg"
               width="24"

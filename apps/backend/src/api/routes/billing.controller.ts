@@ -163,6 +163,17 @@ export class BillingController {
     }
   }
 
+  @Get('/metered-posts')
+  async meteredPosts(@GetOrgFromRequest() org: Organization) {
+    return (await this._subscriptionService.getMeteredPosts(org.id)) || {};
+  }
+
+  @Post('/posts-pack')
+  @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
+  async postsPack(@GetOrgFromRequest() org: Organization) {
+    return (await this.provider(org)).buyPostsPack(org.id);
+  }
+
   @Get('/portal')
   @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
   async modifyPayment(@GetOrgFromRequest() org: Organization) {

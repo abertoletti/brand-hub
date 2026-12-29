@@ -1004,5 +1004,20 @@
   "billing_posts_a_month": "{{total}} posts a month",
   "billing_agents": "Manage everything from Claude and ChatGPT",
   "billing_fewer_people": "The new plan includes fewer people than your team has. The members who joined last will lose access until you upgrade again.",
-  "billing_vat_included": "Prices include VAT"
+  "billing_vat_included": "Prices include VAT",
+  "billing_x_posts_a_month": "{{total}} posts on X a month",
+  "billing_x_pack_only": "Posts on X with a separate pack",
+  "billing_x_posts": "Posts on X",
+  "billing_x_left": "{{left}} of {{total}} left this month in your plan",
+  "billing_x_free": "Your plan does not include posts on X. With a pack you can connect X and publish.",
+  "billing_x_pack_left": "{{total}} left from your packs",
+  "billing_x_link": "A post with a link counts as 15, because X charges much more for it. The posts of a pack do not expire.",
+  "billing_x_pack_paid": "Thank you! The posts of your pack appear here as soon as the payment is confirmed.",
+  "billing_x_buy": "Buy {{total}} posts for {{price}} €",
+  "billing_x_pack_failed": "We could not open the payment page. Please try again.",
+  "link_counts_more": "a post with a link counts as {{total}} posts of your plan.",
+  "continue_with_link": "Continue with the link",
+  "billing_free_plan": "Free",
+  "faq_how_can_i_delete_my_account": "How can I delete my account?",
+  "faq_delete_account_description": "If you don't want to continue using Brand Hub, you can delete your account, including all your organizations, channels and posts. This action cannot be undone."
 }

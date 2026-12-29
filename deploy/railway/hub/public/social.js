@@ -223,6 +223,11 @@ function socialOverview(body, report, provider, days, selection) {
   const daily = metrics.find(
     (m) => m.aggregation === 'sum' && m.group === 'visibility',
   );
+  if (report.readOnce) {
+    body.innerHTML =
+      '<p class="social-note">Per questo canale trovi i risultati dei singoli post, qui sotto.</p>';
+    return;
+  }
   const end = daily?.lastDate;
   const range = end
     ? `<p class="social-note">${provider === 'facebook' ? 'Fine ultimo intervallo' : 'Tutto il catalogo, dati giornalieri fino al'} ${socialDate(end)}. Le pubblicazioni più recenti possono già mostrare nuovi risultati.</p>`
@@ -509,7 +514,10 @@ function recentSocial(box, read, channel, brand, days) {
         : cumulative
           ? 'Dall’uscita a oggi · dato cumulativo'
           : 'Finestra richiesta di 30 giorni';
-    box.innerHTML = `<p class="social-note"><strong>${scope}</strong> ${reportInfo(
+    const once = report.readOnce
+      ? '<p class="social-note">I risultati di ogni post si leggono una volta sola, una settimana dopo l’uscita.</p>'
+      : '';
+    box.innerHTML = `${once}<p class="social-note"><strong>${scope}</strong> ${reportInfo(
       'Risultati dei singoli post',
       `<span>Uscite degli ultimi ${days} giorni in Brand Hub. Contano solo il singolo post e non vanno confrontate con il totale giornaliero del canale.</span>
       <span>${age === 'now' ? 'I valori possono includere le attività di oggi.' : 'Prima lettura entro due ore dalla scadenza.'} L’ora di lettura è nei dettagli di ogni post.</span>`,

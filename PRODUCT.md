@@ -133,10 +133,14 @@ comment counts can remain in insights where available.
 - [ ] Erase the earlier copies of a channel picture when an account is deleted.
   Reconnecting a channel stores a new copy and forgets the previous one. Token
   refreshes no longer do.
-- [ ] Before selling subscriptions, build what the drafts promise: a free plan,
-  clear prices and renewal dates, cancellation, 30-day price notices and the
-  online withdrawal function required for consumers since 19 June 2026 (Italian
-  Consumer Code, article 54-bis). Check the inherited Stripe billing against it.
+- [ ] Before selling subscriptions, build what the drafts promise: renewal dates,
+  cancellation, 30-day price notices and the online withdrawal function required
+  for consumers since 19 June 2026 (Italian Consumer Code, article 54-bis). Check
+  the inherited Stripe billing against it, the seven-day trial and the card check
+  included. The Stripe webhook also needs `checkout.session.completed` and
+  `checkout.session.async_payment_succeeded`, which add the packs of posts on X.
+- [ ] Check the price of an X article in the X Developer Console. The public price
+  list has none, and an article counts like a post.
 - [ ] Decide whether to drop `business_management`. The running Hub connects
   channels without it (`META_INCLUDE_BUSINESS_PORTFOLIOS=false`). The inherited
   Facebook and Instagram providers still require it.
@@ -149,6 +153,10 @@ comment counts can remain in insights where available.
 
 ## Open Decisions
 
-The owner chose a free tier plus subscriptions on 2026-12-29. Prices, plan limits,
-public availability and client collaboration roles are not yet decided.
+The owner approved the plans on 2026-12-29: a free one and four paid ones, in
+`libraries/nestjs-libraries/src/database/prisma/subscriptions/pricing.ts`. They
+apply only where billing is on (`STRIPE_PUBLISHABLE_KEY`); a private instance has
+no plan and no limit. X charges for every call, so posts on X are counted apart:
+some are in the paid plans, 100 more cost 5 €, and a post with a link counts as 15.
+Public availability and client collaboration roles are not yet decided.
 Final product naming and public branding are not yet settled.

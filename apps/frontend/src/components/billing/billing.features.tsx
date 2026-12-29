@@ -44,6 +44,14 @@ export const useBillingFeatures = (tier: string) => {
                 total: plan.posts_per_month,
               }),
       },
+      {
+        key: 'metered',
+        label: plan.metered_posts
+          ? t('billing_x_posts_a_month', '{{total}} posts on X a month', {
+              total: plan.metered_posts,
+            })
+          : t('billing_x_pack_only', 'Posts on X with a separate pack'),
+      },
       ...(plan.public_api
         ? [
             {

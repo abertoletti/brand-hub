@@ -42,6 +42,7 @@ import {
 } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 import { uniqBy } from 'lodash';
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
+import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
 
 @ApiTags('Integrations')
 @Controller('/integrations')
@@ -50,7 +51,8 @@ export class IntegrationsController {
     private _integrationManager: IntegrationManager,
     private _integrationService: IntegrationService,
     private _postService: PostsService,
-    private _refreshIntegrationService: RefreshIntegrationService
+    private _refreshIntegrationService: RefreshIntegrationService,
+    private _subscriptionService: SubscriptionService
   ) {}
 
   @Post('/provider/:id/connect')
@@ -131,6 +133,9 @@ export class IntegrationsController {
             disabled: p.disabled,
             editor: findIntegration.editor,
             stripLinks: !!findIntegration?.stripLinks?.(),
+            linkPosts: this._integrationManager.isMetered(p.providerIdentifier)
+              ? findIntegration.linkPosts
+              : undefined,
             picture: p.picture || '/no-picture.jpg',
             identifier: p.providerIdentifier,
             inBetweenSteps: this._integrationService.needsPageSelection(
@@ -484,7 +489,7 @@ export class IntegrationsController {
   }
 
   @Post('/enable')
-  enableChannel(
+  async enableChannel(
     @GetOrgFromRequest() org: Organization,
     @Body('id') id: string
   ) {
@@ -494,7 +499,8 @@ export class IntegrationsController {
       org?.subscription?.totalChannels || pricing.FREE.channel,
       id,
       // @ts-ignore
-      pricing[org?.subscription?.subscriptionTier || 'FREE'].all_channels
+      pricing[org?.subscription?.subscriptionTier || 'FREE'].all_channels,
+      !!(await this._subscriptionService.getPackPosts(org.id))
     );
   }
 
