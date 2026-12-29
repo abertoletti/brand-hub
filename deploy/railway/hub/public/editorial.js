@@ -252,7 +252,7 @@ function restoreCalendar() {
   selectedDay = saved.selected;
   calendarAnchor = saved.date ? new Date(saved.date + 'T00:00:00') : new Date();
 }
-function composerUrl(b, { draft, post, plannedFor } = {}) {
+function composerUrl(b, { draft, post, copy, plannedFor } = {}) {
   const from = document.querySelector('#posts') ? 'calendar' : 'contents';
   const q = new URLSearchParams({ brand: b?.id || 'unassigned', from });
   if (from === 'calendar') {
@@ -263,7 +263,7 @@ function composerUrl(b, { draft, post, plannedFor } = {}) {
     if (monthly) q.set('month', localDate(start).slice(0, 7));
     else q.set('week', String(Math.round((start - current) / 604800000)));
     if (selectedDay !== null) q.set('selected', String(selectedDay));
-    if (!post && (selectedDay !== null || +start !== +current))
+    if (!post && !copy && (selectedDay !== null || +start !== +current))
       q.set('day', localDate(shiftDay(start, selectedDay ?? 0)));
   } else {
     const scoped = b && location.hash.startsWith('#' + b.id + '/contents');
@@ -278,6 +278,7 @@ function composerUrl(b, { draft, post, plannedFor } = {}) {
       q.set('at', plannedTime(plannedFor).toISOString());
   }
   if (post) q.set('post', post);
+  if (copy) q.set('copy', copy);
   return '/compose?' + q;
 }
 function restoreComposerView() {
@@ -341,6 +342,58 @@ function openEditor() {
     location.assign(composerUrl(b));
   });
 }
+// Status and channel only narrow what is on screen, within the chosen brands.
+function calendarFilter() {
+  const saved = readPreference('calendarFilter') || {};
+  const channels = state.channels.filter(
+    (c) =>
+      !selectedBrands ||
+      visibleBrands().some((b) => b.data.channelIds.includes(c.id)),
+  );
+  return {
+    channels,
+    status:
+      saved.status === 'TODO' || Object.hasOwn(postStates, saved.status || '')
+        ? saved.status
+        : '',
+    channel: channels.some((c) => c.id === saved.channel) ? saved.channel : '',
+  };
+}
+function moveForm(group) {
+  const [first] = group;
+  const date = new Date(first.publishDate);
+  const channels = group
+    .map((p) => state.channels.find((c) => c.id === p.integrationId))
+    .filter(Boolean);
+  dialog(
+    'Sposta post',
+    `<form id="move-form"><p>${esc(groupTitle(group))}</p>
+    <div class="inline">${channels.map(platform).join('')}</div>
+    <div class="pair">${field('moveDay', 'Giorno', localDate(date), 'date')}${field(
+      'moveTime',
+      'Orario',
+      date.toTimeString().slice(0, 5),
+      'time',
+    )}</div>
+    <p>${
+      first.state === 'DRAFT'
+        ? 'Resta una bozza: non esce finché non la programmi.'
+        : 'Resta programmato ed esce alla nuova data.'
+    }${first.intervalInDays ? ' Anche le ripetizioni partono da lì.' : ''}</p>
+    <button type="submit" class="btn">Sposta</button></form>`,
+  );
+  submitForm('#move-form', async (f) => {
+    const when = new Date(f.get('moveDay') + 'T' + f.get('moveTime'));
+    if (isNaN(when)) throw Error('Scegli il giorno e l’orario.');
+    await planPost('posts/move', {
+      items: group.map((p) => ({ id: p.id, updatedAt: p.updatedAt })),
+      date: when.toISOString(),
+    });
+    $('#dialog').close();
+    await load();
+    toast('Post spostato a ' + planDate(when) + '.');
+  });
+}
 function calendar() {
   calendarMode ??=
     readPreference('calendarMode') === 'month' ? 'month' : 'week';
@@ -359,6 +412,10 @@ function calendar() {
   const fullDate = (d) => d.toLocaleDateString('it-IT', { dateStyle: 'full' });
   const period = monthly ? 'Mese' : 'Settimana';
   const allDays = monthly ? 'Tutto il mese' : 'Tutta la settimana';
+  const { channels, status, channel } = calendarFilter();
+  const filtered = !!(status || channel);
+  const option = (value, label, selected) =>
+    `<option value="${esc(value)}" ${value === selected ? 'selected' : ''}>${esc(label)}</option>`;
   const weekdays = monthly
     ? ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom']
         .map((label) => `<span aria-hidden="true">${label}</span>`)
@@ -409,6 +466,21 @@ function calendar() {
         <b>${d.getDate()}${monthly && isToday ? ' <small>oggi</small>' : ''}</b><span class="indicators"></span></button>`;
     },
   ).join('')}</div>
+    <div class="inline calendar-filters">
+      <select id="filter-status" aria-label="Filtra per stato">${[
+        ['', 'Tutti gli stati'],
+        ['TODO', 'Da fare'],
+        ...Object.entries(postStates),
+      ]
+        .map(([value, label]) => option(value, label, status))
+        .join('')}</select>
+      <select id="filter-channel" aria-label="Filtra per canale">${option('', 'Tutti i canali', channel)}${channels
+        .map((c) =>
+          option(c.id, providerName(c) + ' · ' + (c.customName || c.name), channel),
+        )
+        .join('')}</select>
+      ${filtered ? '<button type="button" class="text-link" id="clear-filters">Togli filtri</button>' : ''}
+    </div>
     <div class="section-top agenda-info">
       <div class="inline"><strong></strong><button class="text-link" id="all-days">${allDays}</button></div>
       <span class="small">${esc(
@@ -429,6 +501,21 @@ function calendar() {
   bind('today', () => move(new Date(), '#today'));
   bind('open-editor', openEditor);
   bind('connect-channel', () => addChannel(unconnected));
+  function applyFilter(value, focus) {
+    savePreference('calendarFilter', value);
+    calendar();
+    $(focus).focus({ preventScroll: true });
+  }
+  for (const id of ['#filter-status', '#filter-channel'])
+    $(id).onchange = () =>
+      applyFilter(
+        {
+          status: $('#filter-status').value,
+          channel: $('#filter-channel').value,
+        },
+        id,
+      );
+  bind('clear-filters', () => applyFilter(null, '#filter-status'));
   onSwitch((mode) => {
     if (mode === calendarMode) return;
     if (selectedDay !== null) calendarAnchor = dateAt(selectedDay);
@@ -450,10 +537,16 @@ function calendar() {
   let groups;
   const byDay = new Map(),
     files = new Map();
-  const planned = plannedEpisodes(editorialModel(state, visibleBrands()), {
-    from: localDate(from),
-    to: localDate(to),
-  });
+  const planned =
+    status && status !== 'TODO'
+      ? []
+      : plannedEpisodes(editorialModel(state, visibleBrands()), {
+          from: localDate(from),
+          to: localDate(to),
+        }).filter(
+          ({ entry }) =>
+            !channel || entry.editions.some((e) => e.channel?.id === channel),
+        );
   // Planned episodes without a time come first. One that already has posts on
   // the same day only adds what is left to its card.
   function dayCards(date) {
@@ -467,7 +560,7 @@ function calendar() {
       const id = group.map(groupEpisode).find(Boolean)?.item.id;
       const item = todo.get(id);
       todo.delete(id);
-      return [new Date(group[0][0].publishDate), postCard(group, item)];
+      return [new Date(group[0][0].publishDate), postCard(group, item, true)];
     });
     for (const item of todo.values())
       cards.push([plannedTime(item.plannedFor), plannedCard(item)]);
@@ -491,6 +584,11 @@ function calendar() {
       : Array.from({ length }, (_, i) => dayCards(dateAt(i))).flat();
     container.innerHTML = visible.length
       ? visible.join('')
+      : filtered
+        ? nothing(
+            'Nessuna uscita con questi filtri',
+            'Cambia stato o canale, oppure togli i filtri.',
+          )
       : unconnected
         ? nothing(
             'Nessun canale collegato',
@@ -515,6 +613,19 @@ function calendar() {
     const id = e.target.closest('[data-planned]')?.dataset.planned;
     const item = planned.find((p) => p.entry.row.id === id);
     if (item) plannedForm(item.entry.group.brand, item.entry.row);
+    const move = e.target.closest('[data-move]')?.dataset.move;
+    if (move) moveForm(groups.find((group) => group[0].id === move));
+    const button = e.target.closest('[data-results]');
+    if (button)
+      postResults(
+        button,
+        button.closest('.post-variant').querySelector('.plan-results'),
+        {
+          brandId: button.dataset.brand,
+          postId: button.dataset.results,
+          provider: button.dataset.provider,
+        },
+      );
   };
   bind('all-days', () => {
     buttons[selectedDay].focus({ preventScroll: true });
@@ -535,7 +646,14 @@ function calendar() {
       rows.push(...result.results);
       if (!result.more) break;
     }
-    groups = groupPosts(rows);
+    // A post for several channels stays whole: moving it moves all of them.
+    groups = groupPosts(rows).filter((group) =>
+      group.some(
+        (p) =>
+          (!status || p.state === status) &&
+          (!channel || p.integrationId === channel),
+      ),
+    );
     for (const group of groups) {
       const key = localDate(new Date(group[0].publishDate));
       if (!byDay.has(key)) byDay.set(key, []);
@@ -682,6 +800,14 @@ function stateBadge(value, count = 0) {
     postStates[value] || value,
   )}${count ? ' · ' + count : ''}</span>`;
 }
+// The server repeats this check when the post moves.
+function canMove(post) {
+  return (
+    post.state === 'DRAFT' ||
+    (post.state === 'QUEUE' &&
+      new Date(post.publishDate) > Date.now() + 60_000)
+  );
+}
 function agendaDate(d) {
   const near = ['ieri', 'oggi', 'domani'].find(
     (_, i) => localDate(shiftDay(new Date(), i - 1)) === localDate(d),
@@ -736,7 +862,7 @@ function plannedCard(item) {
     row.id,
   )}">Cambia data</button></div></details></div>`;
 }
-function postCard(groups, plan) {
+function postCard(groups, plan, actions) {
   const posts = groups.flat(),
     first = posts[0],
     b = channelOwner(first.integrationId),
@@ -811,12 +937,24 @@ function postCard(groups, plan) {
                     p.releaseURL,
                   )}" target="_blank" rel="noopener">Vedi pubblicazione ↗</a>`
                 : ''
+            }${
+              actions && b && channel(p) && p.state === 'PUBLISHED'
+                ? ` <button type="button" class="text-link" data-results="${esc(p.id)}" data-brand="${esc(b.id)}" data-provider="${esc(
+                    channel(p).providerIdentifier,
+                  )}" aria-expanded="false">Risultati</button><div class="plan-results" hidden></div>`
+                : ''
             }</div>`;
           })
           .join('') +
-        `<a class="text-link" href="${esc(
+        `<div class="inline post-actions"><a class="text-link" href="${esc(
           composerUrl(b, { post: group[0].id }),
-        )}">Apri post →</a>`,
+        )}">Apri post →</a>${
+          actions && canMove(group[0])
+            ? `<button type="button" class="text-link" data-move="${esc(group[0].id)}">Sposta</button>`
+            : ''
+        }<a class="text-link" href="${esc(
+          composerUrl(b, { copy: group[0].id }),
+        )}">Duplica</a></div>`,
     )
     .join('')}</details></div>`;
 }

@@ -31,6 +31,8 @@ export interface AddEditModalProps {
   mutate: () => void;
   padding?: string;
   customClose?: () => void;
+  // posts to start from, one per channel. The result is always a new post
+  copy?: NonNullable<ReturnType<typeof useExistingData>['siblings']>;
   onlyValues?: Array<{
     content: string;
     id?: string;
@@ -130,6 +132,13 @@ export const AddEditModalInner: FC<AddEditModalProps> = (props) => {
       }
     }
 
+    for (const post of props.copy || []) {
+      addOrRemoveSelectedIntegration(
+        integrations.find((i) => i.id === post.integration)!,
+        post.settings
+      );
+    }
+
     if (props?.selectedChannels?.length) {
       for (const channel of props.selectedChannels) {
         const integration = integrations.find((i) => i.id === channel);
@@ -140,7 +149,10 @@ export const AddEditModalInner: FC<AddEditModalProps> = (props) => {
     }
   }, []);
 
-  if (existingData.integration && selectedIntegrations.length === 0) {
+  if (
+    (existingData.integration || props.copy?.length) &&
+    selectedIntegrations.length === 0
+  ) {
     return null;
   }
 
@@ -161,6 +173,23 @@ const postValues = (posts: Post[]) =>
     // @ts-ignore
     media: post.image as any[],
   }));
+
+// the same values for a new post, that must not write on the original
+const copyValues = (posts: Post[]) =>
+  postValues(posts).map((value) => ({ ...value, id: makeId(10) }));
+
+const sameValues = (a: Post[], b: Post[]) => {
+  const [one, two] = [a, b].map((posts) =>
+    JSON.stringify(
+      postValues(posts).map(({ content, delay, media }) => [
+        content,
+        delay,
+        media?.map((m) => [m.path, m.thumbnail, m.thumbnailTimestamp, m.alt]),
+      ])
+    )
+  );
+  return one === two;
+};
 
 export const AddEditModalInnerInner: FC<AddEditModalProps> = (props) => {
   const existingData = useExistingData();
@@ -231,13 +260,22 @@ export const AddEditModalInnerInner: FC<AddEditModalProps> = (props) => {
       setEditor('normal');
     }
 
+    // a channel keeps its own text only where it differs from the first one
+    for (const post of props.copy?.slice(1) || []) {
+      if (!sameValues(post.posts, props.copy![0].posts)) {
+        addInternalValue(0, post.integration, copyValues(post.posts));
+      }
+    }
+
     if (props.focusedChannel) {
       setCurrent(props.focusedChannel);
     }
 
     addGlobalValue(
       0,
-      props.onlyValues?.length
+      props.copy?.length
+        ? copyValues(props.copy[0].posts)
+        : props.onlyValues?.length
         ? props.onlyValues.map((p) => ({
             content:
               /<p[\s>]/i.test(p.content)

@@ -84,6 +84,68 @@ async function postRows(db, org, channelIds, q, skip, take) {
   });
 }
 
+// The rules of brandPublicationUpdate: a post that is out, going out or changed
+// by someone else never moves, and all the posts move or none does.
+async function movePosts(db, posts, org, { items, date }) {
+  const when = new Date(date);
+  if (
+    !Array.isArray(items) ||
+    !items.length ||
+    items.length > 40 ||
+    new Set(items.map((i) => i?.id)).size !== items.length ||
+    items.some(
+      (i) => typeof i.id !== 'string' || !i.id || isNaN(new Date(i.updatedAt)),
+    ) ||
+    typeof date !== 'string' ||
+    isNaN(when)
+  )
+    fail('Scegli il giorno e l’orario.');
+  const rows = await db.post.findMany({
+    where: {
+      id: { in: items.map((i) => i.id) },
+      organizationId: org,
+      deletedAt: null,
+      parentPostId: null,
+    },
+    select: { id: true, state: true, publishDate: true },
+  });
+  if (rows.length !== items.length)
+    fail('Post non trovato. Ricarica il calendario.', 404);
+  const now = Date.now();
+  if (
+    rows.some(
+      (r) =>
+        !['DRAFT', 'QUEUE'].includes(r.state) ||
+        // A minute to stop the old wait before it publishes.
+        (r.state === 'QUEUE' && r.publishDate.getTime() <= now + 60_000),
+    )
+  )
+    fail('Il post è già uscito o in fase di pubblicazione.', 409);
+  if (when.getTime() <= now && rows.some((r) => r.state === 'QUEUE'))
+    fail('Scegli una data futura.');
+  await db.$transaction(async (tx) => {
+    for (const { id, state } of rows) {
+      const { updatedAt } = items.find((i) => i.id === id);
+      const { count } = await tx.post.updateMany({
+        where: {
+          id,
+          state,
+          updatedAt: new Date(updatedAt),
+          releaseId: null,
+          releaseURL: null,
+          deletedAt: null,
+        },
+        data: { publishDate: when },
+      });
+      if (!count) fail('Post modificato. Ricarica il calendario.', 409);
+    }
+  });
+  // The posts service restarts the waiting workflow on the new date.
+  for (const { id } of rows)
+    await posts.changeDate(org, id, when.toISOString(), 'schedule');
+  return { moved: rows.length };
+}
+
 async function library(db, store, org, q) {
   const brands = await selection(store, org, q.brands);
   const links = await store.list(org, 'media');
@@ -162,10 +224,34 @@ async function assignMedia(db, store, org, { brandId, mediaId }) {
 }
 
 function routes({ router, db, store, app, base, wrap }) {
+  function service(path, name) {
+    return app.get(
+      require(
+        base +
+          '/libraries/nestjs-libraries/src/database/prisma/' +
+          path +
+          '.service.js',
+      )[name],
+      { strict: false },
+    );
+  }
   router.get(
     '/api/posts',
     wrap(async (req, res) =>
       res.json(await postList(db, store, req.org.id, req.query)),
+    ),
+  );
+  router.post(
+    '/api/posts/move',
+    wrap(async (req, res) =>
+      res.json(
+        await movePosts(
+          db,
+          service('posts/posts', 'PostsService'),
+          req.org.id,
+          req.body,
+        ),
+      ),
     ),
   );
   router.get(

@@ -151,7 +151,9 @@ function home() {
     .forEach(
       (button) =>
         (button.onclick = () =>
-          retireChannel(unassigned.find((c) => c.id === button.dataset.retire)))
+          manageChannel(
+            unassigned.find((c) => c.id === button.dataset.retire),
+          ).catch((err) => toast(err.message, true)))
     );
   document.querySelectorAll('[data-assign]').forEach(
     (button) =>
@@ -204,7 +206,7 @@ async function reconnectChannel(c) {
     throw Error(
       err
         ? 'Il social non risponde. Riprova tra poco.'
-        : 'Questo account si rinnova dal suo menu, in Aggiungi credenziale › Altri social.',
+        : 'Per rinnovare questo account collegalo di nuovo da Aggiungi credenziale › Altri social.',
     );
   location.assign(url);
 }
@@ -218,7 +220,7 @@ function addChannel(b) {
      : ''
  }
  <a class="btn secondary" href="#connections">Usa un accesso Google o Meta</a>
- <a class="btn secondary" href="/launches?connect=1">Collega un account social</a>
+ <a class="btn secondary" href="/connect">Collega un account social</a>
  <p class="small">Dopo il collegamento puoi assegnare il canale nella sezione Brand.</p>
  <a class="text-link" href="https://www.youtube.com/channel_switcher" target="_blank" rel="noopener">Crea un canale su YouTube ↗</a></div>`
   );
@@ -314,7 +316,7 @@ function renderBrand() {
   };
   bind('manage', guarded(() => manageAssociations(brand)));
   for (const c of linked) {
-    bind('retire-' + c.id, guarded(() => retireChannel(c)));
+    bind('retire-' + c.id, guarded(() => manageChannel(c)));
     bind('reconnect-' + c.id, guarded(() => reconnectChannel(c)));
   }
   bind('stale-links', guarded(() => staleLinks(brand)));

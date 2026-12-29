@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { socialReport, episodeResults } = require('./social.cjs');
+const { socialReader, socialReport, episodeResults } = require('./social.cjs');
 const { socialMetric } = require('./public/social-model.js');
 const { checkpoint, day } = require('./social-history.cjs');
 
@@ -357,4 +357,29 @@ test('channel metrics expose the dates they really cover', () => {
     { from: null, to: '2026-03-01' },
   );
   assert.equal(socialMetric(points('Views', [3]), 'youtube').window, null);
+});
+
+test('A post without its real id is resolved once before reading the results', async (t) => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const base = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'reader-'));
+  t.after(() => fs.rmSync(base, { recursive: true }));
+  const folder = path.join(base, 'libraries/nestjs-libraries/src/database/prisma/posts');
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, 'posts.service.js'), 'exports.PostsService = class {};');
+  for (const [answers, calls, result] of [
+    [[['views']], ['read'], ['views']],
+    [[{ missing: true }, ['views']], ['read', 'resolve', 'read'], ['views']],
+    [[{ missing: true }, { missing: true }], ['read', 'resolve', 'read'], { missing: true }],
+  ]) {
+    const seen = [];
+    const app = {
+      get: () => ({
+        checkPostAnalytics: async () => (seen.push('read'), answers.shift()),
+        getReleaseURL: async () => void seen.push('resolve'),
+      }),
+    };
+    assert.deepEqual(await socialReader(app, base).post('org', 'post'), result);
+    assert.deepEqual(seen, calls);
+  }
 });

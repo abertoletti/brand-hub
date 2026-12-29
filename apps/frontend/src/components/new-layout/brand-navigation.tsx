@@ -8,9 +8,7 @@ import { usePathname } from 'next/navigation';
 export function BrandNavigation({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLElement>(null);
   const path = usePathname();
-  const current = path.startsWith('/launches')
-    ? 'calendar'
-    : path.startsWith('/media')
+  const current = path.startsWith('/media')
     ? 'media'
     : path.startsWith('/analytics')
     ? 'analytics'

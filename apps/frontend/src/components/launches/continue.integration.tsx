@@ -48,8 +48,11 @@ export const ContinueIntegration: FC<{
         const separator = returnURL.includes('?') ? '&' : '?';
         push(params ? `${returnURL}${separator}${params}` : returnURL);
       } else if (logged) {
-        // If logged in without returnURL, use normal navigation
-        push(path);
+        // If logged in without returnURL, go back to the list of channels. The
+        // Hub is not a Next.js page
+        window.location.href = path.includes('precondition')
+          ? path
+          : '/hub/?connection=channel#connections';
       } else {
         // If not logged in without returnURL, show success inline
         setSuccessState({ message: successMessage });
@@ -132,7 +135,7 @@ export const ContinueIntegration: FC<{
       if (data.status === HttpStatusCode.PreconditionFailed) {
         const { returnURL } = await data.json().catch(() => ({}));
         navigateOrShow(
-          `/launches?precondition=true`,
+          `/connect?precondition=true`,
           returnURL,
           'Precondition failed'
         );
@@ -141,7 +144,12 @@ export const ContinueIntegration: FC<{
 
       if (data.status === HttpStatusCode.NotAcceptable) {
         const { msg, returnURL } = await data.json();
-        navigateOrShow(`/launches?msg=${msg}`, returnURL, msg);
+        if (logged && !returnURL) {
+          setErrorMessage(msg);
+          setError(true);
+          return;
+        }
+        navigateOrShow(`/connect?msg=${msg}`, returnURL, msg);
         return;
       }
 
@@ -207,7 +215,7 @@ export const ContinueIntegration: FC<{
       }
 
       navigateOrShow(
-        `/launches?added=${provider}&msg=Channel Updated${
+        `/connect?added=${provider}&msg=Channel Updated${
           onboarding ? '&onboarding=true' : ''
         }`,
         returnURL,
@@ -259,7 +267,7 @@ export const ContinueIntegration: FC<{
         }
 
         navigateOrShow(
-          `/launches?added=${provider}&msg=Channel Added${
+          `/connect?added=${provider}&msg=Channel Added${
             twoStepState.onboarding ? '&onboarding=true' : ''
           }`,
           twoStepState.returnURL,
@@ -423,7 +431,7 @@ export const ContinueIntegration: FC<{
                 'An error occurred. Please try again.'
               )}
           </div>
-          {logged && <Redirect url="/launches" delay={3000} />}
+          {logged && <Redirect url="/hub/#connections" delay={5000} />}
         </div>
       </div>
     );

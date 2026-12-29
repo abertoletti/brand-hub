@@ -45,6 +45,38 @@ function plannedForm(b, row) {
     toast(plannedFor ? 'Data prevista salvata.' : 'Data prevista tolta.');
   });
 }
+// Open or close the results of one published post under its button.
+async function postResults(el, box, { brandId, postId, provider }) {
+  if (!box.hidden) {
+    box.hidden = true;
+    el.setAttribute('aria-expanded', 'false');
+    return;
+  }
+  el.setAttribute('aria-expanded', 'true');
+  box.hidden = false;
+  if (box.dataset.loaded || box.querySelector('[data-skeleton]')) return;
+  async function read() {
+    box.innerHTML = reportSkeleton('publication');
+    try {
+      const rows = await analyticsRead(
+        '/publications/' +
+          encodeURIComponent(postId) +
+          '/analytics?brandId=' +
+          brandId,
+      );
+      const output = rows
+        .map((row) => publicationMetric(row, provider))
+        .join('');
+      box.innerHTML = output
+        ? `<div class="metric-grid">${output}</div>`
+        : '<p class="small">Nessun risultato disponibile per questo post.</p>';
+      box.dataset.loaded = '1';
+    } catch (error) {
+      showError(box, error, read);
+    }
+  }
+  return read();
+}
 const deleteLabels = {
   episode: ['episodio', 'episodi'],
   edition: ['contenuto', 'contenuti'],
@@ -985,41 +1017,15 @@ function editorialContents(single) {
       <p>${current ? 'Età diverse: i post usciti prima hanno avuto più tempo.' : 'Letture salvate a parità di età, entro due ore dalla scadenza.'} Ogni social conta le visualizzazioni a modo suo. Il confronto è indicativo, senza somme fra canali.${current ? ' <button type="button" class="text-link" data-refresh>Rileggi</button>' : ''}</p>
       ${medians.length ? `<details class="social-values"><summary>Mediane per formato</summary><div>${medians.join('')}</div></details>` : ''}`;
   }
-  async function results(e, post, el) {
-    const box = el.closest('.plan-event').querySelector('.plan-results');
-    if (!box.hidden) {
-      box.hidden = true;
-      el.setAttribute('aria-expanded', 'false');
-      return;
-    }
-    el.setAttribute('aria-expanded', 'true');
-    box.hidden = false;
-    if (box.dataset.loaded || box.querySelector('[data-skeleton]')) return;
-    async function read() {
-      box.innerHTML = reportSkeleton('publication');
-      try {
-        const rows = await analyticsRead(
-          '/publications/' +
-            encodeURIComponent(post.postId) +
-            '/analytics?brandId=' +
-            e.group.brand.id,
-        );
-        const provider =
-          state.channels.find((c) => c.id === post.channelId)
-            ?.providerIdentifier ||
-          model.byEdition.get(post.editionId)?.row.data.provider;
-        const output = rows
-          .map((row) => publicationMetric(row, provider))
-          .join('');
-        box.innerHTML = output
-          ? `<div class="metric-grid">${output}</div>`
-          : '<p class="small">Nessun risultato disponibile per questo post.</p>';
-        box.dataset.loaded = '1';
-      } catch (error) {
-        showError(box, error, read);
-      }
-    }
-    return read();
+  function results(e, post, el) {
+    return postResults(el, el.closest('.plan-event').querySelector('.plan-results'), {
+      brandId: e.group.brand.id,
+      postId: post.postId,
+      provider:
+        state.channels.find((c) => c.id === post.channelId)
+          ?.providerIdentifier ||
+        model.byEdition.get(post.editionId)?.row.data.provider,
+    });
   }
   async function episodeFiles(e) {
     const box = $('#episode-files'),

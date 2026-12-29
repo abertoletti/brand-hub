@@ -28,7 +28,15 @@ week or month, selected day or Contents tab. The month is a Monday-first grid.
 It fetches every page for the local month including clock changes. The CLI
 accepts `--month YYYY-MM` using local time or an explicit TZ environment value.
 Channel authorization still uses the connection flow
-at `/launches?connect=1`.
+at `/connect`, which returns to `#connections`.
+
+The calendar can be filtered by status and channel, and the browser remembers the
+choice. A post card has **Sposta**, **Duplica** and, once published, **Risultati**.
+Moving goes through `POST /api/posts/move`: it takes the exact revision of every post
+and moves all of them or none. Only a draft or a post still waiting can move, a waiting
+one only to a future time, and it keeps its status. **Duplica** opens the composer with
+the same text, files and channel settings on the next usual time of the channel. It
+saves a new post and never writes the original.
 
 An episode can have a planned date, set from its page or by an agent. The
 calendar shows it with a dashed card and its next step until every edition has a
@@ -61,6 +69,10 @@ the selected records. Both start from a preview. Erasing needs an administrator
 and the typed phrase. Nothing expires. A series page has **Ordina episodi**, a
 brand page has **Gestisci** per channel, **Collegamenti da sistemare** and
 **Archivia brand**, and **Accessi social** removes unused credentials.
+
+**Gestisci** sets the name of a channel in Brand Hub, its options such as X Premium and
+its usual posting times. They are shown in the local time of the browser and stored in
+UTC. The same window leads to **Archivia o disconnetti**.
 
 Opening an approved edition seeds the publishing editor with the chosen
 account, copy and files. Only an explicit YouTube title becomes a public title.

@@ -31,7 +31,7 @@ const denialId = (channelId) => 'profile-denial:' + channelId;
 const reconnectAction = () => ({
   code: 'reconnect', humanRequired: true,
   message: 'Il proprietario deve autorizzare di nuovo l’account.',
-  url: process.env.FRONTEND_URL + '/launches?connect=1',
+  url: process.env.FRONTEND_URL + '/hub/#connections',
 });
 
 function createProfiles({ db, store, dep, app, base }) {

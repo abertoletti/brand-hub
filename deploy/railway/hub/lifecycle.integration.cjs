@@ -421,6 +421,37 @@ async function test() {
   assert.deepEqual(await ask(weekly), { postId: weekly.id, stopped: true });
   const stopped = await db.post.findUnique({ where: { id: weekly.id } });
   assert.deepEqual([stopped.state, stopped.releaseId, stopped.deletedAt, stopped.intervalInDays, running.has(weekly.id)], ['PUBLISHED', 'w', null, null, false]);
+  // Moving from the calendar: all or nothing, never a post that is out or going out.
+  const move = (rows, date, status) => web('/posts/move', { items: rows.map((r) => ({ id: r.id, updatedAt: r.updatedAt })), date: new Date(date).toISOString() }, status);
+  const soon = Date.now() + 40 * day;
+  const waiting = await post({ content: '<p>Move</p>', publishDate: new Date(Date.now() + 30 * day) });
+  const draft = await post({ content: '<p>Move draft</p>', state: 'DRAFT', publishDate: new Date(Date.now() + 30 * day) });
+  running.add(waiting.id);
+  const due = await post({ publishDate: new Date(Date.now() + 30_000) });
+  const sent = await post({ releaseId: 'sent', publishDate: new Date(Date.now() + 30 * day) });
+  const foreign = await post({ organizationId: other.id, publishDate: new Date(Date.now() + 30 * day) });
+  for (const [rows, date, status] of [
+    [[waiting, history], soon, 409],
+    [[waiting, due], soon, 409],
+    [[waiting, sent], soon, 409],
+    [[waiting, { ...draft, updatedAt: new Date(1) }], soon, 409],
+    [[waiting, { id: 'missing', updatedAt: new Date() }], soon, 404],
+    [[waiting, foreign], soon, 404],
+    [[waiting, waiting], soon, 400],
+    [[], soon, 400],
+    [[waiting], Date.now() - day, 400],
+  ]) {
+    const start = await dump();
+    await move(rows, date, status);
+    assert.deepEqual(await dump(), start);
+    assert.ok(running.has(waiting.id));
+  }
+  assert.deepEqual(await move([waiting, draft], soon), { moved: 2 });
+  const movedRows = await db.post.findMany({ where: { id: { in: [waiting.id, draft.id] } } });
+  assert.deepEqual(movedRows.map((r) => r.publishDate.getTime()), [soon, soon]);
+  assert.deepEqual(movedRows.map((r) => r.state).sort(), ['DRAFT', 'QUEUE']);
+  assert.ok(!running.has(waiting.id), 'the old wait is stopped');
+  await db.post.deleteMany({ where: { id: { in: [waiting.id, draft.id, due.id, sent.id, foreign.id] } } });
   // The Hub path: withdraw, remove and stopRepeat with the same exact revision.
   const update = (row, action, key) => call('brandPublicationUpdate', { brandId, postId: row.id, updatedAt: row.updatedAt.toISOString(), action, confirm: true }, key);
   for (const action of ['withdraw', 'remove']) await denied(() => update(history, action), /409/);
@@ -834,7 +865,8 @@ async function test() {
     const { window } = await JSDOM.fromURL(origin + '/hub/#trash', {
       runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true, virtualConsole,
       beforeParse(view) {
-        view.fetch = (route, options = {}) => fetch(new URL(route, origin), { ...options, headers: { ...options.headers, origin: process.env.FRONTEND_URL } });
+        // The channel list belongs to the upstream API, which is not mounted here.
+        view.fetch = async (route, options = {}) => route === '/api/integrations/list' ? Response.json({ integrations: [{ id: lonely.id, name: lonely.name, originalName: lonely.name, time: JSON.parse(lonely.postingTimes), additionalSettings: lonely.additionalSettings }] }) : fetch(new URL(route, origin), { ...options, headers: { ...options.headers, origin: process.env.FRONTEND_URL } });
         Object.assign(view.HTMLDialogElement.prototype, {
           showModal() { this.open = true; }, close() { this.open = false; this.dispatchEvent(new view.Event('close')); },
         });
@@ -893,7 +925,9 @@ async function test() {
     go('#' + brandId + '/media');
     go('#' + brandId);
     (await until(() => $('#retire-' + lonely.id), 'channel action')).click();
-    await dialog('Lonely channel');
+    await dialog('Gestisci Lonely channel');
+    $('#retire-channel').click();
+    await dialog('Archivia o disconnetti Lonely channel');
     $('#dialog [value=disconnect]').click();
     submit();
     await until(() => button('Conferma', $('#dialog')), 'channel preview');

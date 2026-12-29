@@ -185,6 +185,7 @@ async function test() {
     '/api/plan': ['brandEpisodePlan', 'brandPlannedEpisodes'],
     '/api/editions': ['brandEditionSave'],
     '/api/review': ['brandEditorialReview'],
+    '/api/posts/move': ['brandPublicationUpdate'],
     '/api/delete': ['brandEditorialDelete', 'brandAssetDelete'],
     '/api/mediaSelection': ['brandMediaList'],
     '/api/publications/:post/analytics': ['brandAnalytics'],

@@ -638,6 +638,43 @@ summary {
 .week button[aria-pressed='true'] i {
   box-shadow: 0 0 0 1px #fff;
 }
+.channel-slots {
+  border: 0;
+  margin: 0 0 20px;
+  padding: 0;
+}
+.channel-slots legend {
+  font-size: 14px;
+  font-weight: 600;
+}
+.channel-slots .text-link {
+  min-height: 44px;
+}
+.channel-slots #slots > div {
+  margin-top: 8px;
+}
+.calendar-filters {
+  margin-top: 16px;
+}
+@media (max-width: 700px) {
+  .calendar-filters select {
+    flex: 1 1 0;
+  }
+}
+#move-form > .inline {
+  margin-bottom: 20px;
+}
+.post-variant .text-link + .text-link {
+  margin-left: 18px;
+}
+.post-actions {
+  gap: 4px 18px;
+}
+:is(.calendar-filters, .post-actions) .text-link {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
 .calendar-tools :is(button.plain, button.text-link) {
   min-width: 44px;
   min-height: 44px;
