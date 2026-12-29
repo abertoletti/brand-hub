@@ -80,7 +80,8 @@ export const CheckPaymentInner: FC<{
 };
 
 export const ChannelsAfterPayment: FC<{
-  integrations: { disabled: boolean }[];
+  // undefined while they are loading
+  integrations?: { disabled: boolean }[];
 }> = ({ integrations }) => {
   const check = useSearchParams().get('check');
   const fetch = useFetch();
@@ -89,13 +90,25 @@ export const ChannelsAfterPayment: FC<{
   const shown = useRef(false);
 
   useEffect(() => {
-    if (!check || shown.current || !integrations?.length) {
+    if (!check || shown.current || !integrations) {
       return;
     }
     shown.current = true;
     (async () => {
       const { status } = await (await fetch('/billing/check/' + check)).json();
       if (status !== 2) {
+        return;
+      }
+      if (!integrations.length) {
+        modal.open({
+          title: t('payment_confirmed', 'Your plan is active'),
+          onlyApprove: true,
+          approveLabel: t('ok', 'OK'),
+          description: t(
+            'payment_confirmed_description',
+            'You can now connect the channels you want to post to.'
+          ),
+        });
         return;
       }
       if (integrations.some((p) => p.disabled)) {
