@@ -2191,7 +2191,7 @@ test('the calendar offers a channel only for one selected brand without channels
   modal.showModal = () => modal.setAttribute('open', '');
   $('#connect-channel').click();
   await settle();
-  assert($('#dialog a[href="/launches?connect=1"]'));
+  assert($('#dialog a[href="/connect"]'));
   $('#associate-existing').click();
   await settle();
   assert.match($('#dialog').textContent, /Associazioni di Nuovo/);
@@ -2412,7 +2412,7 @@ test('calendar groups the outings of an episode by day with their own time, form
   assert.match(variants[0].textContent, /08:00 · Storia/);
   assert.match(variants[1].textContent, /12:00 · Short/);
   assert.deepEqual(
-    [...card.querySelectorAll('a[href^="/compose"]')].map((a) =>
+    [...card.querySelectorAll('a[href*="post="]')].map((a) =>
       new URL(a.href).searchParams.get('post'),
     ),
     ['p1', 'p2'],
@@ -2584,7 +2584,7 @@ test('Accessi social lists every network and explains an expired login', async (
   };
   $('#reconnect-c').click();
   await settle();
-  assert.match($('#toast').textContent, /si rinnova dal suo menu/);
+  assert.match($('#toast').textContent, /collegalo di nuovo/);
   $('#reconnect-google-youtube-yt').click();
   await settle();
   assert.deepEqual(asked, [
@@ -2651,4 +2651,155 @@ test('the trash names the network of each channel', async (t) => {
     ],
   }));
   assert.match($('.trash-item small').textContent, /^Canale Instagram · 8 mar/);
+});
+
+test('The calendar moves, copies, filters and reads the results of its posts', async (t) => {
+  const at = new Date();
+  at.setHours(23, 58, 0, 0);
+  const post = (id, integrationId, status, more) => ({
+    id,
+    integrationId,
+    state: status,
+    publishDate: at.toISOString(),
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    content: id,
+    ...more,
+  });
+  const rows = [
+    post('p-queue', 'a', 'QUEUE', { batchId: 'x' }),
+    post('p-twin', 'b', 'QUEUE', { batchId: 'x' }),
+    post('p-out', 'b', 'PUBLISHED'),
+    post('p-late', 'c', 'QUEUE', { publishDate: new Date(Date.now() - 1000).toISOString() }),
+    post('p-error', 'c', 'ERROR'),
+  ];
+  const { w, $, all, calls } = await workspace(t, '#calendar', (name) =>
+    name === 'posts'
+      ? { results: rows, more: false }
+      : name === 'analytics'
+        ? [{ label: 'Views', data: [{ total: 7, date: '2026-01-01' }] }]
+        : { moved: 2 },
+  );
+  $('#dialog').showModal = () => $('#dialog').setAttribute('open', '');
+  $('#dialog').close = () => $('#dialog').removeAttribute('open');
+  assert.deepEqual(all('[data-move]').map((b) => b.dataset.move), ['p-queue']);
+  assert.deepEqual(all('[data-results]').map((b) => b.dataset.results), ['p-out']);
+  const copy = new URL(
+    all('.post-actions a').find((a) => a.textContent === 'Duplica' && /p-out/.test(a.href)).href,
+  );
+  assert.deepEqual(
+    ['copy', 'post', 'day', 'brand'].map((key) => copy.searchParams.get(key)),
+    ['p-out', null, null, 'one'],
+  );
+  $('[data-results]').click();
+  await settle();
+  assert.match($('.plan-results').textContent, /7/);
+  $('[data-results]').click();
+  assert.equal($('.plan-results').hidden, true);
+
+  $('[data-move]').click();
+  assert.match($('#dialog').textContent, /Resta programmato/);
+  assert.equal($('#moveTime').value, '23:58');
+  $('#moveDay').value = '2031-05-04';
+  $('#moveTime').value = '08:15';
+  $('#move-form').dispatchEvent(new w.Event('submit', { cancelable: true }));
+  await settle();
+  await settle();
+  const [, sent] = calls.find(([name]) => name === 'move');
+  assert.deepEqual(sent.items.map((i) => i.id), ['p-queue', 'p-twin']);
+  assert.equal(sent.date, new Date('2031-05-04T08:15').toISOString());
+
+  async function filter(id, value) {
+    $(id).value = value;
+    $(id).dispatchEvent(new w.Event('change'));
+    await settle();
+  }
+  assert.equal(all('.entry').length, 4);
+  await filter('#filter-status', 'ERROR');
+  assert.deepEqual(all('.entry h3').map((el) => el.textContent), ['p-error']);
+  await filter('#filter-channel', 'a');
+  assert.match($('#posts').textContent, /Nessuna uscita con questi filtri/);
+  await filter('#filter-status', '');
+  assert.deepEqual(all('.entry h3').map((el) => el.textContent), ['p-queue']);
+  // The other channel of the same post stays with it, so a move cannot split them.
+  $('[data-move]').click();
+  assert.equal(all('#move-form .inline > *').length, 2);
+  $('#dialog').close();
+  $('#clear-filters').click();
+  await settle();
+  assert.equal(all('.entry').length, 4);
+  assert.equal($('#clear-filters'), null);
+});
+
+test('Channel settings save only what changed and keep the hours of the local clock', async (t) => {
+  const offset = new Date().getTimezoneOffset();
+  const saved = [];
+  const { w, $, all } = await workspace(t, '#one/overview', () => ({}));
+  $('#dialog').showModal = () => $('#dialog').setAttribute('open', '');
+  $('#dialog').close = () => $('#dialog').removeAttribute('open');
+  w.HTMLElement.prototype.scrollIntoView = () => {};
+  const usual = w.fetch;
+  let refused = false;
+  w.fetch = async (path, opts) => {
+    if (path === '/api/integrations/list')
+      return {
+        ok: true,
+        json: async () => ({
+          integrations: [
+            {
+              id: 'a',
+              name: 'Mio',
+              originalName: 'A',
+              time: [{ time: 9 * 60 + 20 + offset }, { time: 23 * 60 + offset }],
+              additionalSettings: JSON.stringify([
+                { title: 'Verified', description: 'x', type: 'checkbox', value: false },
+                { title: 'Other', description: 'x', type: 'text', value: 'kept' },
+              ]),
+            },
+          ],
+        }),
+      };
+    if (path.startsWith('/api/integrations/')) {
+      saved.push([opts.method, path.split('/').pop(), JSON.parse(opts.body)]);
+      return { ok: !refused };
+    }
+    return usual(path, opts);
+  };
+  async function submit(change) {
+    $('#retire-a').click();
+    await settle();
+    await settle();
+    change();
+    $('#channel-form').dispatchEvent(new w.Event('submit', { cancelable: true }));
+    await settle();
+    await settle();
+  }
+  await submit(() => {
+    assert.deepEqual(all('[name=slot]').map((el) => el.value), ['09:20', '23:00']);
+    assert.match($('#dialog').textContent, /Account Premium/);
+  });
+  assert.deepEqual(saved, []);
+  await submit(() => {
+    $('#channelName').value = 'A';
+    $('[name=option-0]').checked = true;
+    all('[data-remove-slot]')[1].click();
+    $('#add-slot').click();
+    all('[name=slot]')[1].value = '07:05';
+  });
+  assert.deepEqual(saved.map(([method, path]) => method + ' ' + path), [
+    'PUT custom-name',
+    'POST settings',
+    'POST time',
+  ]);
+  assert.deepEqual(saved[0][2], { name: '' });
+  assert.deepEqual(
+    JSON.parse(saved[1][2].additionalSettings).map((o) => o.value),
+    [true, 'kept'],
+  );
+  assert.deepEqual(
+    saved[2][2].time.map(({ time }) => time),
+    [7 * 60 + 5, 9 * 60 + 20].map((n) => (((n + offset) % 1440) + 1440) % 1440),
+  );
+  refused = true;
+  await submit(() => ($('#channelName').value = 'Nuovo'));
+  assert.match($('#dialog [role=alert]').textContent, /non salvate/);
 });

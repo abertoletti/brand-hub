@@ -12,7 +12,7 @@ import clsx from 'clsx';
 import useCookie from 'react-use-cookie';
 import useSWR from 'swr';
 import { orderBy } from 'lodash';
-import { SVGLine } from '@gitroom/frontend/components/launches/launches.component';
+import { SVGLine } from '@gitroom/frontend/components/ui/svg.line';
 import ImageWithFallback from '@gitroom/react/helpers/image.with.fallback';
 import {
   isBrandMark,

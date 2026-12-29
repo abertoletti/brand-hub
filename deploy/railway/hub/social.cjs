@@ -32,8 +32,15 @@ function socialReader(app, base) {
         id,
         String(days),
       ),
-    post: (org, id, days = 30) =>
-      service('posts/posts', 'PostsService').checkPostAnalytics(org, id, days),
+    post: async (org, id, days = 30) => {
+      const posts = service('posts/posts', 'PostsService');
+      const data = await posts.checkPostAnalytics(org, id, days);
+      if (!data?.missing) return data;
+      // A video sent to the TikTok inbox has its real id only after the person
+      // publishes it. Resolving the link stores it, then the results exist.
+      await posts.getReleaseURL(org, id);
+      return posts.checkPostAnalytics(org, id, days);
+    },
   };
 }
 function attachment(post) {

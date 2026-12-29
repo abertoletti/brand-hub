@@ -75,10 +75,104 @@ async function lifecycleAction({ name, request, title, note, action, danger, don
     });
 }
 
+// The options come from the provider. The words for the known ones are here.
+const channelOptions = {
+  Verified: [
+    'Account Premium',
+    'Permette i post lunghi. Quando ricolleghi l’account torna il valore letto dal social.',
+  ],
+};
+// Times are stored as minutes from midnight UTC.
+const clockMinutes = (minutes) => ((minutes % 1440) + 1440) % 1440;
+function slotRow(time = '') {
+  return `<div class="inline" data-slot><input type="time" name="slot" value="${esc(time)}" aria-label="Orario" required><button type="button" class="text-link" data-remove-slot>Togli</button></div>`;
+}
+async function saveChannel(id, path, method, body) {
+  const response = await fetch(
+    `/api/integrations/${encodeURIComponent(id)}/${path}`,
+    {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    },
+  );
+  if (!response.ok) throw Error('Modifiche non salvate. Riprova.');
+}
+async function manageChannel(channel) {
+  const response = await fetch('/api/integrations/list');
+  const { integrations } = await response.json().catch(() => ({}));
+  const current = integrations?.find((c) => c.id === channel.id);
+  if (!response.ok || !current)
+    throw Error('Impostazioni del canale non disponibili. Riprova.');
+  const offset = new Date().getTimezoneOffset();
+  const options = JSON.parse(current.additionalSettings);
+  const slots = [
+    ...new Set(current.time.map(({ time }) => clockMinutes(time - offset))),
+  ]
+    .sort((a, b) => a - b)
+    .map((n) =>
+      [Math.floor(n / 60), n % 60]
+        .map((part) => String(part).padStart(2, '0'))
+        .join(':'),
+    );
+  dialog(
+    'Gestisci ' + esc(current.name),
+    `<form id="channel-form">
+    ${field('channelName', 'Nome in Brand Hub', current.name, 'text', 'Lascia vuoto per usare quello del social: ' + esc(current.originalName) + '.')}
+    ${options
+      .map((o, i) => {
+        if (o.type !== 'checkbox') return '';
+        const [title, detail] = channelOptions[o.title] || [o.title, o.description];
+        return `<label class="check"><input type="checkbox" name="option-${i}" ${o.value ? 'checked' : ''}><span>${esc(title)}<br><small class="muted">${esc(detail)}</small></span></label>`;
+      })
+      .join('')}
+    <fieldset class="channel-slots"><legend>Orari abituali</legend><div id="slots">${slots.map(slotRow).join('')}</div>
+    <button type="button" class="text-link" id="add-slot">Aggiungi orario</button>
+    <p class="small">Il primo orario libero viene proposto quando duplichi un post o quando un’automazione sceglie la data.</p></fieldset>
+    <div class="actions"><button type="submit" class="btn">Salva</button><button type="button" class="btn secondary" id="retire-channel">Archivia o disconnetti…</button></div></form>`,
+  );
+  $('#slots').onclick = (event) =>
+    event.target.closest('[data-remove-slot]')?.closest('[data-slot]').remove();
+  bind('add-slot', () => {
+    $('#slots').insertAdjacentHTML('beforeend', slotRow());
+    $('#slots').lastElementChild.querySelector('input').focus();
+  });
+  bind('retire-channel', () => {
+    if (!canCloseDialog()) return;
+    $('#dialog').close();
+    retireChannel(channel);
+  });
+  submitForm('#channel-form', async (data) => {
+    const name = data.get('channelName').trim();
+    if (name !== current.name)
+      await saveChannel(channel.id, 'custom-name', 'PUT', {
+        name: name === current.originalName ? '' : name,
+      });
+    const changed = options.map((o, i) =>
+      o.type === 'checkbox' ? { ...o, value: data.has('option-' + i) } : o,
+    );
+    if (changed.some((o, i) => !!o.value !== !!options[i].value))
+      await saveChannel(channel.id, 'settings', 'POST', {
+        additionalSettings: JSON.stringify(changed),
+      });
+    const times = [...new Set(data.getAll('slot'))].sort();
+    if (times.join() !== slots.join())
+      await saveChannel(channel.id, 'time', 'POST', {
+        time: times.map((value) => {
+          const [hour, minute] = value.split(':').map(Number);
+          return { time: clockMinutes(hour * 60 + minute + offset) };
+        }),
+      });
+    $('#dialog').close();
+    await load();
+    toast('Canale aggiornato.');
+  });
+}
+
 function retireChannel(channel) {
   const label = esc(channel.customName || channel.name);
   dialog(
-    'Gestisci ' + label,
+    'Archivia o disconnetti ' + label,
     `<form id="retire-form">
     ${channel.disabled ? '' : '<label class="check"><input type="radio" name="mode" value="archive" checked><span>Archivia<br><small class="muted">Non pubblica più. Post e analytics restano leggibili.</small></span></label>'}
     <label class="check"><input type="radio" name="mode" value="disconnect" ${channel.disabled ? 'checked' : ''}><span>Disconnetti<br><small class="muted">Cancella anche l’accesso salvato. I post restano. Ricollegando lo stesso account il canale riprende.</small></span></label>

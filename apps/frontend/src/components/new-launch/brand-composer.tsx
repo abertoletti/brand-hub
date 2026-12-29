@@ -118,6 +118,9 @@ function Session({ query }: { query: string }) {
   const url = new URLSearchParams();
   for (const key of ['brand', 'draft', 'post'])
     if (params.has(key)) url.set(key, params.get(key)!);
+  // a copy starts from a post of the same brand and is saved as a new one
+  const copying = params.has('copy');
+  if (copying) url.set('post', params.get('copy')!);
   const sourceQuery = url.toString();
   const fetch = useFetch();
   const i18n = useTranslationSettings();
@@ -192,6 +195,16 @@ function Session({ query }: { query: string }) {
             available.some((c) => c.id === s.integration)
           ),
         };
+      }
+      if (copying && existing) {
+        const slot = await fetch(
+          '/posts/find-slot/' + encodeURIComponent(existing.integration)
+        );
+        const date = slot.ok
+          ? fromUtc((await slot.json()).date)
+          : initialDate(null, null);
+        const copy = [existing, ...existing.siblings];
+        return { source, available, copy, date: date.locale('it') };
       }
       const date = initialDate(
         params.get('day'),
@@ -269,9 +282,9 @@ function Session({ query }: { query: string }) {
         )}
       </main>
     );
-  const { source, existing, available, date } = data;
+  const { source, existing, copy, available, date } = data;
   const composer: ComposerSession = {
-    source,
+    source: copy ? { ...source, post: undefined } : source,
     destination,
     close,
     changed,
@@ -322,6 +335,7 @@ function Session({ query }: { query: string }) {
       customClose={close}
       reopenModal={() => window.location.reload()}
       mutate={() => {}}
+      copy={copy}
       onlyValues={
         source.draft
           ? [{ content: source.draft.content, image: source.draft.media }]

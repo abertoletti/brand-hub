@@ -167,6 +167,15 @@ export async function proxy(request: NextRequest) {
     }
     // Keep callbacks, previews and deep links in the full editor.
     if (process.env.BRAND_HUB_MODULE) {
+      // The old calendar is gone. Its saved links still lead somewhere useful.
+      if (nextUrl.pathname === '/launches') {
+        return NextResponse.redirect(
+          new URL(
+            nextUrl.searchParams.has('connect') ? '/connect' : '/hub/#calendar',
+            nextUrl.href
+          )
+        );
+      }
       // Old "Grafici completi" bookmarks carried an explicit brand filter.
       if (
         nextUrl.pathname === '/analytics' &&
@@ -179,7 +188,6 @@ export async function proxy(request: NextRequest) {
       }
       const pages: Record<string, string> = {
         '/': 'calendar',
-        '/launches': 'calendar',
         '/analytics': 'analytics',
         '/media': 'media',
         '/settings': 'settings',
@@ -191,10 +199,7 @@ export async function proxy(request: NextRequest) {
     }
     if (nextUrl.pathname === '/') {
       return NextResponse.redirect(
-        new URL(
-          !!process.env.IS_GENERAL ? '/launches' : `/analytics`,
-          nextUrl.href
-        )
+        new URL('/analytics', nextUrl.href)
       );
     }
 

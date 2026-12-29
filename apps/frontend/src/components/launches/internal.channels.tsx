@@ -1,7 +1,6 @@
 import { FC, useEffect, useState } from 'react';
 import {
   Integrations,
-  useCalendar,
 } from '@gitroom/frontend/components/launches/calendar.context';
 import { PickPlatforms } from '@gitroom/frontend/components/launches/helpers/pick.platform.component';
 import { useIntegration } from '@gitroom/frontend/components/launches/helpers/use.integration';

@@ -106,7 +106,7 @@ export const Plugs = () => {
               'You have to add: X, LinkedIn Page, Threads or Bluesky'
             )}
           </div>
-          <Button onClick={() => router.push('/launches')}>
+          <Button onClick={() => router.push('/connect')}>
             {t(
               'go_to_the_calendar_to_add_channels',
               'Go to the calendar to add channels'

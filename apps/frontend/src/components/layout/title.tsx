@@ -6,14 +6,14 @@ import { useBrandScope } from '@gitroom/frontend/components/launches/helpers/use
 import { useMenuItem } from '@gitroom/frontend/components/layout/top.menu';
 export const Title = () => {
   const path = usePathname();
-  const { scope, brands } = useBrandScope();
+  const { brands } = useBrandScope();
   const { all: menuItems } = useMenuItem();
   const currentTitle = useMemo(() => {
     return menuItems.find((item) => path.indexOf(item.path) > -1)?.name;
   }, [path]);
 
   const heading =
-    scope !== null && path === '/launches' ? 'Editor' : currentTitle;
+    path === '/connect' ? 'Collega un account social' : currentTitle;
   const label =
     brands &&
     (brands.length > 2
