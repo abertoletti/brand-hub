@@ -1,0 +1,12 @@
+# HTTPS certificates are requested and renewed automatically. Caddy replaces the
+# forwarded address sent by a client with the real one.
+{$BRAND_HUB_DOMAIN} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		?X-Content-Type-Options nosniff
+		?Referrer-Policy strict-origin-when-cross-origin
+		?X-Frame-Options SAMEORIGIN
+		-Server
+	}
+	reverse_proxy app:5000
+}

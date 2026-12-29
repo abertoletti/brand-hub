@@ -10,6 +10,8 @@ interface VariableContextInterface {
   oauthLogoUrl: string;
   oauthDisplayName: string;
   mcpUrl?: string;
+  termsUrl?: string;
+  privacyUrl?: string;
   cloudflareUrl: string;
   mainUrl: string;
   frontEndUrl: string;
@@ -47,6 +49,8 @@ const VariableContext = createContext({
   googleAdsTrialTracking: '',
   oauthDisplayName: '',
   mcpUrl: '',
+  termsUrl: '',
+  privacyUrl: '',
   cloudflareUrl: '',
   mainUrl: '',
   frontEndUrl: '',

@@ -5,9 +5,11 @@ import {
   HttpException,
   Param,
   Post,
+  Req,
   UseFilters,
   UseGuards,
 } from '@nestjs/common';
+import { Request } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { ConnectIntegrationDto } from '@gitroom/nestjs-libraries/dtos/integrations/connect.integration.dto';
@@ -15,6 +17,7 @@ import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integ
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
 import { ApiTags } from '@nestjs/swagger';
+import { User } from '@prisma/client';
 import { NotEnoughScopesFilter } from '@gitroom/nestjs-libraries/integrations/integration.missing.scopes';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { AuthTokenDetails } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
@@ -45,12 +48,30 @@ export class NoAuthIntegrationsController {
     return this._integrationManager.getAllIntegrations();
   }
 
+  // On an instance open to everyone, a link started from someone's dashboard
+  // must not store the channel of another person who was sent that link.
+  // Connect links have their own page that explains it, and no user here.
+  private async startedByAnotherUser(state: string, req: Request) {
+    const user = await ioRedis.get(`user:${state}`);
+    if (!user || process.env.PUBLIC_INSTANCE !== 'true') {
+      return false;
+    }
+
+    try {
+      const auth = req.headers.auth || req.cookies.auth;
+      return (AuthService.verifyJWT(auth as string) as User | null)?.id !== user;
+    } catch (err) {
+      return true;
+    }
+  }
+
   @Post('/social-connect/:integration')
   @CheckPolicies([AuthorizationActions.Create, Sections.CHANNEL])
   @UseFilters(new NotEnoughScopesFilter())
   async connectSocialMedia(
     @Param('integration') integration: string,
-    @Body() body: ConnectIntegrationDto
+    @Body() body: ConnectIntegrationDto,
+    @Req() req: Request
   ) {
     if (
       !this._integrationManager
@@ -77,6 +98,13 @@ export class NoAuthIntegrationsController {
     const organization = await ioRedis.get(`organization:${body.state}`);
     if (!organization) {
       throw new Error('Organization not found');
+    }
+
+    if (await this.startedByAnotherUser(body.state, req)) {
+      throw new HttpException(
+        'Please sign in with the account that started this connection, then connect the channel again',
+        400
+      );
     }
 
     const org = await this._organizationService.getOrgById(organization);

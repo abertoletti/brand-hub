@@ -52,6 +52,10 @@ export class PermissionsService {
       !process.env.STRIPE_PUBLISHABLE_KEY
     ) {
       for (const [action, section] of requestedPermission) {
+        // a role, not a feature of a plan
+        if (section === Sections.ADMIN && permission === 'USER') {
+          continue;
+        }
         can(action, section);
       }
       return build({

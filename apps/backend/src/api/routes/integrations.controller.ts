@@ -8,7 +8,10 @@ import {
   Post,
   Put,
   Query,
+  Req,
 } from '@nestjs/common';
+import { Request } from 'express';
+import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
@@ -228,7 +231,8 @@ export class IntegrationsController {
     @Query('externalUrl') externalUrl: string,
     @Query('redirectUrl') redirectUrl: string,
     @Query('onboarding') onboarding: string,
-    @GetOrgFromRequest() org: Organization
+    @GetOrgFromRequest() org: Organization,
+    @Req() req: Request
   ) {
     if (
       !this._integrationManager
@@ -277,6 +281,11 @@ export class IntegrationsController {
       }
 
       await ioRedis.set(`organization:${state}`, org.id, 'EX', 3600);
+      // the signed-in account, also while an admin impersonates someone
+      const signedIn = AuthService.verifyJWT(
+        (req.headers.auth || req.cookies.auth) as string
+      ) as User;
+      await ioRedis.set(`user:${state}`, signedIn.id, 'EX', 3600);
       await ioRedis.set(`login:${state}`, codeVerifier, 'EX', 3600);
       await ioRedis.set(
         `external:${state}`,
@@ -331,7 +340,13 @@ export class IntegrationsController {
       body?.data?.query
     );
 
-    if (Array.isArray(newList) && newList.length) {
+    // Every workspace reads the saved names, so an instance chosen by the user
+    // never adds to them
+    if (
+      Array.isArray(newList) &&
+      newList.length &&
+      !getIntegration.customInstanceDetails
+    ) {
       await this._integrationService.insertMentions(
         getIntegration.providerIdentifier,
         newList

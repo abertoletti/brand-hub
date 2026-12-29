@@ -28,6 +28,7 @@ import { isSafePublicHttpsUrl } from '@gitroom/nestjs-libraries/dtos/webhooks/we
 import {
   getSsrfSafeAxios,
   getSsrfSafeDispatcher,
+  ssrfSafeFetch,
 } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import sharp from 'sharp';
 import { Plug } from '@gitroom/helpers/decorators/plug.decorator';
@@ -316,10 +317,10 @@ export class BlueskyProvider extends SocialAbstract implements SocialProvider {
   }) {
     const body = JSON.parse(Buffer.from(params.code, 'base64').toString());
 
-    // Bluesky talks to a user-supplied service URL via BskyAgent (not our
-    // `this.fetch`), so the undici SSRF dispatcher can't intercept it. Validate
-    // the URL here — the connection chokepoint — so an internal/private address
-    // can never be saved as an integration. Opt-out matches the dispatcher env.
+    // Bluesky talks to a user-supplied service URL via BskyAgent. Every agent
+    // gets the guarded fetch, and the URL is validated here as well so an
+    // internal/private address can never be saved as an integration. Opt-out
+    // matches the dispatcher env.
     if (
       process.env.DISABLE_SSRF_PROTECTION !== 'true' &&
       !(await isSafePublicHttpsUrl(body.service))
@@ -330,6 +331,7 @@ export class BlueskyProvider extends SocialAbstract implements SocialProvider {
     try {
       const agent = new BskyAgent({
         service: body.service,
+        fetch: ssrfSafeFetch,
       });
 
       const {
@@ -377,6 +379,7 @@ export class BlueskyProvider extends SocialAbstract implements SocialProvider {
     );
     const agent = new BskyAgent({
       service: body.service,
+      fetch: ssrfSafeFetch,
     });
 
     try {
@@ -872,6 +875,7 @@ export class BlueskyProvider extends SocialAbstract implements SocialProvider {
     );
     const agent = new BskyAgent({
       service: body.service,
+      fetch: ssrfSafeFetch,
     });
 
     await agent.login({
@@ -933,6 +937,7 @@ export class BlueskyProvider extends SocialAbstract implements SocialProvider {
     );
     const agent = new BskyAgent({
       service: body.service,
+      fetch: ssrfSafeFetch,
     });
 
     await agent.login({
@@ -989,6 +994,7 @@ export class BlueskyProvider extends SocialAbstract implements SocialProvider {
 
     const agent = new BskyAgent({
       service: body.service,
+      fetch: ssrfSafeFetch,
     });
 
     await agent.login({

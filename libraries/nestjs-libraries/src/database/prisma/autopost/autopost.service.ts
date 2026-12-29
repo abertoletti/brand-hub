@@ -19,6 +19,7 @@ import { TypedSearchAttributes } from '@temporalio/common';
 import {
   organizationId,
 } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
+import { ssrfSafeFetch } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 const parser = new Parser();
 
 interface WorkflowChannelsState {
@@ -137,9 +138,31 @@ export class AutopostService {
     return data;
   }
 
+  // parser.parseURL opens its own connections and follows redirects anywhere
+  private async loadFeed(url: string) {
+    const response = await ssrfSafeFetch(url, {
+      headers: { 'User-Agent': 'rss-parser', Accept: 'application/rss+xml' },
+      signal: AbortSignal.timeout(60000),
+    });
+    if (!response.ok) {
+      throw new Error(`Status code ${response.status}`);
+    }
+
+    const body = await response.arrayBuffer();
+    const charset = /charset=["']?([^;,"'\s]+)/i.exec(
+      response.headers.get('content-type') || ''
+    )?.[1];
+    try {
+      return new TextDecoder(charset || 'utf-8').decode(body);
+    } catch (err) {
+      // a name nobody knows, read like rss-parser does
+      return new TextDecoder('utf-8').decode(body);
+    }
+  }
+
   async loadXML(url: string) {
     try {
-      const { items } = await parser.parseURL(url);
+      const { items } = await parser.parseString(await this.loadFeed(url));
       const findLast = items.reduce(
         (all: any, current: any) => {
           if (dayjs(current.pubDate).isAfter(all.pubDate)) {
@@ -189,7 +212,7 @@ export class AutopostService {
 
   async loadUrl(url: string) {
     try {
-      const loadDom = new JSDOM(await (await fetch(url)).text());
+      const loadDom = new JSDOM(await (await ssrfSafeFetch(url)).text());
       loadDom.window.document
         .querySelectorAll('script')
         .forEach((s) => s.remove());

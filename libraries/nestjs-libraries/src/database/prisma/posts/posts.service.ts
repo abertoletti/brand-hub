@@ -640,7 +640,11 @@ export class PostsService {
 
     const base = resolve(String(process.env.UPLOAD_DIRECTORY));
     const filePath = resolve(process.env.UPLOAD_DIRECTORY + path);
-    return filePath.startsWith(base + sep);
+    // files in a hidden folder are private, never publishing media
+    return (
+      filePath.startsWith(base + sep) &&
+      !filePath.slice(base.length).includes(sep + '.')
+    );
   }
 
   async getPostGroupDebugExport(orgId: string, group: string) {

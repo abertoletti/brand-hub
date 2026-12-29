@@ -7,6 +7,7 @@ Brand Hub is a self-hosted workspace for brand identities, private material libr
 - [Skill for agents](skills/brand-hub/SKILL.md)
 - [Brand Hub implementation and data model](deploy/railway/hub/README.md)
 - [Mac mini release checks](deploy/mac-mini/README.md)
+- [Public server](deploy/public/README.md)
 
 Open `/hub/` for the brand workspace and `/hub/#agents` for MCP setup, agent credentials and downloads. The production image includes the CLI and skill. No separate hosted relay or CLI registry is required.
 

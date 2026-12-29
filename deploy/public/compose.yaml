@@ -1,0 +1,127 @@
+name: brand-hub
+
+# The public installation, separate from the private one on the Mac mini.
+# Settings and secrets are in .env, created by setup.sh on the server.
+x-service: &service
+  restart: unless-stopped
+  # setup.sh limits the journal to 30 days, as the privacy notice promises.
+  logging:
+    driver: journald
+
+services:
+  proxy:
+    <<: *service
+    image: caddy:2.10-alpine
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      BRAND_HUB_DOMAIN: ${BRAND_HUB_DOMAIN:?set BRAND_HUB_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    depends_on:
+      - app
+
+  app:
+    <<: *service
+    image: ${BRAND_HUB_APP_IMAGE:?set BRAND_HUB_APP_IMAGE}
+    command:
+      - sh
+      - -c
+      - |
+        unset PORT
+        ln -sf /dev/null /var/log/nginx/access.log
+        ln -sf /dev/stderr /var/log/nginx/error.log
+        pnpm exec prisma db push --skip-generate --schema libraries/nestjs-libraries/src/database/prisma/schema.prisma &&
+        nginx &&
+        exec pm2-runtime start /opt/postiz-railway/ecosystem.config.cjs
+    env_file: .env
+    environment:
+      MAIN_URL: https://${BRAND_HUB_DOMAIN}
+      FRONTEND_URL: https://${BRAND_HUB_DOMAIN}
+      NEXT_PUBLIC_BACKEND_URL: https://${BRAND_HUB_DOMAIN}/api
+      BACKEND_INTERNAL_URL: http://localhost:3000
+      DATABASE_URL: postgresql://postiz:${POSTGRES_PASSWORD}@postgres:5432/postiz
+      REDIS_URL: redis://redis:6379
+      TEMPORAL_ADDRESS: temporal:7233
+      IS_GENERAL: 'true'
+      # Workspaces do not know each other: stricter checks when connecting a
+      # channel, and no access to files without an owner.
+      PUBLIC_INSTANCE: 'true'
+      ENCRYPTION_PROVIDER: local
+      UPLOAD_DIRECTORY: /uploads
+      NEXT_PUBLIC_UPLOAD_DIRECTORY: /uploads
+      META_INCLUDE_BUSINESS_PORTFOLIOS: 'false'
+    volumes:
+      - uploads:/uploads
+      - ./nginx.conf:/etc/nginx/brand-hub/public.conf:ro
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://localhost:5000/api/').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 10s
+      start_period: 120s
+      retries: 4
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      temporal:
+        condition: service_healthy
+
+  postgres:
+    <<: *service
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: postiz
+      POSTGRES_USER: postiz
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'postiz', '-d', 'postiz']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    <<: *service
+    image: redis:7.2-alpine
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  temporal:
+    <<: *service
+    image: temporalio/auto-setup:1.28.1
+    environment:
+      DB: postgres12
+      DB_PORT: '5432'
+      POSTGRES_SEEDS: postgres
+      POSTGRES_USER: postiz
+      POSTGRES_PWD: ${POSTGRES_PASSWORD}
+      # Postiz needs two Text attributes. The sample attributes would fill the SQL quota.
+      SKIP_ADD_CUSTOM_SEARCH_ATTRIBUTES: 'true'
+      # Its unauthenticated web API is never used here.
+      FRONTEND_HTTP_PORT: '0'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'temporal', 'operator', 'cluster', 'health', '--address', 'temporal:7233']
+      interval: 5s
+      timeout: 5s
+      start_period: 30s
+      retries: 18
+
+volumes:
+  certificates:
+  postgres:
+  redis:
+  uploads:

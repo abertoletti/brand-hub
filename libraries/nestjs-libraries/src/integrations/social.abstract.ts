@@ -367,7 +367,11 @@ export abstract class SocialAbstract {
       ? resolve(process.env.UPLOAD_DIRECTORY)
       : '';
     const filePath = resolve(path);
-    if (!base || !filePath.startsWith(base + sep)) {
+    if (
+      !base ||
+      !filePath.startsWith(base + sep) ||
+      filePath.slice(base.length).includes(sep + '.')
+    ) {
       throw new BadBody(
         identifier,
         JSON.stringify({ path }),

@@ -355,6 +355,15 @@ export class PublicIntegrationsController {
     @GetOrgFromRequest() org: Organization
   ) {
     Sentry.metrics.count('public_api-request', 1);
+    // The person who opens this URL is never told which workspace gets the
+    // channel, so an instance open to everyone only offers connect links
+    if (process.env.PUBLIC_INSTANCE === 'true') {
+      throw new HttpException(
+        { msg: 'Use POST /integrations/connect to create a connect link' },
+        400
+      );
+    }
+
     if (
       !this._integrationManager
         .getAllowedSocialsIntegrations()
