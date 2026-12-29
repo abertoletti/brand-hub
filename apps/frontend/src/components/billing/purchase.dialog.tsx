@@ -18,6 +18,7 @@ const PurchaseDialog: FC<{
 }> = ({ description, confirm, resolve }) => {
   const [startNow, setStartNow] = useState(false);
   const { termsUrl } = useVariables();
+  const { closeCurrent } = useModals();
   const t = useT();
 
   return (
@@ -41,9 +42,10 @@ const PurchaseDialog: FC<{
       <Button
         disabled={!startNow}
         className={!startNow ? 'opacity-50' : ''}
-        onClick={() =>
-          resolve({ startNow: 'yes', language: i18next.resolvedLanguage })
-        }
+        onClick={() => {
+          resolve({ startNow: 'yes', language: i18next.resolvedLanguage });
+          closeCurrent();
+        }}
       >
         {confirm}
       </Button>
@@ -70,10 +72,7 @@ export const usePurchaseDialog = () => {
             <PurchaseDialog
               description={description}
               confirm={confirm}
-              resolve={(consent) => {
-                res(consent);
-                modals.closeCurrent();
-              }}
+              resolve={res}
             />
           ),
         });

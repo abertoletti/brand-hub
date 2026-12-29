@@ -576,6 +576,7 @@ export const MainBillingComponent: FC<{
           period: yearly
             ? t('billing_per_year', '/ year')
             : t('billing_per_month', '/ month'),
+          interpolation: { escapeValue: false },
         }
       ),
     [t]

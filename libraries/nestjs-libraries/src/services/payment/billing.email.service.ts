@@ -60,6 +60,10 @@ const texts = {
       subject: 'Hai disdetto l’abbonamento',
       html: `<p>L’abbonamento finisce il ${date} e non ti addebitiamo più nulla. Fino a quel giorno tieni il tuo piano, poi passi al piano Gratis.</p><p>Se cambi idea puoi riattivarlo prima dalla <a href="${billingUrl()}">pagina dei pagamenti</a>.</p>`,
     }),
+    ended: () => ({
+      subject: 'Il tuo abbonamento è finito',
+      html: `<p>Hai disdetto l’abbonamento. L’ultimo pagamento non era riuscito, quindi finisce subito: sei passato al piano Gratis e non ti addebitiamo più nulla.</p>`,
+    }),
     withdrawn: (
       contract: string,
       name: string,
@@ -106,6 +110,10 @@ const texts = {
     cancelled: (date: string) => ({
       subject: 'You cancelled your subscription',
       html: `<p>Your subscription ends on ${date} and nothing more is charged. You keep your plan until that day, then you move to the Free plan.</p><p>If you change your mind you can reactivate it before then from the <a href="${billingUrl()}">billing page</a>.</p>`,
+    }),
+    ended: () => ({
+      subject: 'Your subscription has ended',
+      html: `<p>You cancelled your subscription. The last payment had failed, so it ends at once: you are on the Free plan and nothing more is charged.</p>`,
     }),
     withdrawn: (
       contract: string,
@@ -209,7 +217,10 @@ export class BillingEmailService {
 
   cancelled(organizationId: string, language: string | undefined, date: Date) {
     const t = this.texts(language);
-    return this.send(organizationId, t.cancelled(t.day(date)));
+    return this.send(
+      organizationId,
+      dayjs(date).isAfter(dayjs()) ? t.cancelled(t.day(date)) : t.ended()
+    );
   }
 
   // The receipt with the statement, its date and its time. The business gets a

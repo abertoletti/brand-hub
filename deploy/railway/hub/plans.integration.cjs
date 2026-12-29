@@ -273,7 +273,7 @@ async function test() {
   // the customer asks for it.
   const Stripe = dep('stripe');
   const makeRequest = Stripe.StripeResource.prototype._makeRequest;
-  const calls = [], notes = [], refunds = [];
+  const calls = [], notes = [], refunds = [], debits = [];
   let current = [], customer = {}, sessions = [], invoices = [], broken = 0, refundsDown = false;
   Stripe.StripeResource.prototype._makeRequest = async function (args, spec) {
     const path = spec.fullPath || spec.path || '';
@@ -295,7 +295,9 @@ async function test() {
     if (call.startsWith('GET /v1/payment_intents/')) return { latest_charge: { amount_captured: args[0] === 'pi_in_old' ? 900 : 1000, amount_refunded: 0 } };
     if (call === 'POST /v1/refunds') { if (refundsDown) throw new Error('No funds'); refunds.push([args[0].payment_intent, args[0].amount]); return {}; }
     if (call.startsWith('GET /v1/checkout/sessions/')) return sessions.find((s) => s.id === args[0]);
+    if (call.includes('/balance_transactions')) { debits.push(args[1].amount); return {}; }
     if (call.startsWith('GET /v1/customers/')) return { id: args[0], ...customer };
+    if (call === 'POST /v1/checkout/sessions') { calls.push(['checkout', args[0]]); return { url: 'https://checkout.example.org' }; }
     if (call.includes('/v1/checkout/sessions')) return { data: sessions };
     if (call.includes('billing_portal')) { calls.push(['portal', args[0]]); return { url: 'https://billing.example.org' }; }
     if (call.includes('/v1/prices')) return { data: [{ id: 'price_1', recurring: { interval: 'month' }, unit_amount: 900, currency: 'eur' }], id: 'price_1' };
@@ -321,11 +323,12 @@ async function test() {
   assert.deepEqual([calls.at(-1)[1].cancel_at_period_end, calls.at(-1)[1].trial_end, calls.at(-1)[1].proration_behavior], [true, 1900000000, 'none']);
   assert.equal(mails.length, 0);
   const consent = { startNow: 'yes', language: 'it' };
+  await assert.rejects(stripe.finishTrial(state, {}), refused(400));
   assert.deepEqual(await stripe.finishTrial(state, consent), { requiresAction: false, url: 'https://billing.example.org' });
   assert.match(calls.at(-1)[1].flow_data.after_completion.redirect.return_url, /\/billing\?finishTrial=card$/);
   assert.ok(calls.every(([, sent]) => sent.trial_end !== 'now'));
   customer = { invoice_settings: { default_payment_method: 'pm_1' } };
-  assert.deepEqual(await stripe.finishTrial(state, consent), { requiresAction: false });
+  assert.deepEqual(await stripe.finishTrial(state, { ...consent, billing: 'ULTIMATE' }), { requiresAction: false });
   assert.deepEqual(calls.at(-1), ['update', { metadata: consent, cancel_at_period_end: false, trial_end: 'now' }]);
   // The events come late, twice and in any order: Stripe's present counts.
   Object.assign(current[0], { status: 'active', cancel_at: null });
@@ -343,7 +346,7 @@ async function test() {
   // A paid plan replaces a trial, whichever came first. Of two paid ones the
   // oldest stays and the days of the other are not lost.
   const day = (days) => Math.round(Date.now() / 1000) + days * 86400;
-  const plan = (id, created, status, billing) => ({ id, created, status, cancel_at: null, items: { data: [{ id: 'si_' + id, current_period_start: day(-1), current_period_end: day(29), price: { unit_amount: 1000 } }] }, metadata: { service: 'gitroom', billing, period: 'MONTHLY', uniqueId: id } });
+  const plan = (id, created, status, billing) => ({ id, created, status, customer: 'cus_curious', cancel_at: null, items: { data: [{ id: 'si_' + id, current_period_start: day(-1), current_period_end: day(29), price: { unit_amount: 1000 } }] }, metadata: { service: 'gitroom', billing, period: 'MONTHLY', uniqueId: id } });
   const tier = async () => (await trying()).subscription?.subscriptionTier;
   current = [plan('sub_1', 1, 'trialing', 'STANDARD'), plan('sub_2', 2, 'active', 'PRO')];
   await event('created', 'active', 'sub_2');
@@ -408,7 +411,8 @@ async function test() {
 
   // Withdrawing within 14 days: the days used are kept only if the customer
   // asked to start at once. A renewal cannot be withdrawn from.
-  const bill = (id, paidDaysAgo, amount_paid, billing_reason) => ({ id, amount_paid, billing_reason, currency: 'eur', status_transitions: { paid_at: day(-paidDaysAgo) } });
+  const line = (amount, from = -1, to = 29, off = 0) => ({ amount, discount_amounts: off ? [{ amount: off }] : null, period: { start: day(from), end: day(to) } });
+  const bill = (id, paidDaysAgo, amount_paid, billing_reason, lines = [line(1000)], total = amount_paid) => ({ id, amount_paid, billing_reason, total, currency: 'eur', status_transitions: { paid_at: day(-paidDaysAgo) }, lines: { data: lines } });
   const offered = async () => (await stripe.getWithdrawals(curious.id)).map((w) => [w.id, w.paid, w.refund]);
   sessions = [];
   current = [plan('sub_8', 8, 'trialing', 'PRO')];
@@ -427,18 +431,39 @@ async function test() {
   assert.equal((await offered()).length, 1);
   invoices = [bill('in_1', 1, 100, 'subscription_update'), bill('in_old', 20, 900, 'subscription_create')];
   assert.deepEqual(await offered(), [['sub_8', 10, 9.67]]);
+  // The free invoice of a trial is not a purchase. A coupon lowers the refund.
+  invoices = [bill('in_1', 1, 500, 'subscription_update', [line(1000, -1, 29, 500)]), bill('in_trial', 8, 0, 'subscription_create', [line(0, -8, -1)])];
+  assert.deepEqual(await offered(), [['sub_8', 5, 4.84]]);
+  // From a year to a cheaper month: what is left of the year is on the account
+  // of the customer, and is given back once.
+  invoices = [bill('in_1', 1, 0, 'subscription_update', [line(-18000), line(900)], -17100), bill('in_old', 20, 19000, 'subscription_create', [line(19000, -20, 345)])];
+  customer.balance = -17100;
+  assert.deepEqual(await offered(), [['sub_8', 190, 179.7]]);
+  customer.balance = 0;
+  assert.deepEqual(await offered(), [['sub_8', 190, 8.7]]);
+  customer.balance = -50;
+  invoices = [bill('in_1', 1, 100, 'subscription_update', [line(800)]), bill('in_old', 20, 900, 'subscription_create', undefined, -50)];
   await event('updated', 'active', 'sub_8');
   assert.equal(await tier(), 'PRO');
   await assert.rejects(stripe.withdraw(curious.id, 'sub_other'), refused(400));
   assert.equal(refunds.length, 0);
-  assert.equal((await stripe.withdraw(curious.id, 'sub_8')).refunded, 9.67);
-  assert.deepEqual([calls.at(-1), refunds, await tier()], [['cancel', 'sub_8'], [['pi_in_1', 967]], undefined]);
+  // The refund does not wait for what is stored here: the event repairs it.
+  const remove = subscriptions.deleteSubscription;
+  subscriptions.deleteSubscription = async () => { throw new Error('Database is down'); };
+  assert.equal((await stripe.withdraw(curious.id, 'sub_8')).refunded, 8.24);
+  subscriptions.deleteSubscription = remove;
+  assert.deepEqual([calls.at(-1), refunds, debits], [['cancel', 'sub_8'], [['pi_in_1', 824]], [50]]);
+  await event('deleted', 'canceled', 'sub_8');
+  assert.equal(await tier(), undefined);
   await assert.rejects(stripe.withdraw(curious.id, 'sub_8'), refused(400));
 
   // A pack: the posts already used are paid, and the refund happens once.
   await subscriptions.removePostsPack('cs_9', curious.id, 100);
-  const bought = (id, startNow, daysAgo = 1) => ({ id, mode: 'payment', payment_status: 'paid', payment_intent: 'pi_' + id, amount_total: 500, currency: 'eur', created: day(-daysAgo), metadata: { service: 'gitroom', organizationId: curious.id, posts: '100', startNow } });
+  const bought = (id, startNow, daysAgo = 1) => ({ id, mode: 'payment', payment_status: 'paid', payment_intent: 'pi_' + id, amount_total: 500, currency: 'eur', created: day(-daysAgo) + sessions.length, metadata: { service: 'gitroom', organizationId: curious.id, posts: '100', startNow } });
   const paidPack = async (session) => { sessions.push(session); mails.length = 0; for (let i = 0; i < 2; i++) await stripe.processWebhook({ type: 'checkout.session.completed', data: { object: session } }); };
+  const forged = { ...consent, posts: '1000000', organizationId: 'other', billing: 'ULTIMATE' };
+  await stripe.buyPostsPack(curious.id, forged);
+  assert.deepEqual(calls.at(-1)[1].metadata, { service: 'gitroom', organizationId: curious.id, posts: '100', ...consent });
   await paidPack(bought('cs_10', 'yes'));
   assert.deepEqual(mails.map((m) => m.subject), ['You bought 100 posts for X']);
   assert.match(mails[0].html, /€5, VAT included.*Withdraw from contract here/s);
@@ -454,6 +479,7 @@ async function test() {
   const twice = await Promise.allSettled([stripe.withdraw(curious.id, 'cs_11'), stripe.withdraw(curious.id, 'cs_11')]);
   assert.deepEqual(twice.map((t) => t.status).sort(), ['fulfilled', 'rejected']);
   assert.deepEqual(refunds, [['pi_cs_11', 500]]);
+  assert.deepEqual(await offered(), [['cs_10', 5, 3.5]]);
 
   // A refund that fails does not hide the withdrawal: the owner is told, and
   // the receipt carries what was declared.

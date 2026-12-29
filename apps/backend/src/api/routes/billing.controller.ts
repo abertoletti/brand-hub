@@ -26,7 +26,6 @@ import {
   AuthorizationActions,
   Sections,
 } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
-import dayjs from 'dayjs';
 
 @ApiTags('Billing')
 @Controller('/billing')
@@ -235,11 +234,7 @@ export class BillingController {
       cancel_at: result.cancel_at,
     });
 
-    if (
-      !result.unchanged &&
-      result.cancel_at &&
-      dayjs(result.cancel_at).isAfter(dayjs())
-    ) {
+    if (!result.unchanged && result.cancel_at) {
       await this._billingEmailService.cancelled(
         org.id,
         body.language,

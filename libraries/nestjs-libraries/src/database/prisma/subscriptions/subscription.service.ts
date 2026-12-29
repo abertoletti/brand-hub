@@ -169,6 +169,13 @@ export class SubscriptionService {
     return count > 0;
   }
 
+  // The payments of the packs that were refunded
+  async getRefundedPacks(organizationId: string) {
+    return (
+      await this._subscriptionRepository.getRefundedPacks(organizationId)
+    ).map(({ id }) => id.slice('pack-'.length, -'-refunded'.length));
+  }
+
   useCredit<T>(
     organization: Organization,
     type = 'ai_images',

@@ -335,6 +335,20 @@ export class SubscriptionRepository {
     });
   }
 
+  getRefundedPacks(organizationId: string) {
+    return this._credits.model.credits.findMany({
+      where: {
+        organizationId,
+        type: 'metered_posts_pack',
+        credits: { lt: 0 },
+        id: { startsWith: 'pack-', endsWith: '-refunded' },
+      },
+      select: {
+        id: true,
+      },
+    });
+  }
+
   // One publication on a platform that charges for every post. Both rows are
   // always written, so publishing twice with the same id changes nothing.
   chargeMeteredPosts(

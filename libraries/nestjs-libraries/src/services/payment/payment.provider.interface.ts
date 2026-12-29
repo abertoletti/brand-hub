@@ -32,6 +32,8 @@ export interface PaymentWithdrawal {
   posts?: number;
   paid: number;
   refund: number;
+  // the part of the refund that is on the account of the customer
+  credit?: number;
   currency: string;
   boughtAt: number;
   // unix seconds, the last moment to withdraw
