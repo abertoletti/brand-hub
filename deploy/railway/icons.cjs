@@ -10,7 +10,6 @@ async function installPublicIcons(frontend, svgPath) {
   fs.writeFileSync(path.join(publicRoot, brandLogo.slice(1)), icon);
   const png = await appRequire('sharp')(icon).resize(32, 32).png().toBuffer();
   fs.writeFileSync(path.join(publicRoot, 'favicon.png'), png);
-  fs.writeFileSync(path.join(publicRoot, 'postiz-fav.png'), png);
   const icoHeader = Buffer.from([0, 0, 1, 0, 1, 0, 32, 32, 0, 0, 1, 0, 32, 0, 0, 0, 0, 0, 22, 0, 0, 0]);
   icoHeader.writeUInt32LE(png.length, 14);
   fs.writeFileSync(path.join(publicRoot, 'favicon.ico'), Buffer.concat([icoHeader, png]));

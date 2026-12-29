@@ -1,7 +1,7 @@
 services:
-  postiz:
+  brand-hub:
     build: .
-    container_name: postiz
+    container_name: brand-hub
     restart: always
     environment:
       # === Required Settings
@@ -9,8 +9,8 @@ services:
       FRONTEND_URL: 'http://localhost:4007'
       NEXT_PUBLIC_BACKEND_URL: 'http://localhost:4007/api'
       JWT_SECRET: 'random string that is unique to every install - just type random characters here!'
-      DATABASE_URL: 'postgresql://postiz-user:postiz-password@postiz-postgres:5432/postiz-db-local'
-      REDIS_URL: 'redis://postiz-redis:6379'
+      DATABASE_URL: 'postgresql://brand-hub-user:brand-hub-password@brand-hub-postgres:5432/brand-hub-db-local'
+      REDIS_URL: 'redis://brand-hub-redis:6379'
       BACKEND_INTERNAL_URL: 'http://localhost:3000'
       TEMPORAL_ADDRESS: 'temporal:7233'
       IS_GENERAL: 'true'
@@ -120,39 +120,39 @@ services:
       # LINK_DRIP_SHORT_LINK_DOMAIN: "dripl.ink"
 
     volumes:
-      - postiz-config:/config/
-      - postiz-uploads:/uploads/
+      - brand-hub-config:/config/
+      - brand-hub-uploads:/uploads/
     ports:
       - '4007:5000'
     networks:
-      - postiz-network
+      - brand-hub-network
       - temporal-network
     depends_on:
-      postiz-postgres:
+      brand-hub-postgres:
         condition: service_healthy
-      postiz-redis:
+      brand-hub-redis:
         condition: service_healthy
 
-  postiz-postgres:
+  brand-hub-postgres:
     image: postgres:17-alpine
-    container_name: postiz-postgres
+    container_name: brand-hub-postgres
     restart: always
     environment:
-      POSTGRES_PASSWORD: postiz-password
-      POSTGRES_USER: postiz-user
-      POSTGRES_DB: postiz-db-local
+      POSTGRES_PASSWORD: brand-hub-password
+      POSTGRES_USER: brand-hub-user
+      POSTGRES_DB: brand-hub-db-local
     volumes:
       - postgres-volume:/var/lib/postgresql/data
     networks:
-      - postiz-network
+      - brand-hub-network
     healthcheck:
-      test: pg_isready -U postiz-user -d postiz-db-local
+      test: pg_isready -U brand-hub-user -d brand-hub-db-local
       interval: 10s
       timeout: 3s
       retries: 3
-  postiz-redis:
+  brand-hub-redis:
     image: redis:7.2
-    container_name: postiz-redis
+    container_name: brand-hub-redis
     restart: always
     healthcheck:
       test: redis-cli ping
@@ -160,9 +160,9 @@ services:
       timeout: 3s
       retries: 3
     volumes:
-      - postiz-redis-data:/data
+      - brand-hub-redis-data:/data
     networks:
-      - postiz-network
+      - brand-hub-network
 
   # For Application Monitoring / Debugging
   spotlight:
@@ -172,7 +172,7 @@ services:
       - 8969:8969/tcp
     image: ghcr.io/getsentry/spotlight:latest
     networks:
-      - postiz-network
+      - brand-hub-network
 
   # -----------------------
   # Temporal Stack
@@ -262,17 +262,17 @@ volumes:
   postgres-volume:
     external: false
 
-  postiz-redis-data:
+  brand-hub-redis-data:
     external: false
 
-  postiz-config:
+  brand-hub-config:
     external: false
 
-  postiz-uploads:
+  brand-hub-uploads:
     external: false
 
 networks:
-  postiz-network:
+  brand-hub-network:
     external: false
   temporal-network:
     driver: bridge

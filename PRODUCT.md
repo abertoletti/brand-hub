@@ -16,7 +16,7 @@ users and clients rather than encode his accounts or brands as defaults.
 
 Manage a brand's identity, materials, social presences and content in one place.
 Reduce repeated data entry and manual preparation when setting up or maintaining
-channels. Postiz supplies scheduling and publishing.
+channels. The original calendar engine supplies scheduling and publishing.
 
 ## Positioning
 
@@ -47,7 +47,7 @@ management of channels. Each workspace's data and credentials must be isolated.
 - Channel creation is automated only where supported. Otherwise guide the minimum
   provider steps and resume in Hub. A brand channel must not replace a user's identity.
 - YouTube description and banner updates exist; public avatar write API is unavailable.
-- Editorial variants currently transfer to Postiz by copying; automatic publishing
+- Editorial variants currently transfer to the composer by copying; automatic publishing
   integration of these drafts is not yet implemented.
 - Google Search Console provides organic search performance, goals by intent and
   individual index inspections. Google Analytics 4 reports website traffic and key
@@ -55,7 +55,7 @@ management of channels. Each workspace's data and credentials must be isolated.
   A search query cannot be attributed to an individual GA4 conversion.
 - Trash with restore and a separate permanent purge. Archive for channels and
   unused brands. Published posts and required evidence are never erased.
-- Calendar, publishing and MCP remain enabled; internal Postiz AI agents/chat disabled.
+- Calendar, publishing and MCP remain enabled; internal AI agents/chat disabled.
 
 ## Brand Commitments
 

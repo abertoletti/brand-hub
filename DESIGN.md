@@ -243,7 +243,7 @@ beside avatars on desktop and mobile, are keyboard-operable buttons, and expose 
 destinations use both a border and a tonal change. A caption names the selection
 task and the disabled action explains the missing channel prerequisite.
 
-The composer preserves Postiz's editor, validation, scheduling, preview and save
+The composer preserves the original editor, validation, scheduling, preview and save
 handlers.
 Some upstream English labels, date conventions, small secondary controls and
 modal semantics remain; the shared visual style is not an accessibility
