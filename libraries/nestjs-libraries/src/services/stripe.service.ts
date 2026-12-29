@@ -7,6 +7,9 @@ import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { BillingSubscribeDto } from '@gitroom/nestjs-libraries/dtos/billing/billing.subscribe.dto';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { groupBy, sortBy } from 'lodash';
+import { BillingConsentDto } from '@gitroom/nestjs-libraries/dtos/billing/billing.consent.dto';
+import { BillingEmailService } from '@gitroom/nestjs-libraries/services/payment/billing.email.service';
+import { groupBy, orderBy, sortBy, sumBy } from 'lodash';
 import dayjs from 'dayjs';
 import { postsPack, pricing, trial } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
@@ -17,6 +20,7 @@ import {
   PaymentPlatform,
   PaymentProvider,
   PaymentProviderAbstract,
+  PaymentWithdrawal,
 } from '@gitroom/nestjs-libraries/services/payment/payment.provider.interface';
 
 import { STRIPE_PROVIDER } from '@gitroom/nestjs-libraries/services/payment/payment.providers';
@@ -37,7 +41,8 @@ export class StripeService extends PaymentProviderAbstract {
   constructor(
     private _subscriptionService: SubscriptionService,
     private _organizationService: OrganizationService,
-    private _userService: UsersService
+    private _userService: UsersService,
+    private _billingEmailService: BillingEmailService
   ) {
     super();
   }
@@ -217,7 +222,149 @@ export class StripeService extends PaymentProviderAbstract {
       period,
       current.cancel_at
     );
+    await this.confirmPlan(current, customer);
     return current;
+  }
+
+  // Null without the metadata of a plan
+  private planOf(subscription: Stripe.Subscription) {
+    const { billing, period } = subscription.metadata as {
+      billing: 'STANDARD' | 'PRO';
+      period: 'MONTHLY' | 'YEARLY';
+    };
+    const [item] = subscription.items.data;
+    if (!pricing[billing] || !period || !item) {
+      return null;
+    }
+
+    const date =
+      subscription.status === 'trialing'
+        ? subscription.trial_end
+        : item.current_period_end;
+    return {
+      name: pricing[billing].name,
+      price: (item.price?.unit_amount || 0) / 100,
+      period,
+      date: new Date((date || 0) * 1000),
+    };
+  }
+
+  // The contract in writing, once for every plan the customer starts to pay.
+  // Never throws, it runs inside the subscription webhooks.
+  private async confirmPlan(
+    subscription: Stripe.Subscription,
+    customer: string
+  ) {
+    try {
+      const { billing, period, confirmed, language, startNow } =
+        subscription.metadata;
+      const id = `${billing}_${period}`;
+      const plan = this.planOf(subscription);
+      if (
+        subscription.status !== 'active' ||
+        confirmed === id ||
+        !plan ||
+        // two webhooks of the same payment arrive together
+        !(await ioRedis.set(
+          `billing-confirmed:${subscription.id}:${id}`,
+          '1',
+          'EX',
+          3600,
+          'NX'
+        ))
+      ) {
+        return;
+      }
+
+      const org = await this._organizationService.getOrgByCustomerId(customer);
+      if (!org) {
+        return;
+      }
+
+      await stripe.subscriptions.update(subscription.id, {
+        metadata: {
+          confirmed: id,
+          // it already says when a monthly plan renews
+          ...(period === 'MONTHLY'
+            ? { noticed: String(plan.date.getTime() / 1000) }
+            : {}),
+        },
+      });
+      await this._billingEmailService.confirmed(
+        org.id,
+        language,
+        plan,
+        startNow === 'yes'
+      );
+    } catch (err) {
+      console.error(
+        'stripe_confirm_plan_failed',
+        { stripe_subscription_id: subscription.id },
+        err
+      );
+    }
+  }
+
+  // A plan that renews is announced 30 days before, a trial 3 days before its
+  // end. A plan paid while the webhooks were down is stored as well.
+  override async sendNotices() {
+    if (!process.env.STRIPE_PUBLISHABLE_KEY) {
+      return;
+    }
+
+    for (const status of ['trialing', 'active'] as const) {
+      for await (const subscription of stripe.subscriptions.list({
+        status,
+        limit: 100,
+      })) {
+        try {
+          await this.sendNotice(subscription);
+        } catch (err) {
+          console.error(
+            'stripe_notice_failed',
+            { stripe_subscription_id: subscription.id },
+            err
+          );
+        }
+      }
+    }
+  }
+
+  private async sendNotice(subscription: Stripe.Subscription) {
+    const plan = this.planOf(subscription);
+    if (subscription.metadata?.service !== 'gitroom' || !plan) {
+      return;
+    }
+
+    const customer = subscription.customer as string;
+    const org = await this._organizationService.getOrgByCustomerId(customer);
+    if (!org || org.deletedAt) {
+      return;
+    }
+
+    if (
+      !(await this._subscriptionService.getSubscriptionByOrganizationId(org.id))
+    ) {
+      await this.applyLiveSubscription(customer);
+    }
+
+    const trialing = subscription.status === 'trialing';
+    const noticed = String(plan.date.getTime() / 1000);
+    if (
+      subscription.metadata.noticed === noticed ||
+      (!trialing && subscription.cancel_at) ||
+      dayjs(plan.date).diff(dayjs(), 'day', true) > (trialing ? 3 : 30)
+    ) {
+      return;
+    }
+
+    await stripe.subscriptions.update(subscription.id, {
+      metadata: { noticed },
+    });
+    const { language } = subscription.metadata;
+    await (trialing
+      ? this._billingEmailService.trialEnding(org.id, language, plan)
+      : this._billingEmailService.renewal(org.id, language, plan));
   }
 
   // Gives the customer what was paid, also when a webhook was lost. It never
@@ -774,7 +921,7 @@ export class StripeService extends PaymentProviderAbstract {
     return { url };
   }
 
-  async buyPostsPack(organizationId: string) {
+  async buyPostsPack(organizationId: string, body: BillingConsentDto) {
     const org = await this._organizationService.getOrgById(organizationId);
     const { url } = await stripe.checkout.sessions.create({
       customer: await this.createOrGetCustomer(org!),
@@ -785,6 +932,7 @@ export class StripeService extends PaymentProviderAbstract {
         service: 'gitroom',
         organizationId,
         posts: String(postsPack.posts),
+        ...body,
       },
       invoice_creation: { enabled: true },
       line_items: [
@@ -808,17 +956,25 @@ export class StripeService extends PaymentProviderAbstract {
   // Some payment methods confirm later: only a paid checkout adds the posts.
   // Never throws, it runs inside the checkout webhooks.
   private async postsPackPaid(session: Stripe.Checkout.Session) {
-    const { organizationId, posts } = session.metadata || {};
+    const { organizationId, posts, language, startNow } =
+      session.metadata || {};
     if (
       session.mode === 'payment' &&
       session.payment_status === 'paid' &&
       organizationId &&
-      Number(posts) > 0
-    ) {
-      await this._subscriptionService.addPostsPack(
+      Number(posts) > 0 &&
+      (await this._subscriptionService.addPostsPack(
         session.id,
         organizationId,
         Number(posts)
+      ))
+    ) {
+      await this._billingEmailService.packBought(
+        organizationId,
+        language,
+        Number(posts),
+        (session.amount_total || 0) / 100,
+        startNow === 'yes'
       );
     }
 
@@ -955,14 +1111,14 @@ export class StripeService extends PaymentProviderAbstract {
         type: 'payment_method_update',
         after_completion: {
           type: 'redirect',
-          redirect: { return_url: billing + '?finishTrial=true' },
+          redirect: { return_url: billing + '?finishTrial=card' },
         },
       },
     });
     return { requiresAction: false, url };
   }
 
-  async finishTrial(organization: Organization) {
+  async finishTrial(organization: Organization, body: BillingConsentDto) {
     const list = (
       await stripe.subscriptions.list({
         customer: organization.paymentId,
@@ -988,10 +1144,12 @@ export class StripeService extends PaymentProviderAbstract {
       !trialing.default_payment_method &&
       !customer.invoice_settings?.default_payment_method
     ) {
+      await stripe.subscriptions.update(trialing.id, { metadata: { ...body } });
       return this.addTrialCard(customer.id);
     }
 
     await stripe.subscriptions.update(trialing.id, {
+      metadata: { ...body },
       cancel_at_period_end: false,
       trial_end: 'now',
     });
@@ -1812,155 +1970,214 @@ export class StripeService extends PaymentProviderAbstract {
     return { cancelled: true };
   }
 
-  async chatbaseRefundPreview(organizationId: string) {
-    const org = await this._organizationService.getOrgById(organizationId);
-    if (!org?.paymentId) {
-      return {
-        eligible: false as const,
-        reason: 'No payment customer found for this organization',
-      };
+  // What was bought in the last 14 days, the time a consumer has to withdraw. A
+  // renewal does not count, a plan the customer moved to does.
+  override async getWithdrawals(
+    organizationId: string
+  ): Promise<PaymentWithdrawal[]> {
+    const customer = await this.getCustomerByOrganizationId(organizationId);
+    if (!customer?.startsWith('cus_')) {
+      return [];
     }
 
-    const customer = org.paymentId;
+    const until = (boughtAt: number) =>
+      dayjs.unix(boughtAt).add(14, 'day').endOf('day').unix();
+    const withdrawals: PaymentWithdrawal[] = [];
 
-    const subscriptions = (
-      await stripe.subscriptions.list({
-        customer,
-        status: 'all',
-      })
-    ).data.filter((f) => f.status !== 'canceled');
-
-    if (!subscriptions.length) {
-      return {
-        eligible: false as const,
-        reason: 'No active subscription found for this customer',
-      };
+    const subscription = (await this.getLiveSubscriptions(customer)).find(
+      (f) => f.metadata?.service === 'gitroom' && f.status !== 'trialing'
+    );
+    if (subscription) {
+      const invoices = await this.getPaidInvoices(subscription.id);
+      const bought = invoices.filter(
+        (invoice, index) =>
+          (index === invoices.length - 1 ||
+            invoice.billing_reason === 'subscription_create' ||
+            invoice.billing_reason === 'subscription_update') &&
+          until(invoice.status_transitions.paid_at!) >= dayjs().unix()
+      );
+      if (bought.length) {
+        const [{ status_transitions }] = bought;
+        const paid = sumBy(invoices, (invoice) => invoice.amount_paid);
+        const [item] = subscription.items.data;
+        // the days that are left, at the price that was paid for them
+        const price =
+          invoices.length === 1
+            ? invoices[0].amount_paid
+            : item.price.unit_amount || 0;
+        const left =
+          (price * Math.max(item.current_period_end - dayjs().unix(), 0)) /
+          (item.current_period_end - item.current_period_start);
+        // without the request to start at once nothing can be held back
+        const refund =
+          subscription.metadata.startNow === 'yes'
+            ? left
+            : Math.max(
+                left,
+                sumBy(bought, (invoice) => invoice.amount_paid)
+              );
+        withdrawals.push({
+          id: subscription.id,
+          tier: subscription.metadata.billing,
+          paid: paid / 100,
+          refund: Math.min(Math.ceil(refund), paid) / 100,
+          currency: invoices[0].currency,
+          boughtAt: status_transitions.paid_at!,
+          until: until(status_transitions.paid_at!),
+        });
+      }
     }
 
-    const charges = (
-      await stripe.charges.list({
-        customer,
-        limit: 100,
-      })
-    ).data.filter((f) => f.status === 'succeeded');
-
-    if (charges.some((f) => f.refunded || f.amount_refunded > 0)) {
-      return {
-        eligible: false as const,
-        reason: 'A refund was already issued for this customer',
-      };
-    }
-
-    // only refund a charge that was created by the active subscription,
-    // never a one-off payment
-    let lastCharge: (typeof charges)[number] | undefined = undefined;
-    let chargeSubscription: (typeof subscriptions)[number] | undefined =
-      undefined;
-
-    for (const charge of charges) {
-      const invoiceId = (charge as any).invoice;
-      if (!invoiceId || typeof invoiceId !== 'string') {
+    const sessions = await stripe.checkout.sessions.list({
+      customer,
+      status: 'complete',
+      limit: 100,
+    });
+    // the oldest packs are used first
+    let pack = await this._subscriptionService.getPackPosts(organizationId);
+    for (const session of orderBy(sessions.data, 'created', 'desc')) {
+      const posts = Number(session.metadata?.posts);
+      if (
+        session.mode !== 'payment' ||
+        session.payment_status !== 'paid' ||
+        session.metadata?.organizationId !== organizationId ||
+        !(posts > 0) ||
+        until(session.created) < dayjs().unix()
+      ) {
         continue;
       }
 
-      try {
-        const invoice = await stripe.invoices.retrieve(invoiceId);
-        const invoiceSubscription =
-          invoice.parent?.subscription_details?.subscription;
-        const subscriptionId =
-          typeof invoiceSubscription === 'string'
-            ? invoiceSubscription
-            : invoiceSubscription?.id;
-
-        chargeSubscription = subscriptions.find((f) => f.id === subscriptionId);
-
-        if (chargeSubscription) {
-          lastCharge = charge;
-          break;
-        }
-      } catch {
-        // ignore if invoice can't be fetched
+      const left = Math.min(posts, pack);
+      pack -= left;
+      if (!left) {
+        continue;
       }
+
+      const paid = session.amount_total || 0;
+      withdrawals.push({
+        id: session.id,
+        posts: left,
+        paid: paid / 100,
+        refund:
+          (session.metadata?.startNow === 'yes'
+            ? Math.ceil((paid * left) / posts)
+            : paid) / 100,
+        currency: session.currency || 'eur',
+        boughtAt: session.created,
+        until: until(session.created),
+      });
     }
 
-    if (!lastCharge || !chargeSubscription) {
-      return {
-        eligible: false as const,
-        reason: 'No subscription payment found for this customer',
-      };
-    }
-
-    const sixtyDaysAgo = Math.floor(Date.now() / 1000) - 60 * 24 * 60 * 60;
-    if (lastCharge.created < sixtyDaysAgo) {
-      return {
-        eligible: false as const,
-        reason: 'The last subscription payment is older than 60 days',
-      };
-    }
-
-    const interval =
-      chargeSubscription.items?.data?.[0]?.price?.recurring?.interval;
-
-    // maximum refund is one month worth of the subscription
-    const amount =
-      interval === 'year'
-        ? Math.floor(lastCharge.amount / 12)
-        : lastCharge.amount;
-
-    const currentSubscription =
-      await this._subscriptionService.getSubscriptionByOrganizationId(
-        organizationId
-      );
-
-    return {
-      eligible: true as const,
-      chargeId: lastCharge.id,
-      amount: amount / 100,
-      currency: lastCharge.currency,
-      tier: currentSubscription?.subscriptionTier || null,
-      period: currentSubscription?.period || null,
-      subscriptionIds: subscriptions.map((f) => f.id),
-    };
+    return withdrawals;
   }
 
-  async chatbaseRefund(organizationId: string) {
-    const preview = await this.chatbaseRefundPreview(organizationId);
-    if (!preview.eligible) {
-      return {
-        refunded: false,
-        reason: preview.reason,
-      };
-    }
-
-    const org = await this._organizationService.getOrgById(organizationId);
-
-    await stripe.refunds.create({
-      charge: preview.chargeId,
-      amount: Math.round(preview.amount * 100),
-      metadata: {
-        reason: 'chatbase_refund',
-        organizationId,
-      },
+  // The newest first
+  private async getPaidInvoices(subscription: string) {
+    const invoices = await stripe.invoices.list({
+      subscription,
+      status: 'paid',
+      limit: 100,
     });
+    return orderBy(
+      invoices.data.filter((invoice) => invoice.amount_paid > 0),
+      (invoice) => invoice.status_transitions.paid_at,
+      'desc'
+    );
+  }
 
-    for (const subscriptionId of preview.subscriptionIds) {
-      await stripe.subscriptions.cancel(subscriptionId);
+  override async withdraw(organizationId: string, id: string) {
+    const withdrawal = (await this.getWithdrawals(organizationId)).find(
+      (f) => f.id === id
+    );
+    if (!withdrawal) {
+      throw new BadRequestException('Nothing to withdraw from');
     }
-    await this.voidUnpaidInvoices(org?.paymentId);
 
-    if (preview.subscriptionIds.length) {
+    const payments: string[] = [];
+    if (withdrawal.posts) {
+      const session = await stripe.checkout.sessions.retrieve(id);
+      payments.push(session.payment_intent as string);
+      if (
+        !(await this._subscriptionService.removePostsPack(
+          id,
+          organizationId,
+          withdrawal.posts
+        ))
+      ) {
+        throw new BadRequestException('Nothing to withdraw from');
+      }
+    } else {
+      for (const invoice of await this.getPaidInvoices(id)) {
+        payments.push(
+          ...(await this.getInvoicePaymentIntents(invoice.id))
+            .filter((p) => p.status === 'succeeded')
+            .map((p) => p.id)
+        );
+      }
+
+      const customer = await this.getCustomerByOrganizationId(organizationId);
+      await stripe.subscriptions.cancel(id, {
+        cancellation_details: { comment: 'Withdrawal within 14 days' },
+      });
       await this._subscriptionService.deleteSubscription(
-        org?.paymentId!,
+        customer!,
         STRIPE_PROVIDER
       );
     }
 
     return {
-      refunded: true,
-      amount: preview.amount,
-      currency: preview.currency,
-      subscriptionCancelled: preview.subscriptionIds.length > 0,
+      ...withdrawal,
+      refunded:
+        (await this.refundPayments(
+          id,
+          payments,
+          Math.round(withdrawal.refund * 100)
+        )) / 100,
     };
+  }
+
+  // Never throws: the contract has already ended, so what could not be refunded
+  // is returned to be paid back by hand.
+  private async refundPayments(id: string, payments: string[], amount: number) {
+    let left = amount;
+    for (const payment of payments) {
+      if (left <= 0) {
+        break;
+      }
+
+      try {
+        const { latest_charge } = await stripe.paymentIntents.retrieve(
+          payment,
+          { expand: ['latest_charge'] }
+        );
+        const charge = latest_charge as Stripe.Charge;
+        const refundable = Math.min(
+          charge.amount_captured - charge.amount_refunded,
+          left
+        );
+        if (refundable <= 0) {
+          continue;
+        }
+
+        await stripe.refunds.create(
+          {
+            payment_intent: payment,
+            amount: refundable,
+            reason: 'requested_by_customer',
+            metadata: { withdrawal: id },
+          },
+          { idempotencyKey: `withdrawal_${id}_${payment}` }
+        );
+        left -= refundable;
+      } catch (err) {
+        console.error(
+          'stripe_withdrawal_refund_failed',
+          { stripe_payment_intent_id: payment, withdrawal: id },
+          err
+        );
+      }
+    }
+    return amount - left;
   }
 
   async lifetimeDeal(organizationId: string, code: string) {

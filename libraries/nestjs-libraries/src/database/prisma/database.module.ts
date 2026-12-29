@@ -16,6 +16,7 @@ import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/me
 import { MediaRepository } from '@gitroom/nestjs-libraries/database/prisma/media/media.repository';
 import { NotificationsRepository } from '@gitroom/nestjs-libraries/database/prisma/notifications/notifications.repository';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
+import { BillingEmailService } from '@gitroom/nestjs-libraries/services/payment/billing.email.service';
 import { EncryptionService } from '@gitroom/nestjs-libraries/services/encryption.service';
 import { StripeService } from '@gitroom/nestjs-libraries/services/stripe.service';
 import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
@@ -72,6 +73,7 @@ import { AdminStatsService } from '@gitroom/nestjs-libraries/database/prisma/adm
     StripeService,
     PaymentService,
     PaymentProviderManager,
+    BillingEmailService,
     RevenueCatProvider,
     SignatureRepository,
     AutopostRepository,

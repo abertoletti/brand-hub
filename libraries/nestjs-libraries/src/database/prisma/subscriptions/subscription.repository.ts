@@ -322,6 +322,19 @@ export class SubscriptionRepository {
     });
   }
 
+  // Counts the rows that were written, so the same id is added only once
+  addCredits(
+    id: string,
+    organizationId: string,
+    type: string,
+    credits: number
+  ) {
+    return this._credits.model.credits.createMany({
+      data: [{ id, organizationId, type, credits }],
+      skipDuplicates: true,
+    });
+  }
+
   // One publication on a platform that charges for every post. Both rows are
   // always written, so publishing twice with the same id changes nothing.
   chargeMeteredPosts(

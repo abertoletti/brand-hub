@@ -27,6 +27,12 @@ import { FinishTrial } from '@gitroom/frontend/components/billing/finish.trial';
 import { fromUtc } from '@gitroom/frontend/components/layout/set.timezone';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { LogoutComponent } from '@gitroom/frontend/components/layout/logout.component';
+import {
+  PurchaseConsent,
+  usePurchaseDialog,
+} from '@gitroom/frontend/components/billing/purchase.dialog';
+import { WithdrawalComponent } from '@gitroom/frontend/components/billing/withdrawal.component';
+import i18next from '@gitroom/react/translation/i18next';
 import { usePaymentAction } from '@gitroom/frontend/components/billing/use.payment.action';
 
 type SubscriptionWithPlatform = Subscription & {
@@ -236,10 +242,26 @@ const PostsPack: FC = () => {
   const bought = !!queryParams.get('pack');
   const { data } = useMeteredPosts(bought);
   const [loading, setLoading] = useState(false);
+  const purchase = usePurchaseDialog();
 
   const buy = useCallback(async () => {
+    const consent = await purchase(
+      t('billing_x_posts', 'Posts on X'),
+      t(
+        'billing_buy_pack',
+        '{{total}} posts on X for {{price}} €, VAT included. You pay once and they do not expire.',
+        { total: postsPack.posts, price: postsPack.price }
+      ),
+      t('billing_continue_to_payment', 'Continue to payment')
+    );
+    if (!consent) {
+      return;
+    }
     setLoading(true);
-    const response = await fetch('/billing/posts-pack', { method: 'POST' });
+    const response = await fetch('/billing/posts-pack', {
+      method: 'POST',
+      body: JSON.stringify(consent),
+    });
     const { url } = response.ok ? await response.json() : { url: null };
     if (url) {
       window.location.href = url;
@@ -537,22 +559,46 @@ export const MainBillingComponent: FC<{
   const router = useRouter();
   const t = useT();
   const queryParams = useSearchParams();
-  const [finishTrial, setFinishTrial] = useState(
-    !!queryParams.get('finishTrial')
+  const purchase = usePurchaseDialog();
+  // back from adding a card, after the customer already agreed to pay
+  const [finishTrial, setFinishTrial] = useState<
+    Partial<PurchaseConsent> | false
+  >(queryParams.get('finishTrial') === 'card' ? {} : false);
+
+  const planPrice = useCallback(
+    (name: string, yearly: boolean) =>
+      t(
+        'billing_buy_plan',
+        '{{plan}}: {{price}} € {{period}}, VAT included. It renews by itself until you cancel, and you can cancel at any time.',
+        {
+          plan: pricing[name].name,
+          price: yearly ? pricing[name].year_price : pricing[name].month_price,
+          period: yearly
+            ? t('billing_per_year', '/ year')
+            : t('billing_per_month', '/ month'),
+        }
+      ),
+    [t]
   );
 
   const finishTrialNow = useCallback(async () => {
-    if (
-      await deleteDialog(
-        t(
-          'finish_trial_confirmation',
-          'Your subscription starts today and the first payment is charged now. If you have not added a card yet, you do it on the next page. Continue?'
-        ),
-        t('finish_trial_charge_me_now', 'End trial and pay now'),
-        t('trial', 'Trial')
-      )
-    ) {
-      setFinishTrial(true);
+    const consent = await purchase(
+      t('trial', 'Trial'),
+      `${planPrice(sub!.subscriptionTier, sub!.period === 'YEARLY')} ${t(
+        'finish_trial_confirmation',
+        'Your subscription starts today and the first payment is charged now. If you have not added a card yet, you do it on the next page.'
+      )}`,
+      t('finish_trial_charge_me_now', 'End trial and pay now')
+    );
+    if (consent) {
+      setFinishTrial(consent);
+    }
+  }, [sub, planPrice]);
+
+  // the messages about the limits of a trial bring here
+  useEffect(() => {
+    if (queryParams.get('finishTrial') === 'true' && sub && user?.isTrailing) {
+      finishTrialNow();
     }
   }, []);
 
@@ -649,6 +695,7 @@ export const MainBillingComponent: FC<{
         body: JSON.stringify({
           period: monthlyOrYearly === 'on' ? 'YEARLY' : 'MONTHLY',
           billing,
+          language: i18next.resolvedLanguage,
         }),
       });
       const { id, blocked } = response.ok
@@ -690,9 +737,7 @@ export const MainBillingComponent: FC<{
           }));
 
           toast.show(
-            cancel_at
-              ? 'Your subscription was already active, so it is now set to cancel. Click Reactivate subscription again to keep it.'
-              : 'Subscription reactivated successfully'
+            t('billing_reactivated', 'Your subscription is active again')
           );
           setLoading(false);
           return;
@@ -725,11 +770,16 @@ export const MainBillingComponent: FC<{
           if (
             subscription?.cancelAt ||
             (await deleteDialog(
-              `Are you sure you want to cancel your subscription?
-              ${messages.join(', ')}`,
-              'Yes, cancel',
-              'Cancel Subscription',
-              'No, keep it'
+              [
+                t(
+                  'billing_cancel_confirmation',
+                  'You keep your plan until the end of the period you have already paid, then you move to the Free plan. Nothing more is charged.'
+                ),
+                ...messages,
+              ].join(' '),
+              t('billing_cancel_yes', 'Yes, cancel'),
+              t('cancel_subscription_1', 'Cancel subscription'),
+              t('billing_cancel_no', 'No, keep it')
             ))
           ) {
             try {
@@ -768,7 +818,10 @@ export const MainBillingComponent: FC<{
               setLoading(true);
               const response = await fetch('/billing/cancel', {
                 method: 'POST',
-                body: JSON.stringify({ cancel: true }),
+                body: JSON.stringify({
+                  cancel: true,
+                  language: i18next.resolvedLanguage,
+                }),
               });
               if (!response.ok) {
                 throw new Error(`status ${response.status}`);
@@ -779,9 +832,10 @@ export const MainBillingComponent: FC<{
                 cancelAt: cancel_at,
               }));
               toast.show(
-                cancel_at
-                  ? 'Subscription set to canceled successfully'
-                  : 'Your subscription was already set to cancel, so it has been reactivated. Click Cancel subscription again to cancel it.'
+                t(
+                  'billing_cancelled',
+                  'Your subscription is cancelled. We sent you an email with the date it ends.'
+                )
               );
             } catch (err) {
               toast.show(
@@ -798,8 +852,31 @@ export const MainBillingComponent: FC<{
         }
         if (
           messages.length &&
-          !(await deleteDialog(messages.join(', '), 'Yes, continue'))
+          !(await deleteDialog(
+            messages.join(', '),
+            t('continue', 'Continue')
+          ))
         ) {
+          return;
+        }
+        // another plan in the days of a trial is not paid
+        const consent = trialing
+          ? { language: i18next.resolvedLanguage }
+          : await purchase(
+              pricing[billing].name,
+              `${planPrice(billing, monthlyOrYearly === 'on')}${
+                subscription
+                  ? ` ${t(
+                      'billing_buy_difference',
+                      'The new plan starts today. What you have already paid and not used is deducted from the price.'
+                    )}`
+                  : ''
+              }`,
+              subscription
+                ? t('billing_pay_difference', 'Confirm and pay the difference')
+                : t('billing_continue_to_payment', 'Continue to payment')
+            );
+        if (!consent) {
           return;
         }
         setLoading(true);
@@ -810,6 +887,7 @@ export const MainBillingComponent: FC<{
             body: JSON.stringify({
               period: monthlyOrYearly === 'on' ? 'YEARLY' : 'MONTHLY',
               billing,
+              ...consent,
             }),
           }
         );
@@ -838,9 +916,12 @@ export const MainBillingComponent: FC<{
         if (portal) {
           if (
             await deleteDialog(
-              'We could not charge your credit card, please update your payment method',
-              'Update',
-              'Payment Method Required'
+              t(
+                'billing_card_failed',
+                'We could not charge your card. Please update your payment method.'
+              ),
+              t('billing_update_payment_method', 'Update payment method'),
+              t('billing_payment_method', 'Payment method')
             )
           ) {
             window.open(portal);
@@ -876,11 +957,20 @@ export const MainBillingComponent: FC<{
             billing,
             monthlyOrYearly === 'on' ? 'YEARLY' : 'MONTHLY'
           );
-          toast.show('Subscription updated successfully');
+          mutate('/billing/withdrawals');
+          toast.show(t('billing_updated', 'Your plan is updated'));
         }
         setLoading(false);
       },
-    [monthlyOrYearly, subscription, trialing, user, paymentAction]
+    [
+      monthlyOrYearly,
+      subscription,
+      trialing,
+      user,
+      paymentAction,
+      purchase,
+      planPrice,
+    ]
   );
   if (user?.isLifetime) {
     router.replace('/');
@@ -988,10 +1078,12 @@ export const MainBillingComponent: FC<{
     <div className="flex flex-col gap-[24px]">
       {finishTrial && (
         <FinishTrial
+          consent={finishTrial}
           close={() => {
             setFinishTrial(false);
             mutate('/user/self');
             mutate('/user/subscription');
+            mutate('/billing/withdrawals');
             mutate('/billing/invoices');
             mutate('/billing/renewal');
           }}
@@ -1209,6 +1301,7 @@ export const MainBillingComponent: FC<{
           </div>
         </div>
       )}
+      <WithdrawalComponent />
       {!!subscription?.id && <BillingHistory />}
       <FAQComponent />
       <div className="flex justify-center mt-[20px]">

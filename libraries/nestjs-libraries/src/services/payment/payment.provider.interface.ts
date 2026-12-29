@@ -1,6 +1,7 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { Organization } from '@prisma/client';
 import { BillingSubscribeDto } from '@gitroom/nestjs-libraries/dtos/billing/billing.subscribe.dto';
+import { BillingConsentDto } from '@gitroom/nestjs-libraries/dtos/billing/billing.consent.dto';
 import { AdminApplyCouponDto } from '@gitroom/nestjs-libraries/dtos/billing/admin.apply.coupon.dto';
 
 export type PaymentPlatform = 'web' | 'mobile';
@@ -22,6 +23,19 @@ export interface PaymentInvoice {
   status: 'paid' | 'pending' | 'failed' | 'void';
   downloadUrl: string | null;
   viewUrl: string | null;
+}
+
+export interface PaymentWithdrawal {
+  id: string;
+  // the plan, or the posts of a pack
+  tier?: string;
+  posts?: number;
+  paid: number;
+  refund: number;
+  currency: string;
+  boughtAt: number;
+  // unix seconds, the last moment to withdraw
+  until: number;
 }
 
 // Every billing use-case goes through this contract. Webhooks and `platform`
@@ -76,7 +90,10 @@ export abstract class PaymentProviderAbstract {
   }
 
   // Hosted checkout page of a pack of posts, paid once
-  async buyPostsPack(organizationId: string): Promise<{ url: string | null }> {
+  async buyPostsPack(
+    organizationId: string,
+    body: BillingConsentDto
+  ): Promise<{ url: string | null }> {
     return this.notSupported();
   }
 
@@ -141,7 +158,10 @@ export abstract class PaymentProviderAbstract {
   }
 
   // Pay the plan now. Returns a url when a card has to be added first.
-  async finishTrial(organization: Organization): Promise<any> {
+  async finishTrial(
+    organization: Organization,
+    body: BillingConsentDto
+  ): Promise<any> {
     return this.notSupported();
   }
 
@@ -189,15 +209,21 @@ export abstract class PaymentProviderAbstract {
     return this.notSupported();
   }
 
-  async chatbaseRefundPreview(organizationId: string): Promise<any> {
+  // What the customer can still withdraw from as a consumer
+  async getWithdrawals(organizationId: string): Promise<PaymentWithdrawal[]> {
+    return [];
+  }
+
+  // Ends the contract now and gives back what was not used
+  async withdraw(
+    organizationId: string,
+    id: string
+  ): Promise<PaymentWithdrawal & { refunded: number }> {
     return this.notSupported();
   }
 
-  async chatbaseRefund(
-    organizationId: string
-  ): Promise<{ refunded: boolean; amount?: number; currency?: string }> {
-    return this.notSupported();
-  }
+  // Runs every day: tells customers what is about to renew or to end
+  async sendNotices(): Promise<void> {}
 
   // After a login swap, keep the provider's customer email in sync (no-op by default)
   async syncCustomerEmailsAfterSwitch(

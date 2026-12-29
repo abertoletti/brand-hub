@@ -136,6 +136,12 @@ export class PaymentService {
     }
   }
 
+  async sendNotices() {
+    for (const { provider } of this._paymentProviderManager.getProviders()) {
+      await provider.sendNotices();
+    }
+  }
+
   async syncCustomerEmailsAfterSwitch(
     accounts: { id: string; email: string }[]
   ) {

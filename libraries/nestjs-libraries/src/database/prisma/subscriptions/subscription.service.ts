@@ -140,12 +140,13 @@ export class SubscriptionService {
   // The id is the one of the payment: a repeated event adds the posts once.
   async addPostsPack(id: string, organizationId: string, posts: number) {
     try {
-      await this.chargeCredits(
+      const { count } = await this._subscriptionRepository.addCredits(
         `pack-${id}`,
         organizationId,
         'metered_posts_pack',
         posts
       );
+      return count > 0;
     } catch (err) {
       console.error(
         'Error adding a paid pack of posts:',
@@ -153,7 +154,19 @@ export class SubscriptionService {
         organizationId,
         err
       );
+      return false;
     }
+  }
+
+  // Takes back the posts of a pack that is refunded, once
+  async removePostsPack(id: string, organizationId: string, posts: number) {
+    const { count } = await this._subscriptionRepository.addCredits(
+      `pack-${id}-refunded`,
+      organizationId,
+      'metered_posts_pack',
+      -posts
+    );
+    return count > 0;
   }
 
   useCredit<T>(
