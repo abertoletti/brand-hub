@@ -80,13 +80,27 @@ export class BillingController {
     await (await this.provider(org)).applyDiscount(org);
   }
 
+  @Post('/start-trial')
+  @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
+  async startTrial(
+    @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
+    @Body() body: BillingSubscribeDto
+  ) {
+    if (await this.assertNoOtherSubscribedAccount(user)) {
+      return { blocked: true };
+    }
+
+    return (await this.provider(org)).startTrial(org.id, user.id, body);
+  }
+
   @Post('/finish-trial')
   @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
   async finishTrial(@GetOrgFromRequest() org: Organization) {
     const provider = await this.provider(org);
     try {
       const action = await provider.finishTrial(org);
-      if (action.requiresAction) {
+      if (action.requiresAction || action.url) {
         return { finish: false, ...action };
       }
       return { finish: true };
@@ -118,8 +132,7 @@ export class BillingController {
     return (await this.provider(org)).embedded(
       org.id,
       user.id,
-      body,
-      org.allowTrial
+      body
     );
   }
 
@@ -137,8 +150,7 @@ export class BillingController {
     return (await this.provider(org)).subscribe(
       org.id,
       user.id,
-      body,
-      org.allowTrial
+      body
     );
   }
 

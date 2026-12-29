@@ -158,6 +158,13 @@ export const postsPack = {
   price: 5,
 };
 
+// Every workspace can try one paid plan at a time, once and without a card: that
+// is why it has fewer posts on the providers with `linkPosts`.
+export const trial = {
+  days: 7,
+  metered_posts: 15,
+};
+
 // An instance without billing has no plans: nothing is limited or hidden
 export const unlimited: PricingInnerInterface = {
   current: 'ULTIMATE',

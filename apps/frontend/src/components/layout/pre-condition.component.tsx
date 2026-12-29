@@ -11,11 +11,9 @@ export const PreConditionComponentModal: FC = () => {
       <div className="whitespace-pre-line">
         This social channel was previously connected to another Brand Hub account.
         {'\n'}
-        To connect it during your trial, you can end the trial now: your plan's
-        first payment is charged today instead of at the end of the trial, and
-        nothing extra is added.{'\n'}
+        To connect it during your trial, you can end the trial now: your
+        subscription starts today and the first payment is charged.{'\n'}
         {'\n'}
-        ** Please note this payment is final and not refundable.{'\n'}
         Only an admin or the super admin of the organization can end the trial
         and pay.
       </div>

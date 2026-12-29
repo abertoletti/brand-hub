@@ -136,8 +136,7 @@ comment counts can remain in insights where available.
 - [ ] Before selling subscriptions, build what the drafts promise: renewal dates,
   cancellation, 30-day price notices and the online withdrawal function required
   for consumers since 19 June 2026 (Italian Consumer Code, article 54-bis). Check
-  the inherited Stripe billing against it, the seven-day trial and the card check
-  included. The Stripe webhook also needs `checkout.session.completed` and
+  the inherited Stripe billing against it. The Stripe webhook also needs `checkout.session.completed` and
   `checkout.session.async_payment_succeeded`, which add the packs of posts on X.
 - [ ] Check the price of an X article in the X Developer Console. The public price
   list has none, and an article counts like a post.

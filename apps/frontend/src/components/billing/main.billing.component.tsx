@@ -12,6 +12,7 @@ import clsx from 'clsx';
 import {
   postsPack,
   pricing,
+  trial,
 } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { FAQComponent } from '@gitroom/frontend/components/billing/faq.component';
 import { useBillingFeatures } from '@gitroom/frontend/components/billing/billing.features';
@@ -172,12 +173,7 @@ const BillingCycle: FC<{
         <div className="text-[14px] text-textItemBlur">
           {!canceled && !!renewal?.renewsAt && (
             <>
-              {renewal.trialing
-                ? t(
-                    'billing_trial_ends_on',
-                    'Your free trial ends and your first payment is charged on'
-                  )
-                : t('billing_renews_on', 'Your plan renews on')}{' '}
+              {t('billing_renews_on', 'Your plan renews on')}{' '}
               <bdi className="font-[600] text-newTextColor">
                 {fromUtc(renewal.renewsAt * 1000).format('D MMM, YYYY')}
               </bdi>
@@ -550,7 +546,7 @@ export const MainBillingComponent: FC<{
       await deleteDialog(
         t(
           'finish_trial_confirmation',
-          "Ending the trial charges your plan's first payment today instead of at the end of the trial. Continue?"
+          'Your subscription starts today and the first payment is charged now. If you have not added a card yet, you do it on the next page. Continue?'
         ),
         t('finish_trial_charge_me_now', 'End trial and pay now'),
         t('trial', 'Trial')
@@ -563,6 +559,8 @@ export const MainBillingComponent: FC<{
   const [subscription, setSubscription] = useState<
     SubscriptionWithPlatform | undefined
   >(sub);
+  // a trial always has an end date, a payment that failed has none
+  const trialing = !!user?.isTrailing && !!subscription?.cancelAt;
   const [loading, setLoading] = useState<boolean>(false);
   // which button started the request, so only that one shows a spinner
   const [clicked, setClicked] = useState('');
@@ -631,6 +629,50 @@ export const MainBillingComponent: FC<{
     }
     return subscription?.subscriptionTier;
   }, [subscription, initialChannels, monthlyOrYearly, period]);
+  const showOtherAccount = useCallback(
+    () =>
+      deleteDialog(
+        t(
+          'billing_other_account_subscribed',
+          'Another account with this email already has an active subscription. Please log off and sign in to that account to manage your subscription.'
+        ),
+        t('ok', 'OK'),
+        t('already_subscribed', 'Already subscribed')
+      ),
+    [t]
+  );
+  const startTrial = useCallback(
+    (billing: string) => async () => {
+      setLoading(true);
+      const response = await fetch('/billing/start-trial', {
+        method: 'POST',
+        body: JSON.stringify({
+          period: monthlyOrYearly === 'on' ? 'YEARLY' : 'MONTHLY',
+          billing,
+        }),
+      });
+      const { id, blocked } = response.ok
+        ? await response.json()
+        : { id: '', blocked: false };
+      if (id) {
+        window.location.href = '/connect?check=' + id;
+        return;
+      }
+      setLoading(false);
+      if (blocked) {
+        await showOtherAccount();
+        return;
+      }
+      toast.show(
+        t(
+          'billing_trial_failed',
+          'We could not start the trial. Please try again.'
+        ),
+        'warning'
+      );
+    },
+    [monthlyOrYearly, t]
+  );
   const moveToCheckout = useCallback(
     (billing: 'STANDARD' | 'PRO' | 'FREE', reactivate = false) =>
       async () => {
@@ -761,25 +803,32 @@ export const MainBillingComponent: FC<{
           return;
         }
         setLoading(true);
-        const { url, portal, blocked, requiresAction, clientSecret } = await (
-          await fetch('/billing/subscribe', {
+        const response = await fetch(
+          trialing ? '/billing/start-trial' : '/billing/subscribe',
+          {
             method: 'POST',
             body: JSON.stringify({
               period: monthlyOrYearly === 'on' ? 'YEARLY' : 'MONTHLY',
               billing,
             }),
-          })
-        ).json();
+          }
+        );
+        if (!response.ok) {
+          setLoading(false);
+          toast.show(
+            t(
+              'billing_change_failed',
+              'We could not change your plan. Reload the page and try again.'
+            ),
+            'warning'
+          );
+          return;
+        }
+        const { url, portal, blocked, requiresAction, clientSecret } =
+          await response.json();
         if (blocked) {
           setLoading(false);
-          await deleteDialog(
-            t(
-              'billing_other_account_subscribed',
-              'Another account with this email already has an active subscription. Please log off and sign in to that account to manage your subscription.'
-            ),
-            t('ok', 'OK'),
-            t('already_subscribed', 'Already subscribed')
-          );
+          await showOtherAccount();
           return;
         }
         if (url) {
@@ -809,7 +858,7 @@ export const MainBillingComponent: FC<{
           setSubscription((subs) => ({
             ...subs!,
             subscriptionTier: billing,
-            cancelAt: null,
+            cancelAt: trialing ? subs!.cancelAt : null,
           }));
           mutate(
             '/user/self',
@@ -831,7 +880,7 @@ export const MainBillingComponent: FC<{
         }
         setLoading(false);
       },
-    [monthlyOrYearly, subscription, user, paymentAction]
+    [monthlyOrYearly, subscription, trialing, user, paymentAction]
   );
   if (user?.isLifetime) {
     router.replace('/');
@@ -869,7 +918,23 @@ export const MainBillingComponent: FC<{
     (name) => !isGeneral || name !== 'FREE' || !subscription
   );
 
+  const canTry = !subscription && !!user?.allowTrial;
+
   const planAction = (name: string): PlanAction => {
+    if (currentPackage === name && trialing) {
+      return {
+        label: t('finish_trial_charge_me_now', 'End trial and pay now'),
+        onClick: finishTrialNow,
+        variant: 'primary',
+      };
+    }
+    if (currentPackage !== name && trialing) {
+      return {
+        label: t('billing_try_plan', 'Try this plan'),
+        onClick: moveToCheckout(name as 'STANDARD' | 'PRO'),
+        variant: 'simple',
+      };
+    }
     if (currentPackage === name && subscription?.cancelAt) {
       return {
         label: t('reactivate_subscription', 'Reactivate subscription'),
@@ -896,12 +961,17 @@ export const MainBillingComponent: FC<{
         variant: 'danger',
       };
     }
+    if (canTry) {
+      return {
+        label: t('billing_try_free', 'Try it free'),
+        onClick: startTrial(name),
+        variant: 'primary',
+      };
+    }
     const direction = tiers.indexOf(name) - tiers.indexOf(currentTier);
     return {
       label: !subscription
-        ? user?.tier?.current === 'FREE' && user.allowTrial
-          ? t('start_7_days_free_trial', 'Start 7 days free trial')
-          : t('billing_purchase', 'Purchase')
+        ? t('billing_purchase', 'Purchase')
         : direction > 0
         ? t('billing_upgrade', 'Upgrade')
         : direction < 0
@@ -921,6 +991,7 @@ export const MainBillingComponent: FC<{
           close={() => {
             setFinishTrial(false);
             mutate('/user/self');
+            mutate('/user/subscription');
             mutate('/billing/invoices');
             mutate('/billing/renewal');
           }}
@@ -963,7 +1034,30 @@ export const MainBillingComponent: FC<{
           </div>
         </div>
       </div>
-      {subscription?.cancelAt && isGeneral && (
+      {(canTry || trialing) && (
+        <div className="flex items-center gap-[12px] rounded-[12px] border border-newTableBorder bg-newBgColorInner px-[16px] py-[12px] text-[14px]">
+          <div className="w-[8px] h-[8px] rounded-full bg-[#32D583] shrink-0" />
+          <div>
+            {trialing && (
+              <>
+                {t('billing_trial_until', 'You are trying {{plan}} until', {
+                  plan: pricing[currentTier].name,
+                })}{' '}
+                <bdi className="font-[600]">
+                  {fromUtc(subscription!.cancelAt!).format('D MMM, YYYY')}
+                </bdi>
+                {'. '}
+              </>
+            )}
+            {t(
+              'billing_trial_offer',
+              'You can try the paid plans for {{days}} days, without a card. Nothing is charged: at the end you go back to the Free plan, unless you choose to subscribe. The trial includes {{total}} posts on X.',
+              { days: trial.days, total: trial.metered_posts }
+            )}
+          </div>
+        </div>
+      )}
+      {subscription?.cancelAt && !trialing && isGeneral && (
         <div className="flex items-center gap-[12px] rounded-[12px] border border-[#FFAC30]/30 bg-[#FFAC30]/10 px-[16px] py-[12px] text-[14px]">
           <div className="w-[8px] h-[8px] rounded-full bg-[#FFAC30] shrink-0" />
           <div>
@@ -1009,13 +1103,28 @@ export const MainBillingComponent: FC<{
               loading={loading && clicked === name}
               disabled={!!action.disabled || loading}
               note={
-                !!subscription &&
-                currentPackage !== name &&
-                name !== 'FREE' && (
-                  <Prorate
-                    period={yearly ? 'YEARLY' : 'MONTHLY'}
-                    pack={name as 'STANDARD' | 'PRO'}
-                  />
+                canTry && name !== 'FREE' ? (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => {
+                      setClicked(name);
+                      moveToCheckout(name as 'STANDARD' | 'PRO')();
+                    }}
+                    className="underline hover:opacity-80"
+                  >
+                    {t('billing_purchase', 'Purchase')}
+                  </button>
+                ) : (
+                  !!subscription &&
+                  !trialing &&
+                  currentPackage !== name &&
+                  name !== 'FREE' && (
+                    <Prorate
+                      period={yearly ? 'YEARLY' : 'MONTHLY'}
+                      pack={name as 'STANDARD' | 'PRO'}
+                    />
+                  )
                 )
               }
             />
@@ -1023,7 +1132,7 @@ export const MainBillingComponent: FC<{
         })}
       </div>
       <PostsPack />
-      {!!subscription?.id && (
+      {!!subscription?.id && !trialing && (
         <BillingCycle
           tier={sub?.subscriptionTier || subscription.subscriptionTier}
           canceled={!!subscription.cancelAt}

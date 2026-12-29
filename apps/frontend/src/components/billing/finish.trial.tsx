@@ -18,11 +18,15 @@ export const FinishTrial: FC<{ close: () => void }> = (props) => {
 
   const finishSubscription = useCallback(async () => {
     setFailed(false);
-    const { finish, requiresAction, clientSecret } = await (
+    const { finish, requiresAction, clientSecret, url } = await (
       await fetch('/billing/finish-trial', {
         method: 'POST',
       })
     ).json();
+    if (url) {
+      window.location.href = url;
+      return;
+    }
     if (requiresAction) {
       const { error } = await paymentAction(clientSecret);
       if (error) {

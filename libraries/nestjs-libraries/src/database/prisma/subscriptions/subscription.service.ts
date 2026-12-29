@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import { pricing, trial } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { SubscriptionRepository } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.repository';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
@@ -28,13 +28,12 @@ export class SubscriptionService {
       return undefined;
     }
 
-    const subscription = await this._subscriptionRepository.getSubscription(
-      organizationId
-    );
-    const start = dayjs(
-      subscription?.createdAt ||
-        (await this._organizationService.getOrgById(organizationId))?.createdAt
-    );
+    const [subscription, org] = await Promise.all([
+      this._subscriptionRepository.getSubscription(organizationId),
+      this._organizationService.getOrgById(organizationId),
+    ]);
+    const plan = pricing[subscription?.subscriptionTier || 'FREE'];
+    const start = dayjs(subscription?.createdAt || org?.createdAt);
     // every month is counted from the start, or a plan bought on the 31st
     // would move to the 28th after February
     let month = Math.max(dayjs(date).diff(start, 'month'), 0);
@@ -43,7 +42,11 @@ export class SubscriptionService {
     }
 
     return {
-      ...pricing[subscription?.subscriptionTier || 'FREE'],
+      ...plan,
+      metered_posts:
+        subscription && org?.isTrailing
+          ? Math.min(plan.metered_posts, trial.metered_posts)
+          : plan.metered_posts,
       from: start.add(month, 'month').toDate(),
       to: start.add(month + 1, 'month').toDate(),
     };
