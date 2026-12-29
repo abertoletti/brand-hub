@@ -6,7 +6,6 @@ import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/o
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { BillingSubscribeDto } from '@gitroom/nestjs-libraries/dtos/billing/billing.subscribe.dto';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
-import { groupBy, sortBy } from 'lodash';
 import { BillingConsentDto } from '@gitroom/nestjs-libraries/dtos/billing/billing.consent.dto';
 import { BillingEmailService } from '@gitroom/nestjs-libraries/services/payment/billing.email.service';
 import { groupBy, orderBy, sortBy, sumBy } from 'lodash';

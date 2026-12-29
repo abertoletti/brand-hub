@@ -17,7 +17,7 @@ export class InfiniteWorkflowRegister implements OnModuleInit {
       } catch (err) {}
     }
 
-    if (!!process.env.RUN_CRON && !!process.env.STRIPE_PUBLISHABLE_KEY) {
+    if (!!process.env.STRIPE_PUBLISHABLE_KEY) {
       try {
         await this._temporalService.client
           ?.getRawClient()

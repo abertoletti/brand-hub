@@ -255,7 +255,10 @@ async function test() {
 
   // The pack is added by the paid checkout only, and the webhook never fails.
   const { StripeService } = require(libs + 'services/stripe.service.js');
-  const stripe = new StripeService(subscriptions, organizations, {});
+  const mails = [];
+  const { BillingEmailService } = require(libs + 'services/payment/billing.email.service.js');
+  const emails = new BillingEmailService({ sendEmail: async (to, subject, html) => { mails.push({ to, subject, html }); } }, organizations);
+  const stripe = new StripeService(subscriptions, organizations, {}, emails);
   const checkout = (session, type = 'checkout.session.completed') => stripe.processWebhook({ type, data: { object: { id: 'cs_3', mode: 'payment', payment_status: 'paid', metadata: { service: 'gitroom', organizationId: occasional.id, posts: '100' }, ...session } } });
   await checkout({ payment_status: 'unpaid' });
   await checkout({ mode: 'subscription', metadata: { service: 'gitroom' } });
@@ -270,17 +273,28 @@ async function test() {
   // the customer asks for it.
   const Stripe = dep('stripe');
   const makeRequest = Stripe.StripeResource.prototype._makeRequest;
-  const calls = [];
-  let current = [], customer = {}, sessions = [], broken = 0;
+  const calls = [], notes = [], refunds = [];
+  let current = [], customer = {}, sessions = [], invoices = [], broken = 0, refundsDown = false;
   Stripe.StripeResource.prototype._makeRequest = async function (args, spec) {
     const path = spec.fullPath || spec.path || '';
     const call = `${spec.method || 'GET'} ${path}`;
     if (broken && broken--) throw new Error('Stripe is down');
-    if (call === 'POST /v1/subscriptions') { calls.push(['create', args[0]]); current = [{ id: 'sub_1', created: 1, status: 'trialing', trial_end: 1900000000, cancel_at: 1900000000, items: { data: [{ id: 'si_1' }] }, metadata: args[0].metadata }]; return current[0]; }
+    if (call === 'POST /v1/subscriptions') { calls.push(['create', args[0]]); current = [{ id: 'sub_1', created: 1, status: 'trialing', trial_end: 1900000000, cancel_at: 1900000000, items: { data: [{ id: 'si_1', current_period_end: 1900000000, price: { unit_amount: 900 } }] }, metadata: args[0].metadata }]; return current[0]; }
     if (call.startsWith('DELETE /v1/subscriptions/')) { calls.push(['cancel', args[0]]); current = current.filter((s) => s.id !== args[0]); return {}; }
-    if (call.startsWith('POST /v1/subscriptions/')) { calls.push(['update', args[1]]); return current[0]; }
-    if (call === 'GET /v1/subscriptions') return { data: current };
+    if (call.startsWith('POST /v1/subscriptions/')) {
+      const changed = current.find((s) => s.id === args[0]);
+      const { metadata } = args[1];
+      (metadata?.noticed || metadata?.confirmed ? notes : calls).push(['update', args[1]]);
+      changed.metadata = { ...changed.metadata, ...metadata };
+      return changed;
+    }
+    if (call === 'GET /v1/subscriptions') return { data: current.filter((s) => !['active', 'trialing'].includes(args[0].status) || s.status === args[0].status) };
     if (call.startsWith('GET /v1/subscriptions/')) return { ...current[0], latest_invoice: null };
+    if (call === 'GET /v1/invoices') return { data: invoices };
+    if (call.startsWith('GET /v1/invoices/')) return { payments: { data: [{ payment: { payment_intent: { id: 'pi_' + args[0], status: 'succeeded' } } }] } };
+    if (call.startsWith('GET /v1/payment_intents/')) return { latest_charge: { amount_captured: args[0] === 'pi_in_old' ? 900 : 1000, amount_refunded: 0 } };
+    if (call === 'POST /v1/refunds') { if (refundsDown) throw new Error('No funds'); refunds.push([args[0].payment_intent, args[0].amount]); return {}; }
+    if (call.startsWith('GET /v1/checkout/sessions/')) return sessions.find((s) => s.id === args[0]);
     if (call.startsWith('GET /v1/customers/')) return { id: args[0], ...customer };
     if (call.includes('/v1/checkout/sessions')) return { data: sessions };
     if (call.includes('billing_portal')) { calls.push(['portal', args[0]]); return { url: 'https://billing.example.org' }; }
@@ -290,6 +304,7 @@ async function test() {
   };
   const curious = await workspace(null);
   await db.organization.update({ where: { id: curious.id }, data: { allowTrial: true, paymentId: 'cus_curious' } });
+  await join(curious, 'SUPERADMIN');
   const event = (type, status, id = 'sub_1') => stripe.processWebhook({ id: 'evt', type: 'customer.subscription.' + type, data: { object: { id, status, customer: 'cus_curious', metadata: { service: 'gitroom' } } } });
   const started = await stripe.startTrial(curious.id, 'user', { billing: 'STANDARD', period: 'MONTHLY' });
   const [[, trialSent]] = calls;
@@ -304,15 +319,21 @@ async function test() {
   // Another plan is tried in the same days, and a card is asked only to pay.
   await stripe.subscribe(curious.id, 'user', { billing: 'STANDARD', period: 'MONTHLY' });
   assert.deepEqual([calls.at(-1)[1].cancel_at_period_end, calls.at(-1)[1].trial_end, calls.at(-1)[1].proration_behavior], [true, 1900000000, 'none']);
-  assert.deepEqual(await stripe.finishTrial(state), { requiresAction: false, url: 'https://billing.example.org' });
-  assert.equal(calls.filter(([name]) => name === 'update').length, 1);
+  assert.equal(mails.length, 0);
+  const consent = { startNow: 'yes', language: 'it' };
+  assert.deepEqual(await stripe.finishTrial(state, consent), { requiresAction: false, url: 'https://billing.example.org' });
+  assert.match(calls.at(-1)[1].flow_data.after_completion.redirect.return_url, /\/billing\?finishTrial=card$/);
+  assert.ok(calls.every(([, sent]) => sent.trial_end !== 'now'));
   customer = { invoice_settings: { default_payment_method: 'pm_1' } };
-  assert.deepEqual(await stripe.finishTrial(state), { requiresAction: false });
-  assert.deepEqual(calls.at(-1), ['update', { cancel_at_period_end: false, trial_end: 'now' }]);
+  assert.deepEqual(await stripe.finishTrial(state, consent), { requiresAction: false });
+  assert.deepEqual(calls.at(-1), ['update', { metadata: consent, cancel_at_period_end: false, trial_end: 'now' }]);
   // The events come late, twice and in any order: Stripe's present counts.
   Object.assign(current[0], { status: 'active', cancel_at: null });
   await event('updated', 'active');
   await event('created', 'trialing');
+  // The paid contract is confirmed in writing, once.
+  assert.deepEqual(mails.map((m) => m.subject), ['Il piano Personal è attivo']);
+  assert.match(mails[0].html, /9,00 € al mese, IVA inclusa.*entro 14 giorni.*Recedere dal contratto qui.*la parte che non hai usato/s);
   await assert.rejects(stripe.startTrial(curious.id, 'user', { billing: 'PRO', period: 'MONTHLY' }), refused(400));
   current[0].status = 'past_due';
   assert.deepEqual(await stripe.subscribe(curious.id, 'user', { billing: 'PRO', period: 'MONTHLY' }), { portal: 'https://billing.example.org' });
@@ -321,7 +342,8 @@ async function test() {
   assert.deepEqual(await metered(curious), [50, 50, 0]);
   // A paid plan replaces a trial, whichever came first. Of two paid ones the
   // oldest stays and the days of the other are not lost.
-  const plan = (id, created, status, billing) => ({ id, created, status, cancel_at: null, items: { data: [{ id: 'si_' + id }] }, metadata: { service: 'gitroom', billing, period: 'MONTHLY', uniqueId: id } });
+  const day = (days) => Math.round(Date.now() / 1000) + days * 86400;
+  const plan = (id, created, status, billing) => ({ id, created, status, cancel_at: null, items: { data: [{ id: 'si_' + id, current_period_start: day(-1), current_period_end: day(29), price: { unit_amount: 1000 } }] }, metadata: { service: 'gitroom', billing, period: 'MONTHLY', uniqueId: id } });
   const tier = async () => (await trying()).subscription?.subscriptionTier;
   current = [plan('sub_1', 1, 'trialing', 'STANDARD'), plan('sub_2', 2, 'active', 'PRO')];
   await event('created', 'active', 'sub_2');
@@ -360,6 +382,95 @@ async function test() {
   assert.equal(await tier(), undefined);
   current = [];
   await assert.rejects(stripe.startTrial(curious.id, 'user', { billing: 'PRO', period: 'MONTHLY' }), refused(400));
+
+  // The notices before a renewal and before the end of a trial, once each. A
+  // cancelled plan has none, and a plan whose events were lost is stored.
+  const subjects = async () => { mails.length = 0; await stripe.sendNotices(); return mails.map((m) => m.subject.replace(/ on .*/, '')); };
+  const due = (item, days) => { item.items.data[0].current_period_end = day(days); return item; };
+  const yearly = due(plan('sub_6', 6, 'active', 'PRO'), 31);
+  Object.assign(yearly.metadata, { period: 'YEARLY', confirmed: 'PRO_YEARLY' });
+  current = [yearly];
+  assert.deepEqual(await subjects(), []);
+  assert.equal(await tier(), 'PRO');
+  due(yearly, 29);
+  assert.deepEqual(await subjects(), ['The Personal Plus plan renews']);
+  assert.match(mails[0].html, /€10.00 a year.*cancel before/s);
+  assert.deepEqual(await subjects(), []);
+  due(yearly, 28).cancel_at = day(28);
+  assert.deepEqual(await subjects(), []);
+  current = [{ ...plan('sub_7', 7, 'trialing', 'PRO'), trial_end: day(4), cancel_at: day(4) }];
+  assert.deepEqual(await subjects(), []);
+  current[0].trial_end = day(2);
+  assert.deepEqual(await subjects(), ['Your trial of the Personal Plus plan ends']);
+  assert.deepEqual(await subjects(), []);
+  broken = 1;
+  await assert.rejects(stripe.sendNotices(), /Stripe is down/);
+
+  // Withdrawing within 14 days: the days used are kept only if the customer
+  // asked to start at once. A renewal cannot be withdrawn from.
+  const bill = (id, paidDaysAgo, amount_paid, billing_reason) => ({ id, amount_paid, billing_reason, currency: 'eur', status_transitions: { paid_at: day(-paidDaysAgo) } });
+  const offered = async () => (await stripe.getWithdrawals(curious.id)).map((w) => [w.id, w.paid, w.refund]);
+  sessions = [];
+  current = [plan('sub_8', 8, 'trialing', 'PRO')];
+  assert.deepEqual(await offered(), []);
+  current[0].status = 'active';
+  invoices = [bill('in_1', 1, 1000, 'subscription_create')];
+  assert.deepEqual(await offered(), [['sub_8', 10, 10]]);
+  current[0].metadata.startNow = 'yes';
+  assert.deepEqual(await offered(), [['sub_8', 10, 9.67]]);
+  invoices = [bill('in_1', 16, 1000, 'subscription_create')];
+  assert.deepEqual(await offered(), []);
+  invoices = [bill('in_1', 1, 1000, 'subscription_cycle'), bill('in_old', 31, 900, 'subscription_create')];
+  assert.deepEqual(await offered(), []);
+  // The first payment after a trial is not a renewal, and a new plan has its days.
+  invoices = [bill('in_1', 1, 1000, 'subscription_cycle')];
+  assert.equal((await offered()).length, 1);
+  invoices = [bill('in_1', 1, 100, 'subscription_update'), bill('in_old', 20, 900, 'subscription_create')];
+  assert.deepEqual(await offered(), [['sub_8', 10, 9.67]]);
+  await event('updated', 'active', 'sub_8');
+  assert.equal(await tier(), 'PRO');
+  await assert.rejects(stripe.withdraw(curious.id, 'sub_other'), refused(400));
+  assert.equal(refunds.length, 0);
+  assert.equal((await stripe.withdraw(curious.id, 'sub_8')).refunded, 9.67);
+  assert.deepEqual([calls.at(-1), refunds, await tier()], [['cancel', 'sub_8'], [['pi_in_1', 967]], undefined]);
+  await assert.rejects(stripe.withdraw(curious.id, 'sub_8'), refused(400));
+
+  // A pack: the posts already used are paid, and the refund happens once.
+  await subscriptions.removePostsPack('cs_9', curious.id, 100);
+  const bought = (id, startNow, daysAgo = 1) => ({ id, mode: 'payment', payment_status: 'paid', payment_intent: 'pi_' + id, amount_total: 500, currency: 'eur', created: day(-daysAgo), metadata: { service: 'gitroom', organizationId: curious.id, posts: '100', startNow } });
+  const paidPack = async (session) => { sessions.push(session); mails.length = 0; for (let i = 0; i < 2; i++) await stripe.processWebhook({ type: 'checkout.session.completed', data: { object: session } }); };
+  await paidPack(bought('cs_10', 'yes'));
+  assert.deepEqual(mails.map((m) => m.subject), ['You bought 100 posts for X']);
+  assert.match(mails[0].html, /€5, VAT included.*Withdraw from contract here/s);
+  const curiousX = await connect(curious, 'x');
+  await publish(curious, curiousX, link);
+  await publish(curious, curiousX, link);
+  assert.deepEqual(await metered(curious), [0, 0, 70]);
+  assert.deepEqual(await offered(), [['cs_10', 5, 3.5]]);
+  await paidPack(bought('cs_11', undefined));
+  await paidPack(bought('cs_12', 'yes', 16));
+  assert.deepEqual((await offered()).map(([id]) => id).sort(), ['cs_10', 'cs_11']);
+  refunds.length = 0;
+  const twice = await Promise.allSettled([stripe.withdraw(curious.id, 'cs_11'), stripe.withdraw(curious.id, 'cs_11')]);
+  assert.deepEqual(twice.map((t) => t.status).sort(), ['fulfilled', 'rejected']);
+  assert.deepEqual(refunds, [['pi_cs_11', 500]]);
+
+  // A refund that fails does not hide the withdrawal: the owner is told, and
+  // the receipt carries what was declared.
+  refundsDown = true;
+  const owed = await stripe.withdraw(curious.id, 'cs_10');
+  assert.equal(owed.refunded, 0);
+  mails.length = 0;
+  process.env.EMAIL_FROM_ADDRESS = 'owner@example.org';
+  await emails.withdrawn({ id: 'cs_10', name: 'Ada <b>', email: 'ada@example.org', language: 'it' }, owed, curious.id);
+  assert.deepEqual(mails.map((m) => [m.to, m.subject]), [['ada@example.org', 'Abbiamo ricevuto il tuo recesso'], ['owner@example.org', `Withdrawal: refund ${owed.refund.toFixed(2)} by hand`]]);
+  assert.match(mails[0].html, /Nome: Ada &lt;b&gt;.*ada@example.org.*\d\d:\d\d:\d\d \(Europe\/Rome\)/s);
+  // Without Stripe nothing is sent.
+  delete process.env.STRIPE_PUBLISHABLE_KEY;
+  broken = 1;
+  await stripe.sendNotices();
+  assert.equal(broken, 1);
+  process.env.STRIPE_PUBLISHABLE_KEY = 'pk_test_plans';
   Stripe.StripeResource.prototype._makeRequest = makeRequest;
 
   // A smaller team keeps the owner and who joined first, a larger one everybody.
