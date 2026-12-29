@@ -49,6 +49,7 @@ async function main() {
     '@mastra/mcp': { MCPServer: class { constructor(value) { config = value; throw stop; } } },
     '../database/prisma/organizations/organization.service': { OrganizationService },
     '../database/prisma/oauth/oauth.service': { OAuthService },
+    '../database/prisma/subscriptions/pricing': { pricing: {} },
     './async.storage': {}, './oauth-middleware': {},
     './ui/upload.widget': { UPLOAD_WIDGET_URI: 'ui://upload', uploadWidgetHtml: () => '<html/>' },
     './ui/clipping.widget': {},
