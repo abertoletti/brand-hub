@@ -229,7 +229,6 @@ export class IntegrationsController {
     @Param('integration') integration: string,
     @Query('refresh') refresh: string,
     @Query('externalUrl') externalUrl: string,
-    @Query('redirectUrl') redirectUrl: string,
     @Query('onboarding') onboarding: string,
     @GetOrgFromRequest() org: Organization,
     @Req() req: Request
@@ -274,10 +273,6 @@ export class IntegrationsController {
 
       if (onboarding === 'true') {
         await ioRedis.set(`onboarding:${state}`, 'true', 'EX', 3600);
-      }
-
-      if (redirectUrl) {
-        await ioRedis.set(`redirect:${state}`, redirectUrl, 'EX', 3600);
       }
 
       await ioRedis.set(`organization:${state}`, org.id, 'EX', 3600);

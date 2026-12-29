@@ -13,7 +13,6 @@ export class IntegrationConnectTool implements AgentToolInterface {
     private _integrationManager: IntegrationManager
   ) {}
   name = 'integrationConnectTool';
-  optionalOnSelfHosted = true;
 
   run() {
     return createTool({

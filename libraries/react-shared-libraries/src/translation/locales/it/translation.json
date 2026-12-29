@@ -772,7 +772,6 @@
   "connector": "Connettore",
   "connector_onboarding_description": "Il modo più veloce: aggiungi Brand Hub con un clic, ti verrà chiesto di accedere",
   "official_connector": "Connettore ufficiale",
-  "connector_self_hosted_description": "Il connettore ufficiale funziona anche con Brand Hub self-hosted. Quando ti viene chiesto di accedere, scegli \"Use self-hosted\" e inserisci {{url}} con la tua chiave API.",
   "mcp_onboarding_description": "Dai al tuo agente gli strumenti Brand Hub per creare, programmare e gestire post",
   "cli_onboarding_description": "Installa il Brand Hub CLI e la skill che insegna al tuo agente come usarlo",
   "agent_settings_later": "Altri agenti e le istruzioni complete sono disponibili in Impostazioni > Agenti / Dev",

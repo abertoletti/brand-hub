@@ -42,7 +42,6 @@ async function main() {
 
   class OrganizationService {}
   class OAuthService {}
-  class McpRelayService {}
   let config;
   const stop = new Error('MCP configuration captured');
   const { startMcp } = evaluate(path.join(chat, 'start.mcp.js'), {
@@ -54,7 +53,6 @@ async function main() {
     './ui/upload.widget': { UPLOAD_WIDGET_URI: 'ui://upload', uploadWidgetHtml: () => '<html/>' },
     './ui/clipping.widget': {},
     '../upload/upload.factory': { UploadFactory: { createStorage: () => ({ publicUrl: () => 'https://example.com/uploads/' }), clippingEnabled: () => false } },
-    './mcp.relay.service': { McpRelayService },
   }, { NEXT_PUBLIC_BACKEND_URL: 'https://example.com/api' });
   await assert.rejects(startMcp({ get: token => token === LoadToolsService ? loader : {} }), error => error === stop);
   assert.equal(config.name, 'Brand Hub MCP');
