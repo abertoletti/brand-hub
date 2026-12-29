@@ -111,6 +111,17 @@ esac""")
         path.write_text("#!/bin/sh\nset -eu\n" + body + "\n")
         path.chmod(0o700)
 
+    def older_backups(self):
+        backups = self.root / "backups"
+        for name in ("pre-deploy-00000000-old", "saved-by-hand"):
+            (backups / name).mkdir(parents=True)
+            (backups / name / "db.dump").write_text("fixture")
+        outside = self.home / "outside"
+        outside.mkdir()
+        (outside / "db.dump").write_text("fixture")
+        (backups / "pre-deploy-link").symlink_to(outside)
+        return backups
+
     def start(self):
         self.host.send("start", image=NEW)
         self.folder = Path(self.host.read("backup")["path"])
@@ -128,6 +139,7 @@ esac""")
         self.assertEqual((self.root / "switches").read_text().split(), ["2", "1"])
 
     def test_commit_after_checks_and_verified_backup(self):
+        backups = self.older_backups()
         self.start()
         self.host.read("healthy")
         self.assertEqual(self.cli.read_text(), "cli-2")
@@ -139,9 +151,13 @@ esac""")
                        check=True, stdout=subprocess.DEVNULL)
         self.host.send("commit")
         self.host.read("committed")
+        self.assertTrue((backups / "pre-deploy-00000000-old").exists())
         self.host.send("finish")
-        self.assertEqual(self.state(), "committed")
         self.assertEqual(self.host.proc.wait(timeout=10), 0)
+        self.assertEqual(self.state(), "committed")
+        self.assertEqual({p.name for p in backups.iterdir()},
+                         {self.folder.name, "saved-by-hand", "pre-deploy-link"})
+        self.assertTrue((self.home / "outside/db.dump").exists())
 
     def test_unverified_backup_never_switches(self):
         (self.root / "bad-dump").touch()
@@ -187,12 +203,15 @@ esac""")
         self.assert_restored()
 
     def test_failed_sync_rolls_back_and_reconciles_old_skills(self):
+        backups = self.older_backups()
         self.start()
         with patch.object(deploy.release, "finish", side_effect=[ValueError("skill"), 0]) as sync:
             with self.assertRaisesRegex(RuntimeError, "Previous application"):
                 deploy.finalize(self.host, OLD, NEW, None)
             sync.assert_called_with(OLD["tag"], None, None)
+        self.assertEqual(self.host.proc.wait(timeout=10), 0)
         self.assert_restored()
+        self.assertTrue((backups / "pre-deploy-00000000-old/db.dump").exists())
 
     def test_failed_cleanup_keeps_verified_release(self):
         def finish(*args, commit):

@@ -44,6 +44,10 @@ Both hosts are checked before changes. The script discovers existing `brand-hub`
 
 Use `--check` for a read-only comparison (exit 0 for current, 3 for pending, 1 for a failure) or `--sync-only` to synchronize without cleanup. Unrecognized edits, unavailable hosts and verification failures stop the release before cleanup. Preserve and reconcile any local edits, then repeat the command. A retry skips successful copies. Start a fresh bot session if the current one still has the previous skill in context.
 
+## Backup retention
+
+After a confirmed release the Mac mini keeps only the backup made by that release and deletes the earlier `pre-deploy-*` folders, which hold credentials and database copies. A failed or rolled-back release deletes nothing. To keep a backup for longer, rename its folder without that prefix. The remaining copy is on the same disk as the live data.
+
 ## Image retention
 
 The final step runs `clean-after-deploy.sh` on the Mac mini. It verifies the served package again, keeps the running image and at most one earlier revision for rollback, then prunes unused Brand Hub images, dangling layers and the build cache. It never deletes volumes or service images. Finally `colima ssh -p brand-hub -- sudo fstrim -av` returns the freed blocks to the Mac disk.
