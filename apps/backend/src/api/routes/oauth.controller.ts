@@ -188,9 +188,9 @@ export class OAuthController {
   ) {
     await this._oauthService.completeHubspotInstall(query.code);
 
-    // The calendar explains what just happened (HubspotInstalled); returnUrl
+    // The connect page explains what just happened (HubspotInstalled); returnUrl
     // brings someone who has to sign in first back to it
-    const installed = `${process.env.FRONTEND_URL}/launches?hubspot=installed`;
+    const installed = `${process.env.FRONTEND_URL}/connect?hubspot=installed`;
     return response.redirect(
       302,
       `${installed}&returnUrl=${encodeURIComponent(installed)}`
