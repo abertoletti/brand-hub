@@ -413,8 +413,9 @@ export class SubscriptionService {
           return {};
         }
       } catch (e) {
+        // the plan was paid: it is stored anyway, channels and people can be
+        // fixed by hand
         console.error('Error modifying subscription:', e);
-        return {};
       }
     }
     return this._subscriptionRepository.createOrUpdateSubscription(
