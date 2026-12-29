@@ -21,8 +21,7 @@ COPY var/docker/nginx.conf /etc/nginx/nginx.conf
 # Usage statistics these packages send to their makers unless told not to
 ENV COPILOTKIT_TELEMETRY_DISABLED=true MASTRA_TELEMETRY_DISABLED=true NEXT_TELEMETRY_DISABLED=1
 
-# The build environment, also used as the devcontainer image. The compiler
-# toolchain only serves native modules during pnpm install.
+# The build environment. The compiler toolchain only serves native modules during pnpm install.
 FROM runtime AS source
 RUN apt-get update && apt-get install -y --no-install-recommends \
     g++ \

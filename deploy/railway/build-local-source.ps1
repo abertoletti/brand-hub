@@ -9,7 +9,7 @@ $commit = git -C $root rev-parse --verify --end-of-options "${Revision}^{commit}
 if ($LASTEXITCODE -ne 0) { throw "Cannot resolve Git revision $Revision." }
 
 # Archive the Git tree so local environment files, data and uploads never enter Docker.
-$temporary = [IO.Directory]::CreateTempSubdirectory('brand-hub-postiz-build-').FullName
+$temporary = [IO.Directory]::CreateTempSubdirectory('brand-hub-build-').FullName
 try {
     $context = Join-Path $temporary 'source'
     $archive = Join-Path $temporary 'source.tar'
@@ -25,7 +25,7 @@ try {
 }
 finally {
     $resolved = [IO.Path]::GetFullPath((Resolve-Path -LiteralPath $temporary).Path)
-    if ($resolved -eq $temporary -and (Split-Path -Leaf $resolved) -like 'brand-hub-postiz-build-*') {
+    if ($resolved -eq $temporary -and (Split-Path -Leaf $resolved) -like 'brand-hub-build-*') {
         Remove-Item -LiteralPath $resolved -Recurse -Force
     }
 }

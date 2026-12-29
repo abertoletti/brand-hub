@@ -11,7 +11,7 @@ restic cat config >/dev/null 2>&1 || restic init
 work=$(mktemp -d /var/tmp/brand-hub-backup.XXXXXX)
 trap 'rm -rf "$work"' EXIT
 # A dump that stops halfway fails here and never becomes a backup.
-docker compose exec -T postgres pg_dumpall -U postiz </dev/null > "$work/databases.sql"
+docker compose exec -T postgres pg_dumpall -U brandhub </dev/null > "$work/databases.sql"
 tail -c 200 "$work/databases.sql" | grep -q 'database cluster dump complete'
 uploads=$(docker volume inspect -f '{{.Mountpoint}}' brand-hub_uploads)
 cp .env "$work/env"

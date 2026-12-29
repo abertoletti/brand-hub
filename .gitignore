@@ -60,7 +60,5 @@ Thumbs.db
 libraries/plugins/src/plugins.ts
 i18n.cache
 
-# Workspace-local Jenkins tooling
-/.jenkins-tools/
 **/store-credentials/
 *.p8

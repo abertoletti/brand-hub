@@ -151,11 +151,11 @@ runs the collector with a synthetic clock and no provider requests.
   one provider identity are preserved without showing duplicate credential cards.
 - Inline brand assignment can create a brand or move/remove a channel association
   transactionally. A new-brand name is requested only when chosen explicitly.
-- Reuse existing Postiz credentials; read Meta Pages, portfolios and linked
+- Reuse existing application credentials; read Meta Pages, portfolios and linked
   professional Instagram profiles, and the YouTube channels in each OAuth grant.
 - Explicit proposals based on existing assignments, Page/Instagram links, names
   and website hosts. Users can exclude resources or change their destination.
-- Transactional, idempotent import creates Postiz integrations and brand
+- Transactional, idempotent import creates integrations and brand
   associations together. Existing brand descriptions, colors and logos survive.
 - Guided YouTube Brand Account creation through the channel switcher.
 - Comparison and explicit confirmation before updating the selected YouTube
@@ -187,10 +187,10 @@ The administrator enters the numeric GA4 property ID and labels the environment,
 
 ## Persistence and security
 
-Uses the existing Postiz AuthMiddleware, user and organization. JSON documents
+Uses the existing AuthMiddleware, user and organization. JSON documents
 are stored in PostgreSQL schema `brand_hub`, separate from the upstream `public`
 Prisma schema. Every query is organization-scoped and parameterized. Updates
-use optimistic version checks. Existing Postiz tables are not altered.
+use optimistic version checks. Existing application tables are not altered.
 
 Private kit images live on the persistent volume under `/uploads/.brand-hub`. Nginx blocks
 public access to that directory; images are served only through authenticated,
@@ -294,12 +294,12 @@ paid access on permanently. The Analytics screen and `brandAnalytics` predate th
 rule and also load X metrics. Set `DISABLE_X_ANALYTICS=true` to stop them.
 
 Connections use existing registered Facebook/YouTube redirect URLs. Nginx routes
-only `hub_` state callbacks to Hub; ordinary Postiz callbacks keep their original
+only `hub_` state callbacks to Hub; ordinary callbacks keep their original
 route. OAuth state is random, short-lived, single-use and bound to user/workspace;
 Google also uses PKCE. New connection credentials and discovery snapshots use
 AES-256-GCM, bound to the workspace with a key derived from JWT_SECRET. Changing
 that secret requires reconnecting these accounts. Imported publishing tokens
-are stored using Postiz's existing integration format. Snapshots expire after
+are stored using the existing integration format. Snapshots expire after
 15 minutes. Cleanup removes expired temporary documents on connection starts.
 
 Discovery is read-only on social platforms; import writes local database records

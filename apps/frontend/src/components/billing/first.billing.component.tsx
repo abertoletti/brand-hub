@@ -22,8 +22,6 @@ import {
 } from '@gitroom/frontend/components/billing/faq.component';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
-import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
-import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { LogoutComponent } from '@gitroom/frontend/components/layout/logout.component';
 import { DeveloperIconComponent } from '@gitroom/frontend/components/developer/developer.icon.component';
 import { InvoicesComponent } from '@gitroom/frontend/components/layout/invoices.component';
@@ -54,7 +52,6 @@ export const FirstBillingComponent = () => {
   const [period, setPeriod] = useState('MONTHLY');
   const fetch = useFetch();
   const { mutate } = useSWRConfig();
-  const modals = useModals();
   const t = useT();
 
   useEffect(() => {
@@ -74,21 +71,6 @@ export const FirstBillingComponent = () => {
       })
     ).json();
   }, [tier, period]);
-
-  const showYouTube = () => {
-    modals.openModal({
-      title: 'Grow Fast With Brand Hub (Play the video)',
-      children: (
-        <iframe
-          className="h-full aspect-video min-w-[800px]"
-          src="https://www.youtube.com/embed/BdsCVvEYgHU?si=vvhaZJ8I5oXXvVJS?autoplay=1"
-          title="Brand Hub Tutorial"
-          allow="autoplay"
-          allowFullScreen
-        />
-      ),
-    });
-  };
 
   const { data, isLoading } = useSWR(
     `/billing-${tier}-${period}`,
@@ -117,22 +99,10 @@ export const FirstBillingComponent = () => {
     return (
       <>
         <div className="text-[46px] font-[600] leading-[110%] tablet:text-[36px] mobile:!text-[30px] whitespace-pre-line text-balance">
-          {t('billing_join_over', 'Join Over')}{' '}
-          <span className="text-[#FC69FF]">
-            {t('billing_entrepreneurs_count', '20,000+ Entrepreneurs')}
-          </span>{' '}
-          {t('billing_who_use', 'who use')}{' '}
           {t(
-            'billing_postiz_grow_social',
-            'Brand Hub To Grow Their Social Presence'
+            'billing_plan_all_your_brands',
+            'Plan and publish the posts of all your brands'
           )}
-        </div>
-
-        <div className="flex" onClick={showYouTube}>
-          <div className="tablet:mb-[32px] cursor-pointer mt-[32px] flex gap-[10px] items-center underline hover:font-[700]">
-            <PlatformIcon identifier="youtube" size={20} />
-            <div>See the power of Brand Hub (click here)</div>
-          </div>
         </div>
 
         {!!user?.allowTrial && (
