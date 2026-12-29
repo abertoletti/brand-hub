@@ -13,25 +13,26 @@ import { BillingSubscribeDto } from '@gitroom/nestjs-libraries/dtos/billing/bill
 import { AdminApplyCouponDto } from '@gitroom/nestjs-libraries/dtos/billing/admin.apply.coupon.dto';
 import { ApiTags } from '@nestjs/swagger';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
-import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
+import { BillingEmailService } from '@gitroom/nestjs-libraries/services/payment/billing.email.service';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
 import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
 import { BillingSyncDto } from '@gitroom/nestjs-libraries/dtos/billing/billing.sync.dto';
 import { BillingCancelDto } from '@gitroom/nestjs-libraries/dtos/billing/billing.cancel.dto';
+import { BillingConsentDto } from '@gitroom/nestjs-libraries/dtos/billing/billing.consent.dto';
+import { BillingWithdrawalDto } from '@gitroom/nestjs-libraries/dtos/billing/billing.withdrawal.dto';
 import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
 import {
   AuthorizationActions,
   Sections,
 } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
-import dayjs from 'dayjs';
 
 @ApiTags('Billing')
 @Controller('/billing')
 export class BillingController {
   constructor(
     private _subscriptionService: SubscriptionService,
-    private _notificationService: NotificationService,
+    private _billingEmailService: BillingEmailService,
     private _usersService: UsersService,
     private _paymentService: PaymentService
   ) {}
@@ -96,10 +97,13 @@ export class BillingController {
 
   @Post('/finish-trial')
   @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
-  async finishTrial(@GetOrgFromRequest() org: Organization) {
+  async finishTrial(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: BillingConsentDto
+  ) {
     const provider = await this.provider(org);
     try {
-      const action = await provider.finishTrial(org);
+      const action = await provider.finishTrial(org, body);
       if (action.requiresAction || action.url) {
         return { finish: false, ...action };
       }
@@ -182,8 +186,11 @@ export class BillingController {
 
   @Post('/posts-pack')
   @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
-  async postsPack(@GetOrgFromRequest() org: Organization) {
-    return (await this.provider(org)).buyPostsPack(org.id);
+  async postsPack(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: BillingConsentDto
+  ) {
+    return (await this.provider(org)).buyPostsPack(org.id, body);
   }
 
   @Get('/portal')
@@ -216,7 +223,6 @@ export class BillingController {
   @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
   async cancel(
     @GetOrgFromRequest() org: Organization,
-    @GetUserFromRequest() user: User,
     @Body() body: BillingCancelDto
   ) {
     console.log('billing_cancel_requested', { organization_id: org.id });
@@ -228,24 +234,12 @@ export class BillingController {
       cancel_at: result.cancel_at,
     });
 
-    if (
-      !result.unchanged &&
-      result.cancel_at &&
-      dayjs(result.cancel_at).isAfter(dayjs())
-    ) {
-      try {
-        await this._notificationService.sendEmail(
-          user.email,
-          'Your Brand Hub subscription is set to cancel',
-          `Your subscription is pending cancellation and will end on ${dayjs(
-            result.cancel_at
-          ).format(
-            'D MMM, YYYY'
-          )} (UTC), the end of your current billing cycle. Until then you can keep using Brand Hub as usual. Changed your mind? You can reactivate at any time from the <a href="${
-            process.env.FRONTEND_URL
-          }/billing">Billing page</a>.`
-        );
-      } catch (err) {}
+    if (!result.unchanged && result.cancel_at) {
+      await this._billingEmailService.cancelled(
+        org.id,
+        body.language,
+        new Date(result.cancel_at)
+      );
     }
 
     return result;
@@ -334,30 +328,23 @@ export class BillingController {
     return (await this.provider(org)).cancelCoupon(org.id);
   }
 
-  @Get('/chatbase-refund/preview')
+  @Get('/withdrawals')
   @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
-  async chatbaseRefundPreview(@GetOrgFromRequest() org: Organization) {
-    return (await this.provider(org)).chatbaseRefundPreview(org.id);
+  async getWithdrawals(@GetOrgFromRequest() org: Organization) {
+    return (await this.provider(org)).getWithdrawals(org.id);
   }
 
-  @Post('/chatbase-refund')
+  @Post('/withdraw')
   @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
-  async chatbaseRefund(
-    @GetUserFromRequest() user: User,
-    @GetOrgFromRequest() org: Organization
+  async withdraw(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: BillingWithdrawalDto
   ) {
-    const refund = await (await this.provider(org)).chatbaseRefund(org.id);
-
-    if (refund.refunded) {
-      await this._notificationService.sendEmail(
-        process.env.EMAIL_FROM_ADDRESS,
-        'Refund issued from Chatbase',
-        `Organization ${org.name} received a refund of ${refund.amount} ${refund.currency} and their subscription was cancelled`,
-        user.email
-      );
-    }
-
-    return refund;
+    const withdrawal = await (
+      await this.provider(org)
+    ).withdraw(org.id, body.id);
+    await this._billingEmailService.withdrawn(body, withdrawal, org.id);
+    return { refund: withdrawal.refund };
   }
 
   @Post('/add-subscription')

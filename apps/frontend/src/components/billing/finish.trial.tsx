@@ -6,9 +6,13 @@ import { timer } from '@gitroom/helpers/utils/timer';
 import { Button } from '@gitroom/react/form/button';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { PurchaseConsent } from '@gitroom/frontend/components/billing/purchase.dialog';
 import { usePaymentAction } from '@gitroom/frontend/components/billing/use.payment.action';
 
-export const FinishTrial: FC<{ close: () => void }> = (props) => {
+export const FinishTrial: FC<{
+  consent: Partial<PurchaseConsent>;
+  close: () => void;
+}> = (props) => {
   const [finished, setFinished] = useState(false);
   const [failed, setFailed] = useState(false);
   const fetch = useFetch();
@@ -21,6 +25,7 @@ export const FinishTrial: FC<{ close: () => void }> = (props) => {
     const { finish, requiresAction, clientSecret, url } = await (
       await fetch('/billing/finish-trial', {
         method: 'POST',
+        body: JSON.stringify(props.consent),
       })
     ).json();
     if (url) {

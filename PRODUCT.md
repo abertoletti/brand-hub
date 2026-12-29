@@ -128,16 +128,23 @@ comment counts can remain in insights where available.
   workspaces. The review of 2026-12-29 found no query that returns another
   workspace's records. It led to stricter checks on addresses chosen by users,
   on workspace roles and, only with `PUBLIC_INSTANCE=true`, on who completes a
-  channel connection. Stripe and RevenueCat webhooks were not reviewed: do it
-  before turning billing on.
+  channel connection. The Stripe webhooks were
+  reviewed the same day. The RevenueCat ones, for mobile stores, were not: do it
+  before using them.
 - [ ] Erase the earlier copies of a channel picture when an account is deleted.
   Reconnecting a channel stores a new copy and forgets the previous one. Token
   refreshes no longer do.
-- [ ] Before selling subscriptions, build what the drafts promise: renewal dates,
-  cancellation, 30-day price notices and the online withdrawal function required
-  for consumers since 19 June 2026 (Italian Consumer Code, article 54-bis). Check
-  the inherited Stripe billing against it. The Stripe webhook also needs `checkout.session.completed` and
-  `checkout.session.async_payment_succeeded`, which add the packs of posts on X.
+- [x] Renewal dates, cancellation, notices by email and the online withdrawal
+  function required for consumers since 19 June 2026 (Italian Consumer Code,
+  article 54-bis). A renewal is announced 30 days before and the end of a trial 3
+  days before. Existing subscribers keep their price on Stripe: raising it needs a
+  migration and an email 30 days before, neither of which exists yet.
+- [ ] Before turning billing on, try every purchase, renewal, cancellation and
+  withdrawal with a Stripe test account: so far Stripe was only simulated. The
+  webhook needs `customer.subscription.created`, `customer.subscription.updated`,
+  `customer.subscription.deleted`, `invoice.payment_succeeded`,
+  `checkout.session.completed` and `checkout.session.async_payment_succeeded`.
+  The notices need a working email provider.
 - [ ] Check the price of an X article in the X Developer Console. The public price
   list has none, and an article counts like a post.
 - [ ] Decide whether to drop `business_management`. The running Hub connects
