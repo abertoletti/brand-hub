@@ -13,7 +13,6 @@ import { OauthProvider } from '@gitroom/frontend/components/auth/providers/oauth
 import { GoogleProvider } from '@gitroom/frontend/components/auth/providers/google.provider';
 import { AppleProvider } from '@gitroom/frontend/components/auth/providers/apple.provider';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
-import { FarcasterProvider } from '@gitroom/frontend/components/auth/providers/farcaster.provider';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 type Inputs = {
   email: string;
@@ -27,7 +26,6 @@ export function Login() {
   const [notActivated, setNotActivated] = useState(false);
   const {
     isGeneral,
-    neynarClientId,
     appleClientId,
     genericOauth,
   } = useVariables();
@@ -85,7 +83,6 @@ export function Login() {
               <div className="gap-[8px] flex">
                 <GoogleProvider />
                 {!!appleClientId && <AppleProvider />}
-                {!!neynarClientId && <FarcasterProvider />}
               </div>
             )}
             <div className="h-[20px] mb-[24px] mt-[24px] relative">

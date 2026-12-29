@@ -675,7 +675,7 @@ function settings() {
     ['Agenti e API', 'MCP, chiavi, skill e CLI', '#agents', 'code'],
     [
       'App e automazioni',
-      'App, webhook, integrazioni e regole',
+      'App collegate e webhook',
       '/settings?tab=apps',
       'calendar',
     ],
