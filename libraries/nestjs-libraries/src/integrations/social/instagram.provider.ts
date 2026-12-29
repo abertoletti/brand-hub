@@ -35,8 +35,8 @@ export class InstagramProvider
   implements SocialProvider
 {
   identifier = 'instagram';
-  freePlan = true;
   noRefreshBeforeCall = true;
+  freePlan = true;
   name = 'Instagram\n(Facebook Business)';
   isBetweenSteps = true;
   pageRequiredToPost = true;
