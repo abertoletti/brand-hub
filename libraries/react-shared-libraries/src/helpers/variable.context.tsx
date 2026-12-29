@@ -22,7 +22,6 @@ interface VariableContextInterface {
   discordUrl: string;
   uploadDirectory: string;
   telegramBotName: string;
-  neynarClientId: string;
   appleClientId: string;
   isSecured: boolean;
   disableImageCompression: boolean;
@@ -55,7 +54,6 @@ const VariableContext = createContext({
   uploadDirectory: '',
   isSecured: false,
   telegramBotName: '',
-  neynarClientId: '',
   appleClientId: '',
   disableImageCompression: false,
   disableXAnalytics: false,

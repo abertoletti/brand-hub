@@ -30,12 +30,10 @@ import { AiImage } from '@gitroom/frontend/components/launches/ai.image';
 import { DropFiles } from '@gitroom/frontend/components/layout/drop.files';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
-import { ThirdPartyMedia } from '@gitroom/frontend/components/third-parties/third-party.media';
 import { ReactSortable } from 'react-sortablejs';
 import { MediaComponentInner } from '@gitroom/frontend/components/launches/helpers/media.settings.component';
 import { AiVideo } from '@gitroom/frontend/components/launches/ai.video';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
-import { ThirdPartyMediaLibrary } from '@gitroom/frontend/components/third-parties/third-party.media-library';
 import { Dashboard } from '@uppy/react';
 import {
   ChevronLeftIcon,
@@ -532,7 +530,6 @@ export const MediaBox: FC<{
           />
           <div className={clsx('flex gap-[8px]', !standalone && 'mobile:hidden')}>
             {btn}
-            <ThirdPartyMediaLibrary onImported={() => mutate()} />
           </div>
           {!standalone && !!data?.results?.length && (
             <div className="hidden mobile:block basis-full text-[14px] font-[600]">
@@ -617,7 +614,6 @@ export const MediaBox: FC<{
                 </div>
                 <div className="forceChange flex gap-[8px] mobile:w-full mobile:max-w-[300px] mobile:child:flex-1">
                   {btn}
-                  <ThirdPartyMediaLibrary onImported={() => mutate()} />
                 </div>
               </>
             )}
@@ -739,7 +735,6 @@ export const MediaBox: FC<{
             {!isLoading && !!data?.results?.length && (
               <div className="hidden mobile:flex gap-[8px] mobile:child:flex-1">
                 {btn}
-                <ThirdPartyMediaLibrary onImported={() => mutate()} />
               </div>
             )}
             <button
@@ -768,14 +763,6 @@ export const MultiMediaComponent: FC<{
   description: string;
   mediaNotAvailable?: boolean;
   dummy: boolean;
-  allData: {
-    content: string;
-    id?: string;
-    image?: Array<{
-      id: string;
-      path: string;
-    }>;
-  }[];
   value?: Array<{
     path: string;
     id: string;
@@ -811,7 +798,6 @@ export const MultiMediaComponent: FC<{
     text,
     onChange,
     value,
-    allData,
     dummy,
     toolBar,
     toolBarEnd,
@@ -1028,10 +1014,6 @@ export const MultiMediaComponent: FC<{
                     </div>
                   </div>
                 </button>
-
-                {!insertInContent && (
-                  <ThirdPartyMedia allData={allData} onChange={changeMedia} />
-                )}
 
                 {!!user?.tier?.ai && (
                   <>

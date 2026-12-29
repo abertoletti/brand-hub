@@ -3,7 +3,6 @@ import { Role, ShortLinkPreference, SubscriptionTier } from '@prisma/client';
 import { Injectable } from '@nestjs/common';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
-import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 
 @Injectable()
@@ -13,45 +12,6 @@ export class OrganizationRepository {
     private _userOrg: PrismaRepository<'userOrganization'>,
     private _user: PrismaRepository<'user'>
   ) {}
-
-  createMaxUser(id: string, name: string, saasName: string, email: string) {
-    return this._organization.model.organization.create({
-      select: {
-        id: true,
-        apiKey: true,
-      },
-      data: {
-        name: name ? `${name}###${id}` : `Unnamed User###${id}`,
-        apiKey: AuthService.fixedEncryption(makeSecureId(20)),
-        isTrailing: false,
-        subscription: {
-          create: {
-            totalChannels: 1000000,
-            subscriptionTier: 'ULTIMATE',
-            isLifetime: true,
-            period: 'YEARLY',
-          },
-        },
-        users: {
-          create: {
-            role: Role.SUPERADMIN,
-            user: {
-              create: {
-                activated: true,
-                email: email
-                  ? email.split('@').join(`+${saasName}@`)
-                  : `${saasName}+` + makeId(10) + '@postiz.com',
-                name: name ? `${name}###${id}` : `Unnamed User###${id}`,
-                providerName: 'LOCAL',
-                password: AuthService.hashPassword(makeSecureId(500)),
-                timezone: 0,
-              },
-            },
-          },
-        },
-      },
-    });
-  }
 
   getOrgByApiKey(api: string) {
     return this._organization.model.organization.findFirst({

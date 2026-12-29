@@ -16,7 +16,6 @@ import { GoogleProvider } from '@gitroom/frontend/components/auth/providers/goog
 import { AppleProvider } from '@gitroom/frontend/components/auth/providers/apple.provider';
 import { OauthProvider } from '@gitroom/frontend/components/auth/providers/oauth.provider';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
-import { FarcasterProvider } from '@gitroom/frontend/components/auth/providers/farcaster.provider';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 type Inputs = {
   email: string;
@@ -82,7 +81,6 @@ export function RegisterAfter({
   const {
     isGeneral,
     genericOauth,
-    neynarClientId,
     appleClientId,
   } = useVariables();
   const [loading, setLoading] = useState(false);
@@ -156,7 +154,6 @@ export function RegisterAfter({
                     <GoogleProvider />
                   )}
                   {!!appleClientId && <AppleProvider />}
-                  {!!neynarClientId && <FarcasterProvider />}
                 </div>
               ))}
             {!isAfterProvider && (

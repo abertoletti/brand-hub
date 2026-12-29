@@ -8,10 +8,8 @@ import {
   HttpStatus,
   Post,
   Query,
-  Res,
   UseGuards,
 } from '@nestjs/common';
-import { Response } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { OAuthService } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service';
@@ -25,7 +23,6 @@ import {
 } from '@gitroom/nestjs-libraries/dtos/oauth/authorize-oauth.dto';
 import { TokenExchangeDto } from '@gitroom/nestjs-libraries/dtos/oauth/token-exchange.dto';
 import { RegisterClientDto } from '@gitroom/nestjs-libraries/dtos/oauth/register-client.dto';
-import { HubspotInstallQueryDto } from '@gitroom/nestjs-libraries/dtos/oauth/hubspot-install.dto';
 import { extractBasicCredentials } from '@gitroom/nestjs-libraries/chat/oauth-types';
 import { McpRelayService } from '@gitroom/nestjs-libraries/chat/mcp.relay.service';
 import { ThrottlerRealIpGuard } from '@gitroom/nestjs-libraries/throttler/throttler.provider';
@@ -135,15 +132,6 @@ export class OAuthController {
     const basic = extractBasicCredentials(authorization);
     const clientId = basic?.clientId || body.client_id;
 
-    // Only HubSpot gets refresh tokens, the service answers every other
-    // client with unsupported_grant_type, as before
-    if (body.grant_type === 'refresh_token') {
-      return this._oauthService.refreshAccessToken(
-        clientId,
-        body.refresh_token
-      );
-    }
-
     if (body.grant_type !== 'authorization_code') {
       throw new HttpException(
         { error: 'unsupported_grant_type' },
@@ -175,26 +163,6 @@ export class OAuthController {
   @Post('/userinfo')
   async userinfoPost(@Headers('authorization') authorization?: string) {
     return this._oauthService.getUserInfo(authorization);
-  }
-
-  // Public (HubSpot sends the person here after they install the HubSpot app)
-  // and capped per IP, since every attempt sends a request to HubSpot
-  @UseGuards(ThrottlerRealIpGuard)
-  @Throttle({ default: { limit: 30, ttl: 3600000 } })
-  @Get('/hubspot/callback')
-  async hubspotCallback(
-    @Query() query: HubspotInstallQueryDto,
-    @Res({ passthrough: false }) response: Response
-  ) {
-    await this._oauthService.completeHubspotInstall(query.code);
-
-    // The connect page explains what just happened (HubspotInstalled); returnUrl
-    // brings someone who has to sign in first back to it
-    const installed = `${process.env.FRONTEND_URL}/connect?hubspot=installed`;
-    return response.redirect(
-      302,
-      `${installed}&returnUrl=${encodeURIComponent(installed)}`
-    );
   }
 }
 

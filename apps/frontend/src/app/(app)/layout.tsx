@@ -56,7 +56,6 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           termsUrl={process.env.TERMS_URL}
           privacyUrl={process.env.PRIVACY_URL}
           telegramBotName={process.env.TELEGRAM_BOT_NAME!}
-          neynarClientId={process.env.NEYNAR_CLIENT_ID!}
           appleClientId={process.env.APPLE_CLIENT_ID!}
           isSecured={!process.env.NOT_SECURED}
           disableImageCompression={!!process.env.DISABLE_IMAGE_COMPRESSION}

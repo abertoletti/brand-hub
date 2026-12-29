@@ -34,10 +34,8 @@ import { WebhookController } from '@gitroom/backend/api/routes/webhooks.controll
 import { SignatureController } from '@gitroom/backend/api/routes/signature.controller';
 import { AutopostController } from '@gitroom/backend/api/routes/autopost.controller';
 import { SetsController } from '@gitroom/backend/api/routes/sets.controller';
-import { ThirdPartyController } from '@gitroom/backend/api/routes/third-party.controller';
 import { MonitorController } from '@gitroom/backend/api/routes/monitor.controller';
 import { NoAuthIntegrationsController } from '@gitroom/backend/api/routes/no.auth.integrations.controller';
-import { EnterpriseController } from '@gitroom/backend/api/routes/enterprise.controller';
 import { OAuthAppController } from '@gitroom/backend/api/routes/oauth-app.controller';
 import { ApprovedAppsController } from '@gitroom/backend/api/routes/approved-apps.controller';
 import {
@@ -50,7 +48,6 @@ import { AuthProviderManager } from '@gitroom/backend/services/auth/providers/pr
 import { GithubProvider } from '@gitroom/backend/services/auth/providers/github.provider';
 import { GoogleProvider } from '@gitroom/backend/services/auth/providers/google.provider';
 import { AppleProvider } from '@gitroom/backend/services/auth/providers/apple.provider';
-import { FarcasterProvider } from '@gitroom/backend/services/auth/providers/farcaster.provider';
 import { OauthProvider } from '@gitroom/backend/services/auth/providers/oauth.provider';
 import { StripeController } from '@gitroom/backend/api/routes/stripe.controller';
 
@@ -68,7 +65,6 @@ const authenticatedController = [
   SignatureController,
   AutopostController,
   SetsController,
-  ThirdPartyController,
   OAuthAppController,
   ApprovedAppsController,
   OAuthAuthorizedController,
@@ -91,7 +87,6 @@ const authenticatedController = [
         AuthController,
         PublicController,
         MonitorController,
-        EnterpriseController,
         NoAuthIntegrationsController,
         OAuthController,
         MediaWidgetController,
@@ -117,7 +112,6 @@ const authenticatedController = [
     GithubProvider,
     GoogleProvider,
     AppleProvider,
-    FarcasterProvider,
     OauthProvider,
   ],
   get exports() {

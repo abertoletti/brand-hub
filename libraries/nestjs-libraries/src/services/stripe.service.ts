@@ -21,7 +21,7 @@ import { STRIPE_PROVIDER } from '@gitroom/nestjs-libraries/services/payment/paym
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || 'sk_nothing');
 
-// Stripe needs an address, and some logins (Farcaster) have none. The placeholder
+// Stripe needs an address, and some accounts have none. The placeholder
 // stays on this installation's domain, so no receipt reaches somebody else.
 const billingEmail = (email: string) =>
   email.indexOf('@') > -1

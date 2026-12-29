@@ -28,7 +28,6 @@ import {
 } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
-import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { ThrottlerRealIpGuard } from '@gitroom/nestjs-libraries/throttler/throttler.provider';
 import { PermissionsService } from '@gitroom/backend/services/auth/permissions/permissions.service';
 
@@ -335,25 +334,6 @@ export class NoAuthIntegrationsController {
       .catch((err) => {
         console.log(err);
       });
-
-    const webhookUrl = await ioRedis.get(`webhookUrl:${body.state}`);
-    if (webhookUrl) {
-      try {
-        await fetch(webhookUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            params: AuthService.signJWT({
-              apiKey: org.apiKey,
-            }),
-          }),
-          // @ts-ignore — undici option, not in lib.dom fetch types
-          dispatcher: getSsrfSafeDispatcher(),
-        });
-      } catch (err) {}
-
-      await ioRedis.del(`webhookUrl:${body.state}`);
-    }
 
     const returnURL = await ioRedis.get(`redirect:${body.state}`);
     if (returnURL) {

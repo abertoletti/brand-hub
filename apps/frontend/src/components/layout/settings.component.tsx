@@ -32,7 +32,6 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { SVGLine } from '@gitroom/frontend/components/ui/svg.line';
 import { GlobalSettings } from '@gitroom/frontend/components/settings/global.settings';
 import { AppsComponent } from '@gitroom/frontend/components/settings/apps.component';
-import { ThirdPartyComponent } from '@gitroom/frontend/components/third-parties/third-party.component';
 import { Plugs } from '@gitroom/frontend/components/plugs/plugs';
 export const SettingsPopup: FC<{
   getRef?: Ref<any>;
@@ -99,7 +98,6 @@ export const SettingsPopup: FC<{
     }
     // autopost, sets, signatures and plugs work but Brand Hub does not offer
     // them yet: a tab missing from this list cannot be opened
-    arr.push({ tab: 'integrations', label: t('integrations', 'Integrations') });
     arr.push({ tab: 'apps', label: t('apps', 'Apps') });
 
     return arr;
@@ -196,12 +194,6 @@ export const SettingsPopup: FC<{
               {tab === 'signatures' && user?.tier.current !== 'FREE' && (
                 <div>
                   <SignaturesComponent />
-                </div>
-              )}
-
-              {tab === 'integrations' && (
-                <div>
-                  <ThirdPartyComponent />
                 </div>
               )}
 
