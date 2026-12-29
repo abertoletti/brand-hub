@@ -497,7 +497,6 @@
   "7_days": "7 giorni",
   "30_days": "30 giorni",
   "90_days": "90 giorni",
-  "start_7_days_free_trial": "Inizia la prova gratuita di 7 giorni",
   "change_language": "Cambia lingua",
   "that_a_wrap": "È tutto!\n\nSe ti è piaciuto questo thread:\n\n1. Seguimi su @{{username}} per altri contenuti come questo\n2. Ritwitta il tweet qui sotto per condividere questo thread con il tuo pubblico\n",
   "post_as_images_carousel": "Pubblica come carosello di immagini",
@@ -1022,5 +1021,7 @@
   "billing_trial_offer": "Puoi provare i piani a pagamento per {{days}} giorni, senza carta. Non paghi nulla: alla fine torni al piano Gratis, a meno che tu non scelga di abbonarti. La prova comprende {{total}} post su X.",
   "billing_try_plan": "Prova questo piano",
   "billing_trial_failed": "Non siamo riusciti ad avviare la prova. Riprova.",
-  "faq_trial_never_charges": "Per la prova no: non serve una carta e alla fine torni automaticamente al piano Gratis. Paghi solo quando scegli di abbonarti o di acquistare post per X."
+  "faq_trial_never_charges": "Per la prova no: non serve una carta e alla fine torni automaticamente al piano Gratis. Paghi solo quando scegli di abbonarti o di acquistare post per X.",
+  "billing_try_free": "Provalo gratis",
+  "billing_change_failed": "Non siamo riusciti a cambiare il piano. Ricarica la pagina e riprova."
 }

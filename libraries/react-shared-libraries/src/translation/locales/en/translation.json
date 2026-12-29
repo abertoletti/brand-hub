@@ -497,7 +497,6 @@
   "7_days": "7 Days",
   "30_days": "30 Days",
   "90_days": "90 Days",
-  "start_7_days_free_trial": "Start 7 days free trial",
   "change_language": "Change Language",
   "that_a_wrap": "That's a wrap!\n\nIf you enjoyed this thread:\n\n1. Follow me @{{username}} for more of these\n2. RT the tweet below to share this thread with your audience\n",
   "post_as_images_carousel": "Post as images carousel",
@@ -1022,5 +1021,7 @@
   "billing_trial_offer": "You can try the paid plans for {{days}} days, without a card. Nothing is charged: at the end you go back to the Free plan, unless you choose to subscribe. The trial includes {{total}} posts on X.",
   "billing_try_plan": "Try this plan",
   "billing_trial_failed": "We could not start the trial. Please try again.",
-  "faq_trial_never_charges": "Not for the trial: it needs no card, and at the end you go back to the Free plan by yourself. You pay only when you choose to subscribe or to buy posts for X."
+  "faq_trial_never_charges": "Not for the trial: it needs no card, and at the end you go back to the Free plan by yourself. You pay only when you choose to subscribe or to buy posts for X.",
+  "billing_try_free": "Try it free",
+  "billing_change_failed": "We could not change your plan. Reload the page and try again."
 }

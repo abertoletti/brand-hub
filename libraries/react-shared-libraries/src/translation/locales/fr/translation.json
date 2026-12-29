@@ -497,7 +497,6 @@
   "7_days": "7 jours",
   "30_days": "30 jours",
   "90_days": "90 jours",
-  "start_7_days_free_trial": "Commencez l’essai gratuit de 7 jours",
   "change_language": "Changer de langue",
   "that_a_wrap": "C'est terminé !\n\nSi vous avez aimé ce fil :\n\n1. Suivez-moi @{{username}} pour en voir d'autres\n2. Retweetez le tweet ci-dessous pour partager ce fil avec votre audience\n",
   "post_as_images_carousel": "Publier en carrousel d’images",
@@ -911,5 +910,7 @@
   "billing_trial_offer": "Vous pouvez essayer les offres payantes pendant {{days}} jours, sans carte. Rien n’est débité : à la fin, vous revenez à l’offre gratuite, sauf si vous choisissez de vous abonner. L’essai comprend {{total}} publications sur X.",
   "billing_try_plan": "Essayer cette offre",
   "billing_trial_failed": "Nous n’avons pas pu démarrer l’essai. Veuillez réessayer.",
-  "faq_trial_never_charges": "Pas pour l’essai : il ne demande aucune carte et, à la fin, vous revenez automatiquement à l’offre gratuite. Vous payez seulement si vous choisissez de vous abonner ou d’acheter des publications pour X."
+  "faq_trial_never_charges": "Pas pour l’essai : il ne demande aucune carte et, à la fin, vous revenez automatiquement à l’offre gratuite. Vous payez seulement si vous choisissez de vous abonner ou d’acheter des publications pour X.",
+  "billing_try_free": "Essai gratuit",
+  "billing_change_failed": "Nous n’avons pas pu changer votre offre. Rechargez la page et réessayez."
 }

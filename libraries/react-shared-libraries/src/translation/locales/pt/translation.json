@@ -497,7 +497,6 @@
   "7_days": "7 Dias",
   "30_days": "30 Dias",
   "90_days": "90 Dias",
-  "start_7_days_free_trial": "Comece o teste gratuito de 7 dias",
   "change_language": "Mudar idioma",
   "that_a_wrap": "É isso aí!\n\nSe você gostou deste fio:\n\n1. Siga-me @{{username}} para ver mais conteúdos como este\n2. Dê RT no tweet abaixo para compartilhar este fio com seu público\n",
   "post_as_images_carousel": "Publicar como carrossel de imagens",
@@ -911,5 +910,7 @@
   "billing_trial_offer": "Você pode testar os planos pagos por {{days}} dias, sem cartão. Nada é cobrado: no final você volta ao plano Grátis, a menos que escolha assinar. O teste inclui {{total}} publicações no X.",
   "billing_try_plan": "Testar este plano",
   "billing_trial_failed": "Não foi possível iniciar o teste. Tente novamente.",
-  "faq_trial_never_charges": "Pelo teste, não: ele não precisa de cartão e no final você volta automaticamente ao plano Grátis. Você só paga quando escolhe assinar ou comprar publicações para o X."
+  "faq_trial_never_charges": "Pelo teste, não: ele não precisa de cartão e no final você volta automaticamente ao plano Grátis. Você só paga quando escolhe assinar ou comprar publicações para o X.",
+  "billing_try_free": "Testar grátis",
+  "billing_change_failed": "Não foi possível alterar o seu plano. Recarregue a página e tente novamente."
 }

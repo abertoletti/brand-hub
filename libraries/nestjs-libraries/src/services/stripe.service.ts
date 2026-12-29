@@ -100,9 +100,26 @@ export class StripeService extends PaymentProviderAbstract {
     const liveSubscriptions = await this.getLiveSubscriptions(
       event.data.object.customer as string
     );
+    // a plan that was paid takes the place of a trial, whichever came first
+    const replaced =
+      event.data.object.status === 'active'
+        ? liveSubscriptions.filter((f) => f.status === 'trialing')
+        : [];
+    for (const f of replaced) {
+      try {
+        await stripe.subscriptions.cancel(f.id);
+      } catch (err) {
+        console.error(
+          'stripe_trial_cancel_failed',
+          { stripe_event_id: event.id, stripe_subscription_id: f.id },
+          err
+        );
+      }
+    }
     const isDuplicate = liveSubscriptions.some(
       (f) =>
         f.id !== event.data.object.id &&
+        !replaced.includes(f) &&
         (f.created < event.data.object.created ||
           (f.created === event.data.object.created &&
             f.id < event.data.object.id))
@@ -848,13 +865,34 @@ export class StripeService extends PaymentProviderAbstract {
     const uniqueId = makeId(10);
     const org = await this._organizationService.getOrgById(organizationId);
     const customer = await this.createOrGetCustomer(org!);
-    if (
-      !org!.allowTrial ||
-      (await this.getLiveSubscriptions(customer)).length
-    ) {
+    const [current] = await this.getLiveSubscriptions(customer);
+    if (current ? current.status !== 'trialing' : !org!.allowTrial) {
       throw new BadRequestException('The trial was already used');
     }
     const findPrice = await this.findOrCreatePrice(body);
+
+    // another plan can be tried in the days that are left
+    if (current) {
+      await stripe.subscriptions.update(current.id, {
+        cancel_at_period_end: true,
+        trial_end: current.trial_end!,
+        proration_behavior: 'none',
+        metadata: {
+          service: 'gitroom',
+          ...body,
+          userId,
+        },
+        items: [
+          {
+            id: current.items.data[0].id,
+            price: findPrice!.id,
+            quantity: 1,
+          },
+        ],
+      });
+
+      return { id: current.metadata.uniqueId };
+    }
 
     await stripe.subscriptions.create({
       customer,
@@ -1122,21 +1160,20 @@ export class StripeService extends PaymentProviderAbstract {
       ).data.filter((f) => f.status === 'active' || f.status === 'trialing'),
     };
 
-    // another plan can be tried in the days that are left, still without paying
-    const [{ status, trial_end }] = currentUserSubscription.data;
-    const trialing = status === 'trialing';
+    if (currentUserSubscription.data[0]?.status === 'trialing') {
+      return this.startTrial(organizationId, userId, body);
+    }
 
     try {
       await stripe.subscriptions.update(currentUserSubscription.data[0].id, {
-        cancel_at_period_end: trialing,
-        ...(trialing ? { trial_end: trial_end! } : {}),
+        cancel_at_period_end: false,
         metadata: {
           service: 'gitroom',
           ...body,
           userId,
           id,
         },
-        proration_behavior: trialing ? 'none' : 'always_invoice',
+        proration_behavior: 'always_invoice',
         items: [
           {
             id: currentUserSubscription.data[0].items.data[0].id,

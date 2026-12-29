@@ -276,6 +276,7 @@ async function test() {
     const path = spec.fullPath || spec.path || '';
     const call = `${spec.method || 'GET'} ${path}`;
     if (call === 'POST /v1/subscriptions') { calls.push(['create', args[0]]); current = [{ id: 'sub_1', created: 1, status: 'trialing', trial_end: 1900000000, items: { data: [{ id: 'si_1' }] }, metadata: args[0].metadata }]; return current[0]; }
+    if (call.startsWith('DELETE /v1/subscriptions/')) { calls.push(['cancel', args[0]]); return {}; }
     if (call.startsWith('POST /v1/subscriptions/')) { calls.push(['update', args[1]]); return current[0]; }
     if (call === 'GET /v1/subscriptions') return { data: current };
     if (call.startsWith('GET /v1/subscriptions/')) return { ...current[0], latest_invoice: null };
@@ -308,11 +309,24 @@ async function test() {
   assert.deepEqual(await stripe.finishTrial(state), { requiresAction: false });
   assert.deepEqual(calls.at(-1), ['update', { cancel_at_period_end: false, trial_end: 'now' }]);
   await event('updated', { status: 'active', cancel_at: null });
+  current[0].status = 'active';
+  await assert.rejects(stripe.startTrial(curious.id, 'user', { billing: 'PRO', period: 'MONTHLY' }), refused(400));
+  current[0].status = 'past_due';
+  assert.deepEqual(await stripe.subscribe(curious.id, 'user', { billing: 'PRO', period: 'MONTHLY' }), { portal: 'https://billing.example.org' });
   state = await trying();
   assert.deepEqual([state.isTrailing, state.subscription.cancelAt], [false, null]);
   assert.deepEqual(await metered(curious), [50, 50, 0]);
+  // A checkout paid while a trial is on replaces it, a second trial does not.
+  const paid = { id: 'sub_2', created: 2, status: 'active', metadata: { ...current[0].metadata, billing: 'PRO' } };
+  current = [{ ...current[0], status: 'trialing' }, paid];
+  await event('created', paid);
+  assert.deepEqual(calls.at(-1), ['cancel', 'sub_1']);
+  assert.equal((await trying()).subscription.subscriptionTier, 'PRO');
+  current[1].status = 'trialing';
+  await event('created', current[1]);
+  assert.deepEqual(calls.at(-1), ['cancel', 'sub_2']);
   // An unpaid subscription gives nothing, and the end goes back to the free plan.
-  assert.deepEqual(await event('updated', { status: 'incomplete_expired' }), { ok: false });
+  assert.deepEqual(await event('updated', { ...paid, status: 'incomplete_expired' }), { ok: false });
   current = [];
   await event('deleted', { customer: 'cus_curious' });
   state = await trying();

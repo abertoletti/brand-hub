@@ -651,7 +651,9 @@ export const MainBillingComponent: FC<{
           billing,
         }),
       });
-      const { id, blocked } = response.ok ? await response.json() : { id: '', blocked: false };
+      const { id, blocked } = response.ok
+        ? await response.json()
+        : { id: '', blocked: false };
       if (id) {
         window.location.href = '/connect?check=' + id;
         return;
@@ -801,15 +803,29 @@ export const MainBillingComponent: FC<{
           return;
         }
         setLoading(true);
-        const { url, portal, blocked, requiresAction, clientSecret } = await (
-          await fetch('/billing/subscribe', {
+        const response = await fetch(
+          trialing ? '/billing/start-trial' : '/billing/subscribe',
+          {
             method: 'POST',
             body: JSON.stringify({
               period: monthlyOrYearly === 'on' ? 'YEARLY' : 'MONTHLY',
               billing,
             }),
-          })
-        ).json();
+          }
+        );
+        if (!response.ok) {
+          setLoading(false);
+          toast.show(
+            t(
+              'billing_change_failed',
+              'We could not change your plan. Reload the page and try again.'
+            ),
+            'warning'
+          );
+          return;
+        }
+        const { url, portal, blocked, requiresAction, clientSecret } =
+          await response.json();
         if (blocked) {
           setLoading(false);
           await showOtherAccount();
@@ -947,7 +963,7 @@ export const MainBillingComponent: FC<{
     }
     if (canTry) {
       return {
-        label: t('start_7_days_free_trial', 'Start 7 days free trial'),
+        label: t('billing_try_free', 'Try it free'),
         onClick: startTrial(name),
         variant: 'primary',
       };
@@ -1116,7 +1132,7 @@ export const MainBillingComponent: FC<{
         })}
       </div>
       <PostsPack />
-      {!!subscription?.id && (
+      {!!subscription?.id && !trialing && (
         <BillingCycle
           tier={sub?.subscriptionTier || subscription.subscriptionTier}
           canceled={!!subscription.cancelAt}

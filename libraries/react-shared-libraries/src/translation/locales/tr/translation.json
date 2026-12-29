@@ -497,7 +497,6 @@
   "7_days": "7 Gün",
   "30_days": "30 Gün",
   "90_days": "90 Gün",
-  "start_7_days_free_trial": "7 gün ücretsiz denemeyi başlat",
   "change_language": "Dili Değiştir",
   "that_a_wrap": "Bu iş burada bitti!\n\nEğer bu diziyi beğendiyseniz:\n\n1. Daha fazlası için beni @{{username}} hesabından takip edin\n2. Aşağıdaki tweet'i RT'leyerek bu diziyi kendi kitlenizle paylaşın\n",
   "post_as_images_carousel": "Görselleri kaydırmalı gönder olarak paylaş",
@@ -911,5 +910,7 @@
   "billing_trial_offer": "Ücretli planları {{days}} gün boyunca kart olmadan deneyebilirsiniz. Hiçbir ücret alınmaz: abone olmayı seçmezseniz sonunda Ücretsiz plana dönersiniz. Deneme, X için {{total}} gönderi içerir.",
   "billing_try_plan": "Bu planı dene",
   "billing_trial_failed": "Deneme başlatılamadı. Lütfen tekrar deneyin.",
-  "faq_trial_never_charges": "Deneme için hayır: kart gerekmez ve sonunda otomatik olarak Ücretsiz plana dönersiniz. Yalnızca abone olmayı veya X için gönderi satın almayı seçtiğinizde ödersiniz."
+  "faq_trial_never_charges": "Deneme için hayır: kart gerekmez ve sonunda otomatik olarak Ücretsiz plana dönersiniz. Yalnızca abone olmayı veya X için gönderi satın almayı seçtiğinizde ödersiniz.",
+  "billing_try_free": "Ücretsiz dene",
+  "billing_change_failed": "Planınız değiştirilemedi. Sayfayı yenileyip tekrar deneyin."
 }
