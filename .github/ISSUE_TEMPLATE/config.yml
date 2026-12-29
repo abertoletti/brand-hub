@@ -4,5 +4,5 @@ blank_issues_enabled: true
 # Define your custom links
 contact_links:
   - name: Security Issue
-    url: https://github.com/abertoletti/brand-hub/security/advisories/new
-    about: Please submit security issues privately.
+    url: https://github.com/abertoletti/brand-hub/blob/main/SECURITY.md
+    about: Please read how to report a security problem before sharing any detail.
