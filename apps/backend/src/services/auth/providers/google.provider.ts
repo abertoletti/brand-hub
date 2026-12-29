@@ -8,22 +8,21 @@ import {
 const defaultRedirect = () =>
   `${process.env.FRONTEND_URL}/integrations/social/youtube`;
 
-const makeClient = (redirectUri: string) =>
+const makeClient = () =>
   new google.auth.OAuth2({
     clientId: process.env.YOUTUBE_CLIENT_ID,
     clientSecret: process.env.YOUTUBE_CLIENT_SECRET,
-    redirectUri,
+    redirectUri: defaultRedirect(),
   });
 
 @AuthProvider({ provider: 'GOOGLE' })
 export class GoogleProvider extends AuthProviderAbstract {
-  generateLink(query?: { redirect_uri?: string; state?: string }) {
-    const redirectUri = query?.redirect_uri || defaultRedirect();
-    return makeClient(redirectUri).generateAuthUrl({
+  generateLink(query?: { state?: string }) {
+    return makeClient().generateAuthUrl({
       access_type: 'online',
       prompt: 'consent',
       state: query?.state || 'login',
-      redirect_uri: redirectUri,
+      redirect_uri: defaultRedirect(),
       scope: [
         'https://www.googleapis.com/auth/userinfo.profile',
         'https://www.googleapis.com/auth/userinfo.email',
@@ -31,8 +30,8 @@ export class GoogleProvider extends AuthProviderAbstract {
     });
   }
 
-  async getToken(code: string, redirectUri?: string) {
-    const client = makeClient(redirectUri || defaultRedirect());
+  async getToken(code: string) {
+    const client = makeClient();
     try {
       const { tokens } = await client.getToken(code);
       return tokens.access_token!;
@@ -49,7 +48,7 @@ export class GoogleProvider extends AuthProviderAbstract {
   }
 
   async getUser(providerToken: string) {
-    const client = makeClient(defaultRedirect());
+    const client = makeClient();
     client.setCredentials({ access_token: providerToken });
     const { data } = await google
       .oauth2({ version: 'v2', auth: client })

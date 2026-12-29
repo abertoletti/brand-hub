@@ -5,8 +5,7 @@ import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/pris
 export class OAuthRepository {
   constructor(
     private _oauthApp: PrismaRepository<'oAuthApp'>,
-    private _oauthAuth: PrismaRepository<'oAuthAuthorization'>,
-    private _oauthSelfHosted: PrismaRepository<'oAuthSelfHostedAuthorization'>
+    private _oauthAuth: PrismaRepository<'oAuthAuthorization'>
   ) {}
 
   getAppByOrgId(orgId: string) {
@@ -296,17 +295,7 @@ export class OAuthRepository {
     });
   }
 
-  async revokeAllForApp(oauthAppId: string) {
-    await this._oauthSelfHosted.model.oAuthSelfHostedAuthorization.updateMany({
-      where: {
-        oauthAppId,
-        revokedAt: null,
-      },
-      data: {
-        revokedAt: new Date(),
-      },
-    });
-
+  revokeAllForApp(oauthAppId: string) {
     return this._oauthAuth.model.oAuthAuthorization.updateMany({
       where: {
         oauthAppId,
@@ -316,123 +305,5 @@ export class OAuthRepository {
         revokedAt: new Date(),
       },
     });
-  }
-
-  // holds the instance API key, so only the id comes back
-  createSelfHostedAuthorization(data: {
-    oauthAppId: string;
-    mcpUrl: string;
-    apiKey: string;
-    email?: string;
-    authorizationCode: string;
-    codeExpiresAt: Date;
-    codeChallenge?: string;
-    codeChallengeMethod?: string;
-    redirectUri?: string;
-  }) {
-    return this._oauthSelfHosted.model.oAuthSelfHostedAuthorization.create({
-      select: {
-        id: true,
-      },
-      data: {
-        oauthAppId: data.oauthAppId,
-        mcpUrl: data.mcpUrl,
-        apiKey: data.apiKey,
-        email: data.email || null,
-        authorizationCode: data.authorizationCode,
-        codeExpiresAt: data.codeExpiresAt,
-        codeChallenge: data.codeChallenge || null,
-        codeChallengeMethod: data.codeChallengeMethod || null,
-        redirectUri: data.redirectUri || null,
-      },
-    });
-  }
-
-  // Abandoned consent flows leave rows (and API keys) that never got a token
-  deleteAbandonedSelfHostedAuthorizations(olderThan: Date) {
-    return this._oauthSelfHosted.model.oAuthSelfHostedAuthorization.deleteMany(
-      {
-        where: {
-          accessToken: null,
-          createdAt: { lt: olderThan },
-        },
-      }
-    );
-  }
-
-  findSelfHostedByCode(encryptedCode: string) {
-    return this._oauthSelfHosted.model.oAuthSelfHostedAuthorization.findFirst({
-      where: {
-        authorizationCode: encryptedCode,
-        revokedAt: null,
-      },
-      select: {
-        id: true,
-        oauthAppId: true,
-        codeExpiresAt: true,
-        codeChallenge: true,
-        redirectUri: true,
-      },
-    });
-  }
-
-  exchangeSelfHostedCodeForToken(id: string, encryptedToken: string) {
-    return this._oauthSelfHosted.model.oAuthSelfHostedAuthorization.update({
-      where: { id },
-      select: {
-        id: true,
-      },
-      data: {
-        accessToken: encryptedToken,
-        authorizationCode: null,
-        codeExpiresAt: null,
-        codeChallenge: null,
-        codeChallengeMethod: null,
-        redirectUri: null,
-      },
-    });
-  }
-
-  findSelfHostedByAccessToken(encryptedToken: string) {
-    return this._oauthSelfHosted.model.oAuthSelfHostedAuthorization.findFirst({
-      where: {
-        accessToken: encryptedToken,
-        revokedAt: null,
-      },
-      select: {
-        id: true,
-        oauthAppId: true,
-        mcpUrl: true,
-        apiKey: true,
-      },
-    });
-  }
-
-  findSelfHostedUserInfo(encryptedToken: string) {
-    return this._oauthSelfHosted.model.oAuthSelfHostedAuthorization.findFirst({
-      where: {
-        accessToken: encryptedToken,
-        revokedAt: null,
-      },
-      select: {
-        id: true,
-        email: true,
-        oauthApp: {
-          select: {
-            clientId: true,
-            dynamic: true,
-            redirectUris: true,
-          },
-        },
-      },
-    });
-  }
-
-  deleteSelfHostedAuthorization(id: string) {
-    return this._oauthSelfHosted.model.oAuthSelfHostedAuthorization.deleteMany(
-      {
-        where: { id },
-      }
-    );
   }
 }

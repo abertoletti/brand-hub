@@ -204,19 +204,6 @@ export class AuthController {
     };
   }
 
-  @Get('/oauth-mobile-callback')
-  mobileCallback(
-    @Query('code') code: string,
-    @Query('state') state: string,
-    @Res({ passthrough: false }) response: Response
-  ) {
-    const scheme = process.env.MOBILE_APP_SCHEME || 'postiz://auth/callback';
-    const params = new URLSearchParams();
-    if (code) params.set('code', code);
-    if (state) params.set('state', state);
-    return response.redirect(302, `${scheme}?${params.toString()}`);
-  }
-
   @Get('/oauth/:provider')
   async oauthLink(
     @Param('provider') provider: string,
@@ -334,7 +321,6 @@ export class AuthController {
   async oauthExists(
     @Req() req: Request,
     @Body('code') code: string,
-    @Body('redirect_uri') redirect_uri: string,
     @Body('state') state: string,
     @Param('provider') provider: string,
     @Res({ passthrough: false }) response: Response
@@ -354,7 +340,6 @@ export class AuthController {
     const { jwt, token, addedOrg } = await this._authService.checkExists(
       provider,
       code,
-      redirect_uri,
       state,
       req?.cookies?.oauth_state,
       getOrgFromCookie

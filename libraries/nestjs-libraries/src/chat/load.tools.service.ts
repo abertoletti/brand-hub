@@ -30,17 +30,6 @@ export class LoadToolsService {
     );
   }
 
-  // Tools a self-hosted instance must have to connect through the relay
-  // (every install has them, whatever features it configured)
-  coreToolNames() {
-    return toolList
-      .map(
-        (p) => this._moduleRef.get(p, { strict: false }) as AgentToolInterface
-      )
-      .filter((p) => !p.mcpOnly && !p.available && !p.optionalOnSelfHosted)
-      .map((p) => p.name);
-  }
-
   async agent(): Promise<never> {
     throw new ServiceUnavailableException('Internal AI is disabled on this instance.');
   }

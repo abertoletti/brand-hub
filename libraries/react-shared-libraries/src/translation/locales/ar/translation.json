@@ -769,7 +769,6 @@
   "connector": "موصل",
   "connector_onboarding_description": "الأسرع: أضف Brand Hub بنقرة واحدة، سيطلب منك تسجيل الدخول",
   "official_connector": "الموصل الرسمي",
-  "connector_self_hosted_description": "يعمل الموصل الرسمي أيضًا مع Brand Hub المستضاف ذاتيًا. عند طلب تسجيل الدخول، اختر \"Use self-hosted\" وأدخل {{url}} مع مفتاح API الخاص بك.",
   "mcp_onboarding_description": "زود وكيلك بأدوات Brand Hub لإنشاء وجدولة وإدارة المنشورات",
   "cli_onboarding_description": "ثبّت Brand Hub CLI والمهارة التي تعلم وكيلك كيفية استخدامها",
   "agent_settings_later": "وكلاء إضافيون وتعليمات كاملة متوفرون تحت الإعدادات > الوكلاء / المطوّر",

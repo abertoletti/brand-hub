@@ -284,23 +284,16 @@ export class AuthService {
   async checkExists(
     provider: string,
     code: string,
-    redirectUri?: string,
     state?: string,
     stateCookie?: string,
     addToOrg?: boolean | { orgId: string; role: 'USER' | 'ADMIN'; id: string }
   ) {
-    // the mobile app passes redirect_uri and keeps no cookies, the web flow
-    // never passes it, so the state nonce is only enforced for the web flow
-    if (
-      !process.env.NOT_SECURED &&
-      !redirectUri &&
-      (!state || state !== stateCookie)
-    ) {
+    if (!process.env.NOT_SECURED && (!state || state !== stateCookie)) {
       throw new Error('Invalid state');
     }
 
     const providerInstance = this._providerManager.getProvider(provider);
-    const token = await providerInstance.getToken(code, redirectUri);
+    const token = await providerInstance.getToken(code);
     const user = await providerInstance.getUser(token);
     if (!user) {
       throw new Error('Invalid user');

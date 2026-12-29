@@ -1,11 +1,4 @@
-import {
-  IsDefined,
-  IsEmail,
-  IsIn,
-  IsOptional,
-  IsString,
-  MaxLength,
-} from 'class-validator';
+import { IsDefined, IsIn, IsOptional, IsString } from 'class-validator';
 
 export class AuthorizeOAuthQueryDto {
   @IsString()
@@ -40,8 +33,7 @@ export class AuthorizeOAuthQueryDto {
   @IsOptional()
   scope?: string;
 
-  // RFC 8707 resource indicator sent by MCP clients, only used to tell if
-  // the connection can be relayed to a self-hosted instance
+  // RFC 8707 resource indicator sent by MCP clients, accepted and not used
   @IsString()
   @IsOptional()
   resource?: string;
@@ -75,50 +67,4 @@ export class ApproveOAuthDto {
   @IsString()
   @IsOptional()
   code_challenge_method?: string;
-}
-
-export class AuthorizeSelfHostedDto {
-  @IsString()
-  @IsDefined()
-  client_id: string;
-
-  @IsString()
-  @IsOptional()
-  state?: string;
-
-  @IsString()
-  @IsOptional()
-  redirect_uri?: string;
-
-  @IsString()
-  @IsOptional()
-  code_challenge?: string;
-
-  // Not validated with IsIn, same as ApproveOAuthDto
-  @IsString()
-  @IsOptional()
-  code_challenge_method?: string;
-
-  @IsString()
-  @IsOptional()
-  resource?: string;
-
-  // The instance as the person knows it: its address, its backend address or
-  // the MCP URL from Settings > Agents (resolved in McpRelayService)
-  @IsString()
-  @IsDefined()
-  @MaxLength(2048)
-  instance_url: string;
-
-  // Optional because the MCP URL from Settings > Agents carries the key
-  @IsString()
-  @IsOptional()
-  @MaxLength(512)
-  api_key?: string;
-
-  // Required (in the controller) for clients that read the email from
-  // userinfo, like ChatGPT
-  @IsEmail()
-  @IsOptional()
-  email?: string;
 }

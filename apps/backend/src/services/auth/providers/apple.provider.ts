@@ -47,14 +47,11 @@ const clientSecret = () => {
 
 @AuthProvider({ provider: 'APPLE' })
 export class AppleProvider extends AuthProviderAbstract {
-  generateLink(query?: { redirect_uri?: string; state?: string }) {
+  generateLink(query?: { state?: string }) {
     const { clientId } = getConfig();
     const url = new URL('https://appleid.apple.com/auth/authorize');
     url.searchParams.set('client_id', clientId);
-    url.searchParams.set(
-      'redirect_uri',
-      query?.redirect_uri || defaultRedirect()
-    );
+    url.searchParams.set('redirect_uri', defaultRedirect());
     url.searchParams.set('response_type', 'code');
     url.searchParams.set('response_mode', 'form_post');
     url.searchParams.set('scope', 'name email');
@@ -62,7 +59,7 @@ export class AppleProvider extends AuthProviderAbstract {
     return url.toString();
   }
 
-  async getToken(code: string, redirectUri?: string): Promise<string> {
+  async getToken(code: string): Promise<string> {
     // the native iOS flow has no code exchange - the app sends the id_token
     // directly, which getUser verifies against Apple's public keys
     const decoded = decode(code);
@@ -83,7 +80,7 @@ export class AppleProvider extends AuthProviderAbstract {
       body: new URLSearchParams({
         grant_type: 'authorization_code',
         code,
-        redirect_uri: redirectUri || defaultRedirect(),
+        redirect_uri: defaultRedirect(),
         client_id: clientId,
         client_secret: clientSecret(),
       }).toString(),

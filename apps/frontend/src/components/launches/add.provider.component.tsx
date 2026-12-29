@@ -403,9 +403,8 @@ export const AddProviderComponent: FC<{
   invite: boolean;
   update?: () => void;
   onboarding?: boolean;
-  isMobile?: boolean;
 }> = (props) => {
-  const { update, social, article, onboarding, isMobile } = props;
+  const { update, social, article, onboarding } = props;
   const extensionConnect = useExtensionConnect();
   const toaster = useToaster();
   const router = useRouter();
@@ -445,14 +444,11 @@ export const AddProviderComponent: FC<{
           modal.openModal({
             title: `Add ${capitalize(identifier)}`,
             withCloseButton: true,
-            ...(isMobile ? { removeLayout: true, fullScreen: true } : {}),
             classNames: {
               modal: 'bg-transparent text-textColor',
             },
             children: (
-              <div
-                {...(isMobile ? { className: 'h-full bg-black p-[20px]' } : {})}
-              >
+              <div>
                 <Web3Providers
                   onComplete={(code, newState) => {
                     window.location.href = `/integrations/social/${identifier}?code=${encodeURIComponent(
@@ -469,16 +465,9 @@ export const AddProviderComponent: FC<{
           return;
         };
         const gotoIntegration = async (externalUrl?: string) => {
-          // Mobile WebView: reuse the existing `externalUrl` param to
-          // carry the `postiz://` deep link so the backend redirects
-          // back to the iOS/Android app after OAuth completes, instead
-          // of the default web redirect.
           const params = [
             `externalUrl=${encodeURIComponent(externalUrl)}`,
             onboardingParam,
-            isMobile
-              ? `redirectUrl=${encodeURIComponent('postiz://integrations')}`
-              : '',
           ]
             .filter(Boolean)
             .join('&');
@@ -507,23 +496,6 @@ export const AddProviderComponent: FC<{
             );
             modal.closeAll();
             copy(url);
-            return;
-          }
-
-          if (isMobile) {
-            // In the mobile WebView the OAuth provider (Google, Facebook,
-            // etc.) typically refuses in-WebView sign-in. Post the URL
-            // out to React Native so it can open the system browser;
-            // `window.open`/`location.href` aren't reliable here because
-            // RN WebView doesn't always route them through the native
-            // navigation intercept. The backend redirects back to the
-            // app via `postiz://` once OAuth completes.
-            const rn = (window as any).ReactNativeWebView;
-            if (rn && typeof rn.postMessage === 'function') {
-              rn.postMessage(JSON.stringify({ type: 'open-external', url }));
-              return;
-            }
-            window.open(url, '_blank');
             return;
           }
 
@@ -561,7 +533,6 @@ export const AddProviderComponent: FC<{
           modal.openModal({
             title: 'URL',
             withCloseButton: true,
-            ...(isMobile ? { removeLayout: true, fullScreen: true } : {}),
             classNames: {
               modal: 'bg-transparent text-textColor',
             },
@@ -573,14 +544,11 @@ export const AddProviderComponent: FC<{
           modal.openModal({
             title: t('add_provider_title', 'Add Provider'),
             withCloseButton: true,
-            ...(isMobile ? { removeLayout: true, fullScreen: true } : {}),
             classNames: {
               modal: 'bg-transparent text-textColor',
             },
             children: (
-              <div
-                {...(isMobile ? { className: 'h-full bg-black p-[20px]' } : {})}
-              >
+              <div>
                 <CustomVariables
                   identifier={identifier}
                   gotoUrl={(url: string) => router.push(url)}
@@ -604,10 +572,8 @@ export const AddProviderComponent: FC<{
       <div className="flex flex-col">
         <div
           className={clsx(
-            isMobile && 'gap-[20px] flex flex-col',
-            !isMobile &&
-              'grid grid-cols-5 gap-[10px] justify-items-center justify-center mobile:!grid-cols-3',
-            isMobile ? {} : onboarding ? 'grid-cols-9' : 'grid-cols-5'
+            'grid grid-cols-5 gap-[10px] justify-items-center justify-center mobile:!grid-cols-3',
+            onboarding ? 'grid-cols-9' : 'grid-cols-5'
           )}
         >
           {social
@@ -640,12 +606,7 @@ export const AddProviderComponent: FC<{
                       'data-tooltip-content': item.toolTip,
                     }
                   : {})}
-                className={clsx(
-                  isMobile
-                    ? 'flex-row h-[72px] p-[16px]'
-                    : 'flex-col p-[10px] h-[100px] justify-center mobile:text-[13px] mobile:leading-[1.2]',
-                  'w-full text-[14px] rounded-[8px] bg-newTableHeader text-textColor relative items-center flex gap-[10px] cursor-pointer'
-                )}
+                className="flex-col p-[10px] h-[100px] justify-center mobile:text-[13px] mobile:leading-[1.2] w-full text-[14px] rounded-[8px] bg-newTableHeader text-textColor relative items-center flex gap-[10px] cursor-pointer"
               >
                 <div>
                   <PlatformIcon
@@ -657,14 +618,9 @@ export const AddProviderComponent: FC<{
                     )}
                   />
                 </div>
-                <div
-                  className={clsx(
-                    isMobile ? '' : 'whitespace-pre-wrap',
-                    'text-center'
-                  )}
-                >
+                <div className="whitespace-pre-wrap text-center">
                   {item.name}
-                  {!!item.toolTip && !isMobile && (
+                  {!!item.toolTip && (
                     <svg
                       width="15"
                       height="15"
