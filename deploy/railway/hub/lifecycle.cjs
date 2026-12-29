@@ -106,9 +106,8 @@ function createLifecycle({ db, store, app, storage }) {
     if (usage.revision(row) !== version) fail('La versione è cambiata. Ricarica prima di continuare.', 409);
     if (row.refreshNeeded) fail('reconnect_required · Ricollega l’account con un nuovo accesso: le credenziali non vengono ripristinate.', 409);
     if (!row.disabled) fail('Il canale è già attivo.', 409);
-    const { pricing } = require(root + 'database/prisma/subscriptions/pricing.js');
-    const plan = await db.subscription.findFirst({ where: { organizationId: org, deletedAt: null }, select: { totalChannels: true } });
-    await service('integrations/integration', 'IntegrationService').enableChannel(org, plan?.totalChannels || pricing.FREE.channel, channelId);
+    const plan = await usage.plan(db, org);
+    await service('integrations/integration', 'IntegrationService').enableChannel(org, plan?.channel, channelId, plan?.all_channels);
     await usage.record(db, org, actor, 'reactivate', [{ kind: 'channel', id: channelId }]);
     return { channelId, active: true, postsStayDrafts: true };
   }

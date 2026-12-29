@@ -194,6 +194,8 @@ export interface SocialProvider
   refreshRepeat?: boolean;
   convertToJPEG?: boolean;
   stripLinks?: () => boolean;
+  // The channel can also be connected without a paid plan
+  freePlan?: boolean;
   refreshCron?: boolean;
   refreshErrorMessage?(err: any): string | undefined;
   dto?: any;

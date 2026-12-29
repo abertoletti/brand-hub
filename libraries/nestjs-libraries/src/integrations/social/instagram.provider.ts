@@ -36,6 +36,7 @@ export class InstagramProvider
 {
   identifier = 'instagram';
   noRefreshBeforeCall = true;
+  freePlan = true;
   name = 'Instagram\n(Facebook Business)';
   isBetweenSteps = true;
   pageRequiredToPost = true;

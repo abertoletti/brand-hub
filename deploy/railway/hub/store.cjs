@@ -8,7 +8,7 @@ const {
   platforms,
   text,
 } = require('./domain.cjs');
-const { revision } = require('./usage.cjs');
+const { revision, room } = require('./usage.cjs');
 const roles = ['logo', 'photo', 'cover'];
 const maxBytes = 10 * 1024 * 1024;
 
@@ -108,12 +108,17 @@ function createStore(db, sharp, uploadDir) {
     }));
   }
   function createBrand(org, input) {
-    return save(
-      org,
-      null,
-      'brand',
-      cleanBrand({ ...input, logoId: '', channelIds: [] })
-    );
+    return locked(org, async (tx) => {
+      await room(tx, org, { brands: 1 });
+      return save(
+        org,
+        null,
+        'brand',
+        cleanBrand({ ...input, logoId: '', channelIds: [] }),
+        undefined,
+        tx
+      );
+    });
   }
   // Serialize with the credential assignment and discovery import routes.
   function locked(org, fn) {

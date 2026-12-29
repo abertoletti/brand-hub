@@ -224,7 +224,10 @@ export class IntegrationsController {
   }
 
   @Get('/social/:integration')
-  @CheckPolicies([AuthorizationActions.Create, Sections.CHANNEL])
+  @CheckPolicies(
+    [AuthorizationActions.Create, Sections.PAID_CHANNEL],
+    [AuthorizationActions.Create, Sections.CHANNEL]
+  )
   async getIntegrationUrl(
     @Param('integration') integration: string,
     @Query('refresh') refresh: string,
@@ -489,7 +492,9 @@ export class IntegrationsController {
       org.id,
       // @ts-ignore
       org?.subscription?.totalChannels || pricing.FREE.channel,
-      id
+      id,
+      // @ts-ignore
+      pricing[org?.subscription?.subscriptionTier || 'FREE'].all_channels
     );
   }
 

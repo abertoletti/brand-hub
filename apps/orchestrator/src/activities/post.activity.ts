@@ -23,7 +23,6 @@ import {
   organizationId,
   postId as postIdSearchParam,
 } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
-import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
 import {
   setHeartbeatDetails,
   withHeartbeat,
@@ -104,8 +103,7 @@ export class PostActivity {
     private _integrationService: IntegrationService,
     private _refreshIntegrationService: RefreshIntegrationService,
     private _webhookService: WebhooksService,
-    private _temporalService: TemporalService,
-    private _subscriptionService: SubscriptionService
+    private _temporalService: TemporalService
   ) {}
 
   @ActivityMethod()
@@ -161,14 +159,6 @@ export class PostActivity {
 
   @ActivityMethod()
   async getPost(orgId: string, postId: string) {
-    if (process.env.STRIPE_SECRET_KEY) {
-      const subscription = await this._subscriptionService.getSubscription(
-        orgId
-      );
-      if (!subscription) {
-        return false;
-      }
-    }
     const post = await this._postService.getPostById(postId, orgId);
     if (post.deletedAt) {
       return false;
@@ -179,15 +169,6 @@ export class PostActivity {
 
   @ActivityMethod()
   async getPostsList(orgId: string, postId: string) {
-    if (process.env.STRIPE_SECRET_KEY) {
-      const subscription = await this._subscriptionService.getSubscription(
-        orgId
-      );
-      if (!subscription) {
-        return [];
-      }
-    }
-
     const getPosts = await this._postService.getPostsRecursively(
       postId,
       true,
@@ -430,14 +411,15 @@ export class PostActivity {
     // the ones on their own HTTP client (x, youtube, bluesky) are still
     // narrowed down to the step they hung on.
     setHeartbeatDetails('subscription lookup');
-    if (process.env.STRIPE_SECRET_KEY) {
-      const subscription = await this._subscriptionService.getSubscription(
-        integration.organizationId
+    if (
+      !(await this._postService.canPublishMore(integration.organizationId))
+    ) {
+      throw new BadBody(
+        integration.providerIdentifier,
+        JSON.stringify({}),
+        Buffer.from('{}'),
+        'You have published all the posts your plan includes this month. Please upgrade your subscription, or schedule this post for next month.'
       );
-
-      if (!subscription) {
-        throw new Error('No active subscription found for this organization.');
-      }
     }
 
     const getIntegration = this._integrationManager.getSocialIntegration(

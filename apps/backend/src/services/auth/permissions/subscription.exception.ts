@@ -44,6 +44,21 @@ const getErrorMessage = (error: {
         default:
           return 'You have reached the maximum number of channels for your subscription. Please upgrade your subscription to add more channels.';
       }
+    case Sections.PAID_CHANNEL:
+      switch (error.action) {
+        default:
+          return 'This channel is not included in the free plan. Please upgrade your subscription to connect it.';
+      }
+    case Sections.TEAM_MEMBERS:
+      switch (error.action) {
+        default:
+          return 'You have reached the maximum number of people for your subscription. Please upgrade your subscription to invite more people.';
+      }
+    case Sections.AI:
+      switch (error.action) {
+        default:
+          return 'AI features are not included in your subscription.';
+      }
     case Sections.WEBHOOKS:
       switch (error.action) {
         default:

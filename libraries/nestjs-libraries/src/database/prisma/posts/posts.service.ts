@@ -18,7 +18,7 @@ import {
 } from '@prisma/client';
 import { GetPostsDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.dto';
 import { GetPostsListDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.list.dto';
-import { groupBy, shuffle, uniqBy } from 'lodash';
+import { compact, groupBy, shuffle, uniqBy } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
 import { CreateGeneratedPostsDto } from '@gitroom/nestjs-libraries/dtos/generator/create.generated.posts.dto';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
@@ -50,6 +50,12 @@ import { timer } from '@gitroom/helpers/utils/timer';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { RefreshToken } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
+import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
+import {
+  AuthorizationActions,
+  Sections,
+  SubscriptionException,
+} from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { stripLinks } from '@gitroom/helpers/utils/strip.links';
 import { validate } from 'class-validator';
@@ -75,7 +81,8 @@ export class PostsService {
     private _shortLinkService: ShortLinkService,
     private _openaiService: OpenaiService,
     private _temporalService: TemporalService,
-    private _refreshIntegrationService: RefreshIntegrationService
+    private _refreshIntegrationService: RefreshIntegrationService,
+    private _subscriptionService: SubscriptionService
   ) {}
 
   searchForMissingThreeHoursPosts() {
@@ -86,8 +93,15 @@ export class PostsService {
     return this._postRepository.getPostState(id);
   }
 
-  updatePost(id: string, postId: string, releaseURL: string) {
-    return this._postRepository.updatePost(id, postId, releaseURL);
+  async updatePost(id: string, postId: string, releaseURL: string) {
+    const post = await this._postRepository.updatePost(id, postId, releaseURL);
+    if (!post.parentPostId) {
+      await this._subscriptionService.chargePost(
+        `post-${id}-${postId}`,
+        post.organizationId
+      );
+    }
+    return post;
   }
 
   updateResolvedRelease(
@@ -968,8 +982,69 @@ export class PostsService {
     } catch (err) {}
   }
 
-  async countPostsFromDay(orgId: string, date: Date) {
-    return this._postRepository.countPostsFromDay(orgId, date);
+  async hasPostsLeft(orgId: string) {
+    const plan = await this._subscriptionService.getPlan(orgId);
+    return (
+      !plan ||
+      (await this._subscriptionService.countPublishedPosts(orgId, plan.from)) +
+        (await this._postRepository.countQueuedPosts(
+          orgId,
+          plan.from,
+          plan.to
+        )) <
+        plan.posts_per_month
+    );
+  }
+
+  // Asked right before publishing: the posts scheduled with a paid plan stay in
+  // the calendar when it ends, and only the ones the free plan includes go out
+  async canPublishMore(orgId: string) {
+    const plan = await this._subscriptionService.getPlan(orgId);
+    return (
+      !plan ||
+      (await this._subscriptionService.countPublishedPosts(orgId, plan.from)) <
+        plan.posts_per_month
+    );
+  }
+
+  // Every way of creating a post ends in createPost, so the monthly posts of
+  // the plan are checked there. Drafts are free, and a queued post that is
+  // saved again is not counted twice. A past date is published right away, so
+  // it belongs to this month.
+  private async checkPostsPerMonth(orgId: string, body: CreatePostDto) {
+    if (body.type !== 'schedule' && body.type !== 'now') {
+      return;
+    }
+
+    const plans = await Promise.all(
+      body.posts.map((post) =>
+        this._subscriptionService.getPlan(
+          orgId,
+          body.type === 'now' ||
+            dayjs.utc(post.date || body.date).isBefore(dayjs())
+            ? new Date()
+            : dayjs.utc(post.date || body.date).toDate()
+        )
+      )
+    );
+    const ids = body.posts.flatMap((post) =>
+      (post.value || []).map((p) => p.id).filter(Boolean)
+    );
+
+    for (const month of Object.values(
+      groupBy(compact(plans), (plan) => plan.from.getTime())
+    )) {
+      const [{ from, to, posts_per_month }] = month;
+      const count =
+        (await this._subscriptionService.countPublishedPosts(orgId, from)) +
+        (await this._postRepository.countQueuedPosts(orgId, from, to, ids));
+      if (count + month.length > posts_per_month) {
+        throw new SubscriptionException({
+          action: AuthorizationActions.Create,
+          section: Sections.POSTS_PER_MONTH,
+        });
+      }
+    }
   }
 
   getPostByForWebhookId(id: string, integrationId: string) {
@@ -1169,6 +1244,7 @@ export class PostsService {
     creationMethod: CreationMethod,
     keepGroup = false
   ): Promise<any[]> {
+    await this.checkPostsPerMonth(orgId, body);
     const postList = [];
     const batchId = uuidv4();
     for (const post of body.posts) {

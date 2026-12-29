@@ -21,6 +21,7 @@ const kinds = [...Object.keys(documents), 'post', 'media', 'channel', 'file'];
 // Records without a brand need access to the whole workspace.
 const workspaceKinds = ['brand', 'channel', 'file'];
 const messages = {
+  plan_limit: 'il tuo piano non comprende altri brand',
   brand_archived: 'il brand è archiviato, ripristina prima il brand',
   parent_in_trash: 'l’elemento che lo contiene è nel cestino, ripristinali insieme',
   parent_missing: 'l’elemento che lo contiene non esiste più',
@@ -320,6 +321,8 @@ function createTrash({ db, store, storage }) {
       return positions.get(seriesId);
     };
     const reserved = await store.plan.deletedEpisodes(org, undefined, tx);
+    const plan = await usage.plan(tx, org);
+    let brandsLeft = plan ? plan.brands - brands.length : Infinity;
     for (const entry of entries.filter((e) => e.row)) {
       const { kind, data, row, block, effects } = entry;
       const parent = (id, active) => {
@@ -328,6 +331,7 @@ function createTrash({ db, store, storage }) {
       };
       if (Object.hasOwn(documents, kind)) {
         if (kind !== 'brand' && !brands.some((b) => b.id === entry.brandId) && !chosen.has(entry.brandId)) block('brand_archived', entry.brandId);
+        if (kind === 'brand' && --brandsLeft < 0) block('plan_limit');
         if (kind === 'brand' && brands.some((b) => b.data.name.toLowerCase() === data.name.toLowerCase())) effects.push('same_name_as_active_brand');
         if (kind === 'episode') {
           parent(data.seriesId, series.some((s) => s.id === data.seriesId));

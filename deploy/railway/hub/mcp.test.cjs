@@ -46,7 +46,12 @@ test('only explicit identity fields can be changed through brandUpdate', async (
   }
 });
 test('new brand cannot claim arbitrary channels or assets', async () => {
-  const store = createStore({ $executeRawUnsafe: async () => 1 });
+  const db = {
+    $executeRawUnsafe: async () => 1,
+    $queryRawUnsafe: async () => [],
+    $transaction: (run) => run(db),
+  };
+  const store = createStore(db);
   const result = await store.createBrand('org', {
     name: 'Test',
     logoId: require('node:crypto').randomUUID(),

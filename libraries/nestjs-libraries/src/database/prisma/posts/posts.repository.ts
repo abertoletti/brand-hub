@@ -905,24 +905,22 @@ export class PostsRepository {
     });
   }
 
-  countPostsFromDay(orgId: string, date: Date) {
+  // The posts of a month still to be published, a thread counts as one. With
+  // `except` the posts that are being saved again are left out.
+  countQueuedPosts(orgId: string, from: Date, to: Date, except: string[] = []) {
     return this._post.model.post.count({
       where: {
         organizationId: orgId,
-        publishDate: {
-          gte: date,
+        parentPostId: null,
+        id: {
+          notIn: except,
         },
-        OR: [
-          {
-            deletedAt: null,
-            state: {
-              in: ['QUEUE'],
-            },
-          },
-          {
-            state: 'PUBLISHED',
-          },
-        ],
+        deletedAt: null,
+        state: 'QUEUE',
+        publishDate: {
+          gte: from,
+          lt: to,
+        },
       },
     });
   }

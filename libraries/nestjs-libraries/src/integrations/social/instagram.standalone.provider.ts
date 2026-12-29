@@ -29,6 +29,7 @@ export class InstagramStandaloneProvider
   implements SocialProvider
 {
   identifier = 'instagram-standalone';
+  freePlan = true;
   name = 'Instagram\n(Standalone)';
   isBetweenSteps = false;
   refreshCron = true;

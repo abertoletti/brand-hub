@@ -20,6 +20,11 @@ import {
   NotEnoughScopes,
   RefreshToken,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import {
+  AuthorizationActions,
+  Sections,
+  SubscriptionException,
+} from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 import { IntegrationTimeDto } from '@gitroom/nestjs-libraries/dtos/integrations/integration.time.dto';
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import { PlugDto } from '@gitroom/nestjs-libraries/dtos/plugs/plug.dto';
@@ -409,10 +414,25 @@ export class IntegrationService {
     }
   }
 
-  async enableChannel(org: string, totalChannels: number, id: string) {
-    const integrations = (
-      await this._integrationRepository.getIntegrationsList(org)
-    ).filter((f) => !f.disabled);
+  async enableChannel(
+    org: string,
+    totalChannels: number,
+    id: string,
+    allChannels = true
+  ) {
+    const list = await this._integrationRepository.getIntegrationsList(org);
+    const integrations = list.filter((f) => !f.disabled);
+    if (
+      !!process.env.STRIPE_PUBLISHABLE_KEY &&
+      !allChannels &&
+      list.some((f) => f.id === id && !this.isFreeChannel(f.providerIdentifier))
+    ) {
+      throw new SubscriptionException({
+        action: AuthorizationActions.Create,
+        section: Sections.PAID_CHANNEL,
+      });
+    }
+
     if (
       !!process.env.STRIPE_PUBLISHABLE_KEY &&
       integrations.length >= totalChannels
@@ -425,6 +445,26 @@ export class IntegrationService {
 
   async disableIntegrations(org: string, totalChannels: number) {
     return this._integrationRepository.disableIntegrations(org, totalChannels);
+  }
+
+  isFreeChannel(identifier: string) {
+    return !!this._integrationManager.getSocialIntegration(identifier)
+      ?.freePlan;
+  }
+
+  // Runs inside the payment webhooks, so a failure is logged and never thrown
+  async disablePaidChannels(org: string) {
+    try {
+      const paid = (
+        await this._integrationRepository.getIntegrationsList(org)
+      ).filter((f) => !this.isFreeChannel(f.providerIdentifier));
+      await this._integrationRepository.disableChannels(
+        org,
+        paid.map((f) => f.id)
+      );
+    } catch (err) {
+      console.error('Error disabling the channels of paid plans:', err);
+    }
   }
 
   async enableAllIntegrations(org: string) {
@@ -569,8 +609,9 @@ export class IntegrationService {
   }
 
   // The organization the channel is added to, the controller checks its plan
-  async getConnectLinkOrganization(token: string) {
-    return (await this.loadConnectLink(token)).org;
+  async getConnectLinkTarget(token: string) {
+    const { org, integration } = await this.loadConnectLink(token);
+    return { org, integration };
   }
 
   // What the page shows: the platform, and where the person ends up afterwards

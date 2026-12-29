@@ -2,6 +2,7 @@ const { randomBytes, randomUUID, createHash } = require('node:crypto');
 const { fail } = require('./domain.cjs');
 const digest = (key) => createHash('sha256').update(key).digest('hex');
 const policy = require('./permissions.cjs');
+const { plan } = require('./usage.cjs');
 const { available, fromKey } = policy;
 const version = '1.13.0';
 const authId = (key) => /^bh_[a-f0-9]{64}$/.test(key);
@@ -122,7 +123,11 @@ async function checkInput(db, org, input, edit = false) {
   }
   return scoped ? policy.validate(input.permissions, brandIds) : null;
 }
+// Agents and API are part of the paid plans.
+const included = async (db, org) => (await plan(db, org))?.public_api ?? true;
 async function issue(db, org, input) {
+  if (!(await included(db, org)))
+    fail('Agenti e API sono compresi nei piani a pagamento.', 403);
   const permissions = await checkInput(db, org, input);
   const {
     name,
@@ -249,7 +254,7 @@ async function resolve(db, key) {
     RETURNING k.org_id AS id,k.id AS agent,k.brands AS "brandIds",k.writable AS write,k.publish,k.purge,k.permissions,k.revision`,
     digest(key)
   );
-  return row ? describe(row) : null;
+  return row && (await included(db, row.id)) ? describe(row) : null;
 }
 function settings({ router, db, wrap }) {
   router.get(
@@ -259,6 +264,7 @@ function settings({ router, db, wrap }) {
       const keys = manage ? await inventory(db, req.org.id) : [];
       res.json({
         manage,
+        included: await included(db, req.org.id),
         keys,
         version,
         catalog: policy.catalog,

@@ -4,8 +4,10 @@ import { createContext, FC, ReactNode, useContext } from 'react';
 import { User } from '@prisma/client';
 import {
   pricing,
+  unlimited,
   PricingInnerInterface,
 } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import { useVariables } from '@gitroom/react/helpers/variable.context';
 export const UserContext = createContext<
   | undefined
   | (User & {
@@ -31,10 +33,11 @@ export const ContextWrapper: FC<{
   };
   children: ReactNode;
 }> = ({ user, children }) => {
+  const { billingEnabled } = useVariables();
   const values = user
     ? {
         ...user,
-        tier: pricing[user.tier],
+        tier: billingEnabled ? pricing[user.tier] : unlimited,
       }
     : ({} as any);
   return <UserContext.Provider value={values}>{children}</UserContext.Provider>;

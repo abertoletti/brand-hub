@@ -1,5 +1,6 @@
 const crypto=require('node:crypto');
 const {cleanBrand,fail,text}=require('./domain.cjs');
+const {room}=require('./usage.cjs');
 const {resourceKey,propose,seal,unseal,discoverMeta,discoverGoogle,publicResource}=require('./discovery.cjs');
 // Discovery, publishing and insights only. Comment management is out of scope.
 const META_SCOPES=['pages_show_list','pages_manage_posts','pages_read_engagement','read_insights','instagram_basic','instagram_content_publish','instagram_manage_insights'];
@@ -86,13 +87,13 @@ function mountConnections({router,db,list,save,wrap,dep}){
     if(!Array.isArray(choice.resources)||!choice.resources.length||choice.resources.length>40)fail('Selezione non valida.');
     const selected=choice.resources.map(key=>{if(seen.has(key))fail('Una risorsa compare in più gruppi.');seen.add(key);const r=available.find(x=>resourceKey(x)===key);if(!r)fail('Risorsa non disponibile.',403);if(!r.integrationId&&!r.canConnect)fail('Autorizza prima la pubblicazione per '+r.name+'.');return r;});
     let brand=choice.brandId?brands.find(b=>b.id===choice.brandId):null;if(choice.brandId&&!brand)fail('Brand non disponibile.',404);
-    if(!brand){const data=cleanBrand({name:text(choice.name,100),description:selected.find(r=>r.description)?.description||'',website:selected.find(r=>/^https?:\/\//.test(r.website||''))?.website||''});brand={id:crypto.randomUUID(),version:1,data};await tx.$executeRawUnsafe('INSERT INTO brand_hub.documents(org_id,id,kind,data) VALUES($1,$2,$3,$4::jsonb)',org,brand.id,'brand',JSON.stringify(data));brands.push(brand);}
+    if(!brand){await room(tx,org,{brands:1});const data=cleanBrand({name:text(choice.name,100),description:selected.find(r=>r.description)?.description||'',website:selected.find(r=>/^https?:\/\//.test(r.website||''))?.website||''});brand={id:crypto.randomUUID(),version:1,data};await tx.$executeRawUnsafe('INSERT INTO brand_hub.documents(org_id,id,kind,data) VALUES($1,$2,$3,$4::jsonb)',org,brand.id,'brand',JSON.stringify(data));brands.push(brand);}
     const ids=[];
     for(const r of selected){
      let integration=await tx.integration.findFirst({where:{organizationId:org,internalId:r.externalId}});
      if(integration&&(integration.deletedAt||integration.inBetweenSteps||integration.providerIdentifier!==r.platform))fail('Questo account richiede un ricollegamento prima dell’importazione.',409);
      const owner=integration&&brands.find(b=>b.id!==brand.id&&b.data.channelIds.includes(integration.id));if(owner)fail('Il canale '+r.name+' è già assegnato a '+owner.data.name+'.',409);
-     if(!integration){if(!r.token)fail('Autorizzazione mancante. Ricollega il social.',409);integration=await tx.integration.create({data:{organizationId:org,internalId:r.externalId,providerIdentifier:r.platform,type:'social',name:r.name,profile:r.handle,token:r.token,refreshToken:r.refreshToken||'',rootInternalId:r.rootId||r.externalId,tokenExpiration:r.expiresAt?new Date(Number(r.expiresAt)):null,inBetweenSteps:false,refreshNeeded:false,additionalSettings:'[]'}});}
+     if(!integration){if(!r.token)fail('Autorizzazione mancante. Ricollega il social.',409);await room(tx,org,{channels:1});integration=await tx.integration.create({data:{organizationId:org,internalId:r.externalId,providerIdentifier:r.platform,type:'social',name:r.name,profile:r.handle,token:r.token,refreshToken:r.refreshToken||'',rootInternalId:r.rootId||r.externalId,tokenExpiration:r.expiresAt?new Date(Number(r.expiresAt)):null,inBetweenSteps:false,refreshNeeded:false,additionalSettings:'[]'}});}
      ids.push(integration.id);
     }
     const channelIds=[...new Set([...brand.data.channelIds,...ids])];if(channelIds.length>40)fail('Un brand può contenere al massimo 40 canali.');
