@@ -62,7 +62,7 @@ const texts = {
     }),
     ended: () => ({
       subject: 'Il tuo abbonamento è finito',
-      html: `<p>Hai disdetto l’abbonamento. L’ultimo pagamento non era riuscito, quindi finisce subito: sei passato al piano Gratis e non ti addebitiamo più nulla.</p>`,
+      html: `<p>Hai disdetto l’abbonamento. L’ultimo pagamento non era riuscito, quindi finisce subito: sei passato al piano Gratis e non ti addebitiamo più nulla. Se avevi già pagato dei giorni che non hai usato, te li rimborsiamo.</p>`,
     }),
     withdrawn: (
       contract: string,
@@ -113,7 +113,7 @@ const texts = {
     }),
     ended: () => ({
       subject: 'Your subscription has ended',
-      html: `<p>You cancelled your subscription. The last payment had failed, so it ends at once: you are on the Free plan and nothing more is charged.</p>`,
+      html: `<p>You cancelled your subscription. The last payment had failed, so it ends at once: you are on the Free plan and nothing more is charged. If you had already paid for days you did not use, we refund them.</p>`,
     }),
     withdrawn: (
       contract: string,
@@ -223,6 +223,21 @@ export class BillingEmailService {
     );
   }
 
+  // Money of the customer that no code gives back: the business is told
+  async refundByHand(organizationId: string, customer: string, amount: number) {
+    try {
+      await this._notificationService.sendEmail(
+        process.env.EMAIL_FROM_ADDRESS!,
+        `Refund ${amount.toFixed(2)} by hand`,
+        `<p>Workspace: ${organizationId}<br />Stripe customer: ${customer}<br />Not used and not refunded: ${amount.toFixed(
+          2
+        )}</p><p>The subscription has ended. Check on Stripe what was already refunded, then refund the rest.</p>`
+      );
+    } catch (err) {
+      console.error('billing_email_failed', { organizationId, amount }, err);
+    }
+  }
+
   // The receipt with the statement, its date and its time. The business gets a
   // copy that says if something has to be refunded by hand.
   async withdrawn(
@@ -257,7 +272,7 @@ export class BillingEmailService {
           withdrawal.id
         }<br />Refund due: ${refund}<br />Refunded: ${withdrawal.refunded.toFixed(
           2
-        )}</p>${html}`,
+        )}<br />Check on Stripe what was already refunded.</p>${html}`,
         email
       );
     } catch (err) {

@@ -710,6 +710,7 @@ export class StripeService extends PaymentProviderAbstract {
 
     if (hasFailedPayment) {
       // Payment already failed — cancel immediately and delete subscription
+      const unused = this.getUnusedAmount(await this.getPaidInvoices(sub.id));
       for (const s of subscriptions) {
         await stripe.subscriptions.cancel(s.id);
       }
@@ -718,6 +719,14 @@ export class StripeService extends PaymentProviderAbstract {
         customer,
         STRIPE_PROVIDER
       );
+      // it was an upgrade that failed: the plan before it was paid
+      if (unused >= 1) {
+        await this._billingEmailService.refundByHand(
+          organizationId,
+          customer,
+          Math.ceil(unused) / 100
+        );
+      }
 
       return {
         id,
@@ -1134,6 +1143,14 @@ export class StripeService extends PaymentProviderAbstract {
     ).data;
 
     const trialing = list.find((f) => f.status === 'trialing');
+    // back from adding a card the consent is the one given before: opening the
+    // link alone never charges
+    if (
+      startNow !== 'yes' &&
+      (trialing || list[0])?.metadata.startNow !== 'yes'
+    ) {
+      throw new BadRequestException('The payment was not confirmed');
+    }
     if (!trialing) {
       const subscription = await stripe.subscriptions.retrieve(list[0].id, {
         expand: ['latest_invoice'],
@@ -1143,12 +1160,6 @@ export class StripeService extends PaymentProviderAbstract {
         await stripe.invoices.pay(invoice.id).catch(() => {});
       }
       return this.getRequiredActionFromSubscription(list[0].id);
-    }
-
-    // back from adding a card the consent is the one given before: opening the
-    // link alone never charges
-    if (startNow !== 'yes' && trialing.metadata.startNow !== 'yes') {
-      throw new BadRequestException('The payment was not confirmed');
     }
 
     const customer = (await stripe.customers.retrieve(
@@ -2018,14 +2029,7 @@ export class StripeService extends PaymentProviderAbstract {
       );
       if (bought.length) {
         const paid = sumBy(invoices, (invoice) => invoice.amount_paid);
-        // the days that are left, at the price that was paid for them
-        const left = sumBy(invoices[0].lines.data, (line) =>
-          line.amount > 0
-            ? ((line.amount - sumBy(line.discount_amounts || [], 'amount')) *
-                Math.max(line.period.end - dayjs().unix(), 0)) /
-              (line.period.end - line.period.start)
-            : 0
-        );
+        const left = this.getUnusedAmount(invoices);
         const credit = await this.getPlanCredit(customer, invoices);
         // without the request to start at once nothing can be held back
         const refund =
@@ -2106,6 +2110,17 @@ export class StripeService extends PaymentProviderAbstract {
       invoices.data,
       (invoice) => invoice.status_transitions.paid_at || invoice.created,
       'desc'
+    );
+  }
+
+  // The days that are left of the last paid invoice, at the price it had
+  private getUnusedAmount([invoice]: Stripe.Invoice[]) {
+    return sumBy(invoice?.lines.data || [], (line) =>
+      line.amount > 0
+        ? ((line.amount - sumBy(line.discount_amounts || [], 'amount')) *
+            Math.max(line.period.end - dayjs().unix(), 0)) /
+          (line.period.end - line.period.start)
+        : 0
     );
   }
 
@@ -2191,12 +2206,36 @@ export class StripeService extends PaymentProviderAbstract {
           );
         }
       }
+      await this.reportCredit(organizationId, customer!);
     }
 
     return {
       ...withdrawal,
       refunded: (await this.refundPayments(id, payments, amount)) / 100,
     };
+  }
+
+  // Credit that another subscription or a voided invoice left on the account of
+  // a customer who withdrew. Never throws, the contract has already ended.
+  private async reportCredit(organizationId: string, customer: string) {
+    try {
+      const { balance } = (await stripe.customers.retrieve(
+        customer
+      )) as Stripe.Customer;
+      if (balance < 0) {
+        await this._billingEmailService.refundByHand(
+          organizationId,
+          customer,
+          -balance / 100
+        );
+      }
+    } catch (err) {
+      console.error(
+        'stripe_withdrawal_credit_check_failed',
+        { stripe_customer_id: customer },
+        err
+      );
+    }
   }
 
   // Never throws: the contract has already ended, so what could not be refunded

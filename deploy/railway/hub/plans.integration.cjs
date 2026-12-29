@@ -436,11 +436,11 @@ async function test() {
   assert.deepEqual(await offered(), [['sub_8', 5, 4.84]]);
   // From a year to a cheaper month: what is left of the year is on the account
   // of the customer, and is given back once.
-  invoices = [bill('in_1', 1, 0, 'subscription_update', [line(-18000), line(900)], -17100), bill('in_old', 20, 19000, 'subscription_create', [line(19000, -20, 345)])];
-  customer.balance = -17100;
+  invoices = [bill('in_1', 1, 0, 'subscription_update', [line(-18000), line(910)], -17090), bill('in_old', 20, 19000, 'subscription_create', [line(19000, -20, 345)])];
+  customer.balance = -17090;
   assert.deepEqual(await offered(), [['sub_8', 190, 179.7]]);
   customer.balance = 0;
-  assert.deepEqual(await offered(), [['sub_8', 190, 8.7]]);
+  assert.deepEqual(await offered(), [['sub_8', 190, 8.8]]);
   customer.balance = -50;
   invoices = [bill('in_1', 1, 100, 'subscription_update', [line(800)]), bill('in_old', 20, 900, 'subscription_create', undefined, -50)];
   await event('updated', 'active', 'sub_8');
@@ -453,9 +453,17 @@ async function test() {
   assert.equal((await stripe.withdraw(curious.id, 'sub_8')).refunded, 8.24);
   subscriptions.deleteSubscription = remove;
   assert.deepEqual([calls.at(-1), refunds, debits], [['cancel', 'sub_8'], [['pi_in_1', 824]], [50]]);
+  assert.deepEqual(mails.at(-1).subject, 'Refund 0.50 by hand');
   await event('deleted', 'canceled', 'sub_8');
   assert.equal(await tier(), undefined);
   await assert.rejects(stripe.withdraw(curious.id, 'sub_8'), refused(400));
+
+  // Cancelling after an upgrade that was not paid ends the plan at once: the
+  // days paid before it are reported to be refunded.
+  current = [{ ...plan('sub_9', 9, 'past_due', 'ULTIMATE'), latest_invoice: { status: 'open' } }];
+  invoices = [bill('in_old', 1, 1000, 'subscription_create')];
+  assert.equal((await stripe.setToCancel(curious.id, true)).unchanged, undefined);
+  assert.deepEqual([calls.at(-1), mails.at(-1).subject], [['cancel', 'sub_9'], 'Refund 9.67 by hand']);
 
   // A pack: the posts already used are paid, and the refund happens once.
   await subscriptions.removePostsPack('cs_9', curious.id, 100);
@@ -479,7 +487,8 @@ async function test() {
   const twice = await Promise.allSettled([stripe.withdraw(curious.id, 'cs_11'), stripe.withdraw(curious.id, 'cs_11')]);
   assert.deepEqual(twice.map((t) => t.status).sort(), ['fulfilled', 'rejected']);
   assert.deepEqual(refunds, [['pi_cs_11', 500]]);
-  assert.deepEqual(await offered(), [['cs_10', 5, 3.5]]);
+  // The posts used are taken from the oldest pack, which is not refunded.
+  assert.deepEqual(await offered(), [['cs_10', 5, 5]]);
 
   // A refund that fails does not hide the withdrawal: the owner is told, and
   // the receipt carries what was declared.
