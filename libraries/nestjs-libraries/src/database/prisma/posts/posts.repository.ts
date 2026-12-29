@@ -936,29 +936,13 @@ export class PostsRepository {
     });
   }
 
-  // What is still to be published in a month on some platforms, comments included
-  getQueuedMessages(
-    orgId: string,
-    providers: string[],
-    from: Date,
-    to: Date,
-    except: { ids: string[]; groups: string[] }
-  ) {
+  // What is still to be published on some platforms, comments included
+  getQueuedMessages(orgId: string, providers: string[]) {
     return this._post.model.post.findMany({
       where: {
         organizationId: orgId,
         deletedAt: null,
         state: 'QUEUE',
-        id: {
-          notIn: except.ids,
-        },
-        group: {
-          notIn: except.groups,
-        },
-        publishDate: {
-          gte: from,
-          lt: to,
-        },
         integration: {
           providerIdentifier: {
             in: providers,
@@ -966,7 +950,12 @@ export class PostsRepository {
         },
       },
       select: {
+        id: true,
+        group: true,
+        parentPostId: true,
+        publishDate: true,
         content: true,
+        integrationId: true,
         integration: {
           select: {
             providerIdentifier: true,

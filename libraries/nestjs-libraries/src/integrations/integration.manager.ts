@@ -2,8 +2,7 @@ import 'reflect-metadata';
 
 import { Injectable } from '@nestjs/common';
 import { sumBy } from 'lodash';
-import { hasLinks } from '@gitroom/helpers/utils/strip.links';
-import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { publishesLink } from '@gitroom/helpers/utils/count.length';
 import { XProvider } from '@gitroom/nestjs-libraries/integrations/social/x.provider';
 import { SocialProvider } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { LinkedinProvider } from '@gitroom/nestjs-libraries/integrations/social/linkedin.provider';
@@ -88,6 +87,13 @@ export class IntegrationManager {
   // MIGRATE_PROVIDERS ("tiktok:tiktok-business") routes a reconnect of the old
   // provider through the new provider's OAuth and migrates the channel in
   // place, keeping its id, scheduled posts and settings.
+  isHiddenProvider(identifier: string) {
+    return (process.env.HIDDEN_PROVIDERS || '')
+      .split(',')
+      .map((p) => p.trim())
+      .includes(identifier);
+  }
+
   // The platforms that charge us for every call. Only a public instance pays
   // them for somebody else: without billing nothing is counted or held back.
   isMetered(identifier: string) {
@@ -103,27 +109,10 @@ export class IntegrationManager {
       return 0;
     }
 
-    const { linkPosts } = this.getSocialIntegration(identifier);
+    const { linkPosts, stripLinks } = this.getSocialIntegration(identifier);
     return sumBy(messages, (message) =>
-      hasLinks(
-        stripHtmlValidation(
-          'normal',
-          message || '',
-          true,
-          false,
-          !/<\/?[a-z][\s\S]*>/i.test(message || '')
-        )
-      )
-        ? linkPosts!
-        : 1
+      !stripLinks?.() && publishesLink(message || '') ? linkPosts! : 1
     );
-  }
-
-  isHiddenProvider(identifier: string) {
-    return (process.env.HIDDEN_PROVIDERS || '')
-      .split(',')
-      .map((p) => p.trim())
-      .includes(identifier);
   }
 
   // Note: a target provider that implements `reConnect` is not supported - the

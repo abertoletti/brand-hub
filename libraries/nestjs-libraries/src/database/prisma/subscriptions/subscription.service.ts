@@ -144,7 +144,12 @@ export class SubscriptionService {
         posts
       );
     } catch (err) {
-      console.error('Error adding a paid pack of posts:', id, err);
+      console.error(
+        'Error adding a paid pack of posts:',
+        id,
+        organizationId,
+        err
+      );
     }
   }
 

@@ -39,7 +39,7 @@ import {
 } from '@gitroom/frontend/components/launches/tags.component';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
-import { hasLinks } from '@gitroom/helpers/utils/strip.links';
+import { publishesLink } from '@gitroom/helpers/utils/count.length';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
@@ -899,9 +899,10 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           return (
             channel?.linkPosts &&
             !channel.stripLinks &&
+            saveTypeOf(p.id) !== 'update' &&
             allValues
               .find((a: any) => a.id === p.id)
-              ?.values.some((a: any) => hasLinks(a.content))
+              ?.values.some((a: any) => publishesLink(a.content || ''))
           );
         });
 

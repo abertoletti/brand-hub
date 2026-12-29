@@ -1013,9 +1013,10 @@ export class StripeService extends PaymentProviderAbstract {
       return false;
     }
 
+    // more than one, the last charge can be a pack of posts
     const list = await stripe.charges.list({
       customer,
-      limit: 1,
+      limit: 10,
     });
 
     if (!list.data.filter((f) => f.amount > 1000).length) {

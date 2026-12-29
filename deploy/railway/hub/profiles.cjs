@@ -51,7 +51,11 @@ function createProfiles({ db, store, dep, app, base }) {
     return { style: {}, copy: {}, channels: {}, ...row?.data, version: row?.version ?? 0 };
   }
   // Paid access lasts for one request and only for the accounts it names.
+  // The owner of a private instance pays for these requests. On a public one the
+  // app would pay them for its customers, so there are none.
+  const unpaid = () => !!process.env.STRIPE_PUBLISHABLE_KEY;
   function payment(channels, channelIds = []) {
+    if (channelIds.length && unpaid()) stop('paid_access_off', 'Il profilo di questo social si controlla a mano, con il kit manuale.', 403);
     for (const id of channelIds) {
       const channel = channels.find((c) => c.id === id);
       if (!channel) stop('channel_not_assigned', 'L’account da leggere a pagamento non fa parte di questa richiesta.', 403);
@@ -643,7 +647,7 @@ function createProfiles({ db, store, dep, app, base }) {
         liveStatus: !state ? 'not_checked' : state.reconnect ? 'reconnect_required' : state.withheld ? 'skipped' : state.ok ? 'ok' : state.error.code,
         checkedAt: state?.checkedAt ?? null, error: state?.error ?? null,
         action: state?.reconnect ? reconnectAction() : null,
-        ...(state?.withheld ? { skipped: paidRequired } : {}),
+        ...(state?.withheld ? { skipped: unpaid() ? { ...paidRequired, message: 'Il profilo di questo social si controlla a mano.', manualOnly: true } : paidRequired } : {}),
       },
       readAt: state?.readAt ?? null, fields, coverage: coverage(fields, absent), links: linkSummary(brand, channel, own, fields),
       readiness: {

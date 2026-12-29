@@ -198,6 +198,31 @@ async function test() {
   await publish(personal, x, link);
   assert.deepEqual(await metered(personal), [50, 0, 89]);
 
+  // Everything X turns into a link counts, and the tag of another post too.
+  for (const text of ['https://acme.digital', 'acme.agency/offer', '<p>acme.pt</p>', '(post:abc-1)', '<p>exam<b>ple.com</b></p>']) assert.equal(manager.countMeteredPosts('x', [text]), 15, text);
+  for (const text of ['Fine.', '<p>One.</p><p>It works</p>', 'me@example.org', '']) assert.equal(manager.countMeteredPosts('x', [text]), 1, text);
+  assert.equal(manager.countMeteredPosts('facebook', ['https://example.org']), 0);
+
+  // One pack is promised once, whatever the month. An edit can add a link. The
+  // replies of a post that failed do not hold any.
+  const busy = await workspace(null);
+  await subscriptions.addPostsPack('cs_5', busy.id, 100);
+  const account = await connect(busy, 'x');
+  const next = new Date(+now + 40 * 86400000);
+  const queue = (data) => post(busy, account, { state: 'QUEUE', ...data });
+  const [one] = await Promise.all(Array.from({ length: 60 }, () => queue({ publishDate: next })));
+  await posts.checkMeteredPosts(busy.id, xPost(Array(40).fill('Text')));
+  await assert.rejects(posts.checkMeteredPosts(busy.id, xPost(Array(41).fill('Text'))), refused(402));
+  const edit = (id, content) => ({ type: 'update', date: next.toISOString(), posts: [{ settings: { __type: 'x' }, value: [{ id, content }] }] });
+  await posts.checkMeteredPosts(busy.id, edit(one.id, link));
+  await Promise.all(Array.from({ length: 30 }, () => queue({ publishDate: next })));
+  await assert.rejects(posts.checkMeteredPosts(busy.id, edit(one.id, link)), refused(402));
+  await posts.checkMeteredPosts(busy.id, edit(one.id, 'Shorter'));
+  const failed = await queue({ state: 'ERROR' });
+  for (let i = 0; i < 6; i++) await queue({ content: link, group: failed.group, parentPostId: failed.id });
+  await posts.checkMeteredPosts(busy.id, xPost(Array(10).fill('Text')));
+  await assert.rejects(posts.checkMeteredPosts(busy.id, xPost(Array(11).fill('Text'))), refused(402));
+
   // The free plan opens X only with a pack, and keeps it when a plan ends.
   const occasional = await workspace(null);
   assert.equal(await allowed(occasional, Sections.PAID_CHANNEL, 'x'), false);

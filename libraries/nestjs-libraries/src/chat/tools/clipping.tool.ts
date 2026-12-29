@@ -89,8 +89,8 @@ export class ClippingTool implements AgentToolInterface {
             clippingId: value.id,
           };
         } catch (err) {
-          // SubscriptionException (402) carries { section, action } and its
-          // message is just "Subscription Exception", so translate it
+          // the message of a SubscriptionException (402) talks to a customer,
+          // the agent gets a shorter one
           // only what was written for the user goes to the model: a database or
           // provider error carries paths, queries and urls
           const message =
