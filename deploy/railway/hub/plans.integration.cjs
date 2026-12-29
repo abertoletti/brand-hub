@@ -1,0 +1,176 @@
+// Run only in a disposable production image and PostgreSQL instance (see README).
+// The limits of the plans, with billing on and on a private instance without it.
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const dep = require('node:module').createRequire('/app/package.json');
+const backend = '/app/apps/backend/dist/';
+const libs = backend + 'libraries/nestjs-libraries/src/';
+const { createStore } = require('./store.cjs');
+const { issue, resolve } = require('./access.cjs');
+const usage = require('./usage.cjs');
+
+async function test() {
+  assert.equal(process.env.BRAND_HUB_TEST_DB, 'disposable');
+  const { PrismaClient } = dep('@prisma/client');
+  const db = new PrismaClient();
+  await db.$executeRawUnsafe('CREATE SCHEMA IF NOT EXISTS brand_hub');
+  await db.$executeRawUnsafe('CREATE TABLE IF NOT EXISTS brand_hub.documents (org_id text NOT NULL,id text NOT NULL,kind text NOT NULL,version integer NOT NULL DEFAULT 1,data jsonb NOT NULL,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(org_id,id))');
+  for (const name of ['access', 'usage', 'trash']) await require('./' + name + '.cjs').initialize(db);
+
+  const load = (file, name) => require(libs + file + '.js')[name];
+  const { pricing } = require(libs + 'database/prisma/subscriptions/pricing.js');
+  const { PrismaRepository } = require(libs + 'database/prisma/prisma.service.js');
+  const table = new PrismaRepository(db);
+  const encryption = new (load('services/encryption.service', 'EncryptionService'))();
+  const manager = new (load('integrations/integration.manager', 'IntegrationManager'))();
+  const organizations = new (load('database/prisma/organizations/organization.service', 'OrganizationService'))(
+    new (load('database/prisma/organizations/organization.repository', 'OrganizationRepository'))(table, table, table),
+    { sendEmail: async () => {} },
+  );
+  const integrations = new (load('database/prisma/integrations/integration.service', 'IntegrationService'))(
+    new (load('database/prisma/integrations/integration.repository', 'IntegrationRepository'))(table, table, table, table, table, table, encryption),
+    { getAutoposts: async () => [] }, manager,
+  );
+  const subscriptions = new (load('database/prisma/subscriptions/subscription.service', 'SubscriptionService'))(
+    new (load('database/prisma/subscriptions/subscription.repository', 'SubscriptionRepository'))(table, table, table, table, table),
+    integrations, organizations,
+  );
+  const posts = new (load('database/prisma/posts/posts.service', 'PostsService'))(
+    new (load('database/prisma/posts/posts.repository', 'PostsRepository'))(table, table, table, table, table, table, encryption, {}),
+    manager, integrations, {}, {}, {}, {}, {}, subscriptions,
+  );
+  const { PermissionsService } = require(backend + 'apps/backend/src/services/auth/permissions/permissions.service.js');
+  const { Sections, AuthorizationActions } = require(backend + 'apps/backend/src/services/auth/permissions/permission.exception.class.js');
+  const permissions = new PermissionsService(subscriptions, posts, integrations, { getTotal: async () => 0 });
+  const allowed = async (org, section, provider) =>
+    (await permissions.check(org.id, org.createdAt, 'ADMIN', [[AuthorizationActions.Create, section]], undefined, provider)).can(AuthorizationActions.Create, section);
+
+  const store = createStore(db, dep('sharp'), '/uploads/.brand-hub');
+  const workspace = async (tier, data = {}) => {
+    const org = await db.organization.create({ data: { name: 'Plan ' + (tier || 'FREE'), paymentId: 'cus_' + randomUUID(), ...data } });
+    if (tier)
+      await db.subscription.create({ data: { organizationId: org.id, subscriptionTier: tier, period: 'MONTHLY', totalChannels: pricing[tier].channel } });
+    return org;
+  };
+  const connect = (org, providerIdentifier, data = {}) =>
+    db.integration.create({ data: { organizationId: org.id, name: providerIdentifier, providerIdentifier, internalId: randomUUID(), token: 't', type: 'social', ...data } });
+  const join = async (org, role, createdAt) => {
+    const user = await db.user.create({ data: { email: randomUUID() + '@example.org', providerName: 'LOCAL', timezone: 0 } });
+    await db.userOrganization.create({ data: { organizationId: org.id, userId: user.id, role, createdAt } });
+    return user.id;
+  };
+  const post = (org, channel, data = {}) =>
+    db.post.create({ data: { organizationId: org.id, integrationId: channel.id, content: 'Text', publishDate: new Date(), group: randomUUID(), ...data } });
+  const planned = (type, date, ids = [randomUUID()]) =>
+    ({ type, date, posts: ids.map((id) => ({ value: [{ id }] })) });
+  const refused = (status) => (error) => {
+    assert.equal(error.getStatus?.() ?? error.status, status, error.stack);
+    return true;
+  };
+
+  // A private instance: no plan, no limit, whatever the workspace holds.
+  delete process.env.STRIPE_PUBLISHABLE_KEY;
+  const home = await workspace(null);
+  assert.equal(await subscriptions.getPlan(home.id), undefined);
+  assert.equal(await usage.plan(db, home.id), null);
+  for (let i = 0; i < 3; i++) await store.createBrand(home.id, { name: 'Private ' + i });
+  await usage.room(db, home.id, { brands: 1000, channels: 1000 });
+  const tiktok = await connect(home, 'tiktok');
+  await db.post.createMany({ data: Array.from({ length: 31 }, () => ({ organizationId: home.id, integrationId: tiktok.id, content: 'Text', publishDate: new Date(), group: randomUUID(), state: 'PUBLISHED' })) });
+  await posts.checkPostsPerMonth(home.id, planned('now', new Date().toISOString()));
+  assert.equal(await posts.canPublishMore(home.id), true);
+  assert.equal(await posts.hasPostsLeft(home.id), true);
+  for (const section of [Sections.CHANNEL, Sections.PAID_CHANNEL, Sections.AI, Sections.TEAM_MEMBERS]) assert.equal(await allowed(home, section, 'tiktok'), true, section);
+  await integrations.enableChannel(home.id, undefined, tiktok.id, undefined);
+  const key = await issue(db, home.id, { name: 'Agent', brandIds: null });
+  assert.equal((await resolve(db, key.key)).id, home.id);
+  for (let i = 0; i < 3; i++) assert.ok(await organizations.addUserToOrg((await db.user.create({ data: { email: randomUUID() + '@example.org', providerName: 'LOCAL', timezone: 0 } })).id, randomUUID(), home.id, 'USER'));
+
+  process.env.STRIPE_PUBLISHABLE_KEY = 'pk_test_plans';
+
+  // The free plan: one brand, three channels among the free ones, one person.
+  const free = await workspace(null);
+  await store.createBrand(free.id, { name: 'Only one' });
+  await assert.rejects(store.createBrand(free.id, { name: 'Second' }), refused(403));
+  assert.equal(await allowed(free, Sections.PAID_CHANNEL, 'tiktok'), false);
+  assert.equal(await allowed(free, Sections.PAID_CHANNEL, 'x'), false);
+  for (const provider of ['facebook', 'instagram', 'instagram-standalone', 'youtube']) assert.equal(await allowed(free, Sections.PAID_CHANNEL, provider), true, provider);
+  const page = await connect(free, 'facebook');
+  await connect(free, 'instagram');
+  assert.equal(await allowed(free, Sections.CHANNEL), true);
+  await connect(free, 'youtube');
+  assert.equal(await allowed(free, Sections.CHANNEL), false);
+  await assert.rejects(usage.room(db, free.id, { channels: 1 }), refused(403));
+  assert.equal(await allowed(free, Sections.AI), false);
+  assert.equal(await allowed(free, Sections.TEAM_MEMBERS), false);
+  await assert.rejects(issue(db, free.id, { name: 'Agent', brandIds: null }), refused(403));
+  assert.equal((await resolve(db, key.key)), null);
+  await join(free, 'SUPERADMIN');
+  assert.equal(await organizations.addUserToOrg((await db.user.create({ data: { email: randomUUID() + '@example.org', providerName: 'LOCAL', timezone: 0 } })).id, randomUUID(), free.id, 'USER'), false);
+  await assert.rejects(organizations.inviteTeamMember(free, { name: 'Owner' }, { email: 'a@example.org', role: 'USER' }), refused(402));
+
+  // Thirty posts a month: comments, drafts and saving again cost nothing.
+  const now = new Date();
+  const first = await post(free, page, { state: 'QUEUE' });
+  for (let i = 0; i < 28; i++) await post(free, page, { state: i % 2 ? 'QUEUE' : 'PUBLISHED' });
+  await post(free, page, { state: 'QUEUE', parentPostId: first.id });
+  await post(free, page, { state: 'DRAFT' });
+  await posts.checkPostsPerMonth(free.id, planned('schedule', now.toISOString()));
+  await assert.rejects(posts.checkPostsPerMonth(free.id, planned('schedule', now.toISOString(), [randomUUID(), randomUUID()])), refused(402));
+  await post(free, page, { state: 'QUEUE' });
+  assert.equal(await posts.hasPostsLeft(free.id), false);
+  await assert.rejects(posts.checkPostsPerMonth(free.id, planned('now', now.toISOString())), refused(402));
+  await posts.checkPostsPerMonth(free.id, planned('schedule', now.toISOString(), [first.id]));
+  await posts.checkPostsPerMonth(free.id, planned('draft', now.toISOString()));
+  await posts.checkPostsPerMonth(free.id, planned('schedule', new Date(+now + 40 * 86400000).toISOString()));
+  assert.equal(await posts.canPublishMore(free.id), true);
+  await db.post.updateMany({ where: { organizationId: free.id, state: 'QUEUE' }, data: { state: 'PUBLISHED' } });
+  assert.equal(await posts.canPublishMore(free.id), false);
+
+  // The month is counted from the start of the plan, also from the 31st.
+  const late = await workspace(null, { createdAt: new Date('2026-01-31T10:00:00Z') });
+  for (const [date, from, to] of [['2026-02-10', '2026-01-31', '2026-02-28'], ['2026-03-01', '2026-02-28', '2026-03-31'], ['2026-04-15', '2026-03-31', '2026-04-30'], ['2026-01-01', '2026-01-31', '2026-02-28']]) {
+    const plan = await subscriptions.getPlan(late.id, new Date(date + 'T12:00:00Z'));
+    assert.deepEqual([plan.from, plan.to].map((d) => d.toISOString().slice(0, 10)), [from, to], date);
+  }
+
+  // The paid plans.
+  const personal = await workspace('STANDARD');
+  assert.equal(await allowed(personal, Sections.PAID_CHANNEL, 'tiktok'), true);
+  await store.createBrand(personal.id, { name: 'One' });
+  await assert.rejects(store.createBrand(personal.id, { name: 'Two' }), refused(403));
+  const own = await issue(db, personal.id, { name: 'Agent', brandIds: null });
+  assert.equal((await resolve(db, own.key)).id, personal.id);
+  await usage.room(db, (await workspace('PRO')).id, { brands: 10, channels: 40 });
+
+  // A smaller team keeps the owner and who joined first, a larger one everybody.
+  const team = await workspace('ULTIMATE');
+  const people = [await join(team, 'USER', new Date(1000)), await join(team, 'SUPERADMIN', new Date(2000))];
+  for (let i = 3; i < 9; i++) people.push(await join(team, i % 2 ? 'ADMIN' : 'USER', new Date(i * 1000)));
+  const active = async () => (await db.userOrganization.findMany({ where: { organizationId: team.id, disabled: false }, orderBy: { createdAt: 'asc' } })).map((m) => people.indexOf(m.userId));
+  const move = async (tier) => {
+    await subscriptions.modifySubscription(team.paymentId, pricing[tier].channel, tier);
+    if (tier === 'FREE') await db.subscription.deleteMany({ where: { organizationId: team.id } });
+    else await db.subscription.upsert({ where: { organizationId: team.id }, create: { organizationId: team.id, subscriptionTier: tier, period: 'MONTHLY', totalChannels: pricing[tier].channel }, update: { subscriptionTier: tier, totalChannels: pricing[tier].channel } });
+  };
+  await move('TEAM');
+  assert.deepEqual(await active(), [0, 1, 2, 3, 4]);
+  await move('ULTIMATE');
+  assert.equal((await active()).length, 8);
+
+  // Back to the free plan: TikTok and X stop, at most three channels stay on.
+  for (const provider of ['tiktok', 'x', 'facebook', 'facebook', 'instagram', 'youtube']) await connect(team, provider);
+  await move('FREE');
+  assert.deepEqual(await active(), [1]);
+  const left = await db.integration.findMany({ where: { organizationId: team.id, disabled: false } });
+  assert.equal(left.length, 3);
+  assert.ok(left.every((c) => !['tiktok', 'x'].includes(c.providerIdentifier)));
+  const [off] = await db.integration.findMany({ where: { organizationId: team.id, providerIdentifier: 'tiktok' } });
+  await assert.rejects(integrations.enableChannel(team.id, 100, off.id, false), refused(402));
+  await move('ULTIMATE');
+  assert.equal(await db.integration.count({ where: { organizationId: team.id, disabled: true } }), 0);
+
+  await db.$disconnect();
+  console.log('Plans verified');
+}
+test().catch((error) => { console.error(error); process.exit(1); });

@@ -948,6 +948,20 @@ export class IntegrationRepository {
     }
   }
 
+  disableChannels(org: string, ids: string[]) {
+    return this._integration.model.integration.updateMany({
+      where: {
+        organizationId: org,
+        id: {
+          in: ids,
+        },
+      },
+      data: {
+        disabled: true,
+      },
+    });
+  }
+
   enableAllIntegrations(org: string) {
     return this._integration.model.integration.updateMany({
       where: {

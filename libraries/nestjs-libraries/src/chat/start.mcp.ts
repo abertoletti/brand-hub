@@ -8,6 +8,7 @@ import { getAuth, runWithContext } from './async.storage';
 import { createOAuthMiddleware } from './oauth-middleware';
 import { UPLOAD_WIDGET_URI, uploadWidgetHtml } from '@gitroom/nestjs-libraries/chat/ui/upload.widget';
 import { CLIPPING_WIDGET_URI, clippingWidgetHtml } from '@gitroom/nestjs-libraries/chat/ui/clipping.widget';
+import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 const fixAcceptHeader = (req: Request) => {
   const value = 'application/json, text/event-stream';
@@ -45,13 +46,23 @@ export const startMcp = async (app: INestApplication) => {
   const oauthService = app.get(OAuthService, { strict: false });
   const loadToolsService = app.get(LoadToolsService, { strict: false });
 
+  // The free plan has no MCP. Without billing there are no plans to check.
+  const withMcp = <T extends { subscription?: { subscriptionTier: string } | null }>(
+    org: T | null
+  ) =>
+    !org ||
+    !process.env.STRIPE_PUBLISHABLE_KEY ||
+    pricing[org.subscription?.subscriptionTier || 'FREE'].public_api
+      ? org
+      : null;
+
   const resolveAuth = async (token: string) => {
     if (token.startsWith('pos_')) {
       const authorization = await oauthService.getOrgByOAuthToken(token);
       if (!authorization) return null;
-      return authorization.organization;
+      return withMcp(authorization.organization);
     }
-    return organizationService.getOrgByApiKey(token);
+    return withMcp(await organizationService.getOrgByApiKey(token));
   };
 
   const agentTools = await loadToolsService.loadTools();
@@ -414,7 +425,7 @@ export const startMcp = async (app: INestApplication) => {
     }
 
     // @ts-ignore
-    req.auth = await organizationService.getOrgByApiKey(req.params.id);
+    req.auth = withMcp(await organizationService.getOrgByApiKey(req.params.id));
     // @ts-ignore
     if (!req.auth) {
       res.status(400).send('Invalid API Key');
@@ -458,7 +469,7 @@ export const startMcp = async (app: INestApplication) => {
     }
 
     // @ts-ignore
-    req.auth = await organizationService.getOrgByApiKey(req.params.id);
+    req.auth = withMcp(await organizationService.getOrgByApiKey(req.params.id));
     // @ts-ignore
     if (!req.auth) {
       res.status(400).send('Invalid API Key');

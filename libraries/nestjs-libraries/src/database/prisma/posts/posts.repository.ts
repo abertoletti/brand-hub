@@ -905,12 +905,19 @@ export class PostsRepository {
     });
   }
 
-  countPostsFromDay(orgId: string, date: Date) {
+  // The posts of a month, a thread counts as one. With `except` the posts that
+  // are being saved again are left out.
+  countPostsBetween(orgId: string, from: Date, to: Date, except: string[] = []) {
     return this._post.model.post.count({
       where: {
         organizationId: orgId,
+        parentPostId: null,
+        id: {
+          notIn: except,
+        },
         publishDate: {
-          gte: date,
+          gte: from,
+          lt: to,
         },
         OR: [
           {
@@ -923,6 +930,20 @@ export class PostsRepository {
             state: 'PUBLISHED',
           },
         ],
+      },
+    });
+  }
+
+  countPublishedPostsBetween(orgId: string, from: Date, to: Date) {
+    return this._post.model.post.count({
+      where: {
+        organizationId: orgId,
+        parentPostId: null,
+        state: 'PUBLISHED',
+        publishDate: {
+          gte: from,
+          lt: to,
+        },
       },
     });
   }

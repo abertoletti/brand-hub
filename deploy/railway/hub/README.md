@@ -400,4 +400,6 @@ belongs to a workspace and fails when a new one is not erased. Run `profiles.int
 social profiles. It answers every provider request with synthetic accounts. It also
 runs `profiles.workflow.cjs`: a new brand from setup to rollback, once through the CLI
 and once through plain MCP requests, then the dashboard page in jsdom. Set
-`PROFILE_OUTPUT` to a writable folder to keep the proofs and example outputs.
+`PROFILE_OUTPUT` to a writable folder to keep the proofs and example outputs. Run
+`plans.integration.cjs` the same way for the limits of the plans. It turns billing on with
+a synthetic key and checks first that an instance without it stays unlimited.

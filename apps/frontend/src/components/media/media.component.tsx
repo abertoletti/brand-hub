@@ -999,24 +999,23 @@ export const MultiMediaComponent: FC<{
                     </div>
                   </div>
                 </button>
-                <button
-                  type="button"
-                  aria-label={t('design_media', 'Design Media')}
-                  onClick={designMedia}
-                  className="cursor-pointer h-[30px] rounded-[6px] justify-center items-center flex bg-newColColor px-[8px] mobile:hidden"
-                >
-                  <div className="flex gap-[5px] items-center">
-                    <div>
-                      <DesignMediaIcon />
-                    </div>
-                    <div className="text-[10px] font-[600] iconBreak:hidden block">
-                      {t('design_media', 'Design Media')}
-                    </div>
-                  </div>
-                </button>
-
                 {!!user?.tier?.ai && (
                   <>
+                    <button
+                      type="button"
+                      aria-label={t('design_media', 'Design Media')}
+                      onClick={designMedia}
+                      className="cursor-pointer h-[30px] rounded-[6px] justify-center items-center flex bg-newColColor px-[8px] mobile:hidden"
+                    >
+                      <div className="flex gap-[5px] items-center">
+                        <div>
+                          <DesignMediaIcon />
+                        </div>
+                        <div className="text-[10px] font-[600] iconBreak:hidden block">
+                          {t('design_media', 'Design Media')}
+                        </div>
+                      </div>
+                    </button>
                     <AiImage value={text} onChange={changeMedia} />
                     {!insertInContent && (
                       <AiVideo value={text} onChange={changeMedia} />

@@ -37,6 +37,40 @@ function reasonList() {
         })),
   };
 }
+// The plan of a workspace. Limits exist only where billing is on: a private
+// instance has no plan and nothing below applies to it.
+async function plan(tx, org) {
+  if (!process.env.STRIPE_PUBLISHABLE_KEY) return null;
+  const { pricing } = require(
+    '/app/apps/backend/dist/libraries/nestjs-libraries/src/database/prisma/subscriptions/pricing.js',
+  );
+  const row = await tx.subscription.findFirst({
+    where: { organizationId: org, deletedAt: null },
+    select: { subscriptionTier: true, totalChannels: true },
+  });
+  const tier = pricing[row?.subscriptionTier || 'FREE'];
+  return { ...tier, channel: row?.totalChannels || tier.channel };
+}
+// Stops an addition the plan does not include, inside its transaction.
+async function room(tx, org, { brands = 0, channels = 0 }) {
+  const limits = await plan(tx, org);
+  if (!limits) return;
+  if (brands) {
+    const [{ n }] = await tx.$queryRawUnsafe(
+      "SELECT count(*)::int AS n FROM brand_hub.documents WHERE org_id=$1 AND kind='brand'",
+      org,
+    );
+    if (n + brands > limits.brands)
+      fail(`Il tuo piano comprende ${limits.brands === 1 ? 'un brand' : limits.brands + ' brand'}. Passa a un piano superiore per aggiungerne altri.`, 403);
+  }
+  if (channels) {
+    const n = await tx.integration.count({
+      where: { organizationId: org, deletedAt: null, refreshNeeded: false },
+    });
+    if (n + channels > limits.channel)
+      fail(`Il tuo piano comprende ${limits.channel} canali. Passa a un piano superiore per collegarne altri.`, 403);
+  }
+}
 const lock = (tx, org) =>
   tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', org);
 const quote = (id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -249,6 +283,6 @@ function settle(checked, { dryRun = false, confirm }, extra = {}) {
 const revision = (row) => +new Date(row.updatedAt || row.createdAt);
 
 module.exports = {
-  reasons, reasonList, lock, mentions, postCode, mediaUsage, channelUsage,
+  reasons, reasonList, plan, room, lock, mentions, postCode, mediaUsage, channelUsage,
   initialize, record, history, batch, settle, revision,
 };

@@ -9,10 +9,9 @@ import ReactLoading from '@gitroom/frontend/components/layout/loading';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import clsx from 'clsx';
-import { capitalize } from 'lodash';
 import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { FAQComponent } from '@gitroom/frontend/components/billing/faq.component';
-import { useBillingFeatures } from '@gitroom/frontend/components/billing/first.billing.component';
+import { useBillingFeatures } from '@gitroom/frontend/components/billing/billing.features';
 import { BillingHistory } from '@gitroom/frontend/components/billing/billing.history.component';
 import useSWR, { useSWRConfig } from 'swr';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
@@ -63,7 +62,7 @@ export const Prorate: FC<{
   }
   return (
     <div className="animate-fadeIn">
-      {t('pay_today', 'Pay Today')} ${Math.max(price, 0).toFixed(2)}
+      {t('pay_today', 'Pay Today')} {Math.max(price, 0).toFixed(2)} €
     </div>
   );
 };
@@ -265,7 +264,7 @@ const PlanCard: FC<{
         />
       ))}
       <div className="flex items-center justify-between gap-[8px] min-h-[26px]">
-        <div className="text-[18px] font-[600]">{capitalize(name)}</div>
+        <div className="text-[18px] font-[600]">{pricing[name].name}</div>
         {current && (
           <div className="flex items-center gap-[6px] h-[26px] px-[10px] rounded-full bg-white/15 text-[12px] font-[600] uppercase whitespace-nowrap">
             <span className="w-[6px] h-[6px] rounded-full bg-[#32D583]" />
@@ -275,7 +274,7 @@ const PlanCard: FC<{
       </div>
       <div className="flex items-baseline gap-[6px]">
         <div className="text-[40px] leading-[48px] font-[600] tracking-tight">
-          ${price}
+          {price} €
         </div>
         <div
           className={clsx(
@@ -544,24 +543,24 @@ export const MainBillingComponent: FC<{
 
         const messages = [];
         if (
-          !pricing[billing].team_members &&
-          pricing[subscription?.subscriptionTier!]?.team_members
+          pricing[billing].members <
+          pricing[subscription?.subscriptionTier!]?.members
         ) {
           let hasMembers = true;
           try {
             const team = await (await fetch('/settings/team')).json();
             hasMembers =
               !Array.isArray(team?.users) ||
-              team.users.some(
-                (member: { user: { id: string } }) =>
-                  member.user.id !== user?.id
-              );
+              team.users.length > pricing[billing].members;
           } catch (err: any) {
             // keep the warning when the team cannot be loaded
           }
           if (hasMembers) {
             messages.push(
-              `Your team members will be disabled and lose access to your organization until you upgrade to a plan that includes team members again`
+              t(
+                'billing_fewer_people',
+                'The new plan includes fewer people than your team has. The members who joined last will lose access until you upgrade again.'
+              )
             );
           }
         }
@@ -750,7 +749,10 @@ export const MainBillingComponent: FC<{
   const yearly = monthlyOrYearly === 'on';
   const tiers = Object.keys(pricing);
   const currentTier = subscription?.subscriptionTier || 'FREE';
-  const plans = tiers.filter((name) => !isGeneral || name !== 'FREE');
+  // a subscription is cancelled with its own button below
+  const plans = tiers.filter(
+    (name) => !isGeneral || name !== 'FREE' || !subscription
+  );
 
   const planAction = (name: string): PlanAction => {
     if (currentPackage === name && subscription?.cancelAt) {
@@ -818,7 +820,8 @@ export const MainBillingComponent: FC<{
             {t(
               'billing_and_subscription_description',
               'Keep track of your subscription, update your payment method and download your invoices'
-            )}
+            )}{'. '}
+            {t('billing_vat_included', 'Prices include VAT')}
           </div>
         </div>
         <div className="flex p-[4px] border border-newTableBorder rounded-[8px] text-[14px] font-[500] select-none">
@@ -840,7 +843,7 @@ export const MainBillingComponent: FC<{
           >
             {t('billing_yearly', 'Yearly')}
             <div className="bg-[#AA0FA4] text-white text-[12px] px-[6px] rounded-[4px]">
-              {t('billing_20_percent_off', '20% Off')}
+              {t('billing_two_months_free', '2 months free')}
             </div>
           </div>
         </div>

@@ -8,7 +8,7 @@ const {
   platforms,
   text,
 } = require('./domain.cjs');
-const { revision } = require('./usage.cjs');
+const { revision, room } = require('./usage.cjs');
 const roles = ['logo', 'photo', 'cover'];
 const maxBytes = 10 * 1024 * 1024;
 
@@ -107,7 +107,8 @@ function createStore(db, sharp, uploadDir) {
       version: revision({ createdAt, updatedAt }),
     }));
   }
-  function createBrand(org, input) {
+  async function createBrand(org, input) {
+    await room(db, org, { brands: 1 });
     return save(
       org,
       null,

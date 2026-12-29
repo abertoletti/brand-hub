@@ -25,6 +25,7 @@ import { NotEnoughScopes } from '@gitroom/nestjs-libraries/integrations/social.a
 import {
   AuthorizationActions,
   Sections,
+  SubscriptionException,
 } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
@@ -106,7 +107,9 @@ export class NoAuthIntegrationsController {
       );
     }
 
-    const org = await this._organizationService.getOrgById(organization);
+    const org = await this._organizationService.getOrgByIdWithSubscription(
+      organization
+    );
 
     if (!integrationProvider.customFields) {
       await ioRedis.del(`login:${body.state}`);
@@ -239,6 +242,7 @@ export class NoAuthIntegrationsController {
 
     if (
       process.env.STRIPE_PUBLISHABLE_KEY &&
+      org.subscription &&
       org.isTrailing &&
       (await this._integrationService.checkPreviousConnections(
         org.id,
@@ -246,6 +250,30 @@ export class NoAuthIntegrationsController {
       ))
     ) {
       throw new HttpException('', 412);
+    }
+
+    // Checked again here: several connections can be started before the first
+    // one is saved, and the plan can change in the meantime
+    if (!refresh) {
+      const ability = await this._permissionsService.check(
+        org.id,
+        org.createdAt,
+        'USER',
+        [
+          [AuthorizationActions.Create, Sections.PAID_CHANNEL],
+          [AuthorizationActions.Create, Sections.CHANNEL],
+        ],
+        String(id),
+        integration
+      );
+      for (const section of [Sections.PAID_CHANNEL, Sections.CHANNEL]) {
+        if (!ability.can(AuthorizationActions.Create, section)) {
+          throw new SubscriptionException({
+            action: AuthorizationActions.Create,
+            section,
+          });
+        }
+      }
     }
 
     // Fetch pages if this is a two-step provider and not a refresh. Runs before
@@ -398,9 +426,8 @@ export class NoAuthIntegrationsController {
   async startConnectLink(@Param('token') token: string) {
     // There is no org on the request for @CheckPolicies, and the link can be
     // older than the last channel the plan allows (or come from the MCP)
-    const org = await this._organizationService.getOrgById(
-      await this._integrationService.getConnectLinkOrganization(token)
-    );
+    const target = await this._integrationService.getConnectLinkTarget(token);
+    const org = await this._organizationService.getOrgById(target.org);
     if (!org || org.deletedAt) {
       throw new HttpException(
         'This connection link expired, please ask for a new one',
@@ -412,11 +439,19 @@ export class NoAuthIntegrationsController {
       org.id,
       org.createdAt,
       'USER',
-      [[AuthorizationActions.Create, Sections.CHANNEL]]
+      [
+        [AuthorizationActions.Create, Sections.PAID_CHANNEL],
+        [AuthorizationActions.Create, Sections.CHANNEL],
+      ],
+      undefined,
+      target.integration
     );
-    if (!ability.can(AuthorizationActions.Create, Sections.CHANNEL)) {
+    if (
+      !ability.can(AuthorizationActions.Create, Sections.PAID_CHANNEL) ||
+      !ability.can(AuthorizationActions.Create, Sections.CHANNEL)
+    ) {
       throw new HttpException(
-        'This Brand Hub workspace reached the channel limit of its plan, it has to be upgraded before another channel can be added',
+        'This Brand Hub workspace reached the channel limit of its plan, it has to be upgraded before this channel can be added',
         400
       );
     }

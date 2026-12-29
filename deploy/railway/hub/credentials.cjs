@@ -1,7 +1,7 @@
 const crypto=require('node:crypto');
 const {fail,cleanBrand,text}=require('./domain.cjs');
 const {resourceKey,normalize,discoverMeta,discoverGoogle,publicResource}=require('./discovery.cjs');
-const {lock,record}=require('./usage.cjs');
+const {lock,record,room}=require('./usage.cjs');
 function groupSources(all){
  const groups=new Map();
  for(const s of all){const identity=s.rootId||s.id,key=s.provider+':'+identity;let g=groups.get(key);if(!g){g={id:s.id,key,provider:s.provider,name:s.name,identityId:String(identity),sources:[]};groups.set(key,g);}g.sources.push(s);}
@@ -96,8 +96,8 @@ function credentialService({db,list,sources,encrypt,decrypt,google,configured,sa
    const newName=text(body.newName,100);
    if(newName&&owner&&normalize(owner.data.name)===normalize(newName))return {brandId:owner.id};
    if((body.previousBrandId||'')!==(owner?.id||''))fail('L’associazione è cambiata. Ricarica i collegamenti.',409);
-   if(newName){const data=cleanBrand({name:newName,description:resource.description||'',website:resource.website||''});destination={id:crypto.randomUUID(),data};await tx.$executeRawUnsafe("INSERT INTO brand_hub.documents(org_id,id,kind,data) VALUES($1,$2,'brand',$3::jsonb)",org,destination.id,JSON.stringify(data));}
-   if(destination&&!integration){if(!resource.canConnect||!resource.token||resource.stale)fail('Rinnova il consenso di questa credenziale per abilitare il canale.',422);integration=await tx.integration.create({data:{organizationId:org,internalId:resource.externalId,providerIdentifier:resource.platform,type:'social',name:resource.name,profile:resource.handle,token:resource.token,refreshToken:resource.refreshToken||'',rootInternalId:resource.rootId||resource.externalId,tokenExpiration:resource.expiresAt?new Date(Number(resource.expiresAt)):null,inBetweenSteps:false,refreshNeeded:false,additionalSettings:'[]'}});}
+   if(newName){await room(tx,org,{brands:1});const data=cleanBrand({name:newName,description:resource.description||'',website:resource.website||''});destination={id:crypto.randomUUID(),data};await tx.$executeRawUnsafe("INSERT INTO brand_hub.documents(org_id,id,kind,data) VALUES($1,$2,'brand',$3::jsonb)",org,destination.id,JSON.stringify(data));}
+   if(destination&&!integration){if(!resource.canConnect||!resource.token||resource.stale)fail('Rinnova il consenso di questa credenziale per abilitare il canale.',422);await room(tx,org,{channels:1});integration=await tx.integration.create({data:{organizationId:org,internalId:resource.externalId,providerIdentifier:resource.platform,type:'social',name:resource.name,profile:resource.handle,token:resource.token,refreshToken:resource.refreshToken||'',rootInternalId:resource.rootId||resource.externalId,tokenExpiration:resource.expiresAt?new Date(Number(resource.expiresAt)):null,inBetweenSteps:false,refreshNeeded:false,additionalSettings:'[]'}});}
    const write=async b=>tx.$executeRawUnsafe("UPDATE brand_hub.documents SET data=$1::jsonb,version=version+1,updated_at=now() WHERE org_id=$2 AND id=$3 AND kind='brand'",JSON.stringify(b.data),org,b.id);
    if(owner&&owner.id!==destination?.id){owner.data.channelIds=owner.data.channelIds.filter(id=>id!==integration.id);await write(owner);}
    if(destination){destination.data.channelIds=[...new Set([...destination.data.channelIds,integration.id])];if(destination.data.channelIds.length>40)fail('Il brand ha raggiunto il limite di 40 canali.');await write(destination);}

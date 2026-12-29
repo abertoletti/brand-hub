@@ -1,8 +1,9 @@
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
-import { Role, ShortLinkPreference, SubscriptionTier } from '@prisma/client';
+import { Role, ShortLinkPreference } from '@prisma/client';
 import { Injectable } from '@nestjs/common';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
+import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 
 @Injectable()
@@ -404,8 +405,9 @@ export class OrganizationRepository {
 
     if (
       process.env.STRIPE_PUBLISHABLE_KEY &&
-      checkForSubscription?.subscription?.subscriptionTier ===
-        SubscriptionTier.STANDARD
+      (await this.countActiveMembers(orgId)) >=
+        pricing[checkForSubscription?.subscription?.subscriptionTier || 'FREE']
+          .members
     ) {
       return false;
     }
@@ -635,18 +637,49 @@ export class OrganizationRepository {
     });
   }
 
-  disableOrEnableNonSuperAdminUsers(orgId: string, disable: boolean) {
-    return this._userOrg.model.userOrganization.updateMany({
+  countActiveMembers(orgId: string) {
+    return this._userOrg.model.userOrganization.count({
       where: {
         organizationId: orgId,
-        role: {
-          not: Role.SUPERADMIN,
-        },
-      },
-      data: {
-        disabled: disable,
+        disabled: false,
       },
     });
+  }
+
+  // The super admins always stay, then the members who joined first
+  async limitTeamMembers(orgId: string, total: number) {
+    const members = await this._userOrg.model.userOrganization.findMany({
+      where: {
+        organizationId: orgId,
+      },
+      orderBy: {
+        createdAt: 'asc',
+      },
+      select: {
+        id: true,
+        role: true,
+      },
+    });
+    const others = members.filter((f) => f.role !== Role.SUPERADMIN);
+    const allowed = others.slice(
+      0,
+      Math.max(total - (members.length - others.length), 0)
+    );
+
+    for (const disabled of [false, true]) {
+      await this._userOrg.model.userOrganization.updateMany({
+        where: {
+          id: {
+            in: others
+              .filter((f) => allowed.includes(f) !== disabled)
+              .map((f) => f.id),
+          },
+        },
+        data: {
+          disabled,
+        },
+      });
+    }
   }
 
   getShortlinkPreference(orgId: string) {

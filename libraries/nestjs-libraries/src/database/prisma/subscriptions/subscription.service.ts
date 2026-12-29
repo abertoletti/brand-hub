@@ -21,6 +21,34 @@ export class SubscriptionService {
     );
   }
 
+  // The plan of an organization and its month that contains the date. Limits
+  // exist only where billing is on: a private instance has no plan.
+  async getPlan(organizationId: string, date = new Date()) {
+    if (!process.env.STRIPE_PUBLISHABLE_KEY) {
+      return undefined;
+    }
+
+    const subscription = await this._subscriptionRepository.getSubscription(
+      organizationId
+    );
+    const start = dayjs(
+      subscription?.createdAt ||
+        (await this._organizationService.getOrgById(organizationId))?.createdAt
+    );
+    // every month is counted from the start, or a plan bought on the 31st
+    // would move to the 28th after February
+    let month = Math.max(dayjs(date).diff(start, 'month'), 0);
+    if (!start.add(month + 1, 'month').isAfter(date)) {
+      month += 1;
+    }
+
+    return {
+      ...pricing[subscription?.subscriptionTier || 'FREE'],
+      from: start.add(month, 'month').toDate(),
+      to: start.add(month + 1, 'month').toDate(),
+    };
+  }
+
   useCredit<T>(
     organization: Organization,
     type = 'ai_images',
@@ -115,6 +143,10 @@ export class SubscriptionService {
     const from = pricing[getCurrentSubscription?.subscriptionTier || 'FREE'];
     const to = pricing[billing];
 
+    if (!to.all_channels) {
+      await this._integrationService.disablePaidChannels(organizationId);
+    }
+
     const allChannels = await this._integrationService.getIntegrationsList(
       organizationId
     );
@@ -147,17 +179,10 @@ export class SubscriptionService {
       }
     }
 
-    if (from.team_members && !to.team_members) {
-      await this._organizationService.disableOrEnableNonSuperAdminUsers(
+    if (from.members !== to.members) {
+      await this._organizationService.limitTeamMembers(
         organizationId,
-        true
-      );
-    }
-
-    if (!from.team_members && to.team_members) {
-      await this._organizationService.disableOrEnableNonSuperAdminUsers(
-        organizationId,
-        false
+        to.members
       );
     }
 
@@ -197,6 +222,12 @@ export class SubscriptionService {
     const from = pricing[getCurrentSubscription?.subscriptionTier || 'FREE'];
     const to = pricing[billing];
 
+    if (!to.all_channels) {
+      await this._integrationService.disablePaidChannels(
+        getOrgByCustomerId?.id!
+      );
+    }
+
     const allChannels = await this._integrationService.getIntegrationsList(
       getOrgByCustomerId?.id!
     );
@@ -231,17 +262,10 @@ export class SubscriptionService {
       }
     }
 
-    if (from.team_members && !to.team_members) {
-      await this._organizationService.disableOrEnableNonSuperAdminUsers(
+    if (from.members !== to.members) {
+      await this._organizationService.limitTeamMembers(
         getOrgByCustomerId?.id!,
-        true
-      );
-    }
-
-    if (!from.team_members && to.team_members) {
-      await this._organizationService.disableOrEnableNonSuperAdminUsers(
-        getOrgByCustomerId?.id!,
-        false
+        to.members
       );
     }
 

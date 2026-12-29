@@ -502,5 +502,17 @@
     "label_who_can_reply_to_this_post": "ვის შეუძლია პასუხის გაცემა ამ პოსტზე?",
     "delete_integration": "ინტეგრაციის წაშლა",
     "start_writing_your_post": "დაიწყეთ თქვენი პოსტის წერა წინასწარი ხედვისთვის",
-    "faq_can_i_trust_postiz_gitroom": "Შემიძლია ვენდო Brand Hub-ს?"
+    "faq_can_i_trust_postiz_gitroom": "Შემიძლია ვენდო Brand Hub-ს?",
+    "billing_two_months_free": "2 თვე უფასოდ",
+    "billing_one_brand": "1 ბრენდი",
+    "billing_brands": "{{total}} ბრენდი",
+    "billing_channels_all": "{{total}} არხი, მათ შორის TikTok და X",
+    "billing_channels_free": "{{total}} არხი Facebook-იდან, Instagram-იდან და YouTube-იდან",
+    "billing_one_person": "1 ადამიანი",
+    "billing_people": "{{total}} ადამიანი",
+    "billing_posts_no_limit": "პოსტები თვიური ლიმიტის გარეშე (სამართლიანი გამოყენება)",
+    "billing_posts_a_month": "{{total}} პოსტი თვეში",
+    "billing_agents": "მართეთ ყველაფერი Claude-იდან და ChatGPT-იდან",
+    "billing_fewer_people": "ახალი გეგმა მოიცავს თქვენს გუნდზე ნაკლებ ადამიანს. ბოლოს შემოერთებული წევრები დაკარგავენ წვდომას, სანამ გეგმას კვლავ არ გააუმჯობესებთ.",
+    "billing_vat_included": "ფასები მოიცავს დღგ-ს"
 }

@@ -5,11 +5,15 @@ import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/n
 import { AddTeamMemberDto } from '@gitroom/nestjs-libraries/dtos/settings/add.team.member.dto';
 import { AdminAddTeamMemberDto } from '@gitroom/nestjs-libraries/dtos/settings/admin.add.team.member.dto';
 import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import {
+  AuthorizationActions,
+  Sections,
+  SubscriptionException,
+} from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import dayjs from 'dayjs';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { Organization, ShortLinkPreference, User } from '@prisma/client';
-import { AutopostService } from '@gitroom/nestjs-libraries/database/prisma/autopost/autopost.service';
 
 @Injectable()
 export class OrganizationService {
@@ -97,6 +101,18 @@ export class OrganizationService {
   }
 
   async inviteTeamMember(org: Organization, user: User, body: AddTeamMemberDto) {
+    if (
+      process.env.STRIPE_PUBLISHABLE_KEY &&
+      (await this._organizationRepository.countActiveMembers(org.id)) >=
+        // @ts-ignore
+        pricing[org?.subscription?.subscriptionTier || 'FREE'].members
+    ) {
+      throw new SubscriptionException({
+        action: AuthorizationActions.Create,
+        section: Sections.TEAM_MEMBERS,
+      });
+    }
+
     const timeLimit = dayjs().add(2, 'day').format('YYYY-MM-DD HH:mm:ss');
     const id = makeId(5);
     // only the invite fields, the body can carry undeclared properties
@@ -198,11 +214,13 @@ export class OrganizationService {
     return this._organizationRepository.deleteTeamMember(org.id, userId);
   }
 
-  disableOrEnableNonSuperAdminUsers(orgId: string, disable: boolean) {
-    return this._organizationRepository.disableOrEnableNonSuperAdminUsers(
-      orgId,
-      disable
-    );
+  // Runs inside the payment webhooks, so a failure is logged and never thrown
+  async limitTeamMembers(orgId: string, total: number) {
+    try {
+      await this._organizationRepository.limitTeamMembers(orgId, total);
+    } catch (err) {
+      console.error('Error limiting team members:', err);
+    }
   }
 
   getShortlinkPreference(orgId: string) {

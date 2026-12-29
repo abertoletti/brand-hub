@@ -145,7 +145,6 @@ export class PublicIntegrationsController {
   }
 
   @Post('/posts')
-  @CheckPolicies([AuthorizationActions.Create, Sections.POSTS_PER_MONTH])
   async createPost(
     @GetOrgFromRequest() org: Organization,
     @Body() rawBody: any

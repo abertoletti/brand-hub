@@ -105,7 +105,8 @@ export class UsersController {
       impersonate: !!impersonate,
       isTrailing: !process.env.STRIPE_PUBLISHABLE_KEY
         ? false
-        : organization?.isTrailing,
+        : // @ts-ignore
+          !!organization?.subscription && organization?.isTrailing,
       allowTrial: organization?.allowTrial,
       streakSince: organization?.streakSince || null,
       publicApi:

@@ -35,4 +35,5 @@ docker run --name "$name-app" --network "$name" --pull never \
     node lifecycle.integration.cjs
     node erasure.integration.cjs
     node profiles.integration.cjs
+    node plans.integration.cjs
   '

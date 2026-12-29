@@ -172,7 +172,12 @@ function agentProfile(info, permissions) {
   );
 }
 function agentKeys(view, info) {
-  const { keys, manage, presets, catalog } = info;
+  const { keys, manage, included, presets, catalog } = info;
+  if (included === false) {
+    view.innerHTML =
+      '<section class="card"><h2>Agenti e API</h2><p>Claude, ChatGPT e le chiavi API sono compresi nei piani a pagamento.</p><a class="btn" href="/billing">Vedi i piani</a></section>';
+    return;
+  }
   if (!manage) {
     view.innerHTML =
       '<section class="card">Solo gli amministratori possono gestire le chiavi.</section>';

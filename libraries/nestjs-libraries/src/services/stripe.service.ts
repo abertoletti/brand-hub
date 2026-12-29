@@ -121,7 +121,7 @@ export class StripeService extends PaymentProviderAbstract {
     try {
       const paymentIntent = await stripe.paymentIntents.create({
         amount: 100,
-        currency: 'usd',
+        currency: 'eur',
         payment_method: latestMethod.id,
         customer: event.data.object.customer as string,
         off_session: true,
@@ -444,54 +444,58 @@ export class StripeService extends PaymentProviderAbstract {
     return { ...productsList };
   }
 
-  async prorate(organizationId: string, body: BillingSubscribeDto) {
-    const org = await this._organizationService.getOrgById(organizationId);
-    const customer = await this.createOrGetCustomer(org!);
-    const priceData = pricing[body.billing];
+  // Prices are in EUR and include the VAT
+  private async findOrCreatePrice(body: BillingSubscribeDto) {
+    const { name, month_price, year_price } = pricing[body.billing];
+    const productName = `Brand Hub ${name}`;
+    const interval = body.period === 'MONTHLY' ? 'month' : 'year';
+    const unit_amount =
+      (body.period === 'MONTHLY' ? month_price : year_price) * 100;
+
     const allProducts = await stripe.products.list({
       active: true,
-      expand: ['data.prices'],
+      limit: 100,
     });
 
     const findProduct =
-      allProducts.data.find(
-        (product) => product.name.toUpperCase() === body.billing.toUpperCase()
-      ) ||
+      allProducts.data.find((product) => product.name === productName) ||
       (await stripe.products.create({
         active: true,
-        name: body.billing,
+        name: productName,
       }));
 
     const pricesList = await stripe.prices.list({
       active: true,
-      product: findProduct!.id,
+      product: findProduct.id,
+      limit: 100,
     });
 
-    const findPrice =
+    return (
       pricesList.data.find(
         (p) =>
-          p?.recurring?.interval?.toLowerCase() ===
-            (body.period === 'MONTHLY' ? 'month' : 'year') &&
-          p?.nickname === body.billing + ' ' + body.period &&
-          p?.unit_amount ===
-            (body.period === 'MONTHLY'
-              ? priceData.month_price
-              : priceData.year_price) *
-              100
+          p.recurring?.interval === interval &&
+          p.currency === 'eur' &&
+          p.tax_behavior === 'inclusive' &&
+          p.unit_amount === unit_amount
       ) ||
       (await stripe.prices.create({
         active: true,
-        product: findProduct!.id,
-        currency: 'usd',
+        product: findProduct.id,
+        currency: 'eur',
+        tax_behavior: 'inclusive',
         nickname: body.billing + ' ' + body.period,
-        unit_amount:
-          (body.period === 'MONTHLY'
-            ? priceData.month_price
-            : priceData.year_price) * 100,
+        unit_amount,
         recurring: {
-          interval: body.period === 'MONTHLY' ? 'month' : 'year',
+          interval,
         },
-      }));
+      }))
+    );
+  }
+
+  async prorate(organizationId: string, body: BillingSubscribeDto) {
+    const org = await this._organizationService.getOrgById(organizationId);
+    const customer = await this.createOrGetCustomer(org!);
+    const findPrice = await this.findOrCreatePrice(body);
 
     const currentUserSubscription = {
       data: (
@@ -1052,55 +1056,12 @@ export class StripeService extends PaymentProviderAbstract {
     allowTrial: boolean
   ) {
     const id = makeId(10);
-    const priceData = pricing[body.billing];
     const org = await this._organizationService.getOrgById(organizationId);
     const customer = await this.createOrGetCustomer(org!);
     if ((await this.getLiveSubscriptions(customer)).length) {
       return { blocked: true };
     }
-    const allProducts = await stripe.products.list({
-      active: true,
-      expand: ['data.prices'],
-    });
-
-    const findProduct =
-      allProducts.data.find(
-        (product) => product.name.toUpperCase() === body.billing.toUpperCase()
-      ) ||
-      (await stripe.products.create({
-        active: true,
-        name: body.billing,
-      }));
-
-    const pricesList = await stripe.prices.list({
-      active: true,
-      product: findProduct!.id,
-    });
-
-    const findPrice =
-      pricesList.data.find(
-        (p) =>
-          p?.recurring?.interval?.toLowerCase() ===
-            (body.period === 'MONTHLY' ? 'month' : 'year') &&
-          p?.unit_amount ===
-            (body.period === 'MONTHLY'
-              ? priceData.month_price
-              : priceData.year_price) *
-              100
-      ) ||
-      (await stripe.prices.create({
-        active: true,
-        product: findProduct!.id,
-        currency: 'usd',
-        nickname: body.billing + ' ' + body.period,
-        unit_amount:
-          (body.period === 'MONTHLY'
-            ? priceData.month_price
-            : priceData.year_price) * 100,
-        recurring: {
-          interval: body.period === 'MONTHLY' ? 'month' : 'year',
-        },
-      }));
+    const findPrice = await this.findOrCreatePrice(body);
 
     return this.createEmbeddedCheckout(
       id,
@@ -1119,52 +1080,9 @@ export class StripeService extends PaymentProviderAbstract {
     allowTrial: boolean
   ) {
     const id = makeId(10);
-    const priceData = pricing[body.billing];
     const org = await this._organizationService.getOrgById(organizationId);
     const customer = await this.createOrGetCustomer(org!);
-    const allProducts = await stripe.products.list({
-      active: true,
-      expand: ['data.prices'],
-    });
-
-    const findProduct =
-      allProducts.data.find(
-        (product) => product.name.toUpperCase() === body.billing.toUpperCase()
-      ) ||
-      (await stripe.products.create({
-        active: true,
-        name: body.billing,
-      }));
-
-    const pricesList = await stripe.prices.list({
-      active: true,
-      product: findProduct!.id,
-    });
-
-    const findPrice =
-      pricesList.data.find(
-        (p) =>
-          p?.recurring?.interval?.toLowerCase() ===
-            (body.period === 'MONTHLY' ? 'month' : 'year') &&
-          p?.unit_amount ===
-            (body.period === 'MONTHLY'
-              ? priceData.month_price
-              : priceData.year_price) *
-              100
-      ) ||
-      (await stripe.prices.create({
-        active: true,
-        product: findProduct!.id,
-        currency: 'usd',
-        nickname: body.billing + ' ' + body.period,
-        unit_amount:
-          (body.period === 'MONTHLY'
-            ? priceData.month_price
-            : priceData.year_price) * 100,
-        recurring: {
-          interval: body.period === 'MONTHLY' ? 'month' : 'year',
-        },
-      }));
+    const findPrice = await this.findOrCreatePrice(body);
 
     const getCurrentSubscriptions =
       await this._subscriptionService.getSubscription(organizationId);
@@ -1752,7 +1670,7 @@ export class StripeService extends PaymentProviderAbstract {
       name: `Admin coupon for ${org!.name}`,
       ...(body.type === 'percentage'
         ? { percent_off: body.value }
-        : { amount_off: Math.round(body.value * 100), currency: 'usd' }),
+        : { amount_off: Math.round(body.value * 100), currency: 'eur' }),
       ...(body.months === 1
         ? { duration: 'once' }
         : { duration: 'repeating', duration_in_months: body.months }),
