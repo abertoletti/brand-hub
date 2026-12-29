@@ -18,6 +18,8 @@ WORKDIR /app
 COPY package.json ./
 RUN npm --no-update-notifier --no-fund --global install "$(node -p "require('./package.json').packageManager")" pm2
 COPY var/docker/nginx.conf /etc/nginx/nginx.conf
+# Usage statistics these packages send to their makers unless told not to
+ENV COPILOTKIT_TELEMETRY_DISABLED=true MASTRA_TELEMETRY_DISABLED=true NEXT_TELEMETRY_DISABLED=1
 
 # The build environment, also used as the devcontainer image. The compiler
 # toolchain only serves native modules during pnpm install.

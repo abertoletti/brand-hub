@@ -15,14 +15,9 @@ import clsx from 'clsx';
 import { GoogleProvider } from '@gitroom/frontend/components/auth/providers/google.provider';
 import { AppleProvider } from '@gitroom/frontend/components/auth/providers/apple.provider';
 import { OauthProvider } from '@gitroom/frontend/components/auth/providers/oauth.provider';
-import { useFireEvents } from '@gitroom/helpers/utils/use.fire.events';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
-import { useTrack } from '@gitroom/react/helpers/use.track';
-import { TrackEnum } from '@gitroom/nestjs-libraries/user/track.enum';
 import { FarcasterProvider } from '@gitroom/frontend/components/auth/providers/farcaster.provider';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
-import useCookie from 'react-use-cookie';
-import { useAttribution } from '@gitroom/frontend/components/auth/attribution.component';
 type Inputs = {
   email: string;
   password: string;
@@ -92,10 +87,6 @@ export function RegisterAfter({
   } = useVariables();
   const [loading, setLoading] = useState(false);
   const router = useRouter();
-  const fireEvents = useFireEvents();
-  const track = useTrack();
-  const [datafast_visitor_id] = useCookie('datafast_visitor_id');
-  const getAttribution = useAttribution();
   const isAfterProvider = useMemo(() => {
     return !!token && !!provider;
   }, [token, provider]);
@@ -116,21 +107,16 @@ export function RegisterAfter({
       method: 'POST',
       body: JSON.stringify({
         ...data,
-        datafast_visitor_id,
-        attribution: getAttribution(),
       }),
     })
       .then(async (response) => {
         setLoading(false);
         if (response.status === 200) {
-          fireEvents('register');
-          return track(TrackEnum.CompleteRegistration).then(() => {
-            if (response.headers.get('activate') === 'true') {
-              router.push('/auth/activate');
-            } else {
-              router.push('/auth/login');
-            }
-          });
+          if (response.headers.get('activate') === 'true') {
+            router.push('/auth/activate');
+          } else {
+            router.push('/auth/login');
+          }
         } else {
           form.setError('email', {
             message: await response.text(),
