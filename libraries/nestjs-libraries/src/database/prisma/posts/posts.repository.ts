@@ -792,6 +792,17 @@ export class PostsRepository {
         releaseURL,
         releaseId: postId,
       },
+      select: {
+        id: true,
+        organizationId: true,
+        parentPostId: true,
+        content: true,
+        integration: {
+          select: {
+            providerIdentifier: true,
+          },
+        },
+      },
     });
   }
 
@@ -920,6 +931,46 @@ export class PostsRepository {
         publishDate: {
           gte: from,
           lt: to,
+        },
+      },
+    });
+  }
+
+  // What is still to be published in a month on some platforms, comments included
+  getQueuedMessages(
+    orgId: string,
+    providers: string[],
+    from: Date,
+    to: Date,
+    except: { ids: string[]; groups: string[] }
+  ) {
+    return this._post.model.post.findMany({
+      where: {
+        organizationId: orgId,
+        deletedAt: null,
+        state: 'QUEUE',
+        id: {
+          notIn: except.ids,
+        },
+        group: {
+          notIn: except.groups,
+        },
+        publishDate: {
+          gte: from,
+          lt: to,
+        },
+        integration: {
+          providerIdentifier: {
+            in: providers,
+          },
+        },
+      },
+      select: {
+        content: true,
+        integration: {
+          select: {
+            providerIdentifier: true,
+          },
         },
       },
     });

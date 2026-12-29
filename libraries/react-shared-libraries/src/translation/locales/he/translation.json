@@ -895,5 +895,18 @@
   "billing_posts_a_month": "{{total}} פוסטים בחודש",
   "billing_agents": "נהלו הכול מ-Claude ומ-ChatGPT",
   "billing_fewer_people": "התוכנית החדשה כוללת פחות אנשים מאשר בצוות שלכם. החברים שהצטרפו אחרונים יאבדו גישה עד שתשדרגו שוב.",
-  "billing_vat_included": "המחירים כוללים מע״מ"
+  "billing_vat_included": "המחירים כוללים מע״מ",
+  "billing_x_posts_a_month": "{{total}} פוסטים ב-X בחודש",
+  "billing_x_pack_only": "פוסטים ב-X בחבילה נפרדת",
+  "billing_x_posts": "פוסטים ב-X",
+  "billing_x_left": "נותרו {{left}} מתוך {{total}} בתוכנית שלך החודש",
+  "billing_x_free": "התוכנית שלך אינה כוללת פוסטים ב-X. עם חבילה אפשר לחבר את X ולפרסם.",
+  "billing_x_pack_left": "נותרו {{total}} מהחבילות שלך",
+  "billing_x_link": "פוסט עם קישור נספר כ-15, כי X גובה עליו הרבה יותר. הפוסטים שבחבילה אינם פגים.",
+  "billing_x_pack_paid": "תודה! הפוסטים של החבילה יופיעו כאן ברגע שהתשלום יאושר.",
+  "billing_x_buy": "קנה {{total}} פוסטים ב-{{price}} €",
+  "billing_x_pack_failed": "לא הצלחנו לפתוח את דף התשלום. נסה שוב.",
+  "link_counts_more": "פוסט עם קישור נספר כ-{{total}} פוסטים מהתוכנית שלך.",
+  "continue_with_link": "המשך עם הקישור",
+  "billing_free_plan": "חינם"
 }

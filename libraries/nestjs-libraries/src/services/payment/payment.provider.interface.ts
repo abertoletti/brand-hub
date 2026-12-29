@@ -77,6 +77,11 @@ export abstract class PaymentProviderAbstract {
     return this.notSupported();
   }
 
+  // Hosted checkout page of a pack of posts, paid once
+  async buyPostsPack(organizationId: string): Promise<{ url: string | null }> {
+    return this.notSupported();
+  }
+
   // Price difference preview when switching plans
   async prorate(
     organizationId: string,

@@ -895,5 +895,18 @@
   "billing_posts_a_month": "Ayda {{total}} gönderi",
   "billing_agents": "Her şeyi Claude ve ChatGPT üzerinden yönetin",
   "billing_fewer_people": "Yeni plan, ekibinizdekinden daha az kişi içeriyor. En son katılan üyeler, planı yeniden yükseltene kadar erişimlerini kaybeder.",
-  "billing_vat_included": "Fiyatlara KDV dahildir"
+  "billing_vat_included": "Fiyatlara KDV dahildir",
+  "billing_x_posts_a_month": "X'te ayda {{total}} gönderi",
+  "billing_x_pack_only": "Ayrı bir paketle X gönderileri",
+  "billing_x_posts": "X gönderileri",
+  "billing_x_left": "Planınızda bu ay için {{total}} gönderiden {{left}} tanesi kaldı",
+  "billing_x_free": "Planınız X gönderilerini içermiyor. Bir paketle X'i bağlayıp yayınlayabilirsiniz.",
+  "billing_x_pack_left": "Paketlerinizden kalan: {{total}}",
+  "billing_x_link": "Bağlantı içeren bir gönderi 15 sayılır, çünkü X bunun için çok daha fazla ücret alır. Paketteki gönderilerin süresi dolmaz.",
+  "billing_x_pack_paid": "Teşekkürler! Paketinizdeki gönderiler ödeme onaylanır onaylanmaz burada görünür.",
+  "billing_x_buy": "{{price}} € karşılığında {{total}} gönderi satın al",
+  "billing_x_pack_failed": "Ödeme sayfası açılamadı. Lütfen tekrar deneyin.",
+  "link_counts_more": "bağlantı içeren bir gönderi planınızdaki {{total}} gönderi sayılır.",
+  "continue_with_link": "Bağlantıyla devam et",
+  "billing_free_plan": "Ücretsiz"
 }

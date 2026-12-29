@@ -895,5 +895,18 @@
   "billing_posts_a_month": "{{total}} bài đăng mỗi tháng",
   "billing_agents": "Quản lý mọi thứ từ Claude và ChatGPT",
   "billing_fewer_people": "Gói mới có ít người hơn nhóm của bạn. Những thành viên tham gia sau cùng sẽ mất quyền truy cập cho đến khi bạn nâng cấp lại.",
-  "billing_vat_included": "Giá đã bao gồm VAT"
+  "billing_vat_included": "Giá đã bao gồm VAT",
+  "billing_x_posts_a_month": "{{total}} bài đăng trên X mỗi tháng",
+  "billing_x_pack_only": "Bài đăng trên X với gói riêng",
+  "billing_x_posts": "Bài đăng trên X",
+  "billing_x_left": "Gói của bạn còn {{left}} trên {{total}} trong tháng này",
+  "billing_x_free": "Gói của bạn không bao gồm bài đăng trên X. Với một gói mua thêm, bạn có thể kết nối X và đăng bài.",
+  "billing_x_pack_left": "Còn {{total}} từ các gói mua thêm",
+  "billing_x_link": "Một bài đăng có liên kết được tính là 15 vì X thu phí cao hơn nhiều. Bài đăng trong gói mua thêm không hết hạn.",
+  "billing_x_pack_paid": "Cảm ơn bạn! Bài đăng trong gói sẽ xuất hiện tại đây ngay khi thanh toán được xác nhận.",
+  "billing_x_buy": "Mua {{total}} bài đăng với giá {{price}} €",
+  "billing_x_pack_failed": "Không thể mở trang thanh toán. Vui lòng thử lại.",
+  "link_counts_more": "một bài đăng có liên kết được tính là {{total}} bài đăng trong gói của bạn.",
+  "continue_with_link": "Tiếp tục với liên kết",
+  "billing_free_plan": "Miễn phí"
 }

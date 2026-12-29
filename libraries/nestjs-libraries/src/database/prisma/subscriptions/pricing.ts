@@ -8,6 +8,8 @@ export interface PricingInnerInterface {
   // false: only the channels of the providers with `freePlan`
   all_channels: boolean;
   posts_per_month: number;
+  // the posts a month on the providers with `linkPosts`
+  metered_posts: number;
   team_members: boolean;
   members: number;
   community_features: boolean;
@@ -37,6 +39,7 @@ export const pricing: PricingInterface = {
     channel: 3,
     all_channels: false,
     posts_per_month: 30,
+    metered_posts: 0,
     team_members: false,
     members: 1,
     community_features: false,
@@ -60,6 +63,7 @@ export const pricing: PricingInterface = {
     channel: 6,
     all_channels: true,
     posts_per_month: 1000000,
+    metered_posts: 50,
     team_members: false,
     members: 1,
     community_features: false,
@@ -83,6 +87,7 @@ export const pricing: PricingInterface = {
     channel: 40,
     all_channels: true,
     posts_per_month: 1000000,
+    metered_posts: 150,
     team_members: false,
     members: 1,
     community_features: true,
@@ -106,6 +111,7 @@ export const pricing: PricingInterface = {
     channel: 60,
     all_channels: true,
     posts_per_month: 1000000,
+    metered_posts: 250,
     team_members: true,
     members: 5,
     community_features: true,
@@ -129,6 +135,7 @@ export const pricing: PricingInterface = {
     channel: 160,
     all_channels: true,
     posts_per_month: 1000000,
+    metered_posts: 600,
     team_members: true,
     members: 15,
     community_features: true,
@@ -145,6 +152,12 @@ export const pricing: PricingInterface = {
   },
 };
 
+// Bought once, for the providers with `linkPosts`. They stay until they are used.
+export const postsPack = {
+  posts: 100,
+  price: 5,
+};
+
 // An instance without billing has no plans: nothing is limited or hidden
 export const unlimited: PricingInnerInterface = {
   current: 'ULTIMATE',
@@ -155,6 +168,7 @@ export const unlimited: PricingInnerInterface = {
   channel: 10000,
   all_channels: true,
   posts_per_month: 1000000,
+  metered_posts: 1000000,
   team_members: true,
   members: 10000,
   community_features: true,

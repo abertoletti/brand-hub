@@ -196,6 +196,9 @@ export interface SocialProvider
   stripLinks?: () => boolean;
   // The channel can also be connected without a paid plan
   freePlan?: boolean;
+  // The platform charges us for every call: each post weighs on the ones the
+  // plan includes, and a post with a link weighs this much
+  linkPosts?: number;
   refreshCron?: boolean;
   refreshErrorMessage?(err: any): string | undefined;
   dto?: any;

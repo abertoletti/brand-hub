@@ -418,14 +418,18 @@ export class IntegrationService {
     org: string,
     totalChannels: number,
     id: string,
-    allChannels = true
+    allChannels = true,
+    hasPack = false
   ) {
     const list = await this._integrationRepository.getIntegrationsList(org);
     const integrations = list.filter((f) => !f.disabled);
     if (
       !!process.env.STRIPE_PUBLISHABLE_KEY &&
       !allChannels &&
-      list.some((f) => f.id === id && !this.isFreeChannel(f.providerIdentifier))
+      list.some(
+        (f) =>
+          f.id === id && !this.isFreeChannel(f.providerIdentifier, hasPack)
+      )
     ) {
       throw new SubscriptionException({
         action: AuthorizationActions.Create,
@@ -447,17 +451,20 @@ export class IntegrationService {
     return this._integrationRepository.disableIntegrations(org, totalChannels);
   }
 
-  isFreeChannel(identifier: string) {
-    return !!this._integrationManager.getSocialIntegration(identifier)
-      ?.freePlan;
+  // The channels that need no paid plan. A pack of posts opens the ones it is for.
+  isFreeChannel(identifier: string, hasPack = false) {
+    return (
+      !!this._integrationManager.getSocialIntegration(identifier)?.freePlan ||
+      (hasPack && this._integrationManager.isMetered(identifier))
+    );
   }
 
   // Runs inside the payment webhooks, so a failure is logged and never thrown
-  async disablePaidChannels(org: string) {
+  async disablePaidChannels(org: string, hasPack = false) {
     try {
       const paid = (
         await this._integrationRepository.getIntegrationsList(org)
-      ).filter((f) => !this.isFreeChannel(f.providerIdentifier));
+      ).filter((f) => !this.isFreeChannel(f.providerIdentifier, hasPack));
       await this._integrationRepository.disableChannels(
         org,
         paid.map((f) => f.id)
@@ -664,7 +671,10 @@ export class IntegrationService {
       throw new Error('Invalid integration');
     }
 
-    if (getIntegration.type !== 'social') {
+    if (
+      getIntegration.type !== 'social' ||
+      this._integrationManager.isMetered(getIntegration.providerIdentifier)
+    ) {
       return [];
     }
 

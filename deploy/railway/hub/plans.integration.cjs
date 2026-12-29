@@ -82,6 +82,12 @@ async function test() {
   assert.equal(await db.credits.count({ where: { organizationId: home.id } }), 0);
   assert.equal(await posts.canPublishMore(home.id), true);
   assert.equal(await posts.hasPostsLeft(home.id), true);
+  assert.equal(await subscriptions.getMeteredPosts(home.id), undefined);
+  assert.equal(await posts.canPublishMetered(home.id, 'x', 'https://example.org'), true);
+  await posts.checkMeteredPosts(home.id, { type: 'now', date: new Date().toISOString(), posts: [{ settings: { __type: 'x' }, value: Array(700).fill({ content: 'https://example.org' }) }] });
+  assert.equal(manager.isMetered('x'), false);
+  assert.ok(manager.getAllPlugs().some((p) => p.identifier === 'x'));
+  assert.ok(manager.getInternalPlugs('x').internalPlugs.length);
   for (const section of [Sections.CHANNEL, Sections.PAID_CHANNEL, Sections.AI, Sections.TEAM_MEMBERS]) assert.equal(await allowed(home, section, 'tiktok'), true, section);
   await integrations.enableChannel(home.id, undefined, tiktok.id, undefined);
   const key = await issue(db, home.id, { name: 'Agent', brandIds: null });
@@ -158,6 +164,79 @@ async function test() {
   const own = await issue(db, personal.id, { name: 'Agent', brandIds: null });
   assert.equal((await resolve(db, own.key)).id, personal.id);
   await usage.room(db, (await workspace('PRO')).id, { brands: 10, channels: 40 });
+
+  // X charges for every post: the plan includes some, a pack adds more, and a
+  // post with a link takes fifteen. The rest of a thread counts too.
+  const xPost = (messages, date = new Date(), type = 'now') => ({ type, date: date.toISOString(), posts: [{ settings: { __type: 'x' }, value: messages.map((content) => ({ id: randomUUID(), content })) }] });
+  const link = '<p>Read <a href="https://example.org">this</a></p>';
+  const publish = async (org, channel, content) => posts.updatePost((await post(org, channel, { content, state: 'QUEUE' })).id, 'x-' + randomUUID(), 'https://example.org');
+  const metered = async (org) => { const { included, left, pack } = await subscriptions.getMeteredPosts(org.id); return [included, left, pack]; };
+  const x = await connect(personal, 'x');
+  assert.deepEqual(await metered(personal), [50, 50, 0]);
+  await posts.checkMeteredPosts(personal.id, xPost([link, link, link, ...Array(5).fill('<p>Text</p>')]));
+  await assert.rejects(posts.checkMeteredPosts(personal.id, xPost([link, link, link, ...Array(6).fill('<p>Text</p>')])), refused(402));
+  await posts.checkMeteredPosts(personal.id, xPost(Array(60).fill('Text'), now, 'draft'));
+  for (const content of [link, link, 'Text']) await publish(personal, x, content);
+  assert.deepEqual(await metered(personal), [50, 19, 0]);
+  const waiting = await post(personal, x, { content: link, state: 'QUEUE' });
+  await posts.checkMeteredPosts(personal.id, xPost(Array(4).fill('Text')));
+  const refusal = await posts.checkMeteredPosts(personal.id, xPost(Array(5).fill('Text'))).catch((e) => e);
+  assert.match(refusal.message, /pack of posts/);
+  await posts.checkMeteredPosts(personal.id, xPost(Array(50).fill('Text'), new Date(+now + 40 * 86400000), 'schedule'));
+  await posts.checkMeteredPosts(personal.id, { ...planned('now', now.toISOString()), posts: [{ settings: { __type: 'facebook' }, value: [{ content: link }] }] });
+  // The same publication twice, and one paid by the plan and the pack together.
+  await posts.updatePost(waiting.id, 'x-waiting', 'https://example.org');
+  await posts.updatePost(waiting.id, 'x-waiting', 'https://example.org');
+  assert.deepEqual(await metered(personal), [50, 4, 0]);
+  assert.equal(await posts.canPublishMetered(personal.id, 'x', link), false);
+  assert.equal(await posts.canPublishMetered(personal.id, 'x', 'Text'), true);
+  assert.equal(await posts.canPublishMetered(personal.id, 'facebook', link), true);
+  for (let i = 0; i < 2; i++) await subscriptions.addPostsPack('cs_1', personal.id, 100);
+  await subscriptions.addPostsPack('cs_lost', randomUUID(), 100);
+  assert.deepEqual(await metered(personal), [50, 4, 100]);
+  assert.equal(await posts.canPublishMetered(personal.id, 'x', link), true);
+  await publish(personal, x, link);
+  assert.deepEqual(await metered(personal), [50, 0, 89]);
+
+  // The free plan opens X only with a pack, and keeps it when a plan ends.
+  const occasional = await workspace(null);
+  assert.equal(await allowed(occasional, Sections.PAID_CHANNEL, 'x'), false);
+  await subscriptions.addPostsPack('cs_2', occasional.id, 100);
+  assert.equal(await allowed(occasional, Sections.PAID_CHANNEL, 'x'), true);
+  assert.equal(await allowed(occasional, Sections.PAID_CHANNEL, 'tiktok'), false);
+  assert.deepEqual(await metered(occasional), [0, 0, 100]);
+  for (const provider of ['x', 'tiktok']) await connect(occasional, provider);
+  await subscriptions.modifySubscription(occasional.paymentId, pricing.FREE.channel, 'FREE');
+  assert.deepEqual((await db.integration.findMany({ where: { organizationId: occasional.id, disabled: false } })).map((c) => c.providerIdentifier), ['x']);
+
+  // Nothing on X that costs and is not counted: no plugs, no live statistics.
+  assert.ok(!manager.getAllPlugs().some((p) => p.identifier === 'x'));
+  assert.deepEqual(manager.getInternalPlugs('x').internalPlugs, []);
+  assert.deepEqual(await integrations.checkAnalytics({ id: personal.id }, x.id, '30'), []);
+  const [early] = await db.post.findMany({ where: { integrationId: x.id, state: 'PUBLISHED' } });
+  let reads = 0;
+  const provider = manager.getSocialIntegration('x'), live = provider.postAnalytics;
+  provider.postAnalytics = async () => { reads++; return [{ label: 'Likes', data: [{ total: '3', date: '2026-12-29' }] }]; };
+  assert.deepEqual(await posts.checkPostAnalytics(personal.id, early.id, 30), []);
+  assert.equal(reads, 0);
+  await db.post.update({ where: { id: early.id }, data: { publishDate: new Date(+now - 8 * 86400000) } });
+  await db.integration.update({ where: { id: x.id }, data: { tokenExpiration: new Date(+now + 86400000) } });
+  for (let i = 0; i < 3; i++) assert.equal((await posts.checkPostAnalytics(personal.id, early.id, 30))[0].label, 'Likes');
+  assert.equal(reads, 1);
+  provider.postAnalytics = live;
+
+  // The pack is added by the paid checkout only, and the webhook never fails.
+  const { StripeService } = require(libs + 'services/stripe.service.js');
+  const stripe = new StripeService(subscriptions, organizations, {});
+  const checkout = (session, type = 'checkout.session.completed') => stripe.processWebhook({ type, data: { object: { id: 'cs_3', mode: 'payment', payment_status: 'paid', metadata: { service: 'gitroom', organizationId: occasional.id, posts: '100' }, ...session } } });
+  await checkout({ payment_status: 'unpaid' });
+  await checkout({ mode: 'subscription', metadata: { service: 'gitroom' } });
+  await checkout({ metadata: { organizationId: occasional.id, posts: '100' } });
+  assert.deepEqual(await metered(occasional), [0, 0, 100]);
+  assert.deepEqual(await checkout({}, 'checkout.session.async_payment_succeeded'), { ok: true });
+  assert.deepEqual(await checkout({}), { ok: true });
+  assert.deepEqual(await metered(occasional), [0, 0, 200]);
+  assert.deepEqual(await checkout({ id: 'cs_4', metadata: { service: 'gitroom', organizationId: 'missing', posts: '100' } }), { ok: true });
 
   // A smaller team keeps the owner and who joined first, a larger one everybody.
   const team = await workspace('ULTIMATE');

@@ -208,6 +208,8 @@ export class PostActivity {
     // dropped once all V108 executions have drained
     return withHeartbeat(() =>
       this.handleDisconnect(integration, async () => {
+        await this.checkMeteredPosts(integration, posts);
+
         const getIntegration = this._integrationManager.getSocialIntegration(
           integration.providerIdentifier
         );
@@ -401,6 +403,25 @@ export class PostActivity {
     );
   }
 
+  // The post can be scheduled long before: the posts of the plan may be over
+  // when it goes out, or it was edited and has a link now
+  private async checkMeteredPosts(integration: Integration, [post]: Post[]) {
+    if (
+      !(await this._postService.canPublishMetered(
+        integration.organizationId,
+        integration.providerIdentifier,
+        post.content
+      ))
+    ) {
+      throw new BadBody(
+        integration.providerIdentifier,
+        JSON.stringify({}),
+        Buffer.from('{}'),
+        'You do not have enough posts left on this channel this month. Please buy a pack of posts or upgrade your subscription, then try again.'
+      );
+    }
+  }
+
   private async postSocialBody(
     integration: Integration,
     posts: Post[],
@@ -421,6 +442,8 @@ export class PostActivity {
         'You have published all the posts your plan includes this month. Please upgrade your subscription, or schedule this post for next month.'
       );
     }
+
+    await this.checkMeteredPosts(integration, posts);
 
     const getIntegration = this._integrationManager.getSocialIntegration(
       integration.providerIdentifier

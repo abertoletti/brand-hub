@@ -39,6 +39,7 @@ import {
 } from '@gitroom/frontend/components/launches/tags.component';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
+import { hasLinks } from '@gitroom/helpers/utils/strip.links';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
@@ -886,6 +887,40 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
               'comments are not supported here, only the first post will be published.'
             )}`,
             t('continue_without_comments', 'Continue without comments')
+          ))
+        ) {
+          setLoading(false);
+          return;
+        }
+
+        // a post with a link takes more of the posts of the plan
+        const withLinks = notDrafts.filter((p: any) => {
+          const channel = integrationById(p.id)?.integration;
+          return (
+            channel?.linkPosts &&
+            !channel.stripLinks &&
+            allValues
+              .find((a: any) => a.id === p.id)
+              ?.values.some((a: any) => hasLinks(a.content))
+          );
+        });
+
+        if (
+          withLinks.length &&
+          !(await deleteDialog(
+            `${withLinks
+              .map(
+                (p: any) =>
+                  `${capitalize(p.identifier.split('-')[0])} (${p.name})`
+              )
+              .join(', ')}: ${t(
+              'link_counts_more',
+              'a post with a link counts as {{total}} posts of your plan.',
+              {
+                total: integrationById(withLinks[0].id)?.integration?.linkPosts,
+              }
+            )}`,
+            t('continue_with_link', 'Continue with the link')
           ))
         ) {
           setLoading(false);

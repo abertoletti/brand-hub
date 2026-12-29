@@ -72,6 +72,82 @@ export class SubscriptionService {
     );
   }
 
+  // The posts left on the platforms that charge us for every post: the ones of
+  // the plan in the month of the date, then the ones of the packs.
+  async getMeteredPosts(organizationId: string, date = new Date()) {
+    const plan = await this.getPlan(organizationId, date);
+    if (!plan) {
+      return undefined;
+    }
+
+    const [used, pack] = await Promise.all([
+      this._subscriptionRepository.getCreditsFrom(
+        organizationId,
+        dayjs(plan.from),
+        'metered_posts'
+      ),
+      this.getPackPosts(organizationId),
+    ]);
+
+    return {
+      included: plan.metered_posts,
+      left: Math.max(plan.metered_posts - used, 0),
+      pack,
+      from: plan.from,
+      to: plan.to,
+    };
+  }
+
+  async getPackPosts(organizationId: string) {
+    if (!process.env.STRIPE_PUBLISHABLE_KEY) {
+      return 0;
+    }
+
+    return Math.max(
+      await this._subscriptionRepository.getCreditsFrom(
+        organizationId,
+        dayjs(0),
+        'metered_posts_pack'
+      ),
+      0
+    );
+  }
+
+  // The post is already out, so a failure is logged and never thrown
+  async chargeMeteredPosts(id: string, organizationId: string, posts: number) {
+    try {
+      const plan = await this.getMeteredPosts(organizationId);
+      if (!plan) {
+        return;
+      }
+
+      const included = Math.min(posts, plan.left);
+      await this._subscriptionRepository.chargeMeteredPosts(
+        id,
+        organizationId,
+        included,
+        posts - included
+      );
+    } catch (err) {
+      console.error('Error counting a metered post:', err);
+    }
+  }
+
+  // Runs inside the payment webhooks, so a failure is logged and never thrown.
+  // The id is the one of the payment: a repeated event adds the posts once.
+  async addPostsPack(id: string, organizationId: string, posts: number) {
+    try {
+      await this.chargeCredits(
+        `pack-${id}`,
+        organizationId,
+        'metered_posts_pack',
+        posts
+      );
+    } catch (err) {
+      console.error('Error adding a paid pack of posts:', id, err);
+    }
+  }
+
   useCredit<T>(
     organization: Organization,
     type = 'ai_images',
@@ -167,7 +243,10 @@ export class SubscriptionService {
     const to = pricing[billing];
 
     if (!to.all_channels) {
-      await this._integrationService.disablePaidChannels(organizationId);
+      await this._integrationService.disablePaidChannels(
+        organizationId,
+        !!(await this.getPackPosts(organizationId).catch(() => 0))
+      );
     }
 
     const allChannels = await this._integrationService.getIntegrationsList(
@@ -247,7 +326,8 @@ export class SubscriptionService {
 
     if (!to.all_channels) {
       await this._integrationService.disablePaidChannels(
-        getOrgByCustomerId?.id!
+        getOrgByCustomerId?.id!,
+        !!(await this.getPackPosts(getOrgByCustomerId?.id!).catch(() => 0))
       );
     }
 

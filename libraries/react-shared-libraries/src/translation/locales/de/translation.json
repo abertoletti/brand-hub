@@ -895,5 +895,18 @@
   "billing_posts_a_month": "{{total}} Beiträge pro Monat",
   "billing_agents": "Alles über Claude und ChatGPT verwalten",
   "billing_fewer_people": "Der neue Tarif umfasst weniger Personen als dein Team hat. Die zuletzt hinzugekommenen Mitglieder verlieren den Zugriff, bis du wieder upgradest.",
-  "billing_vat_included": "Preise inkl. MwSt."
+  "billing_vat_included": "Preise inkl. MwSt.",
+  "billing_x_posts_a_month": "{{total}} Beiträge auf X pro Monat",
+  "billing_x_pack_only": "Beiträge auf X mit separatem Paket",
+  "billing_x_posts": "Beiträge auf X",
+  "billing_x_left": "Noch {{left}} von {{total}} in deinem Tarif für diesen Monat",
+  "billing_x_free": "Dein Tarif enthält keine Beiträge auf X. Mit einem Paket kannst du X verbinden und veröffentlichen.",
+  "billing_x_pack_left": "{{total}} übrig aus deinen Paketen",
+  "billing_x_link": "Ein Beitrag mit Link zählt als 15, weil X dafür deutlich mehr berechnet. Die Beiträge eines Pakets verfallen nicht.",
+  "billing_x_pack_paid": "Danke! Die Beiträge deines Pakets erscheinen hier, sobald die Zahlung bestätigt ist.",
+  "billing_x_buy": "{{total}} Beiträge für {{price}} € kaufen",
+  "billing_x_pack_failed": "Die Zahlungsseite konnte nicht geöffnet werden. Bitte versuche es erneut.",
+  "link_counts_more": "ein Beitrag mit Link zählt als {{total}} Beiträge deines Tarifs.",
+  "continue_with_link": "Mit dem Link fortfahren",
+  "billing_free_plan": "Kostenlos"
 }

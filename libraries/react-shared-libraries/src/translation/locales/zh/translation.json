@@ -895,5 +895,18 @@
   "billing_posts_a_month": "每月 {{total}} 篇帖子",
   "billing_agents": "通过 Claude 和 ChatGPT 管理一切",
   "billing_fewer_people": "新套餐包含的人数少于您团队的人数。最后加入的成员将失去访问权限，直到您再次升级。",
-  "billing_vat_included": "价格含增值税"
+  "billing_vat_included": "价格含增值税",
+  "billing_x_posts_a_month": "每月 {{total}} 篇 X 帖子",
+  "billing_x_pack_only": "X 帖子需另购套装",
+  "billing_x_posts": "X 帖子",
+  "billing_x_left": "您的套餐本月还剩 {{left}} / {{total}} 篇",
+  "billing_x_free": "您的套餐不包含 X 帖子。购买套装后即可连接 X 并发布。",
+  "billing_x_pack_left": "套装剩余 {{total}} 篇",
+  "billing_x_link": "带链接的帖子按 15 篇计算，因为 X 对其收费高得多。套装中的帖子不会过期。",
+  "billing_x_pack_paid": "谢谢！付款确认后，套装中的帖子会立即显示在这里。",
+  "billing_x_buy": "以 {{price}} € 购买 {{total}} 篇帖子",
+  "billing_x_pack_failed": "无法打开付款页面，请重试。",
+  "link_counts_more": "带链接的帖子按您套餐中的 {{total}} 篇计算。",
+  "continue_with_link": "保留链接并继续",
+  "billing_free_plan": "免费版"
 }

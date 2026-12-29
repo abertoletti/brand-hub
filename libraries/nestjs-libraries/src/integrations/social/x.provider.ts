@@ -69,6 +69,8 @@ type XPendingData = {
   `X can have maximum 4 pictures, or maximum one video, it can also be without attachments, it can also be published as a long-form article (draft or published) when post_type is set to article, in an article pictures go inside the content as <img src="..."> where they should appear (the src must be a picture from the media library, upload it with uploadFromUrlTool first) ${
     process.env.STRIP_LINKS_FROM_X_POSTS
       ? 'do not add links, they will be stripped from the post'
+      : process.env.STRIPE_PUBLISHABLE_KEY
+      ? 'every post takes one of the X posts of the plan and a post with a link takes 15, so add a link only if the user asks for it'
       : ''
   }`
 )
@@ -78,6 +80,8 @@ export class XProvider extends SocialAbstract implements SocialProvider {
   isBetweenSteps = false;
   scopes = [] as string[];
   stripLinks = () => !!process.env.STRIP_LINKS_FROM_X_POSTS;
+  // $0.200 instead of $0.015 (docs.x.com, pay-per-use pricing)
+  linkPosts = 15;
   // X rate limits are per user (300 posts / 3 hours), not per app, so the cap
   // only needs to keep bursts polite. With the pending flow the slot is held
   // for actual API work only (processing waits live in workflow timers), so a

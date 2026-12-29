@@ -895,5 +895,18 @@
   "billing_posts_a_month": "{{total}} منشورًا في الشهر",
   "billing_agents": "أدر كل شيء من Claude وChatGPT",
   "billing_fewer_people": "تشمل الخطة الجديدة عددًا من الأشخاص أقل من فريقك. سيفقد آخر الأعضاء انضمامًا إمكانية الوصول حتى تقوم بالترقية مجددًا.",
-  "billing_vat_included": "الأسعار شاملة ضريبة القيمة المضافة"
+  "billing_vat_included": "الأسعار شاملة ضريبة القيمة المضافة",
+  "billing_x_posts_a_month": "{{total}} منشورًا على X في الشهر",
+  "billing_x_pack_only": "منشورات X بحزمة منفصلة",
+  "billing_x_posts": "المنشورات على X",
+  "billing_x_left": "يتبقى {{left}} من {{total}} في خطتك هذا الشهر",
+  "billing_x_free": "لا تشمل خطتك منشورات على X. مع حزمة يمكنك ربط X والنشر.",
+  "billing_x_pack_left": "يتبقى {{total}} من حزمك",
+  "billing_x_link": "المنشور الذي يحتوي على رابط يُحتسب 15 منشورًا لأن X يفرض رسومًا أعلى بكثير عليه. منشورات الحزمة لا تنتهي صلاحيتها.",
+  "billing_x_pack_paid": "شكرًا لك! ستظهر منشورات حزمتك هنا فور تأكيد الدفع.",
+  "billing_x_buy": "اشترِ {{total}} منشور مقابل {{price}} €",
+  "billing_x_pack_failed": "تعذّر فتح صفحة الدفع. يُرجى المحاولة مرة أخرى.",
+  "link_counts_more": "المنشور الذي يحتوي على رابط يُحتسب {{total}} منشورًا من خطتك.",
+  "continue_with_link": "المتابعة مع الرابط",
+  "billing_free_plan": "مجاني"
 }

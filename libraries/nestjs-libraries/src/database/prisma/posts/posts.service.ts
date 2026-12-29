@@ -18,7 +18,7 @@ import {
 } from '@prisma/client';
 import { GetPostsDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.dto';
 import { GetPostsListDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.list.dto';
-import { compact, groupBy, shuffle, uniqBy } from 'lodash';
+import { compact, groupBy, shuffle, sumBy, uniqBy } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
 import { CreateGeneratedPostsDto } from '@gitroom/nestjs-libraries/dtos/generator/create.generated.posts.dto';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
@@ -99,6 +99,18 @@ export class PostsService {
       await this._subscriptionService.chargePost(
         `post-${id}-${postId}`,
         post.organizationId
+      );
+    }
+
+    const metered = this._integrationManager.countMeteredPosts(
+      post.integration.providerIdentifier,
+      [post.content]
+    );
+    if (metered) {
+      await this._subscriptionService.chargeMeteredPosts(
+        `metered-${id}-${postId}`,
+        post.organizationId,
+        metered
       );
     }
     return post;
@@ -353,6 +365,22 @@ export class PostsService {
     const getIntegration = post.integration!;
 
     if (getIntegration.deletedAt) return [];
+
+    // Where every read is paid, a post is read only once: a week after it was
+    // published, when most of its results are in
+    const readOnce = this._integrationManager.isMetered(
+      getIntegration.providerIdentifier
+    );
+    if (readOnce) {
+      const saved = await ioRedis.get(`post-analytics:${post.id}`);
+      if (saved) {
+        return JSON.parse(saved);
+      }
+      if (dayjs(post.publishDate).add(7, 'day').isAfter(dayjs())) {
+        return [];
+      }
+    }
+
     if (
       (dayjs(getIntegration?.tokenExpiration).isBefore(dayjs()) &&
         !integrationProvider.noRefreshBeforeCall) || forceRefresh
@@ -394,6 +422,14 @@ export class PostsService {
         releaseId,
         date
       );
+      if (readOnce && loadAnalytics.length) {
+        await ioRedis.set(
+          `post-analytics:${post.id}`,
+          JSON.stringify(loadAnalytics),
+          'EX',
+          31536000
+        );
+      }
       await ioRedis.set(
         `integration:${orgId}:${post.id}:${date}`,
         JSON.stringify(loadAnalytics),
@@ -1047,6 +1083,90 @@ export class PostsService {
     }
   }
 
+  // Asked right before publishing on a platform that charges for every post
+  async canPublishMetered(orgId: string, identifier: string, message: string) {
+    const needed = this._integrationManager.countMeteredPosts(identifier, [
+      message,
+    ]);
+    if (!needed) {
+      return true;
+    }
+
+    const plan = await this._subscriptionService.getMeteredPosts(orgId);
+    return !plan || needed <= plan.left + plan.pack;
+  }
+
+  // Same as checkPostsPerMonth, for the platforms that charge for every post:
+  // every message of a thread counts, and more if it has a link
+  private async checkMeteredPosts(orgId: string, body: CreatePostDto) {
+    if (body.type !== 'schedule' && body.type !== 'now') {
+      return;
+    }
+
+    const posts = body.posts
+      .map((post) => ({
+        date:
+          body.type === 'now' ||
+          dayjs.utc(post.date || body.date).isBefore(dayjs())
+            ? new Date()
+            : dayjs.utc(post.date || body.date).toDate(),
+        needed: this._integrationManager.countMeteredPosts(
+          (post.settings as any)?.__type,
+          (post.value || []).map((p) => p.content)
+        ),
+      }))
+      .filter((post) => post.needed);
+    if (!posts.length) {
+      return;
+    }
+
+    const except = {
+      ids: body.posts.flatMap((post) =>
+        (post.value || []).map((p) => p.id).filter(Boolean)
+      ),
+      groups: compact(body.posts.map((post) => post.group)),
+    };
+    const providers = this._integrationManager
+      .getAllowedSocialsIntegrations()
+      .filter((p) => this._integrationManager.isMetered(p));
+    const months = await Promise.all(
+      posts.map(async (post) => ({
+        ...post,
+        plan: (await this._subscriptionService.getMeteredPosts(
+          orgId,
+          post.date
+        ))!,
+      }))
+    );
+
+    for (const month of Object.values(
+      groupBy(months, (post) => post.plan.from.getTime())
+    )) {
+      const [{ plan }] = month;
+      const queued = await this._postRepository.getQueuedMessages(
+        orgId,
+        providers,
+        plan.from,
+        plan.to,
+        except
+      );
+      const needed =
+        sumBy(month, (post) => post.needed) +
+        sumBy(queued, (post) =>
+          this._integrationManager.countMeteredPosts(
+            post.integration.providerIdentifier,
+            [post.content]
+          )
+        );
+      if (needed > plan.left + plan.pack) {
+        throw new SubscriptionException({
+          action: AuthorizationActions.Create,
+          section: Sections.METERED_POSTS,
+        });
+      }
+    }
+  }
+
   getPostByForWebhookId(id: string, integrationId: string) {
     return this._postRepository.getPostByForWebhookId(id, integrationId);
   }
@@ -1245,6 +1365,7 @@ export class PostsService {
     keepGroup = false
   ): Promise<any[]> {
     await this.checkPostsPerMonth(orgId, body);
+    await this.checkMeteredPosts(orgId, body);
     const postList = [];
     const batchId = uuidv4();
     for (const post of body.posts) {

@@ -7,7 +7,7 @@ import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { BillingSubscribeDto } from '@gitroom/nestjs-libraries/dtos/billing/billing.subscribe.dto';
 import { groupBy } from 'lodash';
 import dayjs from 'dayjs';
-import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import { postsPack, pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
 import {
@@ -74,6 +74,9 @@ export class StripeService extends PaymentProviderAbstract {
         return this.updateSubscription(event);
       case 'customer.subscription.deleted':
         return this.deleteSubscription(event);
+      case 'checkout.session.completed':
+      case 'checkout.session.async_payment_succeeded':
+        return this.postsPackPaid(event.data.object);
       default:
         return { ok: true };
     }
@@ -823,6 +826,57 @@ export class StripeService extends PaymentProviderAbstract {
     });
 
     return { url };
+  }
+
+  async buyPostsPack(organizationId: string) {
+    const org = await this._organizationService.getOrgById(organizationId);
+    const { url } = await stripe.checkout.sessions.create({
+      customer: await this.createOrGetCustomer(org!),
+      cancel_url: process.env['FRONTEND_URL'] + `/billing?cancel=true`,
+      success_url: process.env['FRONTEND_URL'] + `/billing?pack=true`,
+      mode: 'payment',
+      metadata: {
+        service: 'gitroom',
+        organizationId,
+        posts: String(postsPack.posts),
+      },
+      invoice_creation: { enabled: true },
+      line_items: [
+        {
+          price_data: {
+            currency: 'eur',
+            unit_amount: postsPack.price * 100,
+            tax_behavior: 'inclusive',
+            product_data: {
+              name: `Brand Hub ${postsPack.posts} posts on X`,
+            },
+          },
+          quantity: 1,
+        },
+      ],
+    });
+
+    return { url };
+  }
+
+  // Some payment methods confirm later: only a paid checkout adds the posts.
+  // Never throws, it runs inside the checkout webhooks.
+  private async postsPackPaid(session: Stripe.Checkout.Session) {
+    const { organizationId, posts } = session.metadata || {};
+    if (
+      session.mode === 'payment' &&
+      session.payment_status === 'paid' &&
+      organizationId &&
+      Number(posts) > 0
+    ) {
+      await this._subscriptionService.addPostsPack(
+        session.id,
+        organizationId,
+        Number(posts)
+      );
+    }
+
+    return { ok: true };
   }
 
   async portalLink(organizationId: string) {
