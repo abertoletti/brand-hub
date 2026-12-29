@@ -394,7 +394,9 @@ container and database afterwards. Run `deletion.integration.cjs` the same way. 
 compares the complete database before and after every refused or partial deletion,
 races deletions against each kind of use and drives the dashboard in jsdom. Run
 `lifecycle.integration.cjs` the same way for the trash, media, channels, connections,
-links, series order and brands. It uses the compiled upstream services. Run `profiles.integration.cjs` the same way for
+links, series order and brands. It uses the compiled upstream services. Run
+`erasure.integration.cjs` the same way for deleted accounts: it fills every table that
+belongs to a workspace and fails when a new one is not erased. Run `profiles.integration.cjs` the same way for
 social profiles. It answers every provider request with synthetic accounts. It also
 runs `profiles.workflow.cjs`: a new brand from setup to rollback, once through the CLI
 and once through plain MCP requests, then the dashboard page in jsdom. Set

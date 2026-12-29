@@ -92,7 +92,9 @@ function createTrash({ db, store, storage }) {
     }
     const target = path.resolve(url.startsWith(local) ? path.join(base, url.slice(local.length)) : url);
     if (!target.startsWith(base + path.sep) || target.startsWith(path.resolve(root))) return null;
-    return { target };
+    // Another spelling of the same path would hide who else uses the file.
+    const names = [local + path.relative(base, target), target];
+    return names.includes(url) ? { target, names } : null;
   }
   async function mediaBytes(url, size) {
     const file = publicFile(url);
@@ -104,15 +106,17 @@ function createTrash({ db, store, storage }) {
   // The same stored file can serve several rows, also of another workspace.
   async function sharedFile(tx, url, ignore = []) {
     const id = { notIn: ignore };
-    const contains = { contains: url };
+    const names = publicFile(url)?.names || [url];
+    const exact = { in: names };
+    const within = (field) => names.map((name) => ({ [field]: { contains: name } }));
     const uses = await Promise.all([
-      tx.media.findFirst({ where: { id, OR: [{ path: url }, { thumbnail: url }] }, select: { id: true } }),
-      tx.post.findFirst({ where: { id, OR: [{ image: contains }, { settings: contains }, { content: contains }] }, select: { id: true } }),
-      tx.integration.findFirst({ where: { picture: url }, select: { id: true } }),
-      tx.sets.findFirst({ where: { content: contains }, select: { id: true } }),
-      tx.signatures.findFirst({ where: { content: contains }, select: { id: true } }),
-      tx.clippingClip.findFirst({ where: { OR: [{ path: url }, { thumbnail: url }] }, select: { id: true } }),
-      tx.$queryRawUnsafe('SELECT id FROM brand_hub.documents WHERE strpos(data::text,$1)>0 AND id<>ALL($2::text[]) LIMIT 1', url, ignore),
+      tx.media.findFirst({ where: { id, OR: [{ path: exact }, { thumbnail: exact }] }, select: { id: true } }),
+      tx.post.findFirst({ where: { id, OR: ['image', 'settings', 'content'].flatMap(within) }, select: { id: true } }),
+      tx.integration.findFirst({ where: { picture: exact }, select: { id: true } }),
+      tx.sets.findFirst({ where: { OR: within('content') }, select: { id: true } }),
+      tx.signatures.findFirst({ where: { OR: within('content') }, select: { id: true } }),
+      tx.clippingClip.findFirst({ where: { OR: [{ path: exact }, { thumbnail: exact }] }, select: { id: true } }),
+      tx.$queryRawUnsafe('SELECT id FROM brand_hub.documents WHERE EXISTS (SELECT 1 FROM unnest($1::text[]) name WHERE strpos(data::text,name)>0) AND id<>ALL($2::text[]) LIMIT 1', names, ignore),
     ]);
     return uses.some((u) => (Array.isArray(u) ? u.length : u));
   }
@@ -120,6 +124,8 @@ function createTrash({ db, store, storage }) {
   // Files of old profile images and uploads that no record mentions anymore, in
   // any workspace. A recent file may belong to a request that is still running.
   async function orphans() {
+    // Nobody knows whose they were, so strangers never see or erase them.
+    if (process.env.PUBLIC_INSTANCE === 'true') return [];
     const entries = async (folder) =>
       fs.readdir(folder, { withFileTypes: true }).catch((error) => {
         if (error.code === 'ENOENT') return [];
@@ -143,6 +149,14 @@ function createTrash({ db, store, storage }) {
       if (file && Date.now() - file.version > orphanAge) found.push({ id: name, ...file });
     }
     return found;
+  }
+  // The private files behind these ids and hashes that are still on disk.
+  async function privateFiles(keys) {
+    const names = keys
+      .flatMap((key) => ['asset/' + key + '.png', 'artwork/' + key, 'observed/' + key])
+      .filter((name) => orphanName.test(name));
+    const found = await Promise.all(names.map((name) => measure(privatePath(name))));
+    return names.filter((name, i) => found[i]);
   }
   const jobs = (tx, org, ids) =>
     tx.$queryRawUnsafe(
@@ -262,7 +276,7 @@ function createTrash({ db, store, storage }) {
       } else if (id.startsWith('reclaim/')) {
         const job = pending.find((j) => 'reclaim/' + j.id === id);
         if (job) Object.assign(entry, { row: job, job, current: job.attempts + 1, title: path.basename(job.name) });
-      } else if (orphanName.test(id)) {
+      } else if (orphanName.test(id) && process.env.PUBLIC_INSTANCE !== 'true') {
         const file = await measure(privatePath(id));
         if (file) Object.assign(entry, { row: file, current: file.version, title: id });
       }
@@ -624,7 +638,7 @@ function createTrash({ db, store, storage }) {
       freed.bytes += bytes || 0;
     }
   }
-  return { list, preview, restore, purge, orphans, history: (org, a) => usage.history(db, org, a) };
+  return { list, preview, restore, purge, orphans, jobs, reclaim, imagePaths, privateFiles, history: (org, a) => usage.history(db, org, a) };
 }
 
 async function initialize(db) {

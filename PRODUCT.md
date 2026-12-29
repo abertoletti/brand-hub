@@ -100,17 +100,45 @@ comment counts can remain in insights where available.
   for ads, messaging and comment permissions. Exclude them when adopting it.
 - [x] Stop requesting comment permissions and publishing comments in Hub, the
   inherited Facebook and Instagram providers, the composer, MCP and CLI.
-- [ ] After that release is live, remove `pages_manage_engagement` and
-  `instagram_manage_comments` from the Meta use cases and review draft. Both were
-  listed on 2026-12-28. Doing it earlier can break sign-in while the running
-  version still requests them. Check Meta's test list again afterwards and skip
-  the pending Facebook comment test.
+- [x] Remove `pages_manage_engagement` and `instagram_manage_comments` from the
+  Meta use cases once the release was live. Done on 2026-12-28. Meta then showed
+  testing as complete for both use cases. Each test is valid for 30 days, so
+  check it again before submitting.
 - [ ] Configure the public site and OAuth redirects. The current address is only
   reachable inside the private network, so Meta's reviewers cannot open it.
+  The owner chose a cloud server separate from the private Mac mini instance on
+  2026-12-28 and Oracle Cloud Always Free to start with on 2026-12-29. Oracle
+  can reclaim idle free instances, so review the hosting before external
+  customers join.
   Rewrite the privacy, terms and deletion pages, which describe a private
   instance on its former hosting, for external workspaces. Document that
   publishing media are accessible to anyone with the URL, without adding an
   in-app alert.
+- [x] Make the service match the Italian legal drafts in [docs/legal](docs/legal)
+  and prepare the [public server package](deploy/public/README.md). Deleted
+  accounts are erased with their files, credentials and history after the days
+  set in `BRAND_HUB_ERASE_DELETED_DAYS`, which stays unset on the private
+  instance. The package encrypts channel tokens, limits sign-in requests and
+  keeps logs and backups for less than 30 days. Rehearsed on 2026-12-29 on a
+  disposable server, including restore and rollback.
+- [ ] Install the package on the public server. Create a separate R2 bucket, an
+  email provider account and the backup destination, and register the OAuth
+  redirects of the final domain.
+- [x] Review the inherited sign-up, team and connection flows for untrusted
+  workspaces. The review of 2026-12-29 found no query that returns another
+  workspace's records. It led to stricter checks on addresses chosen by users,
+  on workspace roles and, only with `PUBLIC_INSTANCE=true`, on who completes a
+  channel connection. Stripe and RevenueCat webhooks were not reviewed: do it
+  before turning billing on.
+- [ ] Erase the earlier copies of a channel picture when an account is deleted.
+  Reconnecting a channel stores a new copy and forgets the previous one. Token
+  refreshes no longer do.
+- [ ] Before selling subscriptions, build what the drafts promise: a free plan,
+  clear prices and renewal dates, cancellation, 30-day price notices and the
+  online withdrawal function required for consumers since 19 June 2026 (Italian
+  Consumer Code, article 54-bis). Check the inherited Stripe billing against it.
+  Turning Stripe on also loads the Dub attribution script and its cookies, which
+  the drafts exclude.
 - [ ] Decide whether to drop `business_management`. The running Hub connects
   channels without it (`META_INCLUDE_BUSINESS_PORTFOLIOS=false`). The inherited
   Facebook and Instagram providers still require it.
@@ -123,5 +151,6 @@ comment counts can remain in insights where available.
 
 ## Open Decisions
 
-Public availability, pricing and client collaboration roles are not yet decided.
+The owner chose a free tier plus subscriptions on 2026-12-29. Prices, plan limits,
+public availability and client collaboration roles are not yet decided.
 Final product naming and public branding are not yet settled.

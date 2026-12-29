@@ -120,8 +120,14 @@ export class IntegrationService {
     timezone?: number,
     customInstanceDetails?: string
   ) {
+    // A token refresh passes the stored picture again: another copy would stay
+    // public with no record of it.
+    const alreadyStored = [
+      process.env.CLOUDFLARE_BUCKET_URL,
+      process.env.FRONTEND_URL,
+    ].some((url) => !!url && picture?.startsWith(url.replace(/\/?$/, '/')));
     const uploadedPicture = picture
-      ? picture?.indexOf('imagedelivery.net') > -1
+      ? alreadyStored || picture?.indexOf('imagedelivery.net') > -1
         ? picture
         : await this.storage.uploadSimple(picture).catch((err) => {
             console.log('Failed to upload profile picture:', picture, err);

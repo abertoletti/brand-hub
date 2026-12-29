@@ -881,6 +881,8 @@ export class IntegrationRepository {
     // md5 is deterministic, so a hashed rootInternalId can still be matched
     // by checkPreviousConnections when the same channel is connected again
     // from a new account.
+    // The picture stays until the workspace is erased: it is the only record of
+    // the stored file that has to be removed with it.
     for (const integration of integrations) {
       await this._integration.model.integration.update({
         where: {
@@ -900,7 +902,6 @@ export class IntegrationRepository {
           customInstanceDetails: integration.customInstanceDetails
             ? hash(integration.customInstanceDetails)
             : null,
-          picture: null,
           deletedAt: integration.deletedAt || new Date(),
         },
       });

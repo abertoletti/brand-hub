@@ -54,7 +54,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-co
  && rm -rf /var/lib/apt/lists/*
 
 COPY deploy/railway/cookie-domains.test.cjs deploy/railway/internal-ai.test.cjs /opt/postiz-railway/
-COPY deploy/railway/meta-analytics.test.cjs /opt/postiz-railway/
+COPY deploy/railway/meta-analytics.test.cjs deploy/railway/internal-requests.test.cjs /opt/postiz-railway/
 COPY deploy/railway/ecosystem.config.cjs deploy/railway/reduce-process-overhead.cjs /opt/postiz-railway/
 COPY deploy/railway/hub /opt/postiz-railway/hub
 COPY deploy/railway/hub/fonts /usr/local/share/fonts/brand-hub
@@ -67,6 +67,7 @@ RUN python3 /opt/postiz-railway/package-agents.py \
  && node /opt/postiz-railway/cookie-domains.test.cjs \
  && node --test /opt/postiz-railway/meta-analytics.test.cjs \
  && node /opt/postiz-railway/internal-ai.test.cjs \
+ && node --test /opt/postiz-railway/internal-requests.test.cjs \
  && node /opt/postiz-railway/reduce-process-overhead.cjs \
  && node --test /opt/postiz-railway/hub/domain.test.cjs \
  && node --test /opt/postiz-railway/hub/mcp.test.cjs \
@@ -83,6 +84,7 @@ RUN python3 /opt/postiz-railway/package-agents.py \
  && node --check /opt/postiz-railway/hub/public/trash.js \
  && node --check /opt/postiz-railway/hub/lifecycle.cjs \
  && node --check /opt/postiz-railway/hub/trash.cjs \
+ && node --check /opt/postiz-railway/hub/erasure.cjs \
  && nginx -t
 
 CMD ["sh", "-c", "unset PORT; nginx && pnpm run pm2"]

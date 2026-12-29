@@ -1,4 +1,4 @@
-import { Agent } from 'undici';
+import { Agent, buildConnector } from 'undici';
 import axios, { AxiosInstance } from 'axios';
 import dns from 'node:dns';
 import net from 'node:net';
@@ -45,20 +45,43 @@ function ssrfSafeLookup(
   });
 }
 
+// Node never calls `lookup` for a literal IP, in the URL or in a redirect, so
+// those hosts are refused before connecting.
+const isBlockedHost = (hostname?: string | null) => {
+  const host = (hostname || '').replace(/^\[|\]$/g, '');
+  return !!net.isIP(host) && isBlockedIp(host);
+};
+
+const ssrfSafeConnect = buildConnector({ lookup: ssrfSafeLookup });
+
 export const ssrfSafeDispatcher = new Agent({
-  connect: {
-    lookup: ssrfSafeLookup,
-  },
+  connect: (options, callback) =>
+    isBlockedHost(options.hostname)
+      ? callback(new Error('Blocked IP'), null)
+      : ssrfSafeConnect(options, callback),
 });
+
+const ssrfSafeAgent = <T extends http.Agent>(agent: T): T => {
+  const connect = (agent as any).createConnection.bind(agent);
+  (agent as any).createConnection = (options: any, callback: any) =>
+    isBlockedHost(options.host)
+      ? callback(new Error('Blocked IP'))
+      : connect(options, callback);
+  return agent;
+};
 
 // axios can't use an undici dispatcher, but Node's http(s) agents accept the
 // same `lookup` hook, so axios requests (providers that need form-data /
 // stream uploads) get the identical pinned-DNS guard as `this.fetch`.
 const ssrfSafeAxios = axios.create({
-  httpAgent: new http.Agent({ lookup: ssrfSafeLookup } as http.AgentOptions),
-  httpsAgent: new https.Agent({
-    lookup: ssrfSafeLookup,
-  } as https.AgentOptions),
+  httpAgent: ssrfSafeAgent(
+    new http.Agent({ lookup: ssrfSafeLookup } as http.AgentOptions)
+  ),
+  httpsAgent: ssrfSafeAgent(
+    new https.Agent({
+      lookup: ssrfSafeLookup,
+    } as https.AgentOptions)
+  ),
 });
 
 // Self-hosters legitimately connect Postiz to WordPress/Mastodon/Lemmy/Listmonk
@@ -74,3 +97,11 @@ export function getSsrfSafeDispatcher(): Agent | undefined {
 export function getSsrfSafeAxios(): AxiosInstance {
   return process.env.DISABLE_SSRF_PROTECTION === 'true' ? axios : ssrfSafeAxios;
 }
+
+// For libraries that only accept a `fetch` function
+export const ssrfSafeFetch: typeof fetch = (input, init) =>
+  fetch(input, {
+    ...init,
+    // @ts-ignore — undici option, not in lib.dom fetch types
+    dispatcher: getSsrfSafeDispatcher(),
+  });

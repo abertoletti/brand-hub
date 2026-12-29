@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic';
 import { ReactNode } from 'react';
 import loadDynamic from 'next/dynamic';
 import { AttributionComponent } from '@gitroom/frontend/components/auth/attribution.component';
+import { LegalLinksComponent } from '@gitroom/frontend/components/auth/legal.links.component';
 import { LogoTextComponent } from '@gitroom/frontend/components/ui/logo-text.component';
 import { MantineWrapper } from '@gitroom/react/helpers/mantine.wrapper';
 import { Toaster } from '@gitroom/react/toaster/toaster';
@@ -24,6 +25,7 @@ export default async function AuthLayout({
           <div className="brand-hub-auth-content">
             <LogoTextComponent />
             <div className="flex">{children}</div>
+            <LegalLinksComponent />
           </div>
         </div>
       </div>

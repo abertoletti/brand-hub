@@ -20,16 +20,6 @@ const UtmSaver: FC = () => {
   }, []);
 
   useEffect(() => {
-    const landingUrl = localStorage.getItem('landingUrl');
-    if (landingUrl) {
-      return;
-    }
-
-    localStorage.setItem('landingUrl', window.location.href);
-    localStorage.setItem('referrer', document.referrer);
-  }, []);
-
-  useEffect(() => {
     const utm = query.get('utm_source') || query.get('utm') || query.get('ref');
     if (utm && !value) {
       setValue(utm);
