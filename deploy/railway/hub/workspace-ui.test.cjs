@@ -2561,11 +2561,20 @@ test('Accessi social lists every network and explains an expired login', async (
             name: 'B',
             canConnect: true,
           },
+          {
+            platform: 'youtube',
+            externalId: 'expired',
+            integrationId: 'expired',
+            name: 'Expired',
+            refreshNeeded: true,
+          },
         ],
       },
     ],
   }));
   assert.match($('#credential-google').textContent, /Accesso scaduto o revocato/);
+  assert.equal($('.credential-channel-status .warning').textContent, 'Accesso da rinnovare');
+  assert.equal($('#reconnect-google-youtube-expired').className, 'btn');
   assert.equal(
     $('.credential-channel-status').textContent,
     'Da verificareRicollega',
@@ -2577,6 +2586,7 @@ test('Accessi social lists every network and explains an expired login', async (
   );
   assert.equal($('#reconnect-a').textContent, 'Rinnova accesso');
   assert.equal($('#reconnect-c').textContent, 'Ricollega');
+  assert.equal($('#reconnect-c').className, 'btn');
   const asked = [];
   w.fetch = async (path) => {
     asked.push(path);

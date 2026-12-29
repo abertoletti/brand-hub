@@ -275,7 +275,7 @@ function renderBrand() {
        (c) =>
          `<div class="line-item">${channelLabel(c)}${
            c.refreshNeeded
-             ? `<button type="button" class="text-link" id="reconnect-${esc(c.id)}">Ricollega</button>`
+             ? `<button type="button" class="btn" id="reconnect-${esc(c.id)}">Ricollega</button>`
              : c.providerIdentifier === 'youtube'
              ? `<a href="#${brand.id}/youtube" class="text-link">Personalizza</a>`
              : ''
