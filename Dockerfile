@@ -47,6 +47,9 @@ CMD ["sh", "-c", "nginx && pnpm run pm2"]
 # store the 3 GB of packages twice.
 FROM runtime AS production
 ENV BRAND_HUB_MODULE=/opt/postiz-railway/hub/server.cjs
+# Networks nobody uses here yet, left out of the list of networks to connect.
+# Take one out once its developer app is configured.
+ENV HIDDEN_PROVIDERS=bluesky,devto,discord,dribbble,gmb,hashnode,instagram-standalone,kick,lemmy,linkedin,linkedin-page,listmonk,mastodon,medium,mewe,moltbook,nostr,pinterest,reddit,skool,slack,telegram,threads,tiktok,tumblr,twitch,vk,whop,wordpress,wrapcast
 RUN --mount=type=bind,from=source,target=/source \
     tar -C /source -cf - app root/.local/share/pnpm root/.cache | tar -C / -xpf -
 
