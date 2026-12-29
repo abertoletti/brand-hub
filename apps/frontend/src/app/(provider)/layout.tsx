@@ -9,7 +9,6 @@ import { ReactNode } from 'react';
 import { jakartaSans } from '@gitroom/frontend/fonts/plus-jakarta-sans/plus.jakarta.sans.font';
 import clsx from 'clsx';
 import { VariableContextComponent } from '@gitroom/react/helpers/variable.context';
-import UtmSaver from '@gitroom/helpers/utils/utm.saver';
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
@@ -40,8 +39,6 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           cloudflareUrl={process.env.CLOUDFLARE_BUCKET_URL || ''}
           mainUrl={process.env.MAIN_URL || ''}
           mcpUrl={process.env.MCP_URL}
-          dubReferDomain=""
-          facebookPixel={process.env.NEXT_PUBLIC_FACEBOOK_PIXEL!}
           telegramBotName={process.env.TELEGRAM_BOT_NAME!}
           neynarClientId={process.env.NEYNAR_CLIENT_ID!}
           appleClientId={process.env.APPLE_CLIENT_ID!}
@@ -66,7 +63,6 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         >
           <MantineWrapper>
             <LayoutContext>
-              <UtmSaver />
               {children}
             </LayoutContext>
           </MantineWrapper>

@@ -59,7 +59,6 @@ export abstract class PaymentProviderAbstract {
 
   // Hosted checkout page
   async subscribe(
-    uniqueId: string,
     organizationId: string,
     userId: string,
     body: BillingSubscribeDto,
@@ -70,7 +69,6 @@ export abstract class PaymentProviderAbstract {
 
   // Embedded checkout (client secret rendered inside our page)
   async embedded(
-    uniqueId: string,
     organizationId: string,
     userId: string,
     body: BillingSubscribeDto,

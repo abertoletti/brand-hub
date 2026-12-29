@@ -5,7 +5,6 @@ import {
   HttpException,
   Param,
   Post,
-  Req,
 } from '@nestjs/common';
 import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
@@ -15,7 +14,6 @@ import { AdminApplyCouponDto } from '@gitroom/nestjs-libraries/dtos/billing/admi
 import { ApiTags } from '@nestjs/swagger';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
-import { Request } from 'express';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
 import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
@@ -111,16 +109,13 @@ export class BillingController {
   async embedded(
     @GetOrgFromRequest() org: Organization,
     @GetUserFromRequest() user: User,
-    @Body() body: BillingSubscribeDto,
-    @Req() req: Request
+    @Body() body: BillingSubscribeDto
   ) {
     if (await this.assertNoOtherSubscribedAccount(user)) {
       return { blocked: true };
     }
 
-    const uniqueId = req?.cookies?.track;
     return (await this.provider(org)).embedded(
-      uniqueId,
       org.id,
       user.id,
       body,
@@ -133,16 +128,13 @@ export class BillingController {
   async subscribe(
     @GetOrgFromRequest() org: Organization,
     @GetUserFromRequest() user: User,
-    @Body() body: BillingSubscribeDto,
-    @Req() req: Request
+    @Body() body: BillingSubscribeDto
   ) {
     if (await this.assertNoOtherSubscribedAccount(user)) {
       return { blocked: true };
     }
 
-    const uniqueId = req?.cookies?.track;
     return (await this.provider(org)).subscribe(
-      uniqueId,
       org.id,
       user.id,
       body,

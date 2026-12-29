@@ -5,13 +5,11 @@ import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/s
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { BillingSubscribeDto } from '@gitroom/nestjs-libraries/dtos/billing/billing.subscribe.dto';
-import { groupBy, omit } from 'lodash';
+import { groupBy } from 'lodash';
 import dayjs from 'dayjs';
 import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
-import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
-import { TrackEnum } from '@gitroom/nestjs-libraries/user/track.enum';
 import {
   PaymentInvoice,
   PaymentPlatform,
@@ -37,8 +35,7 @@ export class StripeService extends PaymentProviderAbstract {
   constructor(
     private _subscriptionService: SubscriptionService,
     private _organizationService: OrganizationService,
-    private _userService: UsersService,
-    private _trackService: TrackService
+    private _userService: UsersService
   ) {
     super();
   }
@@ -220,7 +217,7 @@ export class StripeService extends PaymentProviderAbstract {
       return { ok: false };
     }
 
-    const result = await this._subscriptionService.createOrUpdateSubscription(
+    return this._subscriptionService.createOrUpdateSubscription(
       STRIPE_PROVIDER,
       event.data.object.status !== 'active',
       uniqueId,
@@ -230,22 +227,6 @@ export class StripeService extends PaymentProviderAbstract {
       period,
       event.data.object.cancel_at
     );
-
-    if (event.data.object.status === 'trialing') {
-      this.trackSubscription(
-        event.data.object.metadata,
-        event.data.object.id,
-        TrackEnum.StartTrial,
-        {
-          value:
-            pricing[billing][
-              period === 'YEARLY' ? 'year_price' : 'month_price'
-            ],
-        }
-      ).catch((err) => {});
-    }
-
-    return result;
   }
   async updateSubscription(event: Stripe.CustomerSubscriptionUpdatedEvent) {
     const { uniqueId, billing, period } = event.data.object.metadata as {
@@ -753,7 +734,6 @@ export class StripeService extends PaymentProviderAbstract {
   }
 
   private async createEmbeddedCheckout(
-    ud: string,
     uniqueId: string,
     customer: string,
     body: BillingSubscribeDto,
@@ -766,14 +746,6 @@ export class StripeService extends PaymentProviderAbstract {
     try {
       await stripe.customers.update(customer, {
         email: billingEmail(user.email),
-        ...(body.dub
-          ? {
-              metadata: {
-                dubCustomerExternalId: userId,
-                dubClickId: body.dub,
-              },
-            }
-          : {}),
       });
     } catch (err) {}
 
@@ -783,13 +755,11 @@ export class StripeService extends PaymentProviderAbstract {
       autoApplyPromoCode = await this.findAutoApplyPromotionCode();
     }
 
-    const isUtm = body.utm ? `&utm_source=${body.utm}` : '';
     const { client_secret } = await stripe.checkout.sessions.create({
       ui_mode: 'custom',
       customer,
       return_url:
-        process.env['FRONTEND_URL'] +
-        `/connect?trialStart=true&check=${uniqueId}${isUtm}`,
+        process.env['FRONTEND_URL'] + `/connect?check=${uniqueId}`,
       mode: 'subscription',
       subscription_data: {
         ...(allowTrial ? { trial_period_days: 7 } : {}),
@@ -798,17 +768,8 @@ export class StripeService extends PaymentProviderAbstract {
           ...body,
           userId,
           uniqueId,
-          ud,
         },
       },
-      ...(body.datafast_session_id && body.datafast_visitor_id
-        ? {
-            metadata: {
-              datafast_visitor_id: body.datafast_visitor_id,
-              datafast_session_id: body.datafast_session_id,
-            },
-          }
-        : {}),
       allow_promotion_codes: body.period === 'MONTHLY',
       line_items: [
         {
@@ -826,7 +787,6 @@ export class StripeService extends PaymentProviderAbstract {
   }
 
   private async createCheckoutSession(
-    ud: string,
     uniqueId: string,
     customer: string,
     body: BillingSubscribeDto,
@@ -834,23 +794,11 @@ export class StripeService extends PaymentProviderAbstract {
     userId: string,
     allowTrial: boolean
   ) {
-    const isUtm = body.utm ? `&utm_source=${body.utm}` : '';
-
-    if (body.dub) {
-      await stripe.customers.update(customer, {
-        metadata: {
-          dubCustomerExternalId: userId,
-          dubClickId: body.dub,
-        },
-      });
-    }
-
     const { url } = await stripe.checkout.sessions.create({
       customer,
-      cancel_url: process.env['FRONTEND_URL'] + `/billing?cancel=true${isUtm}`,
+      cancel_url: process.env['FRONTEND_URL'] + `/billing?cancel=true`,
       success_url:
-        process.env['FRONTEND_URL'] +
-        `/connect?trialStart=true&check=${uniqueId}${isUtm}`,
+        process.env['FRONTEND_URL'] + `/connect?check=${uniqueId}`,
       mode: 'subscription',
       subscription_data: {
         ...(allowTrial ? { trial_period_days: 7 } : {}),
@@ -859,7 +807,6 @@ export class StripeService extends PaymentProviderAbstract {
           ...body,
           userId,
           uniqueId,
-          ud,
         },
       },
       allow_promotion_codes: body.period === 'MONTHLY',
@@ -1099,7 +1046,6 @@ export class StripeService extends PaymentProviderAbstract {
   }
 
   async embedded(
-    uniqueId: string,
     organizationId: string,
     userId: string,
     body: BillingSubscribeDto,
@@ -1157,7 +1103,6 @@ export class StripeService extends PaymentProviderAbstract {
       }));
 
     return this.createEmbeddedCheckout(
-      uniqueId,
       id,
       customer,
       body,
@@ -1168,7 +1113,6 @@ export class StripeService extends PaymentProviderAbstract {
   }
 
   async subscribe(
-    uniqueId: string,
     organizationId: string,
     userId: string,
     body: BillingSubscribeDto,
@@ -1227,7 +1171,6 @@ export class StripeService extends PaymentProviderAbstract {
 
     if (!getCurrentSubscriptions) {
       return this.createCheckoutSession(
-        uniqueId,
         id,
         customer,
         body,
@@ -1254,7 +1197,6 @@ export class StripeService extends PaymentProviderAbstract {
           ...body,
           userId,
           id,
-          ud: uniqueId,
         },
         proration_behavior: 'always_invoice',
         items: [
@@ -1283,9 +1225,6 @@ export class StripeService extends PaymentProviderAbstract {
   }
 
   async paymentSucceeded(event: Stripe.InvoicePaymentSucceededEvent) {
-    // only feeds the Facebook pixel, it runs in the background so it can
-    // never fail or slow down the webhook
-    this.trackConversion(event.data.object).catch((err) => {});
     // the first payment of a new subscription makes the unpaid invoices of
     // the cancelled ones obsolete
     if (event.data.object.billing_reason === 'subscription_create') {
@@ -1436,9 +1375,7 @@ export class StripeService extends PaymentProviderAbstract {
           ...(card ? { default_payment_method: card } : {}),
           items: [{ price: item.price.id, quantity: item.quantity }],
           ...(discounts.length ? { discounts } : {}),
-          // the pixel keys attribute the checkout conversion, this is a
-          // continuation of it, not a new one
-          metadata: omit(subscription.metadata, ['userId', 'fbc', 'fbp']),
+          metadata: subscription.metadata,
           // Stripe rejects an anchor later than one period from its own
           // clock, so the period is counted from Stripe's payment time
           billing_cycle_anchor: dayjs(paidAt * 1000)
@@ -1553,103 +1490,6 @@ export class StripeService extends PaymentProviderAbstract {
       console.error(
         'stripe_void_unpaid_invoices_failed',
         { stripe_customer_id: customer },
-        err
-      );
-    }
-  }
-
-  // The first charge of a subscription is the conversion: a trial that turned
-  // into a paid plan, or a plan paid upfront. The $0 invoice that starts a
-  // trial and the renewals are not tracked.
-  private async trackConversion(invoice: Stripe.Invoice) {
-    try {
-      // webhook payloads follow the API version of the endpoint: parent is the
-      // 2025-03-31+ shape, subscription the older one
-      const subscriptionId =
-        invoice.parent?.subscription_details?.subscription ||
-        (invoice as any).subscription;
-      if (!subscriptionId || invoice.amount_paid <= 0) {
-        return;
-      }
-
-      // invoices of other services sharing the Stripe account stop here
-      const subscription = await stripe.subscriptions.retrieve(
-        typeof subscriptionId === 'string' ? subscriptionId : subscriptionId.id
-      );
-      if (
-        subscription.metadata?.service !== 'gitroom' ||
-        !subscription.metadata?.userId
-      ) {
-        return;
-      }
-
-      const paidInvoices = await stripe.invoices.list({
-        subscription: subscription.id,
-        status: 'paid',
-        limit: 100,
-      });
-      const paidBefore = paidInvoices.data.some(
-        (f) =>
-          f.id !== invoice.id &&
-          f.amount_paid > 0 &&
-          (f.created < invoice.created ||
-            (f.created === invoice.created && f.id < invoice.id))
-      );
-      if (paidBefore) {
-        return;
-      }
-
-      await this.trackSubscription(
-        subscription.metadata,
-        invoice.id,
-        TrackEnum.Purchase,
-        {
-          value: invoice.amount_paid / 100,
-          currency: invoice.currency,
-        }
-      );
-    } catch (err) {
-      console.error(
-        'stripe_pixel_conversion_failed',
-        { stripe_invoice_id: invoice.id },
-        err
-      );
-    }
-  }
-
-  // Facebook pixel event for the user who checked out the subscription.
-  // Never throws, tracking must not affect billing.
-  private async trackSubscription(
-    metadata: Stripe.Metadata,
-    eventId: string,
-    tt: TrackEnum,
-    additional: Record<string, any>
-  ) {
-    try {
-      const { userId, fbc, fbp } = metadata || {};
-      if (!userId) {
-        return;
-      }
-
-      const user = await this._userService.getUserById(userId);
-      if (!user) {
-        return;
-      }
-
-      await this._trackService.track(
-        eventId,
-        user.ip,
-        user.agent,
-        tt,
-        additional,
-        fbc,
-        user,
-        fbp
-      );
-    } catch (err) {
-      console.error(
-        'stripe_pixel_event_failed',
-        { stripe_object_id: eventId, event: TrackEnum[tt] },
         err
       );
     }

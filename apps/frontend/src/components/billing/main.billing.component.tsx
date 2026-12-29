@@ -19,17 +19,11 @@ import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
-import { useFireEvents } from '@gitroom/helpers/utils/use.fire.events';
-import { useUtmUrl } from '@gitroom/helpers/utils/utm.saver';
-import { useTrack } from '@gitroom/react/helpers/use.track';
-import { TrackEnum } from '@gitroom/nestjs-libraries/user/track.enum';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { FinishTrial } from '@gitroom/frontend/components/billing/finish.trial';
 import { fromUtc } from '@gitroom/frontend/components/layout/set.timezone';
 import { timer } from '@gitroom/helpers/utils/timer';
-import { useDubClickId } from '@gitroom/frontend/components/layout/dubAnalytics';
 import { LogoutComponent } from '@gitroom/frontend/components/layout/logout.component';
-import useCookie from 'react-use-cookie';
 import { usePaymentAction } from '@gitroom/frontend/components/billing/use.payment.action';
 
 type SubscriptionWithPlatform = Subscription & {
@@ -429,14 +423,8 @@ export const MainBillingComponent: FC<{
   const toast = useToaster();
   const paymentAction = usePaymentAction();
   const user = useUser();
-  const dub = useDubClickId();
-  const [fbc] = useCookie('_fbc', '');
-  const [fbp] = useCookie('_fbp', '');
-  const events = useFireEvents();
   const modal = useModals();
   const router = useRouter();
-  const utm = useUtmUrl();
-  const track = useTrack();
   const t = useT();
   const queryParams = useSearchParams();
   const [finishTrial, setFinishTrial] = useState(
@@ -621,7 +609,6 @@ export const MainBillingComponent: FC<{
                 }
               }
 
-              events('cancel_subscription');
               setLoading(true);
               const response = await fetch('/billing/cancel', {
                 method: 'POST',
@@ -665,11 +652,7 @@ export const MainBillingComponent: FC<{
             method: 'POST',
             body: JSON.stringify({
               period: monthlyOrYearly === 'on' ? 'YEARLY' : 'MONTHLY',
-              utm,
               billing,
-              ...(dub ? { dub } : {}),
-              ...(fbc ? { fbc } : {}),
-              ...(fbp ? { fbp } : {}),
             }),
           })
         ).json();
@@ -686,13 +669,6 @@ export const MainBillingComponent: FC<{
           return;
         }
         if (url) {
-          await track(TrackEnum.InitiateCheckout, {
-            value:
-              pricing[billing][
-                monthlyOrYearly === 'on' ? 'year_price' : 'month_price'
-              ],
-            currency: 'USD',
-          });
           window.location.href = url;
           return;
         }
@@ -741,7 +717,7 @@ export const MainBillingComponent: FC<{
         }
         setLoading(false);
       },
-    [monthlyOrYearly, subscription, user, utm, paymentAction]
+    [monthlyOrYearly, subscription, user, paymentAction]
   );
   if (user?.isLifetime) {
     router.replace('/');

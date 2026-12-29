@@ -10,7 +10,6 @@ import dayjs from 'dayjs';
 import { ForgotReturnPasswordDto } from '@gitroom/nestjs-libraries/dtos/auth/forgot-return.password.dto';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { NewsletterService } from '@gitroom/nestjs-libraries/newsletter/newsletter.service';
-import { AttributionService } from '@gitroom/nestjs-libraries/services/attribution/attribution.service';
 
 @Injectable()
 export class AuthService {
@@ -18,8 +17,7 @@ export class AuthService {
     private _userService: UsersService,
     private _organizationService: OrganizationService,
     private _emailService: EmailService,
-    private _providerManager: AuthProviderManager,
-    private _attributionService: AttributionService
+    private _providerManager: AuthProviderManager
   ) {}
   async canRegister(provider: string) {
     if (
@@ -61,10 +59,6 @@ export class AuthService {
           ip,
           userAgent
         );
-
-        this._attributionService
-          .lead(create.users[0].user, body.attribution)
-          .catch((err) => {});
 
         const addedOrg =
           addToOrg && typeof addToOrg !== 'boolean'
@@ -192,19 +186,10 @@ export class AuthService {
         password: '',
         provider,
         providerId: providerUser.id,
-        datafast_visitor_id: body.datafast_visitor_id,
       },
       ip,
       userAgent
     );
-
-    this._track('register', providerUser.email, body.datafast_visitor_id).catch(
-      (err) => {}
-    );
-
-    this._attributionService
-      .lead(create.users[0].user, body.attribution)
-      .catch((err) => {});
 
     await NewsletterService.register(providerUser.email);
 
@@ -217,31 +202,6 @@ export class AuthService {
     }
 
     return create.users[0].user;
-  }
-
-  private async _track(
-    name: string,
-    email: string,
-    datafast_visitor_id: string
-  ) {
-    if (email && datafast_visitor_id && process.env.DATAFAST_API_KEY) {
-      try {
-        await fetch('https://datafa.st/api/v1/goals', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${process.env.DATAFAST_API_KEY}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            datafast_visitor_id: datafast_visitor_id,
-            name: name,
-            metadata: {
-              email,
-            },
-          }),
-        });
-      } catch (err) {}
-    }
   }
 
   async forgot(email: string) {
@@ -274,7 +234,7 @@ export class AuthService {
     return this._userService.updatePassword(user.id, body.password);
   }
 
-  async activate(code: string, tracking: string) {
+  async activate(code: string) {
     const user = AuthChecker.verifyJWT(code) as {
       id: string;
       activated: boolean;
@@ -287,7 +247,6 @@ export class AuthService {
       }
       await this._userService.activateUser(user.id);
       user.activated = true;
-      this._track('register', user.email, tracking).catch((err) => {});
       await NewsletterService.register(user.email);
       return this.jwt(user as any);
     }

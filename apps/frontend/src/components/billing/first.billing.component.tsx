@@ -22,10 +22,8 @@ import {
 } from '@gitroom/frontend/components/billing/faq.component';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
-import { useDubClickId } from '@gitroom/frontend/components/layout/dubAnalytics';
 import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
-import useCookie from 'react-use-cookie';
 import { LogoutComponent } from '@gitroom/frontend/components/layout/logout.component';
 import { DeveloperIconComponent } from '@gitroom/frontend/components/developer/developer.icon.component';
 import { InvoicesComponent } from '@gitroom/frontend/components/layout/invoices.component';
@@ -50,7 +48,6 @@ const EmbeddedBilling = dynamic(
 export const FirstBillingComponent = () => {
   const { stripeClient } = useVariables();
   const user = useUser();
-  const dub = useDubClickId();
   const [stripe, setStripe] = useState<null | Promise<Stripe>>(null);
   const [stripeFailed, setStripeFailed] = useState(false);
   const [tier, setTier] = useState('STANDARD');
@@ -59,10 +56,6 @@ export const FirstBillingComponent = () => {
   const { mutate } = useSWRConfig();
   const modals = useModals();
   const t = useT();
-  const [datafast_visitor_id] = useCookie('datafast_visitor_id', '');
-  const [datafast_session_id] = useCookie('datafast_session_id', '');
-  const [fbc] = useCookie('_fbc', '');
-  const [fbp] = useCookie('_fbp', '');
 
   useEffect(() => {
     const stripePromise = loadStripe(stripeClient);
@@ -77,12 +70,6 @@ export const FirstBillingComponent = () => {
         body: JSON.stringify({
           billing: tier,
           period: period,
-          ...(datafast_visitor_id && datafast_session_id
-            ? { datafast_visitor_id, datafast_session_id }
-            : {}),
-          ...(dub ? { dub } : {}),
-          ...(fbc ? { fbc } : {}),
-          ...(fbp ? { fbp } : {}),
         }),
       })
     ).json();
