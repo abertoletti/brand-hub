@@ -20,7 +20,13 @@ const evidenceIssues = {
   superseded_by_read: 'Una lettura più recente ha sostituito la conferma.',
   superseded_by_write: 'Una modifica più recente ha sostituito la conferma.',
 };
-const paidRequired = problem(new ProviderError('paid_access_required'));
+// The owner of a private instance pays for these requests. On a public one the
+// app would pay them for its customers, so there are none.
+const unpaid = () => !!process.env.STRIPE_PUBLISHABLE_KEY;
+const paidRequired = () => ({
+  ...problem(new ProviderError('paid_access_required')),
+  ...(unpaid() ? { message: 'Il profilo di questo social si controlla a mano.', manualOnly: true } : {}),
+});
 const staleSnapshot = { code: 'stale_snapshot', message: 'Il profilo è cambiato dopo il confronto. Prepara un nuovo confronto.' };
 const applying = new Set();
 const stop = (code, message, status = 409) => fail(code + ' · ' + message, status);
@@ -51,9 +57,6 @@ function createProfiles({ db, store, dep, app, base }) {
     return { style: {}, copy: {}, channels: {}, ...row?.data, version: row?.version ?? 0 };
   }
   // Paid access lasts for one request and only for the accounts it names.
-  // The owner of a private instance pays for these requests. On a public one the
-  // app would pay them for its customers, so there are none.
-  const unpaid = () => !!process.env.STRIPE_PUBLISHABLE_KEY;
   function payment(channels, channelIds = []) {
     if (channelIds.length && unpaid()) stop('paid_access_off', 'Il profilo di questo social si controlla a mano, con il kit manuale.', 403);
     for (const id of channelIds) {
@@ -623,7 +626,7 @@ function createProfiles({ db, store, dep, app, base }) {
       fields.push({
         field: key, label: rule.label, required: rule.required, status, verification: verification(status, last, own.evidence[key]), ...(link ? { link } : {}),
         current: last ? { value: last.value, readAt: last.readAt, ageHours: Math.round((Date.now() - Date.parse(last.readAt)) / 360000) / 10 } : null,
-        ...(status === 'skipped' ? { reason: paidRequired } : {}),
+        ...(status === 'skipped' ? { reason: paidRequired() } : {}),
         ...(seen?.state === 'unreadable' ? { reason: { code: seen.code, message: seen.message, providerCode: seen.providerCode } } : {}),
         desired: publicTarget(wanted), write: how, action: exception ? null : nextStep(status, channel, key, how, wanted),
         ...(own.evidence[key] ? { evidence: { ...own.evidence[key], valid: !invalid.length, ...(invalid.length ? { invalid } : {}) } } : {}), ...(exception ? { exception } : {}),
@@ -647,7 +650,7 @@ function createProfiles({ db, store, dep, app, base }) {
         liveStatus: !state ? 'not_checked' : state.reconnect ? 'reconnect_required' : state.withheld ? 'skipped' : state.ok ? 'ok' : state.error.code,
         checkedAt: state?.checkedAt ?? null, error: state?.error ?? null,
         action: state?.reconnect ? reconnectAction() : null,
-        ...(state?.withheld ? { skipped: unpaid() ? { ...paidRequired, message: 'Il profilo di questo social si controlla a mano.', manualOnly: true } : paidRequired } : {}),
+        ...(state?.withheld ? { skipped: paidRequired() } : {}),
       },
       readAt: state?.readAt ?? null, fields, coverage: coverage(fields, absent), links: linkSummary(brand, channel, own, fields),
       readiness: {
@@ -811,7 +814,7 @@ function createProfiles({ db, store, dep, app, base }) {
         const checks = [];
         const how = capability(channel, key, state, denied);
         if (state.reconnect) checks.push(block('reconnect_required', 'Ricollega l’account prima di applicare. Il kit manuale resta disponibile.'));
-        else if (state.withheld) checks.push(warn('paid_read_skipped', paidRequired.message + ' Controlla il valore attuale sul profilo.'));
+        else if (state.withheld) checks.push(warn('paid_read_skipped', paidRequired().message + ' Controlla il valore attuale sul profilo.'));
         else if (!state.ok) checks.push(block('provider_unavailable', state.error.message));
         else if (state.fields[key]?.state !== 'read') checks.push(warn('current_unknown', 'Il valore attuale non è leggibile: controllalo sul profilo prima di cambiarlo.'));
         if (how.code === 'permission_denied') checks.push(warn('permission_denied', `Il social ha rifiutato questa modifica${how.providerCode ? ` (errore ${how.providerCode})` : ''}: usa la procedura manuale.`));
@@ -962,7 +965,7 @@ function createProfiles({ db, store, dep, app, base }) {
     if (withheld(channel, paid)) {
       const done = (await store.list(org, 'profile-write', brandId)).find((w) => w.id === id && w.data.status === 'verified');
       return done ? { ...publicWrite(done), duplicate: true }
-        : { outcome: 'skipped', error: paidRequired, manual: rules.platforms[item.platform].fields[item.field].manual };
+        : { outcome: 'skipped', error: paidRequired(), manual: rules.platforms[item.platform].fields[item.field].manual };
     }
     const rule = rules.platforms[item.platform].fields[item.field];
     const start = { brandId, planId, itemId: item.id, channelId: item.channelId, field: item.field, status: 'started', startedAt: new Date().toISOString(), attempts: 1, after: item.after };
@@ -1042,7 +1045,7 @@ function createProfiles({ db, store, dep, app, base }) {
         if (invalid[item.id].length) return { outcome: 'blocked', error: { code: 'stale_approval', message: invalid[item.id][0].message } };
         if (item.method !== 'api') return { outcome: 'manual_required', reason: item.methodReason, manual };
         if (channel.disabled) return { outcome: 'blocked', error: { code: 'channel_disabled', message: 'Il canale è disattivato.' } };
-        if (withheld(channel, paid)) return { outcome: 'skipped', error: paidRequired, manual };
+        if (withheld(channel, paid)) return { outcome: 'skipped', error: paidRequired(), manual };
         const now = await current(org, brandId, channel, item, paid);
         if (!now.readable) return { outcome: 'blocked', error: now.state.error ?? { code: 'unreadable', message: 'Il valore attuale non è leggibile.' }, manual };
         if (now.result === 'matching') return { outcome: 'already_applied' };

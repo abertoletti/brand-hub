@@ -1130,30 +1130,29 @@ export class PostsService {
     }
 
     const now = new Date();
-    const messages = await this._postRepository.getQueuedMessages(
+    const inQueue = await this._postRepository.getQueuedMessages(
       orgId,
       this._integrationManager
         .getAllowedSocialsIntegrations()
         .filter((p) => this._integrationManager.isMetered(p))
     );
     // the comments of a post that failed stay in the queue, and never go out
-    const queued = messages
-      .filter((message) =>
-        messages.some(
-          (root) =>
-            !root.parentPostId &&
-            root.group === message.group &&
-            root.integrationId === message.integrationId
-        )
+    const messages = inQueue.filter((message) =>
+      inQueue.some(
+        (root) =>
+          !root.parentPostId &&
+          root.group === message.group &&
+          root.integrationId === message.integrationId
       )
-      .map((message) => ({
-        id: message.id,
-        date: message.publishDate < now ? now : message.publishDate,
-        needed: this._integrationManager.countMeteredPosts(
-          message.integration.providerIdentifier,
-          [message.content]
-        ),
-      }));
+    );
+    const queued = messages.map((message) => ({
+      id: message.id,
+      date: message.publishDate < now ? now : message.publishDate,
+      needed: this._integrationManager.countMeteredPosts(
+        message.integration.providerIdentifier,
+        [message.content]
+      ),
+    }));
 
     const ids = saved.flatMap((post) =>
       (post.value || []).map((p) => p.id).filter(Boolean)

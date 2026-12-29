@@ -219,7 +219,10 @@ async function test() {
   await assert.rejects(posts.checkMeteredPosts(busy.id, edit(one.id, link)), refused(402));
   await posts.checkMeteredPosts(busy.id, edit(one.id, 'Shorter'));
   const failed = await queue({ state: 'ERROR' });
-  for (let i = 0; i < 6; i++) await queue({ content: link, group: failed.group, parentPostId: failed.id });
+  const [reply] = await Promise.all(Array.from({ length: 6 }, () => queue({ content: link, group: failed.group, parentPostId: failed.id })));
+  const retouched = edit(failed.id, link);
+  retouched.posts[0].value.push({ id: reply.id, content: link });
+  await posts.checkMeteredPosts(busy.id, retouched);
   await posts.checkMeteredPosts(busy.id, xPost(Array(10).fill('Text')));
   await assert.rejects(posts.checkMeteredPosts(busy.id, xPost(Array(11).fill('Text'))), refused(402));
 

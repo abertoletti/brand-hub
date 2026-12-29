@@ -217,6 +217,13 @@ async function test() {
   report = await mine('inspect');
   assert.equal(field(report, 'x', 'website').status, 'matching', 'A recent reading stays available');
   assert.equal(net.xRequests, 1);
+  // On a public instance the app would pay, so consent is not enough.
+  process.env.STRIPE_PUBLISHABLE_KEY = 'pk_test_profiles';
+  const denied = await dashboard('brandProfileInspect', { paidChannelIds: [ids.x] });
+  delete process.env.STRIPE_PUBLISHABLE_KEY;
+  assert.equal(denied.status, 403);
+  assert.match(await denied.text(), /paid_access_off/);
+  assert.equal(net.xRequests, 1);
   delete process.env.X_PROFILE_WRITES;
   console.log('No paid request without consent, manual kit and scoped consent passed');
 
