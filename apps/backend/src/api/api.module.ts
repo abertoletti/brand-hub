@@ -52,7 +52,6 @@ import { GithubProvider } from '@gitroom/backend/services/auth/providers/github.
 import { GoogleProvider } from '@gitroom/backend/services/auth/providers/google.provider';
 import { AppleProvider } from '@gitroom/backend/services/auth/providers/apple.provider';
 import { FarcasterProvider } from '@gitroom/backend/services/auth/providers/farcaster.provider';
-import { WalletProvider } from '@gitroom/backend/services/auth/providers/wallet.provider';
 import { OauthProvider } from '@gitroom/backend/services/auth/providers/oauth.provider';
 import { StripeController } from '@gitroom/backend/api/routes/stripe.controller';
 
@@ -121,7 +120,6 @@ const authenticatedController = [
     GoogleProvider,
     AppleProvider,
     FarcasterProvider,
-    WalletProvider,
     OauthProvider,
   ],
   get exports() {

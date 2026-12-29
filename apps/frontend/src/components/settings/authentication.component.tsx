@@ -20,7 +20,6 @@ const AuthenticationComponent = () => {
       label: t('auth_method_farcaster', 'Farcaster'),
       showEmail: false,
     },
-    WALLET: { label: t('auth_method_wallet', 'Wallet'), showEmail: false },
     GENERIC: {
       label: t('auth_method_generic', 'Single sign-on'),
       showEmail: false,
