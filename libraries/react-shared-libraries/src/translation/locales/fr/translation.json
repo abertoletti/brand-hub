@@ -458,7 +458,6 @@
   "upload_content_to_tiktok_without_posting": "Télécharger le contenu sur TikTok sans le publier",
   "choose_upload_without_posting_description": "Choisissez de télécharger sans publier si vous souhaitez revoir et modifier votre contenu dans l’application TikTok avant de le publier. Cela vous donne accès aux outils d’édition intégrés de TikTok et vous permet d’effectuer les derniers ajustements avant la publication. Les paramètres supplémentaires ne sont disponibles que lors d’une publication directe sur TikTok.",
   "faq_am_i_going_to_be_charged_by_postiz": "Vais-je être facturé par Brand Hub ?",
-  "faq_to_confirm_credit_card_information_postiz_will_hold": "Pour confirmer les informations de carte de crédit, Brand Hub retiendra 2 $ et les libérera immédiatement. Vous pouvez annuler votre abonnement à tout moment depuis les paramètres, sans avoir à parler à quelqu'un.",
   "faq_can_i_trust_postiz_gitroom": "Puis-je faire confiance à Brand Hub ?",
   "faq_postiz_gitroom_is_proudly_open_source": "Brand Hub est fièrement open source ! Nous croyons en une culture éthique et transparente, ce qui signifie que Brand Hub existera toujours. Vous pouvez consulter l'intégralité du code ou l'utiliser pour des projets personnels. Pour voir le dépôt open source, <a href=\"https://github.com/abertoletti/brand-hub\" target=\"_blank\" style=\"text-decoration: underline;\">cliquez ici</a>.",
   "faq_what_are_channels": "Que sont les canaux ?",
@@ -514,7 +513,6 @@
   "billing_yearly": "Annuel",
   "billing_cycle": "Cycle de facturation",
   "billing_renews_on": "Votre forfait sera renouvelé le",
-  "billing_trial_ends_on": "Votre période d'essai gratuit se termine et votre premier paiement sera prélevé le",
   "billing_ai_credits_reset_monthly": "Les crédits IA sont réinitialisés chaque mois.",
   "billing_ai_images": "Images IA",
   "billing_ai_videos": "Vidéos IA",
@@ -851,7 +849,7 @@
   "finish_trial_failed_description": "Nous n'avons pas pu débiter votre carte. Veuillez réessayer.",
   "try_again": "Réessayer",
   "finish_trial": "Terminer l'essai",
-  "finish_trial_confirmation": "Mettre fin à l’essai déclenche le premier paiement de votre forfait dès aujourd’hui, au lieu de la fin de l’essai. Continuer ?",
+  "finish_trial_confirmation": "Votre abonnement commence aujourd’hui et le premier paiement est débité maintenant. Si vous n’avez pas encore ajouté de carte, vous le ferez à la page suivante. Continuer ?",
   "finish_trial_charge_me_now": "Mettre fin à l'essai et payer maintenant",
   "trial": "Essai",
   "thumbnails_and_alt_text": "Vignettes et texte alternatif",
@@ -908,5 +906,10 @@
   "billing_x_pack_failed": "Impossible d’ouvrir la page de paiement. Veuillez réessayer.",
   "link_counts_more": "une publication avec un lien compte pour {{total}} publications de votre offre.",
   "continue_with_link": "Continuer avec le lien",
-  "billing_free_plan": "Gratuit"
+  "billing_free_plan": "Gratuit",
+  "billing_trial_until": "Vous essayez {{plan}} jusqu’au",
+  "billing_trial_offer": "Vous pouvez essayer les offres payantes pendant {{days}} jours, sans carte. Rien n’est débité : à la fin, vous revenez à l’offre gratuite, sauf si vous choisissez de vous abonner. L’essai comprend {{total}} publications sur X.",
+  "billing_try_plan": "Essayer cette offre",
+  "billing_trial_failed": "Nous n’avons pas pu démarrer l’essai. Veuillez réessayer.",
+  "faq_trial_never_charges": "Pas pour l’essai : il ne demande aucune carte et, à la fin, vous revenez automatiquement à l’offre gratuite. Vous payez seulement si vous choisissez de vous abonner ou d’acheter des publications pour X."
 }

@@ -61,8 +61,7 @@ export abstract class PaymentProviderAbstract {
   async subscribe(
     organizationId: string,
     userId: string,
-    body: BillingSubscribeDto,
-    allowTrial: boolean
+    body: BillingSubscribeDto
   ): Promise<any> {
     return this.notSupported();
   }
@@ -71,8 +70,7 @@ export abstract class PaymentProviderAbstract {
   async embedded(
     organizationId: string,
     userId: string,
-    body: BillingSubscribeDto,
-    allowTrial: boolean
+    body: BillingSubscribeDto
   ): Promise<any> {
     return this.notSupported();
   }
@@ -133,6 +131,16 @@ export abstract class PaymentProviderAbstract {
 
   // --- trial & discounts --------------------------------------------------
 
+  // A paid plan for a few days, without a card and without a charge at the end
+  async startTrial(
+    organizationId: string,
+    userId: string,
+    body: BillingSubscribeDto
+  ): Promise<{ id: string }> {
+    return this.notSupported();
+  }
+
+  // Pay the plan now. Returns a url when a card has to be added first.
   async finishTrial(organization: Organization): Promise<any> {
     return this.notSupported();
   }

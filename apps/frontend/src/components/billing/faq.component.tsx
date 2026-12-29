@@ -19,8 +19,8 @@ const useFaqList = () => {
               'Am I going to be charged by Brand Hub?'
             ),
             description: t(
-              'faq_to_confirm_credit_card_information_postiz_will_hold',
-              'To confirm credit card information Brand Hub will hold $2 and release it immediately, you can cancel your subscription anytime from settings without talking to a person'
+              'faq_trial_never_charges',
+              'Not for the trial: it needs no card, and at the end you go back to the Free plan by yourself. You pay only when you choose to subscribe or to buy posts for X.'
             ),
           },
         ]

@@ -458,7 +458,6 @@
   "upload_content_to_tiktok_without_posting": "Inhalt auf TikTok hochladen, ohne zu posten",
   "choose_upload_without_posting_description": "Wähle 'Hochladen ohne Posten', wenn du deine Inhalte in der TikTok-App überprüfen und bearbeiten möchtest, bevor du sie veröffentlichst. So hast du Zugriff auf die integrierten Bearbeitungstools von TikTok und kannst letzte Anpassungen vornehmen, bevor du postest. Die zusätzlichen Einstellungen sind nur verfügbar, wenn du direkt auf TikTok postest.",
   "faq_am_i_going_to_be_charged_by_postiz": "Werde ich von Brand Hub Gebühren berechnet bekommen?",
-  "faq_to_confirm_credit_card_information_postiz_will_hold": "Um die Kreditkarteninformationen zu bestätigen, wird Brand Hub 2 $ vorübergehend einbehalten und sofort wieder freigeben. Sie können Ihr Abonnement jederzeit in den Einstellungen kündigen, ohne mit einer Person sprechen zu müssen.",
   "faq_can_i_trust_postiz_gitroom": "Kann ich Brand Hub vertrauen?",
   "faq_postiz_gitroom_is_proudly_open_source": "Brand Hub ist stolz darauf, Open Source zu sein! Wir glauben an eine ethische und transparente Kultur, was bedeutet, dass Brand Hub für immer bestehen wird. Du kannst den gesamten Code einsehen oder für persönliche Projekte nutzen. Um das Open-Source-Repository anzusehen, <a href=\"https://github.com/abertoletti/brand-hub\" target=\"_blank\" style=\"text-decoration: underline;\">klicke hier</a>.",
   "faq_what_are_channels": "Was sind Kanäle?",
@@ -514,7 +513,6 @@
   "billing_yearly": "Jährlich",
   "billing_cycle": "Abrechnungszeitraum",
   "billing_renews_on": "Ihr Plan wird erneuert am",
-  "billing_trial_ends_on": "Ihre kostenlose Testphase endet und Ihre erste Zahlung wird am folgenden Tag abgebucht:",
   "billing_ai_credits_reset_monthly": "KI-Guthaben wird jeden Monat zurückgesetzt.",
   "billing_ai_images": "KI-Bilder",
   "billing_ai_videos": "KI-Videos",
@@ -851,7 +849,7 @@
   "finish_trial_failed_description": "Wir konnten Ihre Karte nicht belasten. Bitte versuchen Sie es erneut.",
   "try_again": "Erneut versuchen",
   "finish_trial": "Testphase beenden",
-  "finish_trial_confirmation": "Das Beenden der Testphase führt dazu, dass die erste Zahlung Ihres Tarifs heute und nicht am Ende der Testphase fällig wird. Fortfahren?",
+  "finish_trial_confirmation": "Dein Abo beginnt heute und die erste Zahlung wird jetzt abgebucht. Falls du noch keine Karte hinzugefügt hast, machst du das auf der nächsten Seite. Fortfahren?",
   "finish_trial_charge_me_now": "Testphase beenden und jetzt bezahlen",
   "trial": "Testphase",
   "thumbnails_and_alt_text": "Vorschaubilder & Alt-Text",
@@ -908,5 +906,10 @@
   "billing_x_pack_failed": "Die Zahlungsseite konnte nicht geöffnet werden. Bitte versuche es erneut.",
   "link_counts_more": "ein Beitrag mit Link zählt als {{total}} Beiträge deines Tarifs.",
   "continue_with_link": "Mit dem Link fortfahren",
-  "billing_free_plan": "Kostenlos"
+  "billing_free_plan": "Kostenlos",
+  "billing_trial_until": "Du testest {{plan}} bis zum",
+  "billing_trial_offer": "Du kannst die kostenpflichtigen Tarife {{days}} Tage lang ohne Karte testen. Es wird nichts abgebucht: Am Ende kehrst du zum kostenlosen Tarif zurück, außer du entscheidest dich für ein Abo. Der Test enthält {{total}} Beiträge auf X.",
+  "billing_try_plan": "Diesen Tarif testen",
+  "billing_trial_failed": "Der Test konnte nicht gestartet werden. Bitte versuche es erneut.",
+  "faq_trial_never_charges": "Nicht für den Test: Er braucht keine Karte, und am Ende kehrst du automatisch zum kostenlosen Tarif zurück. Du zahlst nur, wenn du ein Abo abschließt oder Beiträge für X kaufst."
 }

@@ -458,7 +458,6 @@
   "upload_content_to_tiktok_without_posting": "게시하지 않고 TikTok에 콘텐츠 업로드하기",
   "choose_upload_without_posting_description": "게시하지 않고 업로드를 선택하면, TikTok 앱에서 콘텐츠를 검토하고 편집한 후 게시할 수 있습니다. 이를 통해 TikTok의 내장 편집 도구를 사용할 수 있으며, 게시 전에 최종 조정을 할 수 있습니다. 추가 설정은 TikTok에 직접 게시할 때만 사용할 수 있습니다.",
   "faq_am_i_going_to_be_charged_by_postiz": "Brand Hub에서 요금이 청구되나요?",
-  "faq_to_confirm_credit_card_information_postiz_will_hold": "신용카드 정보를 확인하기 위해 Brand Hub는 $2를 보류했다가 즉시 해제합니다. 설정에서 언제든지 사람과 대화하지 않고 구독을 취소할 수 있습니다.",
   "faq_can_i_trust_postiz_gitroom": "Brand Hub를 신뢰할 수 있나요?",
   "faq_postiz_gitroom_is_proudly_open_source": "Brand Hub는 자랑스럽게 오픈소스입니다! 우리는 윤리적이고 투명한 문화를 믿으며, Brand Hub는 영원히 존재할 것입니다. 전체 코드를 확인하거나 개인 프로젝트에 사용할 수 있습니다. 오픈소스 저장소를 보려면 <a href=\"https://github.com/abertoletti/brand-hub\" target=\"_blank\" style=\"text-decoration: underline;\">여기를 클릭하세요</a>.",
   "faq_what_are_channels": "채널이란 무엇인가요?",
@@ -514,7 +513,6 @@
   "billing_yearly": "연간",
   "billing_cycle": "결제 주기",
   "billing_renews_on": "플랜이 갱신되는 날짜",
-  "billing_trial_ends_on": "무료 체험이 종료되며 첫 결제가 진행됩니다.",
   "billing_ai_credits_reset_monthly": "AI 크레딧이 매월 초기화됩니다.",
   "billing_ai_images": "AI 이미지",
   "billing_ai_videos": "AI 동영상",
@@ -851,7 +849,7 @@
   "finish_trial_failed_description": "카드를 결제할 수 없습니다. 다시 시도해 주세요.",
   "try_again": "다시 시도하기",
   "finish_trial": "체험 종료",
-  "finish_trial_confirmation": "체험을 종료하면 체험 기간이 끝나는 대신 오늘 요금제의 첫 결제가 청구됩니다. 계속하시겠습니까?",
+  "finish_trial_confirmation": "구독이 오늘 시작되고 첫 결제가 지금 청구됩니다. 아직 카드를 추가하지 않았다면 다음 페이지에서 추가합니다. 계속할까요?",
   "finish_trial_charge_me_now": "체험 종료하고 지금 결제하기",
   "trial": "체험",
   "thumbnails_and_alt_text": "썸네일 및 대체 텍스트",
@@ -908,5 +906,10 @@
   "billing_x_pack_failed": "결제 페이지를 열 수 없습니다. 다시 시도해 주세요.",
   "link_counts_more": "링크가 있는 게시물은 요금제의 게시물 {{total}}개로 계산됩니다.",
   "continue_with_link": "링크를 포함하고 계속",
-  "billing_free_plan": "무료"
+  "billing_free_plan": "무료",
+  "billing_trial_until": "{{plan}} 체험 중입니다. 종료일:",
+  "billing_trial_offer": "카드 없이 {{days}}일 동안 유료 요금제를 체험할 수 있습니다. 요금은 청구되지 않으며, 구독을 선택하지 않으면 종료 후 무료 요금제로 돌아갑니다. 체험에는 X 게시물 {{total}}개가 포함됩니다.",
+  "billing_try_plan": "이 요금제 체험하기",
+  "billing_trial_failed": "체험을 시작하지 못했습니다. 다시 시도해 주세요.",
+  "faq_trial_never_charges": "체험에는 청구되지 않습니다. 카드가 필요 없고 종료되면 자동으로 무료 요금제로 돌아갑니다. 구독하거나 X 게시물을 구매하기로 선택할 때만 결제합니다."
 }

@@ -266,6 +266,61 @@ async function test() {
   assert.deepEqual(await metered(occasional), [0, 0, 200]);
   assert.deepEqual(await checkout({ id: 'cs_4', metadata: { service: 'gitroom', organizationId: 'missing', posts: '100' } }), { ok: true });
 
+  // A paid plan is tried once, without a card, and nothing is charged unless
+  // the customer asks for it.
+  const Stripe = require('stripe');
+  const makeRequest = Stripe.StripeResource.prototype._makeRequest;
+  const calls = [];
+  let current = [], customer = {};
+  Stripe.StripeResource.prototype._makeRequest = async function (args, spec) {
+    const path = spec.fullPath || spec.path || '';
+    const call = `${spec.method || 'GET'} ${path}`;
+    if (call === 'POST /v1/subscriptions') { calls.push(['create', args[0]]); current = [{ id: 'sub_1', created: 1, status: 'trialing', trial_end: 1900000000, items: { data: [{ id: 'si_1' }] }, metadata: args[0].metadata }]; return current[0]; }
+    if (call.startsWith('POST /v1/subscriptions/')) { calls.push(['update', args[1]]); return current[0]; }
+    if (call === 'GET /v1/subscriptions') return { data: current };
+    if (call.startsWith('GET /v1/subscriptions/')) return { ...current[0], latest_invoice: null };
+    if (call.startsWith('GET /v1/customers/')) return { id: args[0], ...customer };
+    if (call.includes('billing_portal')) { calls.push(['portal', args[0]]); return { url: 'https://billing.example.org' }; }
+    if (call.includes('/v1/prices')) return { data: [{ id: 'price_1', recurring: { interval: 'month' }, unit_amount: 900, currency: 'eur' }], id: 'price_1' };
+    if (call.includes('/v1/products')) return { data: [{ id: 'prod_1', name: 'STANDARD', active: true }], id: 'prod_1' };
+    throw new Error('Unexpected Stripe call ' + call);
+  };
+  const curious = await workspace(null);
+  await db.organization.update({ where: { id: curious.id }, data: { allowTrial: true, paymentId: 'cus_curious' } });
+  const event = (type, data) => stripe.processWebhook({ id: 'evt', type: 'customer.subscription.' + type, data: { object: { ...current[0], customer: 'cus_curious', ...data } } });
+  const started = await stripe.startTrial(curious.id, 'user', { billing: 'STANDARD', period: 'MONTHLY' });
+  const [[, trialSent]] = calls;
+  assert.deepEqual([trialSent.trial_period_days, trialSent.cancel_at_period_end, trialSent.trial_settings.end_behavior.missing_payment_method, trialSent.metadata.billing], [7, true, 'cancel', 'STANDARD']);
+  await event('created', { cancel_at: 1900000000 });
+  const trying = () => db.organization.findUnique({ where: { id: curious.id }, include: { subscription: true } });
+  let state = await trying();
+  assert.deepEqual([state.isTrailing, state.allowTrial, state.subscription.subscriptionTier, +state.subscription.cancelAt], [true, false, 'STANDARD', 1900000000000]);
+  assert.equal(await stripe.checkSubscription(curious.id, started.id), 2);
+  assert.deepEqual(await metered(curious), [15, 15, 0]);
+  assert.equal(await allowed(curious, Sections.PAID_CHANNEL, 'tiktok'), true);
+  await assert.rejects(stripe.startTrial(curious.id, 'user', { billing: 'PRO', period: 'MONTHLY' }), refused(400));
+  // Another plan is tried in the same days, and a card is asked only to pay.
+  await stripe.subscribe(curious.id, 'user', { billing: 'STANDARD', period: 'MONTHLY' });
+  assert.deepEqual([calls.at(-1)[1].cancel_at_period_end, calls.at(-1)[1].trial_end, calls.at(-1)[1].proration_behavior], [true, 1900000000, 'none']);
+  assert.deepEqual(await stripe.finishTrial(state), { requiresAction: false, url: 'https://billing.example.org' });
+  assert.equal(calls.filter(([name]) => name === 'update').length, 1);
+  customer = { invoice_settings: { default_payment_method: 'pm_1' } };
+  assert.deepEqual(await stripe.finishTrial(state), { requiresAction: false });
+  assert.deepEqual(calls.at(-1), ['update', { cancel_at_period_end: false, trial_end: 'now' }]);
+  await event('updated', { status: 'active', cancel_at: null });
+  state = await trying();
+  assert.deepEqual([state.isTrailing, state.subscription.cancelAt], [false, null]);
+  assert.deepEqual(await metered(curious), [50, 50, 0]);
+  // An unpaid subscription gives nothing, and the end goes back to the free plan.
+  assert.deepEqual(await event('updated', { status: 'incomplete_expired' }), { ok: false });
+  current = [];
+  await event('deleted', { customer: 'cus_curious' });
+  state = await trying();
+  assert.deepEqual([state.subscription, state.allowTrial], [null, false]);
+  assert.deepEqual(await metered(curious), [0, 0, 0]);
+  await assert.rejects(stripe.startTrial(curious.id, 'user', { billing: 'PRO', period: 'MONTHLY' }), refused(400));
+  Stripe.StripeResource.prototype._makeRequest = makeRequest;
+
   // A smaller team keeps the owner and who joined first, a larger one everybody.
   const team = await workspace('ULTIMATE');
   const people = [await join(team, 'USER', new Date(1000)), await join(team, 'SUPERADMIN', new Date(2000))];
