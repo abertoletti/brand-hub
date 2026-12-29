@@ -49,6 +49,29 @@ export class SubscriptionService {
     };
   }
 
+  // Every publication is written down when it happens: the date and the state
+  // of a post can be changed later, and a repeated post stays a single one.
+  // The post is already out, so a failure is logged and never thrown.
+  async chargePost(id: string, organizationId: string) {
+    if (!process.env.STRIPE_PUBLISHABLE_KEY) {
+      return;
+    }
+
+    try {
+      await this.chargeCredits(id, organizationId, 'posts', 1);
+    } catch (err) {
+      console.error('Error counting a published post:', err);
+    }
+  }
+
+  countPublishedPosts(organizationId: string, from: Date) {
+    return this._subscriptionRepository.getCreditsFrom(
+      organizationId,
+      dayjs(from),
+      'posts'
+    );
+  }
+
   useCredit<T>(
     organization: Organization,
     type = 'ai_images',

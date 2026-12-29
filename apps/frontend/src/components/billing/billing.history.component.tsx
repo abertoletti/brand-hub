@@ -3,7 +3,7 @@
 import React, { FC, useCallback, useMemo, useState } from 'react';
 import useSWR from 'swr';
 import clsx from 'clsx';
-import { capitalize } from 'lodash';
+import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { Select } from '@gitroom/react/form/select';
@@ -25,8 +25,8 @@ interface Invoice {
 }
 
 const PAGE_SIZE = 10;
-// invoices under $10 (trial starts, proration leftovers) are left out of the history
-const MIN_AMOUNT = 1000;
+// invoices under 1 € (trial starts, proration leftovers) are left out of the history
+const MIN_AMOUNT = 100;
 
 const useInvoices = () => {
   const fetch = useFetch();
@@ -113,9 +113,10 @@ export const BillingHistory: FC<{ modal?: boolean }> = ({ modal }) => {
         .filter((invoice) => invoice.amount >= MIN_AMOUNT)
         .map((invoice) => ({
           ...invoice,
-          plan: invoice.tier
-            ? capitalize(invoice.tier)
-            : invoice.description || t('billing_subscription', 'Subscription'),
+          plan:
+            pricing[invoice.tier!]?.name ||
+            invoice.description ||
+            t('billing_subscription', 'Subscription'),
           periodLabel:
             invoice.period === 'YEARLY'
               ? t('billing_yearly', 'Yearly')

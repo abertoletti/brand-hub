@@ -93,8 +93,15 @@ export class PostsService {
     return this._postRepository.getPostState(id);
   }
 
-  updatePost(id: string, postId: string, releaseURL: string) {
-    return this._postRepository.updatePost(id, postId, releaseURL);
+  async updatePost(id: string, postId: string, releaseURL: string) {
+    const post = await this._postRepository.updatePost(id, postId, releaseURL);
+    if (!post.parentPostId) {
+      await this._subscriptionService.chargePost(
+        `post-${id}-${postId}`,
+        post.organizationId
+      );
+    }
+    return post;
   }
 
   updateResolvedRelease(
@@ -979,11 +986,13 @@ export class PostsService {
     const plan = await this._subscriptionService.getPlan(orgId);
     return (
       !plan ||
-      (await this._postRepository.countPostsBetween(
-        orgId,
-        plan.from,
-        plan.to
-      )) < plan.posts_per_month
+      (await this._subscriptionService.countPublishedPosts(orgId, plan.from)) +
+        (await this._postRepository.countQueuedPosts(
+          orgId,
+          plan.from,
+          plan.to
+        )) <
+        plan.posts_per_month
     );
   }
 
@@ -993,17 +1002,15 @@ export class PostsService {
     const plan = await this._subscriptionService.getPlan(orgId);
     return (
       !plan ||
-      (await this._postRepository.countPublishedPostsBetween(
-        orgId,
-        plan.from,
-        plan.to
-      )) < plan.posts_per_month
+      (await this._subscriptionService.countPublishedPosts(orgId, plan.from)) <
+        plan.posts_per_month
     );
   }
 
   // Every way of creating a post ends in createPost, so the monthly posts of
-  // the plan are checked there. Drafts are free, and a post that is saved again
-  // is not counted twice.
+  // the plan are checked there. Drafts are free, and a queued post that is
+  // saved again is not counted twice. A past date is published right away, so
+  // it belongs to this month.
   private async checkPostsPerMonth(orgId: string, body: CreatePostDto) {
     if (body.type !== 'schedule' && body.type !== 'now') {
       return;
@@ -1013,7 +1020,8 @@ export class PostsService {
       body.posts.map((post) =>
         this._subscriptionService.getPlan(
           orgId,
-          body.type === 'now'
+          body.type === 'now' ||
+            dayjs.utc(post.date || body.date).isBefore(dayjs())
             ? new Date()
             : dayjs.utc(post.date || body.date).toDate()
         )
@@ -1027,12 +1035,9 @@ export class PostsService {
       groupBy(compact(plans), (plan) => plan.from.getTime())
     )) {
       const [{ from, to, posts_per_month }] = month;
-      const count = await this._postRepository.countPostsBetween(
-        orgId,
-        from,
-        to,
-        ids
-      );
+      const count =
+        (await this._subscriptionService.countPublishedPosts(orgId, from)) +
+        (await this._postRepository.countQueuedPosts(orgId, from, to, ids));
       if (count + month.length > posts_per_month) {
         throw new SubscriptionException({
           action: AuthorizationActions.Create,

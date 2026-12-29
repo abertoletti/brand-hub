@@ -107,14 +107,18 @@ function createStore(db, sharp, uploadDir) {
       version: revision({ createdAt, updatedAt }),
     }));
   }
-  async function createBrand(org, input) {
-    await room(db, org, { brands: 1 });
-    return save(
-      org,
-      null,
-      'brand',
-      cleanBrand({ ...input, logoId: '', channelIds: [] })
-    );
+  function createBrand(org, input) {
+    return locked(org, async (tx) => {
+      await room(tx, org, { brands: 1 });
+      return save(
+        org,
+        null,
+        'brand',
+        cleanBrand({ ...input, logoId: '', channelIds: [] }),
+        undefined,
+        tx
+      );
+    });
   }
   // Serialize with the credential assignment and discovery import routes.
   function locked(org, fn) {

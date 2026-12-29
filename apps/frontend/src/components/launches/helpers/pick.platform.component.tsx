@@ -11,6 +11,43 @@ import {
 import { useCopilotAction, useCopilotReadable } from '@copilotkit/react-core';
 import { useStateCallback } from '@gitroom/react/helpers/use.state.callback';
 import { timer } from '@gitroom/helpers/utils/timer';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
+
+// The copilot is mounted only for the plans with AI, and its hooks throw
+// without it
+const PickPlatformsAssistant: FC<{
+  isMain: boolean;
+  integrations: Integrations[];
+  handler: (params: { integrationsId: string[] }) => Promise<void>;
+  dependencies: any[];
+}> = ({ isMain, integrations, handler, dependencies }) => {
+  useCopilotReadable({
+    description: isMain
+      ? 'All available platforms channels'
+      : 'Possible platforms channels to edit',
+    value: JSON.stringify(integrations),
+  });
+  useCopilotAction(
+    {
+      name: isMain ? `addOrRemovePlatform` : 'setSelectedIntegration',
+      description: isMain
+        ? `Add or remove channels to schedule your post to, pass all the ids as array`
+        : 'Set selected integrations',
+      parameters: [
+        {
+          name: 'integrationsId',
+          type: 'string[]',
+          description: 'List of integrations id to set as selected',
+          required: true,
+        },
+      ],
+      handler,
+    },
+    dependencies
+  );
+  return null;
+};
+
 export const PickPlatforms: FC<{
   integrations: Integrations[];
   selectedIntegrations: Integrations[];
@@ -21,6 +58,7 @@ export const PickPlatforms: FC<{
   toolTip?: boolean;
 }> = (props) => {
   const { hide, isMain, integrations, selectedIntegrations, onChange } = props;
+  const user = useUser();
   const ref = useRef<HTMLDivElement>(null);
   const [isLeft, setIsLeft] = useState(false);
   const [isRight, setIsRight] = useState(false);
@@ -152,44 +190,29 @@ export const PickPlatforms: FC<{
       console.log('changed');
     });
   };
-  useCopilotReadable({
-    description: isMain
-      ? 'All available platforms channels'
-      : 'Possible platforms channels to edit',
-    value: JSON.stringify(integrations),
-  });
-  useCopilotAction(
-    {
-      name: isMain ? `addOrRemovePlatform` : 'setSelectedIntegration',
-      description: isMain
-        ? `Add or remove channels to schedule your post to, pass all the ids as array`
-        : 'Set selected integrations',
-      parameters: [
-        {
-          name: 'integrationsId',
-          type: 'string[]',
-          description: 'List of integrations id to set as selected',
-          required: true,
-        },
-      ],
-      handler,
-    },
-    [
-      addPlatform,
-      selectedAccounts,
-      integrations,
-      onChange,
-      props.singleSelect,
-      setSelectedAccounts,
-    ]
+  const assistant = !!user?.tier?.ai && (
+    <PickPlatformsAssistant
+      isMain={isMain}
+      integrations={integrations}
+      handler={handler}
+      dependencies={[
+        addPlatform,
+        selectedAccounts,
+        integrations,
+        onChange,
+        props.singleSelect,
+        setSelectedAccounts,
+      ]}
+    />
   );
   if (hide) {
-    return null;
+    return assistant || null;
   }
   return (
     <div
       className={clsx('flex select-none', props.singleSelect && 'gap-[10px]')}
     >
+      {assistant}
       {props.singleSelect && isLeft && (
         <div className="flex items-center">
           {isLeft && (

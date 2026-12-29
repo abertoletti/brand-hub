@@ -78,6 +78,8 @@ async function test() {
   const tiktok = await connect(home, 'tiktok');
   await db.post.createMany({ data: Array.from({ length: 31 }, () => ({ organizationId: home.id, integrationId: tiktok.id, content: 'Text', publishDate: new Date(), group: randomUUID(), state: 'PUBLISHED' })) });
   await posts.checkPostsPerMonth(home.id, planned('now', new Date().toISOString()));
+  await posts.updatePost((await db.post.findFirst({ where: { organizationId: home.id } })).id, 'release-home', 'https://example.org');
+  assert.equal(await db.credits.count({ where: { organizationId: home.id } }), 0);
   assert.equal(await posts.canPublishMore(home.id), true);
   assert.equal(await posts.hasPostsLeft(home.id), true);
   for (const section of [Sections.CHANNEL, Sections.PAID_CHANNEL, Sections.AI, Sections.TEAM_MEMBERS]) assert.equal(await allowed(home, section, 'tiktok'), true, section);
@@ -112,20 +114,34 @@ async function test() {
   // Thirty posts a month: comments, drafts and saving again cost nothing.
   const now = new Date();
   const first = await post(free, page, { state: 'QUEUE' });
-  for (let i = 0; i < 28; i++) await post(free, page, { state: i % 2 ? 'QUEUE' : 'PUBLISHED' });
-  await post(free, page, { state: 'QUEUE', parentPostId: first.id });
+  const published = [];
+  for (let i = 0; i < 28; i++) {
+    const { id } = await post(free, page, { state: 'QUEUE' });
+    if (i % 2) published.push((await posts.updatePost(id, 'release-' + id, 'https://example.org')).id);
+  }
+  const comment = await post(free, page, { state: 'QUEUE', parentPostId: first.id });
+  await posts.updatePost(comment.id, 'release-comment', 'https://example.org');
+  // The same answer twice is one publication, another date does not free a place.
+  await posts.updatePost(published[0], 'release-' + published[0], 'https://example.org');
+  await db.post.updateMany({ where: { id: { in: published } }, data: { publishDate: new Date(0) } });
   await post(free, page, { state: 'DRAFT' });
   await posts.checkPostsPerMonth(free.id, planned('schedule', now.toISOString()));
   await assert.rejects(posts.checkPostsPerMonth(free.id, planned('schedule', now.toISOString(), [randomUUID(), randomUUID()])), refused(402));
   await post(free, page, { state: 'QUEUE' });
   assert.equal(await posts.hasPostsLeft(free.id), false);
   await assert.rejects(posts.checkPostsPerMonth(free.id, planned('now', now.toISOString())), refused(402));
+  await assert.rejects(posts.checkPostsPerMonth(free.id, planned('schedule', '2020-01-01T10:00:00')), refused(402));
+  await assert.rejects(posts.checkPostsPerMonth(free.id, planned('schedule', now.toISOString(), [published[0]])), refused(402));
   await posts.checkPostsPerMonth(free.id, planned('schedule', now.toISOString(), [first.id]));
   await posts.checkPostsPerMonth(free.id, planned('draft', now.toISOString()));
   await posts.checkPostsPerMonth(free.id, planned('schedule', new Date(+now + 40 * 86400000).toISOString()));
   assert.equal(await posts.canPublishMore(free.id), true);
-  await db.post.updateMany({ where: { organizationId: free.id, state: 'QUEUE' }, data: { state: 'PUBLISHED' } });
+  for (const { id } of await db.post.findMany({ where: { organizationId: free.id, state: 'QUEUE' } })) await posts.updatePost(id, 'release-' + id, 'https://example.org');
   assert.equal(await posts.canPublishMore(free.id), false);
+  // A repeated post is the same row, and counts every time it goes out.
+  assert.equal(await subscriptions.countPublishedPosts(free.id, (await subscriptions.getPlan(free.id)).from), 30);
+  await posts.updatePost(first.id, 'release-again', 'https://example.org');
+  assert.equal(await subscriptions.countPublishedPosts(free.id, (await subscriptions.getPlan(free.id)).from), 31);
 
   // The month is counted from the start of the plan, also from the 31st.
   const late = await workspace(null, { createdAt: new Date('2026-01-31T10:00:00Z') });
