@@ -1,5 +1,7 @@
 # Agents and API
 
+Brand Folio retains the `brandhub` command, the `brand-hub` skill directory, existing MCP tool names and saved credentials. Use the workspace URL supplied by its administrator. The public website is not the MCP endpoint.
+
 Open **Agenti e API** in the sidebar or under Settings. Choose a client and copy the configuration. The URL comes from the current origin. A remote agent must have network access to that origin. There is no public relay.
 
 ## Credentials

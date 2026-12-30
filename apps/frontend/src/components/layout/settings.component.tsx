@@ -96,7 +96,7 @@ export const SettingsPopup: FC<{
     if (user?.tier?.webhooks) {
       arr.push({ tab: 'webhooks', label: t('webhooks_1', 'Webhooks') });
     }
-    // autopost, sets, signatures and plugs work but Brand Hub does not offer
+    // autopost, sets, signatures and plugs work but Brand Folio does not offer
     // them yet: a tab missing from this list cannot be opened
     arr.push({ tab: 'apps', label: t('apps', 'Apps') });
 

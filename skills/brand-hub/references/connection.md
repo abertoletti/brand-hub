@@ -1,5 +1,7 @@
 # Connection and files
 
+Brand Folio retains the `brandhub` command, the `brand-hub` skill directory, existing MCP tool names and saved credentials. Use the workspace URL supplied by its administrator. The public website is not the MCP endpoint.
+
 Use the instance shown in Agenti e API. Connect via Streamable HTTP at `/api/mcp` with an Authorization Bearer header. Use a dedicated key for limited brand access. OAuth at `/mcp-oauth-dynamic` grants workspace access. The client must be able to reach the host over its private network.
 
 Use the installed CLI or download it from the instance at `/hub/static/brandhub.mjs`. Use Node 22.12 or later. Store a key outside the repository in a file accessible only to its owner. Run `brandhub auth login --url https://HOST --key-file PATH`, then `brandhub status`. No key should appear in the command. The CLI stores the file path. For isolated jobs set BRANDHUB_URL and BRANDHUB_KEY_FILE together.

@@ -242,7 +242,7 @@ async function workflow({ net, db, org, ids, rival, origin, key, outsider, run, 
     assert.equal((await steps.get(review.id)).writes.length, 0);
     await assert.rejects(rpc(key, 'brandProfileApply', { brandId: id, planId: review.id, items: refs(review, [chosen[0].id]) }), /400 confirmation_missing/);
     // The reported failure: Meta refuses the picture and the short text. One answer
-    // has only a code, the other names a permission that Brand Hub never asks for.
+    // has only a code, the other names a permission that Brand Folio never asks for.
     const named = { code: 283, message: '(#283) Requires pages_manage_metadata permission to manage the object. fb-secret' };
     const [avatar, about, channelText] = chosen, all = chosen.map((i) => i.id);
     const requests = () => [net.writes.length, net.fb.refused, net.fb.photos];
@@ -574,7 +574,7 @@ async function dashboard({ origin, brandId, net, save, db, org, ids }) {
   net.fb.picture = 'manual-avatar';
   $('#dialog').close();
   const legacy = await open('#rights-' + facebook, 'Rifiuto attivo dal');
-  assert.match(legacy.textContent, /Rifiuto attivo dal .*errore 283.*versione precedente di Brand Hub.*Nessun nuovo tentativo automatico/s);
+  assert.match(legacy.textContent, /Rifiuto attivo dal .*errore 283.*versione precedente di Brand Folio.*Nessun nuovo tentativo automatico/s);
   assert.match(legacy.textContent, /Collegamento associato il .*Se l’account era già stato ricollegato prima/s);
   assert.match(legacy.textContent, /non dimostra che l’app possa modificarlo/);
   assert.doesNotMatch(legacy.textContent, /Revisione richiesta|Serve l’approvazione/);

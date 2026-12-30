@@ -314,7 +314,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     <div className="mt-[10px] text-[14px]">
                       {t(
                         'delete_published_post_note',
-                        'A published post is removed from Brand Hub only and stays live where it was published.'
+                        'A published post is removed from Brand Folio only and stays live where it was published.'
                       )}
                     </div>
                   )}

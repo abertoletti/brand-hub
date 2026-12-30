@@ -1,6 +1,6 @@
 # Public server
 
-This folder installs Brand Hub on its own internet-facing server. The private installation on the Mac mini uses other files, other secrets, another database and [another release script](../mac-mini/README.md). Nothing here reads or changes it.
+This folder installs Brand Folio on its own internet-facing server. The private installation on the Mac mini uses other files, other secrets, another database and [another release script](../mac-mini/README.md). Nothing here reads or changes it.
 
 The stack is the same image plus a proxy that obtains HTTPS certificates. Compared to the private installation it encrypts channel tokens in the database, limits sign-in requests, erases deleted accounts, keeps logs for at most 30 days and makes encrypted daily backups.
 

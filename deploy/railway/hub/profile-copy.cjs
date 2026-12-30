@@ -98,7 +98,7 @@ function addTracking(value, params) {
   if (!extra.length) return value;
   return base + (base.includes('?') ? (/[?&]$/.test(base) ? '' : '&') : '?') + extra.join('&') + hash;
 }
-// Values configured in Brand Hub yield to the ones already on the profile. Values
+// Values configured in Brand Folio yield to the ones already on the profile. Values
 // written in the desired address itself are a decision and replace them.
 function compareLink(seen, wanted, configured = []) {
   const target = linkParts(wanted), all = linkList(seen);

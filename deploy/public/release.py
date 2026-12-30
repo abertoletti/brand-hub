@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build, test and release Brand Hub from the build Mac to the public server.
+"""Build, test and release Brand Folio from the build Mac to the public server.
 
 The private installation on the Mac mini has its own script and is never touched.
 """

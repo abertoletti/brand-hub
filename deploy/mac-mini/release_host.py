@@ -76,7 +76,7 @@ def switch_tag(expected, target):
 
 
 def identity(tag):
-    require(IMAGE.fullmatch(tag), "Unexpected Brand Hub image tag")
+    require(IMAGE.fullmatch(tag), "Unexpected Brand Folio image tag")
     fmt = '{{.Id}} {{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}}'
     fields = run("docker", "image", "inspect", "-f", fmt, tag).decode().strip().split()
     require(len(fields) == 3 and fields[1] == "linux/arm64"

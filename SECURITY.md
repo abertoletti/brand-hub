@@ -18,7 +18,7 @@ Do not access, change or delete data that is not yours, and do not degrade the s
 
 ## Out of scope
 
-- Third-party dependencies, unless the way Brand Hub uses them can be exploited
+- Third-party dependencies, unless the way Brand Folio uses them can be exploited
 - Misconfigured self-hosted instances (exposed database, missing TLS, weak secrets)
 - Denial of service, brute force, social engineering and physical access
 - Missing hardening with no demonstrated impact

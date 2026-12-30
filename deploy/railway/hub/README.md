@@ -1,4 +1,4 @@
-# Brand Hub v1
+# Brand Folio v1
 
 Generic, brand-first workspace mounted at `/hub/` in the existing backend. No
 GeoPieno-specific data or sample brands are shipped. Theme, logo and UI are local
@@ -70,7 +70,7 @@ and the typed phrase. Nothing expires. A series page has **Ordina episodi**, a
 brand page has **Gestisci** per channel, **Collegamenti da sistemare** and
 **Archivia brand**, and **Accessi social** removes unused credentials.
 
-**Gestisci** sets the name of a channel in Brand Hub, its options such as X Premium and
+**Gestisci** sets the name of a channel in Brand Folio, its options such as X Premium and
 its usual posting times. They are shown in the local time of the browser and stored in
 UTC. The same window leads to **Archivia o disconnetti**.
 
@@ -183,7 +183,7 @@ The callback checks membership and consumes a ten-minute user and workspace boun
 
 Enable [Analytics Admin](https://console.cloud.google.com/apis/library/analyticsadmin.googleapis.com) and [Analytics Data](https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com) in the client project and allow the read-only Analytics scope. GA4 uses the same configured Google client and registered redirect as Search Console with a separate user-bound state, verifier, consent and encrypted refresh grant. No additional client secret or database migration is required. Existing Search Console connections remain valid independently of GA4.
 
-The administrator chooses the environment and authorizes read-only Analytics access. With valid access, **Scegli proprietà GA4** also works without another consent. Brand Hub pages through [account summaries](https://developers.google.com/analytics/devguides/config/admin/v1/rest/v1beta/accountSummaries/list) and [data streams](https://developers.google.com/analytics/devguides/config/admin/v1/rest/v1beta/properties.dataStreams/list) to show only properties with a matching website. Review the account, property, environment and Web stream before confirming. An expired grant requires renewed consent. The saved connection stays in place during selection. The web stream must match the root website. Administrators may select native app IDs from the same authorized property, including on an existing connection. Brand Hub checks the saved stream identities against Google on every report. Historical queries restrict Web by stream, platform and exact host, and apps by stream and platform after checking bundle or package. Realtime Web requires explicit whole-stream authorization because Google omits hostname. See the [product reporting guide](../../../skills/brand-hub/references/web.md#product-reports). The label is supplied by the administrator. Check production and test property IDs carefully. Either connection can be removed locally without revoking the other. See the [GA4 reporting schema](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema) for session and event scopes.
+The administrator chooses the environment and authorizes read-only Analytics access. With valid access, **Scegli proprietà GA4** also works without another consent. Brand Folio pages through [account summaries](https://developers.google.com/analytics/devguides/config/admin/v1/rest/v1beta/accountSummaries/list) and [data streams](https://developers.google.com/analytics/devguides/config/admin/v1/rest/v1beta/properties.dataStreams/list) to show only properties with a matching website. Review the account, property, environment and Web stream before confirming. An expired grant requires renewed consent. The saved connection stays in place during selection. The web stream must match the root website. Administrators may select native app IDs from the same authorized property, including on an existing connection. Brand Folio checks the saved stream identities against Google on every report. Historical queries restrict Web by stream, platform and exact host, and apps by stream and platform after checking bundle or package. Realtime Web requires explicit whole-stream authorization because Google omits hostname. See the [product reporting guide](../../../skills/brand-hub/references/web.md#product-reports). The label is supplied by the administrator. Check production and test property IDs carefully. Either connection can be removed locally without revoking the other. See the [GA4 reporting schema](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema) for session and event scopes.
 
 ## Persistence and security
 
@@ -200,7 +200,7 @@ Origin. OAuth access/refresh tokens never leave the server.
 
 Publishing files use the configured storage provider. An edition references
 media by ID. Upstream never writes the `Media.type` column, so every row keeps
-its default `image`, videos included. Brand Hub leaves that column untouched and
+its default `image`, videos included. Brand Folio leaves that column untouched and
 reports it as `type`. Next to it, every listing, the upload response, the
 composer and the dashboard use `kind` from `mediaKind` in
 `public/plan-model.js`. The stored path decides it: uploads name the object
@@ -340,7 +340,7 @@ This extension is distributed under the repository's AGPL-3.0 license.
 
 ## Managing brands through MCP
 
-The production Dockerfile installs the Brand Hub tools on the existing authenticated MCP
+The production Dockerfile installs the Brand Folio tools on the existing authenticated MCP
 server. Use the same dedicated agent key at `/api/mcp` and with the CLI.
 The server resolves the organization, current policy and brand scope for each
 request. The optional JSON policy and revision on `brand_hub.agent_keys` are

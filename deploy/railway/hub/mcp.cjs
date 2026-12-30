@@ -53,7 +53,7 @@ function buildTools(store, getAuth, dep, runtime) {
               (['brandSearchAnalytics','brandUrlInspection','brandSeoGoalReport','brandAnalyticsReport','brandAnalyticsStatus','brandAnalyticsProperties','brandAnalyticsStreams','brandAnalyticsConnect'].includes(id) && [429,503].includes(error.status)))
             throw Error(error.status + ' ' + error.message);
           throw Error(
-            'Errore Brand Hub. Verifica lo stato prima di riprovare.'
+            'Errore Brand Folio. Verifica lo stato prima di riprovare.'
           );
         }
       },

@@ -77,7 +77,7 @@ function analytics() {
       a.setAttribute('aria-current', 'true');
     else a.removeAttribute('aria-current');
   }
-  document.title = analyticsSections[section][0] + ' · Analytics · Brand Hub';
+  document.title = analyticsSections[section][0] + ' · Analytics · Brand Folio';
   const isReport = section !== 'overview';
   const reports = $('#reports');
   const head = $('#analytics-head');

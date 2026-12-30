@@ -3,7 +3,7 @@ import { BillingComponent } from '@gitroom/frontend/components/billing/billing.c
 import { Metadata } from 'next';
 import { isGeneralServerSide } from '@gitroom/helpers/utils/is.general.server.side';
 export const metadata: Metadata = {
-  title: `${'Brand Hub'} Billing`,
+  title: `${'Brand Folio'} Billing`,
   description: '',
 };
 export default async function Page() {

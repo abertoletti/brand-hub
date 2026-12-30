@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build, test and deploy Brand Hub from the build Mac to the Mac mini."""
+"""Build, test and deploy Brand Folio from the build Mac to the Mac mini."""
 
 import argparse
 from contextlib import contextmanager, ExitStack

@@ -1,6 +1,6 @@
 # Series and episodes
 
-One series (rubrica) belongs to one brand. Each idea is a separate episode. Each channel edition belongs to one episode, one account and one format. Each actual publication has a separate postId. The Social Manager creates the material. Brand Hub records the plan, decisions, final assets, calendar and results.
+One series (rubrica) belongs to one brand. Each idea is a separate episode. Each channel edition belongs to one episode, one account and one format. Each actual publication has a separate postId. The Social Manager creates the material. Brand Folio records the plan, decisions, final assets, calendar and results.
 
 ## Find the work
 
@@ -61,7 +61,7 @@ Only record an explicit decision on the exact versions reviewed. Call `brandEdit
 {"brandId":"BRAND","kind":"episode","items":[{"id":"EPISODE_A","version":1},{"id":"EPISODE_B","version":1}],"approved":true}
 ```
 
-After idea approval, create the material outside Brand Hub. Link a final file by its ID from `brandMediaList` or an authorized CLI upload. Save one complete revision per account and format using `brandEditionSave` or `brandhub editions save --brand BRAND --file -`.
+After idea approval, create the material outside Brand Folio. Link a final file by its ID from `brandMediaList` or an authorized CLI upload. Save one complete revision per account and format using `brandEditionSave` or `brandhub editions save --brand BRAND --file -`.
 
 ```json
 {"brandId":"BRAND","episodeId":"EPISODE_A","channelId":"CHANNEL","format":"Short","title":"The cost of a detour","text":"Compare the full trip.","mediaIds":["MEDIA"]}

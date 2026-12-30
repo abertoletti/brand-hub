@@ -1,6 +1,6 @@
 #!/bin/sh
 # Remote phase of finish-deploy.py, streamed to the Mac mini over SSH.
-# Keeps the running Brand Hub image and at most one earlier revision for a
+# Keeps the running Brand Folio image and at most one earlier revision for a
 # rollback, removes every other brand-hub-app image, dangling layers and build
 # cache, then returns the freed blocks to the Mac disk. Volumes (postgres,
 # redis, temporal, uploads) and the service images are never touched.

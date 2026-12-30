@@ -346,7 +346,7 @@ const ChromeExtensionWarning: FC<{
           We will store your cookies securely to facilitate the connection.
         </li>
         <li>
-          Brand Hub does not take responsibility for any issues arising or
+          Brand Folio does not take responsibility for any issues arising or
           account termination due to the use of this method.
         </li>
       </ul>

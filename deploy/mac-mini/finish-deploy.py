@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the live release, update installed Brand Hub skills, then retain images."""
+"""Verify the live release, update installed Brand Folio skills, then retain images."""
 
 import argparse
 import hashlib
@@ -51,7 +51,7 @@ def verified_package(tag, response):
         raise ValueError("The live image revision does not match the requested tag")
     expected = source(revision)
     if "SKILL.md" not in expected or not expected["SKILL.md"].startswith("---\nname: brand-hub\n"):
-        raise ValueError("Missing or unexpected Brand Hub skill")
+        raise ValueError("Missing or unexpected Brand Folio skill")
     # Compare every entry with Git before sending any text to either host.
     # Do not unpack paths or execute any file from the download.
     with ZipFile(io.BytesIO(raw)) as archive:
@@ -111,7 +111,7 @@ def finish(tag, previous, mode, commit=None):
         raise ValueError("The rollback tag must differ from the live tag")
     response = read_release(tag)
     revision, files, digest = verified_package(tag, response)
-    print(f"Verified Brand Hub {revision}, {len(files)} skill files", flush=True)
+    print(f"Verified Brand Folio {revision}, {len(files)} skill files", flush=True)
     known = known_versions(revision, previous)
     # Preflight both machines before changing either. An interrupted update
     # is safe to retry: a matching installation is never rewritten.

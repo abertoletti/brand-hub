@@ -167,7 +167,7 @@ function createHistory(db, store, reader, clock = Date.now) {
           try {
             await collect(org, id, c);
           } catch {
-            console.error('[Brand Hub] Social sample unavailable');
+            console.error('[Brand Folio] Social sample unavailable');
           }
         }
       }
@@ -184,7 +184,7 @@ async function startHistory({ db, store }, reader) {
   const tick = () =>
     history
       .refresh()
-      .catch(() => console.error('[Brand Hub] Social collection failed'));
+      .catch(() => console.error('[Brand Folio] Social collection failed'));
   setTimeout(tick, 30000).unref();
   setInterval(tick, hour / 4).unref();
 }

@@ -106,7 +106,7 @@ services:
       POSTGRES_SEEDS: postgres
       POSTGRES_USER: brandhub
       POSTGRES_PWD: ${POSTGRES_PASSWORD}
-      # Brand Hub needs two Text attributes. The sample attributes would fill the SQL quota.
+      # Brand Folio needs two Text attributes. The sample attributes would fill the SQL quota.
       SKIP_ADD_CUSTOM_SEARCH_ATTRIBUTES: 'true'
       # Its unauthenticated web API is never used here.
       FRONTEND_HTTP_PORT: '0'

@@ -57,7 +57,7 @@ export async function digestEmailWorkflowV101({
         user.user.email,
         toSend.length === 1
           ? toSend[0].title
-          : `[Brand Hub] Your latest notifications`,
+          : `[Brand Folio] Your latest notifications`,
         toSend.map((p) => p.message).join('<br/>'),
         'bottom'
       );

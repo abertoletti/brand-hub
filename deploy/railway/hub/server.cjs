@@ -26,7 +26,7 @@ async function mountHub(app) {
   router.use((req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');res.setHeader('Cache-Control','no-store');next();});
   router.use('/static',express.static(path.join(__dirname,'public'),{index:false}));
   router.use(dep('cookie-parser')());
-  router.use(wrap(async(req,res,next)=>{try {await auth.use(req,res,next);}catch {if(req.method==='GET'&&!req.path.startsWith('/api'))res.redirect('/auth/login');else res.status(401).json({error:'Accedi a Brand Hub per continuare.'});}}));
+  router.use(wrap(async(req,res,next)=>{try {await auth.use(req,res,next);}catch {if(req.method==='GET'&&!req.path.startsWith('/api'))res.redirect('/auth/login');else res.status(401).json({error:'Accedi a Brand Folio per continuare.'});}}));
   router.use((req,res,next)=>{if(!['GET','HEAD','OPTIONS'].includes(req.method)){const expected=new URL(process.env.FRONTEND_URL).origin;if(req.headers.origin!==expected)return res.status(403).json({error:'Origine della richiesta non valida.'});const membership=req.org?.users?.[0];if(!membership||membership.disabled)return res.status(403).json({error:'Accesso al workspace non consentito.'});}next();});
   router.use(express.json({limit:'1mb'}));
   require('./access.cjs').settings({router,db,wrap});
@@ -63,9 +63,9 @@ async function mountHub(app) {
   require('./connections.cjs').mountConnections({router,db,list,save,wrap,dep});
   require('./agent-profiles.cjs').profileRoutes({router,store,dep,wrap,profiles:require('./profiles.cjs').createProfiles({db,store,dep,app,base})});
   router.post('/api/brands/:id/youtube/apply',wrap(async(req,res)=>res.json(await branding.apply(req.org.id,{...req.body,brandId:req.params.id}))));
-  router.use((error,req,res,next)=>{if(res.headersSent)return next(error);const googleStatus=error.response?.status;const message=error.status?error.message:error.code==='LIMIT_FILE_SIZE'?'Immagine troppo grande: massimo 10 MB.':googleStatus===403?'YouTube non autorizza questa modifica. Controlla i permessi e ricollega il canale.':googleStatus===401?'Autorizzazione YouTube scaduta. Ricollega il canale.':'Operazione non riuscita. Riprova; i dati già salvati restano disponibili.';console.error('[Brand Hub]',error.status||googleStatus||500,error.code||error.name);res.status(error.status||([401,403].includes(googleStatus)?422:500)).json({error:message});});
+  router.use((error,req,res,next)=>{if(res.headersSent)return next(error);const googleStatus=error.response?.status;const message=error.status?error.message:error.code==='LIMIT_FILE_SIZE'?'Immagine troppo grande: massimo 10 MB.':googleStatus===403?'YouTube non autorizza questa modifica. Controlla i permessi e ricollega il canale.':googleStatus===401?'Autorizzazione YouTube scaduta. Ricollega il canale.':'Operazione non riuscita. Riprova; i dati già salvati restano disponibili.';console.error('[Brand Folio]',error.status||googleStatus||500,error.code||error.name);res.status(error.status||([401,403].includes(googleStatus)?422:500)).json({error:message});});
   app.use('/hub',router);
-  console.log('Brand Hub mounted at /hub/');
+  console.log('Brand Folio mounted at /hub/');
 }
 function mcpTools(app,getAuth,agentTools) {
   const {PrismaService}=require(base+'/libraries/nestjs-libraries/src/database/prisma/prisma.service.js');

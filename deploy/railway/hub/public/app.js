@@ -1,4 +1,4 @@
-/* Brand Hub: no brand-specific defaults. All workspace data comes from the API. */
+/* Brand Folio: no brand-specific defaults. All workspace data comes from the API. */
 const $ = (s) => document.querySelector(s),
   esc = (s) =>
     String(s ?? '').replace(
@@ -620,7 +620,7 @@ function render() {
   const setting = ['agents', 'connections', 'settings', 'trash'].includes(page);
   const section = brand && tab === 'contents' ? 'contents' : page;
   side.setAttribute('current', setting ? 'settings' : section);
-  document.title = `${brand?.data.name || screenNames[page]} · Brand Hub`;
+  document.title = `${brand?.data.name || screenNames[page]} · Brand Folio`;
   $('#breadcrumb').textContent = brand?.data.name || screenNames[page];
   const app = $('#app');
   app.replaceChildren();

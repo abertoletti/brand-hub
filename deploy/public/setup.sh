@@ -57,7 +57,7 @@ fi
 here=$(pwd)
 cat > /etc/systemd/system/brand-hub-backup.service <<UNIT
 [Unit]
-Description=Brand Hub backup
+Description=Brand Folio backup
 After=docker.service
 [Service]
 Type=oneshot
@@ -65,7 +65,7 @@ ExecStart=$here/backup.sh
 UNIT
 cat > /etc/systemd/system/brand-hub-backup.timer <<UNIT
 [Unit]
-Description=Daily Brand Hub backup
+Description=Daily Brand Folio backup
 [Timer]
 OnCalendar=*-*-* 03:30
 Persistent=true

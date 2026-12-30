@@ -141,7 +141,7 @@ export const startMcp = async (app: INestApplication) => {
   };
 
   const serverConfig = {
-    name: 'Brand Hub MCP',
+    name: 'Brand Folio MCP',
     version: '1.0.0',
     tools,
     appResources,
@@ -153,7 +153,7 @@ export const startMcp = async (app: INestApplication) => {
   // exposed as an annotation-less catch-all ask_postiz tool, which the
   // ChatGPT and Claude directory reviews reject
   const oauthServer = new MCPServer({
-    name: 'Brand Hub MCP',
+    name: 'Brand Folio MCP',
     version: '1.0.0',
     protocolVersion: '2026-07-28',
     tools,
@@ -164,7 +164,7 @@ export const startMcp = async (app: INestApplication) => {
   const { [CLIPPING_WIDGET_URI]: hiddenWidget, ...claudeAppResources } = appResources as Record<string, (typeof appResources)[typeof UPLOAD_WIDGET_URI]>;
 
   const claudeOauthServer = new MCPServer({
-    name: 'Brand Hub MCP',
+    name: 'Brand Folio MCP',
     version: '1.0.0',
     protocolVersion: '2026-07-28',
     tools: claudeTools,

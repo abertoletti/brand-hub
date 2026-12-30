@@ -118,7 +118,7 @@ async function manageChannel(channel) {
   dialog(
     'Gestisci ' + esc(current.name),
     `<form id="channel-form">
-    ${field('channelName', 'Nome in Brand Hub', current.name, 'text', 'Lascia vuoto per usare quello del social: ' + esc(current.originalName) + '.')}
+    ${field('channelName', 'Nome in Brand Folio', current.name, 'text', 'Lascia vuoto per usare quello del social: ' + esc(current.originalName) + '.')}
     ${options
       .map((o, i) => {
         if (o.type !== 'checkbox') return '';

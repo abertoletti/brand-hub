@@ -19,7 +19,7 @@ import { CreationMethodBadge } from '@gitroom/frontend/components/launches/creat
 
 dayjs.extend(utc);
 export const metadata: Metadata = {
-  title: `${'Brand Hub'} Preview`,
+  title: `${'Brand Folio'} Preview`,
   description: '',
 };
 export default async function Auth(
@@ -64,7 +64,7 @@ export default async function Auth(
               <SafeImage src="/brand-hub-logo.svg" width={44} height={44} alt="Logo" />
             </div>
             <div>
-              <span className="brand-hub-wordmark-label">Brand Hub</span>
+              <span className="brand-hub-wordmark-label">Brand Folio</span>
             </div>
           </Link>
           <div className="flex-1" />

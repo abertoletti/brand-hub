@@ -1,4 +1,4 @@
-# This docker-compose file is used for development purposes. It sets up the necessary services for the Brand Hub application.
+# This docker-compose file is used for development purposes. It sets up the necessary services for the Brand Folio application.
 # It is **not** intended for production use. For production, please refer to deploy/public/README.md.
 
 services:

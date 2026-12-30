@@ -152,7 +152,7 @@ function createStores({
           });
       } catch (e) {
         if (![404, 409].includes(e.status))
-          console.error('[Brand Hub] Store sync failed');
+          console.error('[Brand Folio] Store sync failed');
       }
     }
   }
@@ -262,7 +262,7 @@ function mountStores(runtime) {
   const tick = () =>
     api
       .refresh()
-      .catch(() => console.error('[Brand Hub] Check store configuration'));
+      .catch(() => console.error('[Brand Folio] Check store configuration'));
   setTimeout(tick, 15000).unref();
   setInterval(tick, 3600000).unref();
 }

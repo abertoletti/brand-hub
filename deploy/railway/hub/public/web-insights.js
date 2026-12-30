@@ -414,7 +414,7 @@ async function gaSettings(el, brandId, guarded, review = null) {
       select: 'Verifica le piattaforme da associare.',
       cancelled: 'Collegamento annullato.',
       unavailable:
-        'Nessuno stream web con lo stesso hostname del sito. Verifica gli indirizzi in GA4 e Brand Hub.',
+        'Nessuno stream web con lo stesso hostname del sito. Verifica gli indirizzi in GA4 e Brand Folio.',
       expired: 'Richiesta scaduta. Ricarica e riprova.',
       denied:
         'Verifica i permessi sulla proprietà e le API Analytics Admin e Data.',
@@ -732,7 +732,7 @@ async function gaSettings(el, brandId, guarded, review = null) {
       return id ? apply(id) : toast('Scegli uno stream.', true);
     });
     bind('[data-unlink]', () => {
-      if (confirm('Rimuovere il collegamento GA4 da Brand Hub?'))
+      if (confirm('Rimuovere il collegamento GA4 da Brand Folio?'))
         return apply(null);
     });
     if (choosing && !catalog) await loadProperties();

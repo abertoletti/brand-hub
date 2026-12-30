@@ -9,7 +9,7 @@ export const PreConditionComponentModal: FC = () => {
   return (
     <div className="flex flex-col gap-[16px]">
       <div className="whitespace-pre-line">
-        This social channel was previously connected to another Brand Hub account.
+        This social channel was previously connected to another Brand Folio account.
         {'\n'}
         To connect it during your trial, you can end the trial now: your
         subscription starts today and the first payment is charged.{'\n'}

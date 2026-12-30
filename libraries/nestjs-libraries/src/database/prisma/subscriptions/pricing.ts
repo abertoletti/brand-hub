@@ -168,7 +168,7 @@ export const trial = {
 // An instance without billing has no plans: nothing is limited or hidden
 export const unlimited: PricingInnerInterface = {
   current: 'ULTIMATE',
-  name: 'Brand Hub',
+  name: 'Brand Folio',
   month_price: 0,
   year_price: 0,
   brands: 10000,
