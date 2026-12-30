@@ -661,9 +661,20 @@ export const MainBillingComponent: FC<{
     []
   );
   const updatePayment = useCallback(async () => {
-    const { portal } = await (await fetch('/billing/portal')).json();
-    window.location.href = portal;
-  }, []);
+    const response = await fetch('/billing/portal');
+    const { portal } = response.ok ? await response.json() : { portal: null };
+    if (portal) {
+      window.location.href = portal;
+      return;
+    }
+    toast.show(
+      t(
+        'billing_x_pack_failed',
+        'We could not open the payment page. Please try again.'
+      ),
+      'warning'
+    );
+  }, [t]);
   const currentPackage = useMemo(() => {
     if (!subscription) {
       return 'FREE';
@@ -726,12 +737,22 @@ export const MainBillingComponent: FC<{
       async () => {
         if (reactivate) {
           setLoading(true);
-          const { cancel_at } = await (
-            await fetch('/billing/cancel', {
-              method: 'POST',
-              body: JSON.stringify({ cancel: false }),
-            })
-          ).json();
+          const response = await fetch('/billing/cancel', {
+            method: 'POST',
+            body: JSON.stringify({ cancel: false }),
+          });
+          if (!response.ok) {
+            setLoading(false);
+            toast.show(
+              t(
+                'billing_change_failed',
+                'We could not change your plan. Reload the page and try again.'
+              ),
+              'warning'
+            );
+            return;
+          }
+          const { cancel_at } = await response.json();
           setSubscription((subs) => ({
             ...subs!,
             cancelAt: cancel_at,

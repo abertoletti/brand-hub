@@ -75,7 +75,11 @@ export const Checkbox = forwardRef<
           </div>
         )}
       </div>
-      {!!label && <div>{label}</div>}
+      {!!label && (
+        <div className="cursor-pointer" onClick={changeStatus}>
+          {label}
+        </div>
+      )}
     </div>
   );
 });

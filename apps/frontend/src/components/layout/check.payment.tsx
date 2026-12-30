@@ -42,9 +42,13 @@ export const CheckPaymentInner: FC<{
   }, [showLoader]);
 
   const checkSubscription = useCallback(async () => {
-    const { status } = await (
-      await fetch('/billing/check/' + props.check)
-    ).json();
+    const response = await fetch('/billing/check/' + props.check);
+    // the plan is already paid: a failed answer is asked again
+    if (!response.ok) {
+      await timer(5000);
+      return checkSubscription();
+    }
+    const { status } = await response.json();
     if (status === 0) {
       await timer(1000);
       return checkSubscription();

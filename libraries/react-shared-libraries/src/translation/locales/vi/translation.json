@@ -938,5 +938,7 @@
   "billing_withdraw_title": "Rút khỏi hợp đồng",
   "billing_withdraw_right": "Quyền rút khỏi hợp đồng",
   "billing_withdraw_description": "Nếu mua với tư cách người tiêu dùng, bạn có thể rút mà không cần nêu lý do cho đến ngày",
-  "billing_withdraw_here": "Rút khỏi hợp đồng tại đây"
+  "billing_withdraw_here": "Rút khỏi hợp đồng tại đây",
+  "finish_trial_title": "Kết thúc dùng thử",
+  "finish_trial_done": "Thời gian dùng thử đã kết thúc và khoản thanh toán đầu tiên cho gói của bạn đã được thu."
 }

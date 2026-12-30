@@ -183,10 +183,18 @@ export class StripeService extends PaymentProviderAbstract {
     for (const other of others) {
       try {
         // the days already paid stay on the account of the customer
-        await stripe.subscriptions.cancel(
+        const { latest_invoice } = await stripe.subscriptions.cancel(
           other.id,
-          other.status === 'active' ? { prorate: true, invoice_now: true } : {}
+          other.status === 'active'
+            ? { prorate: true, invoice_now: true, expand: ['latest_invoice'] }
+            : { expand: ['latest_invoice'] }
         );
+        // Stripe would leave the credit in a draft for an hour, and a customer
+        // who withdraws before would not get it back
+        const invoice = latest_invoice as Stripe.Invoice | null;
+        if (invoice?.status === 'draft') {
+          await stripe.invoices.finalizeInvoice(invoice.id);
+        }
         console.log('stripe_duplicate_subscription_cancelled', {
           stripe_subscription_id: other.id,
           stripe_kept_id: current.id,
@@ -508,16 +516,25 @@ export class StripeService extends PaymentProviderAbstract {
       return organization.paymentId;
     }
 
-    const users = await this._organizationService.getTeam(organization.id);
-    const customer = await stripe.customers.create({
-      email: billingEmail(users.users[0].user.email),
-      name: organization.name,
+    // two purchases opened together get the same customer: a second one would
+    // pay for a plan that no workspace has
+    return this.lockCustomer(organization.id, async () => {
+      const current = await this.getCustomerByOrganizationId(organization.id);
+      if (current) {
+        return current;
+      }
+
+      const users = await this._organizationService.getTeam(organization.id);
+      const customer = await stripe.customers.create({
+        email: billingEmail(users.users[0].user.email),
+        name: organization.name,
+      });
+      await this._subscriptionService.updateCustomerId(
+        organization.id,
+        customer.id
+      );
+      return customer.id;
     });
-    await this._subscriptionService.updateCustomerId(
-      organization.id,
-      customer.id
-    );
-    return customer.id;
   }
 
   async getPackages() {

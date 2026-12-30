@@ -30,6 +30,7 @@ const terms = (label: string) =>
 const texts = {
   it: {
     day: (date: Date) => dayjs(date).format('DD/MM/YYYY'),
+    amount: (value: number) => value.toFixed(2).replace('.', ','),
     price: ({ price, period }: Plan) =>
       `${price.toFixed(2).replace('.', ',')} € ${
         period === 'YEARLY' ? 'all’anno' : 'al mese'
@@ -81,6 +82,7 @@ const texts = {
   },
   en: {
     day: (date: Date) => dayjs(date).format('D MMM YYYY'),
+    amount: (value: number) => value.toFixed(2),
     price: ({ price, period }: Plan) =>
       `€${price.toFixed(2)} ${
         period === 'YEARLY' ? 'a year' : 'a month'
@@ -257,7 +259,7 @@ export class BillingEmailService {
       ),
       escape(name),
       time,
-      refund,
+      t.amount(withdrawal.refund),
       escape(email)
     );
     const missing = withdrawal.refund - withdrawal.refunded;

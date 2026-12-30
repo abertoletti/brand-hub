@@ -938,5 +938,7 @@
   "billing_withdraw_title": "Sözleşmeden cayma",
   "billing_withdraw_right": "Cayma hakkı",
   "billing_withdraw_description": "Tüketici olarak satın aldıysanız neden göstermeden cayabileceğiniz son tarih:",
-  "billing_withdraw_here": "Sözleşmeden burada cay"
+  "billing_withdraw_here": "Sözleşmeden burada cay",
+  "finish_trial_title": "Denemenin sonu",
+  "finish_trial_done": "Denemeniz sona erdi ve planınızın ilk ödemesi alındı."
 }

@@ -938,5 +938,7 @@
   "billing_withdraw_title": "契約の撤回",
   "billing_withdraw_right": "撤回の権利",
   "billing_withdraw_description": "消費者として購入した場合、理由を示さずに撤回できます。期限：",
-  "billing_withdraw_here": "契約の撤回はこちら"
+  "billing_withdraw_here": "契約の撤回はこちら",
+  "finish_trial_title": "トライアルの終了",
+  "finish_trial_done": "トライアルが終了し、プランの初回のお支払いが請求されました。"
 }
