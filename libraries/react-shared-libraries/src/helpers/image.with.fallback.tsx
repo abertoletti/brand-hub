@@ -1,4 +1,4 @@
-import { FC, useEffect, useState } from 'react';
+import { FC, useState } from 'react';
 import SafeImage from './safe.image';
 interface ImageSrc {
   src: string;
@@ -9,19 +9,15 @@ interface ImageSrc {
 }
 const ImageWithFallback: FC<ImageSrc> = (props) => {
   const { src, fallbackSrc, ...rest } = props;
-  const [imgSrc, setImgSrc] = useState(src);
-  useEffect(() => {
-    if (src !== imgSrc) {
-      setImgSrc(src);
-    }
-  }, [src]);
+  const [failedSrc, setFailedSrc] = useState<string>();
+  const imgSrc = failedSrc === src ? fallbackSrc : src;
   return (
     <SafeImage
       alt=""
       {...rest}
       src={imgSrc}
       onError={() => {
-        setImgSrc(fallbackSrc);
+        setFailedSrc(src);
       }}
     />
   );

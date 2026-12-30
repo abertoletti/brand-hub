@@ -1,6 +1,6 @@
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import { SignatureDto } from '@gitroom/nestjs-libraries/dtos/signature/signature.dto';
 
 @Injectable()
@@ -31,7 +31,7 @@ export class SignatureRepository {
     };
 
     const { id: updatedId } = await this._signatures.model.signatures.upsert({
-      where: { id: id || uuidv4(), organizationId: orgId },
+      where: { id: id || randomUUID(), organizationId: orgId },
       update: values,
       create: values,
     });

@@ -26,7 +26,7 @@ export const UpDownArrow: FC<{
     (type: 'up' | 'down') => () => {
       onChange(type);
     },
-    []
+    [onChange]
   );
   return (
     <div className="flex flex-col gap-[8px] pt-[8px]">

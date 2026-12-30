@@ -77,7 +77,6 @@ export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new SkoolProvider(),
   new MeweProvider(),
   new TumblrProvider(),
-  // new MastodonCustomProvider(),
 ];
 
 @Injectable()

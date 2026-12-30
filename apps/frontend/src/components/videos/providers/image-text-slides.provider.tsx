@@ -31,7 +31,7 @@ const VoiceSelector: FC = () => {
 
   const loadVideos = useCallback(() => {
     return videoFunction('loadVoices', {});
-  }, []);
+  }, [videoFunction]);
 
   const selectedVoice = watch('voice');
   const { isLoading, data } = useSWR<Voices>('load-voices', loadVideos);

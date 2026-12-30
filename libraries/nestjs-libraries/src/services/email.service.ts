@@ -4,7 +4,7 @@ import { ResendProvider } from '@gitroom/nestjs-libraries/emails/resend.provider
 import { EmptyProvider } from '@gitroom/nestjs-libraries/emails/empty.provider';
 import { NodeMailerProvider } from '@gitroom/nestjs-libraries/emails/node.mailer.provider';
 import { SesProvider } from '@gitroom/nestjs-libraries/emails/ses.provider';
-import { TemporalService } from 'nestjs-temporal-core';
+import { TemporalService } from '@gitroom/nestjs-libraries/temporal/temporal.client';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { randomUUID } from 'crypto';
 
@@ -49,13 +49,11 @@ export class EmailService {
       return;
     }
 
-    return this._temporalService.client
-      .getRawClient()
-      ?.workflow.start('sendSingleEmailWorkflow', {
-        taskQueue: 'main',
-        workflowId: `send_email_${randomUUID()}`,
-        args: [{ to, subject, html, replyTo, addTo }],
-      });
+    return this._temporalService.workflow.start('sendSingleEmailWorkflow', {
+      taskQueue: 'main',
+      workflowId: `send_email_${randomUUID()}`,
+      args: [{ to, subject, html, replyTo, addTo }],
+    });
   }
 
   async sendEmailSync(

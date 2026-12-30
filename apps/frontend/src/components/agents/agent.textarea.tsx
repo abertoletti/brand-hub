@@ -44,7 +44,7 @@ const AutoResizingTextarea = forwardRef<HTMLTextAreaElement, AutoResizingTextare
       };
 
       calculateMaxHeight();
-    }, [maxRows]);
+    }, [autoFocus, maxRows]);
 
     useEffect(() => {
       const textarea = internalTextareaRef.current;

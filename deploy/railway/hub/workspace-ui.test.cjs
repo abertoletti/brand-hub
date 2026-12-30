@@ -1,10 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { createRequire } = require('node:module');
-const dep = fs.existsSync('/app/package.json')
-  ? createRequire('/app/package.json')
-  : require;
+const dep = require('./test-dependencies.cjs');
 const { JSDOM } = dep('jsdom');
 const read = (file) => fs.readFileSync(__dirname + '/public/' + file, 'utf8');
 const settle = () => new Promise((resolve) => setImmediate(resolve));

@@ -1,11 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { createRequire } = require('node:module');
 const { report } = require('./search-report.cjs');
-const dep = fs.existsSync('/app/package.json')
-  ? createRequire('/app/package.json')
-  : require;
+const dep = require('./test-dependencies.cjs');
 const { JSDOM } = dep('jsdom');
 
 test('Web dashboard pivots between query and page while keeping period and country', async (t) => {

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { Input } from '@gitroom/react/form/input';
 import { ChangeEventHandler, FC, useCallback, useMemo, useState } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
@@ -115,7 +116,7 @@ const ApplyCouponModal: FC<{ close: () => void }> = ({ close }) => {
     } finally {
       setCancelling(false);
     }
-  }, []);
+  }, [fetch, mutate, t, toast]);
 
   const handleApply = useCallback(async () => {
     if (!info) {
@@ -188,7 +189,7 @@ const ApplyCouponModal: FC<{ close: () => void }> = ({ close }) => {
     } finally {
       setApplying(false);
     }
-  }, [info, type, value, months]);
+  }, [info, value, months, type, t, fetch, toast, mutate]);
 
   return (
     <div className="flex flex-col gap-[16px]">
@@ -353,7 +354,7 @@ const ChargesModal: FC<{ close: () => void }> = ({ close }) => {
       maxSize: 600,
       children: (closeCoupon) => <ApplyCouponModal close={closeCoupon} />,
     });
-  }, []);
+  }, [close, openModal, t]);
 
   const handleRefund = useCallback(async () => {
     if (!selected.size) return;
@@ -389,7 +390,7 @@ const ChargesModal: FC<{ close: () => void }> = ({ close }) => {
     } finally {
       setRefunding(false);
     }
-  }, [selected]);
+  }, [fetch, mutate, selected, t, toast]);
 
   const handleCancel = useCallback(async () => {
     if (
@@ -415,7 +416,7 @@ const ChargesModal: FC<{ close: () => void }> = ({ close }) => {
     } catch {
       setCancelling(false);
     }
-  }, []);
+  }, [close, fetch, t]);
 
   return (
     <div className="flex flex-col gap-[16px] min-w-[500px]">
@@ -572,7 +573,7 @@ const ManageBilling = () => {
       title: t('manage_billing', 'Manage Billing'),
       children: (close) => <ChargesModal close={close} />,
     });
-  }, []);
+  }, [openModal, t]);
 
   return (
     <div
@@ -606,7 +607,7 @@ export const Subscription = () => {
         window.location.reload();
       }
     },
-    []
+    [fetch]
   );
   return (
     <Select
@@ -658,7 +659,7 @@ const AddAnnouncementModal: FC<{ close: () => void }> = ({ close }) => {
     } finally {
       setSaving(false);
     }
-  }, [title, description, color]);
+  }, [title, description, fetch, color, mutate, close]);
 
   return (
     <div className="flex flex-col gap-[16px] min-w-[500px]">
@@ -725,7 +726,7 @@ const AddAnnouncement = () => {
       title: t('add_announcement', 'Add Announcement'),
       children: (close) => <AddAnnouncementModal close={close} />,
     });
-  }, []);
+  }, [openModal, t]);
 
   return (
     <div
@@ -776,7 +777,7 @@ const AddTeamMemberModal: FC<{ close: () => void }> = ({ close }) => {
         setSaving(false);
       }
     },
-    []
+    [close, fetch, t, toast]
   );
 
   return (
@@ -811,7 +812,7 @@ const AddTeamMember = () => {
       title: t('add_team_member', 'Add Team Member'),
       children: (close) => <AddTeamMemberModal close={close} />,
     });
-  }, []);
+  }, [openModal, t]);
 
   return (
     <div
@@ -825,31 +826,25 @@ const AddTeamMember = () => {
 
 const ViewErrors = () => {
   const t = useT();
-  const handleClick = useCallback(() => {
-    window.location.href = '/admin/errors';
-  }, []);
   return (
-    <div
+    <Link
       className="px-[10px] rounded-[4px] bg-blue-700 text-white cursor-pointer whitespace-nowrap"
-      onClick={handleClick}
+      href="/admin/errors"
     >
       {t('view_errors', 'View Errors')}
-    </div>
+    </Link>
   );
 };
 
 const ViewStats = () => {
   const t = useT();
-  const handleClick = useCallback(() => {
-    window.location.href = '/admin/stats';
-  }, []);
   return (
-    <div
+    <Link
       className="px-[10px] rounded-[4px] bg-purple-700 text-white cursor-pointer whitespace-nowrap"
-      onClick={handleClick}
+      href="/admin/stats"
     >
       {t('view_stats', 'View Stats')}
-    </div>
+    </Link>
   );
 };
 
@@ -863,7 +858,7 @@ const ImportDebugPost = () => {
       maxSize: 800,
       children: (close) => <ImportDebugPostModal close={close} />,
     });
-  }, []);
+  }, [openModal, t]);
 
   return (
     <div
@@ -893,7 +888,7 @@ const SwitchUser = () => {
       return [];
     }
     return await (await fetch(`/user/impersonate?name=${name}`)).json();
-  }, [name]);
+  }, [fetch, name]);
 
   const { data } = useSWR(`/switch-search-${name}`, load, {
     refreshWhenHidden: false,
@@ -976,7 +971,7 @@ const SwitchUser = () => {
         'warning'
       );
     }
-  }, [selected]);
+  }, [fetch, selected, t, toaster]);
 
   return (
     <div className="relative flex items-center gap-[10px]">
@@ -1045,7 +1040,7 @@ export const Impersonate = () => {
     }
     const value = await (await fetch(`/user/impersonate?name=${name}`)).json();
     return value;
-  }, [name]);
+  }, [fetch, name]);
   const stopImpersonating = useCallback(async () => {
     if (!isSecured) {
       setCookie('impersonate', '', -10);
@@ -1058,7 +1053,7 @@ export const Impersonate = () => {
       });
     }
     window.location.reload();
-  }, []);
+  }, [fetch, isSecured]);
   const t = useT();
 
   const setUser = useCallback(
@@ -1071,7 +1066,7 @@ export const Impersonate = () => {
       });
       window.location.reload();
     },
-    []
+    [fetch]
   );
   const { data } = useSWR(`/impersonate-${name}`, load, {
     refreshWhenHidden: false,

@@ -43,7 +43,7 @@ const useComments = (previewId: string) => {
   const fetch = useFetch();
   const load = useCallback(async () => {
     return (await fetch(`/public/posts/${previewId}/comments`)).json();
-  }, [previewId]);
+  }, [fetch, previewId]);
   return useSWR<{ comments: PreviewComment[] }>(
     `/public/posts/${previewId}/comments`,
     load

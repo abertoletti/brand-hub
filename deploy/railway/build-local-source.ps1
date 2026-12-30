@@ -19,8 +19,7 @@ try {
     tar -xf $archive -C $context
     if ($LASTEXITCODE -ne 0) { throw 'Cannot extract the source archive.' }
 
-    docker build --tag $Image --file (Join-Path $context 'Dockerfile') `
-        --build-arg "NEXT_PUBLIC_VERSION=brand-hub-$($commit.Substring(0, 8))" $context
+    docker build --tag $Image --file (Join-Path $context 'Dockerfile') $context
     if ($LASTEXITCODE -ne 0) { throw "Docker build failed for $commit." }
 }
 finally {

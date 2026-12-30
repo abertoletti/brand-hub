@@ -46,6 +46,7 @@ async function main() {
   const stop = new Error('MCP configuration captured');
   const { startMcp } = evaluate(path.join(chat, 'start.mcp.js'), {
     './load.tools.service': { LoadToolsService },
+    '../services/brand.hub': { loadBrandHub: () => undefined },
     '@mastra/mcp': { MCPServer: class { constructor(value) { config = value; throw stop; } } },
     '../database/prisma/organizations/organization.service': { OrganizationService },
     '../database/prisma/oauth/oauth.service': { OAuthService },
@@ -72,7 +73,7 @@ async function main() {
   assert.ok(!api.includes('copilot_controller_1'));
   assert.ok(api.includes('posts_controller_1.PostsController'));
   const app = fs.readFileSync(path.join(backend, 'apps/backend/src/app.module.js'), 'utf8');
-  assert.ok(app.includes('getTemporalModule'));
+  assert.ok(app.includes('TemporalModule'));
 
   // Check the actual patched backend JavaScript; Next's Turbopack wrapper isn't
   // standalone CommonJS, so syntax-check its function body without executing it.

@@ -8,9 +8,8 @@ web
 
 ## Users
 
-Brand owners and people managing multiple brands, including users managing clients.
-The initial operator is Alessandro Bertoletti; the product must support other
-users and clients rather than encode his accounts or brands as defaults.
+Brand owners and people managing multiple brands for clients. Keep customer
+accounts, brands and assets out of product defaults and test fixtures.
 
 ## Product Purpose
 
@@ -26,11 +25,11 @@ with existing brands or create new brands, and fill gaps in their presence.
 
 ## Operating Context
 
-The initial real-world pilot is GeoPieno, using information and its official logo
-from geopieno.it. Other brands include DotBrawl and Keepify. These are user data,
-never product defaults. The app is deployed on Railway with modest resources.
-Google login identifies Hub users; social OAuth grants separately authorize
-management of channels. Each workspace's data and credentials must be isolated.
+The private workspace runs on the [Mac mini](deploy/mac-mini/README.md).
+The [public website](deploy/brand-folio-site/README.md) and
+[platform review instance](deploy/mac-mini/review/README.md) are separate.
+Users sign in to a workspace. Managing social channels requires separate OAuth
+grants. Each workspace's data and credentials must be isolated.
 
 ## Capabilities and Constraints
 
@@ -46,30 +45,30 @@ management of channels. Each workspace's data and credentials must be isolated.
   credentials, channels or brands. Discovery alone must not publish content.
 - Channel creation is automated only where supported. Otherwise guide the minimum
   provider steps and resume in Hub. A brand channel must not replace a user's identity.
-- YouTube description and banner updates exist; public avatar write API is unavailable.
-- Editorial variants currently transfer to the composer by copying; automatic publishing
-  integration of these drafts is not yet implemented.
+- YouTube supports description and banner updates. Change avatars in YouTube Studio.
+- Approved editions open in the composer with their channel, copy and files.
+  Scheduling or publishing requires a separate action. The post keeps the edition
+  ID and version for its publication history.
 - Google Search Console provides organic search performance, goals by intent and
   individual index inspections. Google Analytics 4 reports website traffic and key
   events separately. The dashboard, MCP and CLI use the same site and brand checks.
   A search query cannot be attributed to an individual GA4 conversion.
-- Trash with restore and a separate permanent purge. Archive for channels and
-  unused brands. Published posts and required evidence are never erased.
+- The trash supports restore and a separate permanent purge. Channels and unused
+  brands can be archived. Preserve publication history when removing drafts.
 - A published Facebook text, link or photo post can be edited on the Page from the
   calendar. An administrator can also delete it there: it goes to the trash as a draft.
 - Calendar, publishing and MCP remain enabled; internal AI agents/chat disabled.
 
 ## Brand Commitments
 
-Brand Folio is the working product name. The final name and identity remain open.
 Italian is the current interface and collaboration language. Use direct task labels,
 clear states and factual explanations. Do not privilege YouTube in general screens.
 
 ## Evidence on Hand
 
-Implementation: deploy/railway/hub/. Product and deployment notes:
-deploy/railway/hub/README.md. Real pilot assets and screenshots: artifacts/geopieno/
-and artifacts/brand-hub/. No fabricated clients, testimonials or success metrics.
+See the [Hub implementation and data model](deploy/railway/hub/README.md)
+and [design guidelines](DESIGN.md). Avoid fabricated clients, testimonials or
+success metrics.
 
 ## Product Principles
 
@@ -176,4 +175,3 @@ apply only where billing is on (`STRIPE_PUBLISHABLE_KEY`); a private instance ha
 no plan and no limit. X charges for every call, so posts on X are counted apart:
 some are in the paid plans, 100 more cost 5 €, and a post with a link counts as 15.
 Public availability and client collaboration roles are not yet decided.
-Final product naming and public branding are not yet settled.

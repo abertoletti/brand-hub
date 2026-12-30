@@ -5,7 +5,7 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import Link from 'next/link';
 import { Button } from '@gitroom/react/form/button';
 import { Input } from '@gitroom/react/form/input';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { classValidatorResolver } from '@hookform/resolvers/class-validator';
 import { CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
 import { GithubProvider } from '@gitroom/frontend/components/auth/providers/github.provider';
@@ -28,37 +28,29 @@ export function Register() {
   const getQuery = useSearchParams();
   const fetch = useFetch();
   const [provider] = useState(getQuery?.get('provider')?.toUpperCase());
-  const [code, setCode] = useState(getQuery?.get('code') || '');
+  const [code] = useState(getQuery?.get('code') || '');
   const [state] = useState(getQuery?.get('state') || '');
-  const [show, setShow] = useState(false);
+  const [token, setToken] = useState('');
+
   useEffect(() => {
-    if (provider && code) {
-      load();
-    }
-  }, []);
-  const load = useCallback(async () => {
-    const { token } = await (
-      await fetch(`/auth/oauth/${provider?.toUpperCase() || 'LOCAL'}/exists`, {
-        method: 'POST',
-        body: JSON.stringify({
-          code,
-          state,
-        }),
-      })
-    ).json();
-    if (token) {
-      setCode(token);
-      setShow(true);
-    }
-  }, [provider, code]);
+    if (!provider || !code) return;
+    let active = true;
+    fetch(`/auth/oauth/${provider}/exists`, {
+      method: 'POST',
+      body: JSON.stringify({ code, state }),
+    }).then((response) => response.json()).then((result) => {
+      if (active && result.token) setToken(result.token);
+    });
+    return () => { active = false; };
+  }, [provider, code, state, fetch]);
   if (!code && !provider) {
     return <RegisterAfter token="" provider="LOCAL" />;
   }
-  if (!show) {
+  if (!token) {
     return <LoadingComponent />;
   }
   return (
-    <RegisterAfter token={code} provider={provider?.toUpperCase() || 'LOCAL'} />
+    <RegisterAfter token={token} provider={provider?.toUpperCase() || 'LOCAL'} />
   );
 }
 function getHelpfulReasonForRegistrationFailure(httpCode: number) {

@@ -1,3 +1,4 @@
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import { useRef } from 'react';
 import { getTimezone } from '../layout/set.timezone';
 import type { Integrations } from '../launches/calendar.context';
@@ -28,7 +29,9 @@ export function ComposerHeading({
       </button>
       <div className="compose-identity">
         {brand.logoId ? (
-          <img alt="" src={'/hub/api/assets/' + brand.logoId} />
+          <SafeImage
+            width={40}
+            height={40} alt="" src={'/hub/api/assets/' + brand.logoId} />
         ) : (
           <span style={{ background: brand.color }}>
             {brand.name.slice(0, 2).toUpperCase()}

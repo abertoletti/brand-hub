@@ -1,8 +1,7 @@
-# Brand Folio v1
+# Brand Folio Hub
 
-Generic, brand-first workspace mounted at `/hub/` in the existing backend. No
-GeoPieno-specific data or sample brands are shipped. Theme, logo and UI are local
-assets. The server calls providers for connected reports.
+The backend serves the workspace at `/hub/`. Theme, logo and UI are local assets.
+New workspaces start empty. The server calls providers for connected reports.
 
 ## Editorial workspace
 
@@ -328,12 +327,11 @@ channel assignments transactionally. The current assignment routes already share
 
 ## Deployment and verification
 
-The backend loads the module named by BRAND_HUB_MODULE at startup.
-Run `node --test domain.test.cjs` for validation, escaping, description limits
-and preservation of existing YouTube settings. The parent Dockerfile also runs
-cookie and MCP-isolation tests. Live checks should exercise brand save/reload,
-stale updates, raster upload, PNG dimensions, unauthenticated/private asset
-denial and calendar/MCP health. Use synthetic data and remove only test records.
+The backend loads the module named by `BRAND_HUB_MODULE` at startup.
+Run `pnpm test` at the repository root for the Hub and cookie tests.
+The [image tests](../../mac-mini/test-image.sh) use disposable PostgreSQL and
+synthetic data for writes, access denials and stale revisions. Keep checks on
+live workspaces read-only unless the owner requested a specific change.
 
 YouTube writes must be tested by the user approving an actual intended channel
 configuration; never use a real channel as a disposable automated-test target.

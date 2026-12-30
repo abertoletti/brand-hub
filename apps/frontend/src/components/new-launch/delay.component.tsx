@@ -1,6 +1,6 @@
 'use client';
 
-import React, { FC, useCallback, useEffect, useState } from 'react';
+import React, { FC, useCallback, useState } from 'react';
 import { DelayIcon, DropdownArrowIcon } from '@gitroom/frontend/components/ui/icons';
 import clsx from 'clsx';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
@@ -29,14 +29,6 @@ export const DelayComponent: FC<{
   
   const isCustomDelay = currentDelay > 0 && !delayOptions.some((opt) => opt.value === currentDelay);
 
-  useEffect(() => {
-    if (isOpen && isCustomDelay) {
-      setCustomValue(String(currentDelay));
-    } else if (isOpen && !isCustomDelay) {
-      setCustomValue('');
-    }
-  }, [isOpen, isCustomDelay, currentDelay]);
-
   const { current, setInternalDelay, setGlobalDelay } = useLaunchStore(
     useShallow((state) => ({
       current: state.current,
@@ -60,7 +52,7 @@ export const DelayComponent: FC<{
 
       return setGlobalDelay(index, minutes);
     },
-    [currentIndex, current]
+    [current, setInternalDelay, setGlobalDelay]
   );
 
   const handleSelectDelay = useCallback(
@@ -80,7 +72,10 @@ export const DelayComponent: FC<{
   return (
     <div ref={ref} className="relative">
       <div
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={() => {
+          if (!isOpen) setCustomValue(isCustomDelay ? String(currentDelay) : '');
+          setIsOpen(!isOpen);
+        }}
         data-tooltip-id="tooltip"
         data-tooltip-content={
           !currentDelay

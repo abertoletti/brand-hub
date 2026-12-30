@@ -2,7 +2,6 @@
 
 declare global {
   interface Window {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     chatbase: any;
   }
 }
@@ -50,7 +49,6 @@ export const ChatbaseComponentLoad: FC = () => {
 const ChatBaseCode: FC<{ token: string }> = ({ token }) => {
   useEffect(() => {
     if (!window.chatbase || window.chatbase('getState') !== 'initialized') {
-      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
       // @ts-ignore
       window.chatbase = (...arg) => {
         if (!window.chatbase.q) {
@@ -63,17 +61,16 @@ const ChatBaseCode: FC<{ token: string }> = ({ token }) => {
           if (prop === 'q') {
             return target.q;
           }
-          // eslint-disable-next-line @typescript-eslint/ban-ts-comment
           // @ts-ignore
           return (...args) => target(prop, ...args);
         },
       });
     }
     const onLoad = function () {
+      if (document.getElementById('1zVZuOz0vgFE_NLumfPPj')) return;
       const script = document.createElement('script');
       script.src = 'https://www.chatbase.co/embed.min.js';
       script.id = '1zVZuOz0vgFE_NLumfPPj';
-      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
       // @ts-ignore
       script.domain = 'www.chatbase.co';
       document.body.appendChild(script);
@@ -84,7 +81,11 @@ const ChatBaseCode: FC<{ token: string }> = ({ token }) => {
       window.addEventListener('load', onLoad);
     }
 
-    window.chatbase('identify', { token });
+    return () => window.removeEventListener('load', onLoad);
   }, []);
+
+  useEffect(() => {
+    window.chatbase('identify', { token });
+  }, [token]);
   return null;
 };

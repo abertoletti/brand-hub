@@ -22,7 +22,7 @@ export const OauthProvider = () => {
     } catch (error) {
       console.error('Failed to get generic oauth login link:', error);
     }
-  }, []);
+  }, [fetch]);
   return (
     <div
       onClick={gotoLogin}

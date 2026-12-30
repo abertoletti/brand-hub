@@ -1,3 +1,4 @@
+import { loadBrandHub } from '@gitroom/nestjs-libraries/services/brand.hub';
 import { INestApplication } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { LoadToolsService } from '@gitroom/nestjs-libraries/chat/load.tools.service';
@@ -66,9 +67,7 @@ export const startMcp = async (app: INestApplication) => {
   };
 
   const agentTools = await loadToolsService.loadTools();
-  const hub = process.env.BRAND_HUB_MODULE
-    ? require(process.env.BRAND_HUB_MODULE)
-    : undefined;
+  const hub = loadBrandHub();
   const hubTools = hub?.mcpTools(app, getAuth, agentTools) || {};
   const tools = {
     ...agentTools,
@@ -143,30 +142,20 @@ export const startMcp = async (app: INestApplication) => {
   const serverConfig = {
     name: 'Brand Folio MCP',
     version: '1.0.0',
+    legacy: 'stateless' as const,
+    toolResult: hub?.toolResult,
     tools,
     appResources,
   };
 
-  const server = new MCPServer({ ...serverConfig, protocolVersion: '2026-07-28' });
-
-  // The directory-facing servers don't register the agent - it would be
-  // exposed as an annotation-less catch-all ask_postiz tool, which the
-  // ChatGPT and Claude directory reviews reject
-  const oauthServer = new MCPServer({
-    name: 'Brand Folio MCP',
-    version: '1.0.0',
-    protocolVersion: '2026-07-28',
-    tools,
-    appResources,
-  });
+  const server = new MCPServer(serverConfig);
+  const oauthServer = new MCPServer(serverConfig);
 
   // a widget of a hidden tool is hidden with it
   const { [CLIPPING_WIDGET_URI]: hiddenWidget, ...claudeAppResources } = appResources as Record<string, (typeof appResources)[typeof UPLOAD_WIDGET_URI]>;
 
   const claudeOauthServer = new MCPServer({
-    name: 'Brand Folio MCP',
-    version: '1.0.0',
-    protocolVersion: '2026-07-28',
+    ...serverConfig,
     tools: claudeTools,
     appResources: claudeAppResources,
   });
@@ -353,9 +342,6 @@ export const startMcp = async (app: INestApplication) => {
       await mcpServer.startHTTP({
         url: url,
         httpPath: url.pathname,
-        options: {
-          serverless: true,
-        },
         req,
         res,
       });
@@ -403,9 +389,6 @@ export const startMcp = async (app: INestApplication) => {
       await server.startHTTP({
         url,
         httpPath: url.pathname,
-        options: {
-          serverless: true,
-        },
         req,
         res,
       });
@@ -446,9 +429,6 @@ export const startMcp = async (app: INestApplication) => {
         await server.startHTTP({
           url,
           httpPath: url.pathname,
-          options: {
-            serverless: true,
-          },
           req,
           res,
         });

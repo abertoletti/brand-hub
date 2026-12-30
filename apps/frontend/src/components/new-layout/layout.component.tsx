@@ -62,13 +62,12 @@ export const LayoutComponent = ({
   // Feedback icon component attaches Sentry feedback to a top-bar icon when DSN is present
   const searchParams = useSearchParams();
   const pathname = usePathname();
-  const [menuOpen, setMenuOpen] = useState(false);
-  useEffect(() => {
-    setMenuOpen(false);
-  }, [pathname]);
+  const [menuPath, setMenuPath] = useState<string | null>(null);
+  const menuOpen = menuPath !== null && menuPath === pathname;
+  if (menuPath !== null && menuPath !== pathname) setMenuPath(null);
   const load = useCallback(async (path: string) => {
     return await (await fetch(path)).json();
-  }, []);
+  }, [fetch]);
   const { data: user, mutate } = useSWR('/user/self', load, {
     // set before anything renders a date in the user's timezone
     onSuccess: (data) => setUserTimezone(data?.timezoneName),
@@ -123,7 +122,7 @@ export const LayoutComponent = ({
                 {menuOpen && (
                   <div
                     className="hidden mobile:block fixed inset-0 bg-newBackdrop opacity-60 z-[490]"
-                    onClick={() => setMenuOpen(false)}
+                    onClick={() => setMenuPath(null)}
                   />
                 )}
                 {brandWorkspace ? (
@@ -133,7 +132,7 @@ export const LayoutComponent = ({
                       !menuOpen && 'mobile:hidden'
                     )}
                   >
-                    <BrandNavigation onClose={() => setMenuOpen(false)} />
+                    <BrandNavigation onClose={() => setMenuPath(null)} />
                   </div>
                 ) : (
                   <div
@@ -141,7 +140,7 @@ export const LayoutComponent = ({
                       'flex flex-col bg-newBgColorInner w-[80px] rounded-[12px] mobile:fixed mobile:top-0 mobile:bottom-0 mobile:start-0 mobile:z-[491] mobile:rounded-none mobile:overflow-y-auto mobile:overflow-x-hidden',
                       !menuOpen && 'mobile:hidden'
                     )}
-                    onClick={() => setMenuOpen(false)}
+                    onClick={() => setMenuPath(null)}
                   >
                     <div
                       id="left-menu"
@@ -164,7 +163,7 @@ export const LayoutComponent = ({
                   <div className="relative flex bg-newBgColorInner h-[80px] mobile:h-[64px] px-[20px] mobile:px-[12px] gap-[12px] items-center">
                     <button
                       className="hidden mobile:flex items-center justify-center w-[36px] h-[36px] -ms-[6px] rounded-[8px] text-textItemBlur hover:text-newTextColor hover:bg-boxFocused"
-                      onClick={() => setMenuOpen(true)}
+                      onClick={() => setMenuPath(pathname)}
                       aria-label="Open menu"
                     >
                       <svg

@@ -33,7 +33,7 @@ const GenerateTab = observer(({ store }: any) => {
         method: 'GET',
       })
     ).json();
-  }, []);
+  }, [billingEnabled, fetch]);
   const { data, mutate } = useSWR('copilot-credits', loadCredits);
   const t = useT();
 

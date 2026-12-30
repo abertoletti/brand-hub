@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const sharp=require(require('node:module').createRequire('/app/package.json').resolve('sharp'));
+const sharp = require('./test-dependencies.cjs')('sharp');
 const {bannerSvg,cleanBrand}=require('./domain.cjs');
 (async()=>{
  const svg=bannerSvg(cleanBrand({name:'Example Brand',tagline:'A clear identity on every channel'}));

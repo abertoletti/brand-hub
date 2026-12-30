@@ -2,11 +2,10 @@
 import 'reflect-metadata';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import dayjs from 'dayjs';
-import { FC, useEffect } from 'react';
+import { FC, useEffect, useEffectEvent } from 'react';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { ManageModal } from '@gitroom/frontend/components/new-launch/manage.modal';
 import { Integrations } from '@gitroom/frontend/components/launches/calendar.context';
-import { useShallow } from 'zustand/react/shallow';
 import { useExistingData } from '@gitroom/frontend/components/launches/helpers/use.existing.data';
 import {
   fromUtc,
@@ -43,54 +42,71 @@ export interface AddEditModalProps {
   }>;
 }
 
-export const AddEditModal: FC<AddEditModalProps> = (props) => {
-  const { setAllIntegrations, setDate, setIsCreateSet, setDummy } =
-    useLaunchStore(
-      useShallow((state) => ({
-        setAllIntegrations: state.setAllIntegrations,
-        setDate: state.setDate,
-        setIsCreateSet: state.setIsCreateSet,
-        setDummy: state.setDummy,
-      }))
-    );
+// an existing post, as the values of the editor
+const postValues = (posts: Post[]) =>
+  posts.map((post) => ({
+    delay: post.delay,
+    content: /<p[\s>]/i.test(post.content)
+      ? post.content
+      : post.content
+          .split('\n')
+          .map((line: string) => `<p>${line}</p>`)
+          .join(''),
+    id: post.id,
+    // @ts-ignore
+    media: post.image as any[],
+  }));
 
-  const integrations = useLaunchStore((state) => state.integrations);
-  useEffect(() => {
-    setDummy(!!props.dummy);
-    setDate(props.date || newDayjs());
-    setAllIntegrations(props.allIntegrations || []);
-    setIsCreateSet(!!props.addEditSets);
-  }, []);
+// the same values for a new post, that must not write on the original
+const copyValues = (posts: Post[]) =>
+  postValues(posts).map((value) => ({ ...value, id: makeId(10) }));
 
-  useEffect(() => {
-    document.querySelector('body')?.classList.add('hideChatbase');
-    return () => {
-      document.querySelector('body')?.classList.remove('hideChatbase');
-    };
-  }, []);
-
-  if (!integrations.length) {
-    return null;
-  }
-
-  return <AddEditModalInner {...props} />;
+const sameValues = (a: Post[], b: Post[]) => {
+  const [one, two] = [a, b].map((posts) =>
+    JSON.stringify(
+      postValues(posts).map(({ content, delay, media }) => [
+        content,
+        delay,
+        media?.map((m) => [m.path, m.thumbnail, m.thumbnailTimestamp, m.alt]),
+      ])
+    )
+  );
+  return one === two;
 };
 
-export const AddEditModalInner: FC<AddEditModalProps> = (props) => {
+export const AddEditModal: FC<AddEditModalProps> = (props) => {
   const existingData = useExistingData();
   const modal = useModals();
   const toaster = useToaster();
   const t = useT();
-  const { addOrRemoveSelectedIntegration, selectedIntegrations, integrations } =
-    useLaunchStore(
-      useShallow((state) => ({
-        integrations: state.integrations,
-        selectedIntegrations: state.selectedIntegrations,
-        addOrRemoveSelectedIntegration: state.addOrRemoveSelectedIntegration,
-      }))
-    );
+  const ready = useLaunchStore(
+    (state) => state.global.length > 0 || state.internal.length > 0
+  );
 
-  useEffect(() => {
+  // The channels and initial text belong to one editing session. Replaying a
+  // nested effect must never toggle channels or overwrite an in-progress edit.
+  const initializeDraft = useEffectEvent(() => {
+    const integrations = props.allIntegrations || [];
+    if (!integrations.length) return;
+    const {
+      setDummy,
+      setDate,
+      setAllIntegrations,
+      setIsCreateSet,
+      addOrRemoveSelectedIntegration,
+      addGlobalValue,
+      addInternalValue,
+      setRepeater,
+      setCurrent,
+      setTags,
+      setEditor,
+      setChannelDate,
+    } = useLaunchStore.getState();
+    setDummy(!!props.dummy);
+    setDate(props.date || newDayjs());
+    setAllIntegrations(integrations);
+    setIsCreateSet(!!props.addEditSets);
+
     if (props?.set?.posts?.length) {
       for (const post of props?.set?.posts) {
         if (post.integration) {
@@ -147,81 +163,15 @@ export const AddEditModalInner: FC<AddEditModalProps> = (props) => {
         }
       }
     }
-  }, []);
 
-  if (
-    (existingData.integration || props.copy?.length) &&
-    selectedIntegrations.length === 0
-  ) {
-    return null;
-  }
+    const { selectedIntegrations } = useLaunchStore.getState();
+    if (
+      (existingData.integration || props.copy?.length) &&
+      !selectedIntegrations.length
+    ) {
+      return;
+    }
 
-  return <AddEditModalInnerInner {...props} />;
-};
-
-// an existing post, as the values of the editor
-const postValues = (posts: Post[]) =>
-  posts.map((post) => ({
-    delay: post.delay,
-    content: /<p[\s>]/i.test(post.content)
-      ? post.content
-      : post.content
-          .split('\n')
-          .map((line: string) => `<p>${line}</p>`)
-          .join(''),
-    id: post.id,
-    // @ts-ignore
-    media: post.image as any[],
-  }));
-
-// the same values for a new post, that must not write on the original
-const copyValues = (posts: Post[]) =>
-  postValues(posts).map((value) => ({ ...value, id: makeId(10) }));
-
-const sameValues = (a: Post[], b: Post[]) => {
-  const [one, two] = [a, b].map((posts) =>
-    JSON.stringify(
-      postValues(posts).map(({ content, delay, media }) => [
-        content,
-        delay,
-        media?.map((m) => [m.path, m.thumbnail, m.thumbnailTimestamp, m.alt]),
-      ])
-    )
-  );
-  return one === two;
-};
-
-export const AddEditModalInnerInner: FC<AddEditModalProps> = (props) => {
-  const existingData = useExistingData();
-  const {
-    reset,
-    addGlobalValue,
-    addInternalValue,
-    global,
-    setCurrent,
-    internal,
-    setTags,
-    setEditor,
-    setRepeater,
-    selectedIntegrations,
-    setChannelDate,
-  } = useLaunchStore(
-    useShallow((state) => ({
-      reset: state.reset,
-      addGlobalValue: state.addGlobalValue,
-      addInternalValue: state.addInternalValue,
-      setCurrent: state.setCurrent,
-      global: state.global,
-      internal: state.internal,
-      setTags: state.setTags,
-      setEditor: state.setEditor,
-      setRepeater: state.setRepeater,
-      selectedIntegrations: state.selectedIntegrations,
-      setChannelDate: state.setChannelDate,
-    }))
-  );
-
-  useEffect(() => {
     if (existingData.integration) {
       if (existingData?.posts?.[0]?.intervalInDays) {
         setRepeater(existingData.posts[0].intervalInDays);
@@ -276,53 +226,51 @@ export const AddEditModalInnerInner: FC<AddEditModalProps> = (props) => {
       props.copy?.length
         ? copyValues(props.copy[0].posts)
         : props.onlyValues?.length
-        ? props.onlyValues.map((p) => ({
-            content:
-              /<p[\s>]/i.test(p.content)
+          ? props.onlyValues.map((p) => ({
+              content: /<p[\s>]/i.test(p.content)
                 ? p.content
                 : p.content
                     .split('\n')
                     .map((line: string) => `<p>${line}</p>`)
                     .join(''),
-            id: makeId(10),
-            media: p.image || [],
-          }))
-        : props.set?.posts?.length
-        ? props.set.posts[0].value.map((p: any) => ({
-            id: makeId(10),
-            content:
-              /<p[\s>]/i.test(p.content)
-                ? p.content
-                : p.content
-                    .split('\n')
-                    .map((line: string) => `<p>${line}</p>`)
-                    .join(''),
-            // @ts-ignore
-            media: p.media,
-          }))
-        : [
-            {
-              content: '',
               id: makeId(10),
-              media: [],
-            },
-          ]
+              media: p.image || [],
+            }))
+          : props.set?.posts?.length
+            ? props.set.posts[0].value.map((p: any) => ({
+                id: makeId(10),
+                content: /<p[\s>]/i.test(p.content)
+                  ? p.content
+                  : p.content
+                      .split('\n')
+                      .map((line: string) => `<p>${line}</p>`)
+                      .join(''),
+                // @ts-ignore
+                media: p.media,
+              }))
+            : [
+                {
+                  content: '',
+                  id: makeId(10),
+                  media: [],
+                },
+              ]
     );
+  });
 
+  useEffect(() => {
+    initializeDraft();
+    document.body.classList.add('hideChatbase');
     return () => {
-      reset();
+      document.body.classList.remove('hideChatbase');
+      useLaunchStore.getState().reset();
     };
   }, []);
 
-  if (!global.length && !internal.length) {
-    return null;
-  }
-
+  if (!ready) return null;
   return (
     <>
-      <style>
-        {`#support-discord {display: none !important;}`}
-      </style>
+      <style>{`#support-discord {display: none !important;}`}</style>
       <ManageModal {...props} />
     </>
   );

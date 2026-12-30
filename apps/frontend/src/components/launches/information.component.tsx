@@ -147,14 +147,16 @@ export const InformationComponent: FC<{
 
     return true;
   }, [
-    totalAllowedChars,
+    showStripLinkWarning,
+    isPicture,
     totalChars,
     currentChars,
-    countFor,
+    totalAllowedChars,
+    isGlobal,
+    selectedIntegrations,
     isInternal,
-    isPicture,
+    countFor,
     chars,
-    showStripLinkWarning,
   ]);
 
   const globalDisplayLimit = useMemo(() => {

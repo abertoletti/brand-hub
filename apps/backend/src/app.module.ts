@@ -11,7 +11,7 @@ import { VideoModule } from '@gitroom/nestjs-libraries/videos/video.module';
 import { SentryModule } from '@sentry/nestjs/setup';
 import { FILTER } from '@gitroom/nestjs-libraries/sentry/sentry.exception';
 import { ChatModule } from '@gitroom/nestjs-libraries/chat/chat.module';
-import { getTemporalModule } from '@gitroom/nestjs-libraries/temporal/temporal.module';
+import { TemporalModule } from '@gitroom/nestjs-libraries/temporal/temporal.module';
 import { TemporalRegisterMissingSearchAttributesModule } from '@gitroom/nestjs-libraries/temporal/temporal.register';
 import { InfiniteWorkflowRegisterModule } from '@gitroom/nestjs-libraries/temporal/infinite.workflow.register';
 import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
@@ -27,7 +27,7 @@ import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
     AgentModule,
     VideoModule,
     ChatModule,
-    getTemporalModule(false),
+    TemporalModule,
     TemporalRegisterMissingSearchAttributesModule,
     InfiniteWorkflowRegisterModule,
     ThrottlerModule.forRoot({

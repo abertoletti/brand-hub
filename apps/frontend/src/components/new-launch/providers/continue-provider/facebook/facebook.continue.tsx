@@ -1,5 +1,6 @@
 'use client';
 
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import { withContinueProvider } from '../with-continue-provider';
 
 interface FacebookItem {
@@ -39,7 +40,13 @@ export const FacebookContinue = withContinueProvider<FacebookItem, string>({
   renderItem: (item) => (
     <>
       <div>
-        <img className="w-full" src={item.picture.data.url} alt="profile" />
+        <SafeImage
+          width={160}
+          height={160}
+          className="w-full h-auto"
+          src={item.picture.data.url}
+          alt=""
+        />
       </div>
       <div>{item.name}</div>
     </>

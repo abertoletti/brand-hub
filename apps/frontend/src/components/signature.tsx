@@ -7,10 +7,10 @@ export const SignatureBox: FC<{
 }> = ({ editor }) => {
   const t = useT();
   const modals = useModals();
-  const appendValue = (val: string) => {
+  const appendValue = useCallback((val: string) => {
     editor?.commands?.insertContent('\n\n' + val);
     editor?.commands?.focus();
-  };
+  }, [editor]);
 
   const addSignature = useCallback(() => {
     modals.openModal({
@@ -20,7 +20,7 @@ export const SignatureBox: FC<{
         <SignatureModal appendSignature={appendValue} close={close} />
       ),
     });
-  }, [appendValue]);
+  }, [appendValue, modals, t]);
 
   return (
     <>

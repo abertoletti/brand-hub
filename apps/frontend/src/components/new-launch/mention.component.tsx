@@ -1,6 +1,7 @@
 'use client';
 
-import React, { FC, useEffect, useImperativeHandle, useState } from 'react';
+import SafeImage from '@gitroom/react/helpers/safe.image';
+import React, { FC, useImperativeHandle, useState } from 'react';
 import { computePosition, flip, shift } from '@floating-ui/dom';
 import { posToDOMRect, ReactRenderer } from '@tiptap/react';
 
@@ -26,47 +27,37 @@ const debounce = <T extends any[]>(
   };
 };
 
-const MentionList: FC = (props: any) => {
-  const [selectedIndex, setSelectedIndex] = useState(0);
+const MentionList: FC = ({ ref, items, command, stop, loading }: any) => {
+  const [selection, setSelection] = useState({ items, index: 0 });
+  const selectedIndex = selection.items === items ? selection.index : 0;
 
   const selectItem = (index: number) => {
-    const item = props.items[index];
+    const item = items?.[index];
 
     if (item) {
-      props.command(item);
+      command(item);
     }
   };
 
-  const upHandler = () => {
-    setSelectedIndex(
-      (selectedIndex + props.items.length - 1) % props.items.length
-    );
+  const move = (offset: number) => {
+    if (!items?.length) return;
+    setSelection({ items, index: (selectedIndex + offset + items.length) % items.length });
   };
 
-  const downHandler = () => {
-    setSelectedIndex((selectedIndex + 1) % props.items.length);
-  };
-
-  const enterHandler = () => {
-    selectItem(selectedIndex);
-  };
-
-  useEffect(() => setSelectedIndex(0), [props.items]);
-
-  useImperativeHandle(props.ref, () => ({
+  useImperativeHandle(ref, () => ({
     onKeyDown: ({ event }: { event: any }) => {
       if (event.key === 'ArrowUp') {
-        upHandler();
+        move(-1);
         return true;
       }
 
       if (event.key === 'ArrowDown') {
-        downHandler();
+        move(1);
         return true;
       }
 
       if (event.key === 'Enter') {
-        enterHandler();
+        selectItem(selectedIndex);
         return true;
       }
 
@@ -74,27 +65,27 @@ const MentionList: FC = (props: any) => {
     },
   }));
 
-  if (props?.stop) {
+  if (stop) {
     return null;
   }
 
   return (
     <div className="dropdown-menu bg-newBgColorInner text-textColor border border-tableBorder rounded-lg shadow-menu max-h-60 overflow-y-auto p-2">
-      {props?.items?.none ? (
+      {items?.none ? (
         <div className="flex items-center justify-center p-2 text-textItemBlur">
           We don't have autocomplete for this social media
         </div>
-      ) : props?.loading ? (
+      ) : loading ? (
         <div className="flex items-center justify-center p-2 text-textItemBlur">
           Loading...
         </div>
-      ) : props?.items ? (
-        props.items.length === 0 ? (
+      ) : items ? (
+        items.length === 0 ? (
           <div className="p-2 text-textItemBlur text-center">
             No results found
           </div>
         ) : (
-          props?.items?.map((item: any, index: any) => (
+          items?.map((item: any, index: any) => (
             <button
               className={`flex gap-[10px] w-full p-2 text-start rounded ${
                 index === selectedIndex ? '!bg-newBgLineColor' : ''
@@ -102,7 +93,9 @@ const MentionList: FC = (props: any) => {
               key={item.id || index}
               onClick={() => selectItem(index)}
             >
-              <img
+              <SafeImage
+                width={30}
+                height={30}
                 src={item.image || '/no-picture.jpg'}
                 alt={item.label}
                 className="w-[30px] h-[30px] rounded-full object-cover"

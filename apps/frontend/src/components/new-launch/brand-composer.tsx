@@ -1,6 +1,7 @@
 'use client';
 
 import 'reflect-metadata';
+import Image from 'next/image';
 import dayjs from 'dayjs';
 import 'dayjs/locale/it';
 
@@ -260,7 +261,7 @@ function Session({ query }: { query: string }) {
   if (!data || problem || notice)
     return (
       <main className="composer-message">
-        <img
+        <Image
           width="40"
           height="40"
           src="/hub/static/logo.svg"

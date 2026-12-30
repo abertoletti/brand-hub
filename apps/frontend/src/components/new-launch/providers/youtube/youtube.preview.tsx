@@ -1,3 +1,4 @@
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import { FC } from 'react';
 import { useWatch } from 'react-hook-form';
 import { capitalize } from 'lodash';
@@ -52,7 +53,9 @@ export const YoutubePreview: FC<{
       <div className="flex items-center">
         <div className="flex flex-1 gap-[17px] items-center">
           <div>
-            <img
+            <SafeImage
+              width={40}
+              height={40}
               src={integration?.picture || '/no-picture.jpg'}
               alt="social"
               className="rounded-full z-[2] w-[40px] h-[40px]"

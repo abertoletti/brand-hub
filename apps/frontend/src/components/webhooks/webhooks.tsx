@@ -7,7 +7,7 @@ import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { Button } from '@gitroom/react/form/button';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { Input } from '@gitroom/react/form/input';
-import { FormProvider, useForm } from 'react-hook-form';
+import { FormProvider, useForm, useWatch } from 'react-hook-form';
 import { array, object, string } from 'yup';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { Select } from '@gitroom/react/form/select';
@@ -25,7 +25,7 @@ export const Webhooks: FC = () => {
   const t = useT();
   const list = useCallback(async () => {
     return (await fetch('/webhooks')).json();
-  }, []);
+  }, [fetch]);
   const { data, mutate } = useSWR('webhooks', list);
   const addWebhook = useCallback(
     (data?: any) => () => {
@@ -35,7 +35,7 @@ export const Webhooks: FC = () => {
         children: <AddOrEditWebhook data={data} reload={mutate} />,
       });
     },
-    [t]
+    [modal, mutate, t]
   );
   const deleteHook = useCallback(
     (data: any) => async () => {
@@ -55,7 +55,7 @@ export const Webhooks: FC = () => {
         toaster.show(t('webhook_deleted_successfully', 'Webhook deleted successfully'), 'success');
       }
     },
-    []
+    [fetch, mutate, t, toaster]
   );
 
   return (
@@ -148,10 +148,10 @@ export const AddOrEditWebhook: FC<{
       integrations: data?.integrations?.map((p: any) => p.integration) || [],
     },
   });
-  const integrations = form.watch('integrations');
+  const integrations = useWatch({ control: form.control, name: 'integrations' });
   const integration = useCallback(async () => {
     return (await fetch('/integrations/list')).json();
-  }, []);
+  }, [fetch]);
   const changeIntegration = useCallback(
     (e: React.ChangeEvent<HTMLSelectElement>) => {
       const findValue = options.find(
@@ -162,7 +162,7 @@ export const AddOrEditWebhook: FC<{
         form.setValue('integrations', []);
       }
     },
-    []
+    [form, options]
   );
   const { data: dataList, isLoading } = useSWR('integrations', integration, {
     revalidateOnFocus: false,
@@ -172,21 +172,18 @@ export const AddOrEditWebhook: FC<{
     refreshWhenHidden: false,
     refreshWhenOffline: false,
   });
+  const id = data?.id;
   const callBack = useCallback(
     async (values: any) => {
       await fetch('/webhooks', {
-        method: data?.id ? 'PUT' : 'POST',
+        method: id ? 'PUT' : 'POST',
         body: JSON.stringify({
-          ...(data?.id
-            ? {
-                id: data.id,
-              }
-            : {}),
+          ...(id ? { id } : {}),
           ...values,
         }),
       });
       toast.show(
-        data?.id
+        id
           ? t('webhook_updated_successfully', 'Webhook updated successfully')
           : t('webhook_added_successfully', 'Webhook added successfully'),
         'success'
@@ -194,7 +191,7 @@ export const AddOrEditWebhook: FC<{
       modal.closeAll();
       reload();
     },
-    [data, integrations]
+    [id, fetch, modal, reload, t, toast]
   );
   const sendTest = useCallback(async () => {
     const url = form.getValues('url');
@@ -239,7 +236,7 @@ export const AddOrEditWebhook: FC<{
     } catch (e: any) {
       /** empty **/
     }
-  }, []);
+  }, [fetch, form, t, toast]);
 
   return (
     <FormProvider {...form}>

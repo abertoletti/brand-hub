@@ -1,5 +1,6 @@
 'use client';
 
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import { FC, useCallback, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import useSWR from 'swr';
@@ -21,7 +22,7 @@ const useOAuthApp = () => {
       return null;
     }
     return JSON.parse(text);
-  }, []);
+  }, [fetch]);
   return useSWR('oauth-app', load, {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
@@ -146,7 +147,7 @@ export const DeveloperComponent: FC = () => {
     } catch {
       toaster.show('Failed to create app', 'warning');
     }
-  }, [name, description, redirectUrl, pictureId]);
+  }, [name, redirectUrl, toaster, fetch, description, pictureId, mutate]);
 
   const updateApp = useCallback(async () => {
     try {
@@ -165,7 +166,7 @@ export const DeveloperComponent: FC = () => {
     } catch {
       toaster.show('Failed to update app', 'warning');
     }
-  }, [name, description, redirectUrl, pictureId]);
+  }, [fetch, name, description, redirectUrl, pictureId, toaster, mutate]);
 
   const rotateSecret = useCallback(async () => {
     const approved = await decision.open({
@@ -191,7 +192,7 @@ export const DeveloperComponent: FC = () => {
     } catch {
       toaster.show('Failed to rotate secret', 'warning');
     }
-  }, [decision]);
+  }, [decision, fetch, mutate, toaster]);
 
   const deleteApp = useCallback(async () => {
     const approved = await decision.open({
@@ -210,7 +211,7 @@ export const DeveloperComponent: FC = () => {
     } catch {
       toaster.show('Failed to delete app', 'warning');
     }
-  }, [decision]);
+  }, [decision, fetch, mutate, toaster]);
 
   if (app === undefined) {
     return null;
@@ -327,7 +328,9 @@ export const DeveloperComponent: FC = () => {
               </label>
               <div className="flex items-center gap-[12px]">
                 {picturePath ? (
-                  <img
+                  <SafeImage
+                    width={48}
+                    height={48}
                     src={picturePath}
                     alt="App picture"
                     className="w-[48px] h-[48px] rounded-full object-cover"
@@ -451,7 +454,9 @@ export const DeveloperComponent: FC = () => {
               </label>
               <div className="flex items-center gap-[12px]">
                 {picturePath ? (
-                  <img
+                  <SafeImage
+                    width={48}
+                    height={48}
                     src={picturePath}
                     alt="App picture"
                     className="w-[48px] h-[48px] rounded-full object-cover"
@@ -502,7 +507,9 @@ export const DeveloperComponent: FC = () => {
           <div className="p-[20px] mobile:p-[14px] flex flex-col gap-[16px]">
             <div className="flex items-center gap-[12px]">
               {app.picture?.path ? (
-                <img
+                <SafeImage
+                  width={48}
+                  height={48}
                   src={app.picture.path}
                   alt={app.name}
                   className="w-[48px] h-[48px] rounded-full object-cover"

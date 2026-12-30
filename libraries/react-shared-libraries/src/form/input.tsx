@@ -6,7 +6,7 @@ import {
   InputHTMLAttributes,
   ReactNode,
   useEffect,
-  useMemo,
+  useEffectEvent,
 } from 'react';
 import { clsx } from 'clsx';
 import { useFormContext, useWatch } from 'react-hook-form';
@@ -38,16 +38,11 @@ export const Input: FC<
     ...rest
   } = props;
   const form = useFormContext();
-  const err = useMemo(() => {
-    if (error) return error;
-    if (!form || !form.formState.errors[props?.name!]) return;
-    return form?.formState?.errors?.[props?.name!]?.message! as string;
-  }, [form?.formState?.errors?.[props?.name!]?.message, error]);
+  const err = error || form?.formState.errors[props.name]?.message;
   const watch = customUpdate ? form?.watch(props.name) : null;
+  const notifyChange = useEffectEvent(() => customUpdate?.());
   useEffect(() => {
-    if (customUpdate) {
-      customUpdate();
-    }
+    notifyChange();
   }, [watch]);
   return (
     <div className="flex flex-col gap-[6px]">

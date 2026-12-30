@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Activity, ActivityMethod } from 'nestjs-temporal-core';
+import { ActivityMethod } from '../temporal.worker';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import {
   NotificationService,
@@ -16,7 +16,6 @@ import { WebhooksService } from '@gitroom/nestjs-libraries/database/prisma/webho
 import { AutopostService } from '@gitroom/nestjs-libraries/database/prisma/autopost/autopost.service';
 
 @Injectable()
-@Activity()
 export class AutopostActivity {
   constructor(private _autoPostService: AutopostService) {}
 

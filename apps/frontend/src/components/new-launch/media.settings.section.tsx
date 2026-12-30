@@ -1,5 +1,6 @@
 'use client';
 
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import { FC, useCallback } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
@@ -67,7 +68,15 @@ export const MediaSettingsSection: FC = () => {
         ),
       });
     },
-    [values, internal, current]
+    [
+      modals,
+      t,
+      values,
+      internal,
+      setGlobalValueMedia,
+      setInternalValueMedia,
+      current,
+    ]
   );
 
   if (!values.some((p) => p.media?.length)) {
@@ -132,7 +141,10 @@ export const MediaSettingsSection: FC = () => {
                   {hasExtension(media.path, 'mp4') ? (
                     <VideoFrame url={mediaDirectory.set(media.path)} />
                   ) : (
-                    <img
+                    <SafeImage
+                      width={60}
+                      height={60}
+                      alt={media.alt || ''}
                       className="w-full h-full object-cover rounded-[4px] mobile:rounded-[8px]"
                       src={mediaDirectory.set(media.path)}
                     />

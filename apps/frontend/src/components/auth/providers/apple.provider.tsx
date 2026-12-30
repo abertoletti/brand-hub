@@ -9,7 +9,7 @@ export const AppleProvider = () => {
   const gotoLogin = useCallback(async () => {
     const link = await (await fetch('/auth/oauth/APPLE')).text();
     window.location.href = link;
-  }, []);
+  }, [fetch]);
   return (
     <div
       onClick={gotoLogin}

@@ -1,8 +1,8 @@
 'use client';
 
-import { FC, useCallback, useEffect, useState } from 'react';
+import { FC, useCallback, useState } from 'react';
 import { ReactTags } from 'react-tag-autocomplete';
-import { useCustomProviderFunction } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
+import { useProviderOptions } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
 import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
 export const DevtoTags: FC<{
   name: string;
@@ -14,12 +14,11 @@ export const DevtoTags: FC<{
     };
   }) => void;
 }> = (props) => {
-  const { onChange, name, label } = props;
+  const { name, label } = props;
   const form = useSettings();
-  const customFunc = useCustomProviderFunction();
-  const [tags, setTags] = useState<any[]>([]);
-  const { getValues } = useSettings();
-  const [tagValue, setTagValue] = useState<any[]>([]);
+  const tags = useProviderOptions('tags');
+  const { getValues } = form;
+  const [tagValue, setTagValue] = useState<any[]>(() => getValues()[name] || []);
   const onDelete = useCallback(
     (tagIndex: number) => {
       const modify = tagValue.filter((_, i) => i !== tagIndex);
@@ -39,14 +38,8 @@ export const DevtoTags: FC<{
     },
     [tagValue, name, form]
   );
-  useEffect(() => {
-    customFunc.get('tags').then((data) => setTags(data));
-    const settings = getValues()[props.name];
-    if (settings) {
-      setTagValue(settings);
-    }
-  }, []);
-  if (!tags.length) {
+
+  if (!tags?.length) {
     return null;
   }
   return (

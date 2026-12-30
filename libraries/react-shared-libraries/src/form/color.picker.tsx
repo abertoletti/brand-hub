@@ -1,4 +1,4 @@
-import { FC, useCallback, useState } from 'react';
+import { FC, useState } from 'react';
 import { HexColorPicker } from 'react-colorful';
 import { useFormContext } from 'react-hook-form';
 import { Button } from './button';
@@ -38,7 +38,7 @@ export const ColorPicker: FC<{
     : form.register(name);
   const watch = onChange ? value : form.watch(name);
   const [enabledState, setEnabledState] = useState(!!watch);
-  const enable = useCallback(async () => {
+  const enable = async () => {
     await color.onChange({
       target: {
         name,
@@ -46,8 +46,8 @@ export const ColorPicker: FC<{
       },
     });
     setEnabledState(true);
-  }, []);
-  const cancel = useCallback(async () => {
+  };
+  const cancel = async () => {
     await color.onChange({
       target: {
         name,
@@ -55,7 +55,7 @@ export const ColorPicker: FC<{
       },
     });
     setEnabledState(false);
-  }, []);
+  };
 
   const t = useT();
 

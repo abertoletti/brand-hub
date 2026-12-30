@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import useSWR from 'swr';
 import { Select } from '@gitroom/react/form/select';
@@ -18,7 +18,7 @@ export const useShortlinkPreference = () => {
 
   const load = useCallback(async () => {
     return (await fetch('/settings/shortlink')).json();
-  }, []);
+  }, [fetch]);
 
   return useSWR<ShortlinkPreferenceResponse>('shortlink-preference', load, {
     revalidateOnFocus: false,
@@ -36,28 +36,32 @@ const ShortlinkPreferenceComponent = () => {
   const toaster = useToaster();
   const { data, isLoading, mutate } = useShortlinkPreference();
 
-  const [localValue, setLocalValue] = useState<ShortLinkPreference>('ASK');
-
-  // Sync local state with fetched data
-  useEffect(() => {
-    if (data?.shortlink) {
-      setLocalValue(data.shortlink);
-    }
-  }, [data]);
+  const localValue = data?.shortlink || 'ASK';
 
   const handleChange = useCallback(
     async (event: React.ChangeEvent<HTMLSelectElement>) => {
       const newValue = event.target.value as ShortLinkPreference;
 
-      // Update local state immediately
-      setLocalValue(newValue);
-
-      await fetch('/settings/shortlink', {
-        method: 'POST',
-        body: JSON.stringify({ shortlink: newValue }),
-      });
-
-      mutate({ shortlink: newValue });
+      try {
+        await mutate(
+          async () => {
+            const response = await fetch('/settings/shortlink', {
+              method: 'POST',
+              body: JSON.stringify({ shortlink: newValue }),
+            });
+            if (!response.ok)
+              throw new Error('Failed to update shortlink preference');
+            return { shortlink: newValue };
+          },
+          { optimisticData: { shortlink: newValue }, rollbackOnError: true }
+        );
+      } catch {
+        toaster.show(
+          t('settings_update_failed', 'Could not save your settings'),
+          'warning'
+        );
+        return;
+      }
       toaster.show(t('settings_updated', 'Settings updated'), 'success');
     },
     [fetch, mutate, toaster, t]
@@ -97,15 +101,11 @@ const ShortlinkPreferenceComponent = () => {
             value={localValue}
             onChange={handleChange}
           >
-            <option value="ASK">
-              {t('shortlink_ask', 'Ask every time')}
-            </option>
+            <option value="ASK">{t('shortlink_ask', 'Ask every time')}</option>
             <option value="YES">
               {t('shortlink_yes', 'Always shortlink')}
             </option>
-            <option value="NO">
-              {t('shortlink_no', 'Never shortlink')}
-            </option>
+            <option value="NO">{t('shortlink_no', 'Never shortlink')}</option>
           </Select>
         </div>
       </div>
@@ -114,4 +114,3 @@ const ShortlinkPreferenceComponent = () => {
 };
 
 export default ShortlinkPreferenceComponent;
-

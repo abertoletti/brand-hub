@@ -189,7 +189,7 @@ export const RenderAnalytics: FC<{
     } finally {
       setLoading(false);
     }
-  }, [integration, date]);
+  }, [integration.id, date, fetch]);
 
   const { data } = useSWR(`/analytics-${integration?.id}-${date}`, load, {
     refreshInterval: 0,
@@ -218,7 +218,7 @@ export const RenderAnalytics: FC<{
         ).json();
         window.location.href = url;
       },
-    []
+    [fetch]
   );
 
   const t = useT();

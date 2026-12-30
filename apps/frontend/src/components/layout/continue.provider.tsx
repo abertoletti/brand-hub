@@ -1,4 +1,4 @@
-import React, { FC, useCallback, useEffect, useMemo } from 'react';
+import React, { FC, useCallback, useEffect, useEffectEvent, useMemo, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { TopTitle } from '@gitroom/frontend/components/launches/helpers/top.title.component';
 import { IntegrationContext } from '@gitroom/frontend/components/launches/helpers/use.integration';
@@ -22,7 +22,7 @@ export const ContinueProvider: FC = () => {
   const load = useCallback(async (path: string) => {
     const list = (await (await fetch(path)).json()).integrations;
     return list;
-  }, []);
+  }, [fetch]);
   const { data: integrations } = useSWR('/integrations/list', load, {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
@@ -38,7 +38,7 @@ export const ContinueProvider: FC = () => {
     url.searchParams.delete('added');
     url.searchParams.delete('continue');
     router.push(url.toString());
-  }, []);
+  }, [mutate, router]);
   const Provider = useMemo(() => {
     if (!added) {
       return Null;
@@ -80,7 +80,7 @@ const ModalContent: FC<{
       });
       closeModal();
     },
-    [continueId, closeModal]
+    [fetch, continueId, closeModal]
   );
 
   return (
@@ -123,7 +123,7 @@ const ContinueModal: FC<{
 }> = (props) => {
   const modals = useModals();
 
-  useEffect(() => {
+  const openChannel = useEffectEvent(() => {
     modals.openModal({
       title: 'Configure Channel',
       children: (close) => (
@@ -136,7 +136,13 @@ const ContinueModal: FC<{
         />
       ),
     });
-  }, []);
+  });
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (opened.current === props.continueId) return;
+    opened.current = props.continueId;
+    openChannel();
+  }, [props.continueId]);
 
   return null;
 };

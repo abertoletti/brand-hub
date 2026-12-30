@@ -13,12 +13,6 @@ export const AfterActivate = () => {
   const run = useRef(false);
   const t = useT();
 
-  useEffect(() => {
-    if (!run.current) {
-      run.current = true;
-      loadCode();
-    }
-  }, []);
   const loadCode = useCallback(async () => {
     if (params.code) {
       const response = await fetch(`/auth/activate`, {
@@ -38,7 +32,14 @@ export const AfterActivate = () => {
         setShowLoader(false);
       }
     }
-  }, []);
+  }, [fetch, params.code]);
+
+  useEffect(() => {
+    if (!run.current && params.code) {
+      run.current = true;
+      void loadCode();
+    }
+  }, [loadCode, params.code]);
   return (
     <>
       {showLoader ? (

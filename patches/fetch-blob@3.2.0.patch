@@ -1,0 +1,6 @@
+diff --git a/from.js b/from.js
+--- a/from.js
++++ b/from.js
+@@ -2,2 +2,1 @@
+ import { basename } from 'node:path'
+-import DOMException from 'node-domexception'

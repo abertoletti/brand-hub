@@ -79,7 +79,6 @@ export const initializeSentry = (appName: string, allowLogs = false) => {
         { op: 'db', name: /^(BEGIN|COMMIT|DEALLOCATE ALL)$/ },
         { op: 'middleware.express' },
       ],
-      enableLogs: true,
 
       // Profiling
       profileSessionSampleRate: process.env.NODE_ENV === 'development' ? 1.0 : 0.4,

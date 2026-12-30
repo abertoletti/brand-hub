@@ -14,7 +14,7 @@ export const CopyClient = () => {
       'success'
     );
     copy(window.location.href.split?.('?')?.shift()!);
-  }, []);
+  }, [t, toast]);
   return (
     <Button onClick={copyToClipboard}>
       {t('share_with_a_client', 'Share with a client')}

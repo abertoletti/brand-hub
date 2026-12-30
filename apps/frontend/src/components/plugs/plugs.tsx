@@ -23,10 +23,10 @@ export const Plugs = () => {
   const toaster = useToaster();
   const load = useCallback(async () => {
     return (await (await fetch('/integrations/list')).json()).integrations;
-  }, []);
+  }, [fetch]);
   const load2 = useCallback(async (path: string) => {
     return await (await fetch(path)).json();
-  }, []);
+  }, [fetch]);
   const { data: plugList, isLoading: plugLoading } = useSWR(
     '/integrations/plug/list',
     load2,

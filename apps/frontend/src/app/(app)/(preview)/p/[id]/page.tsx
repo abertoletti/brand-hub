@@ -61,7 +61,12 @@ export default async function Auth(
             className="flex items-center gap-[10px] text-textColor"
           >
             <div className="w-[44px]">
-              <SafeImage src="/brand-hub-logo.svg" width={44} height={44} alt="Logo" />
+              <SafeImage
+                src="/brand-hub-logo.svg"
+                width={44}
+                height={44}
+                alt="Logo"
+              />
             </div>
             <div>
               <span className="brand-hub-wordmark-label">Brand Folio</span>
@@ -95,7 +100,9 @@ export default async function Auth(
                   <div>
                     <div className="flex shrink-0 rounded-full relative">
                       <div className="w-[50px] h-[50px] z-[20]">
-                        <img
+                        <SafeImage
+                          width={50}
+                          height={50}
                           className="w-full h-full relative z-[20] bg-newBgColor aspect-square rounded-full"
                           alt={post[0].integration.name}
                           src={post[0].integration.picture}

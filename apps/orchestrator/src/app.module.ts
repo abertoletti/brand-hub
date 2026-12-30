@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
+import { TemporalWorkers } from './temporal.worker';
 import { PostActivity } from '@gitroom/orchestrator/activities/post.activity';
-import { getTemporalModule } from '@gitroom/nestjs-libraries/temporal/temporal.module';
+import { TemporalModule } from '@gitroom/nestjs-libraries/temporal/temporal.module';
 import { DatabaseModule } from '@gitroom/nestjs-libraries/database/prisma/database.module';
 import { AutopostActivity } from '@gitroom/orchestrator/activities/autopost.activity';
 import { EmailActivity } from '@gitroom/orchestrator/activities/email.activity';
@@ -23,13 +24,17 @@ const activities = [
   BillingActivity,
 ];
 @Module({
-  imports: [
-    DatabaseModule,
-    VideoModule,
-    getTemporalModule(true, require.resolve('./workflows'), activities),
-  ],
+  imports: [DatabaseModule, VideoModule, TemporalModule],
   controllers: [HealthController],
-  providers: [...activities],
+  providers: [
+    ...activities,
+    {
+      provide: TemporalWorkers,
+      inject: activities,
+      useFactory: (...instances: object[]) =>
+        new TemporalWorkers(require.resolve('./workflows'), instances),
+    },
+  ],
   get exports() {
     return [...this.providers, ...this.imports];
   },

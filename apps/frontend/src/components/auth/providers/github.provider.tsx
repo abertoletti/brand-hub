@@ -7,7 +7,7 @@ export const GithubProvider = () => {
   const gotoLogin = useCallback(async () => {
     const link = await (await fetch('/auth/oauth/GITHUB')).text();
     window.location.href = link;
-  }, []);
+  }, [fetch]);
   return (
     <div
       onClick={gotoLogin}

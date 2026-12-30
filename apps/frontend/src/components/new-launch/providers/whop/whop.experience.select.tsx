@@ -1,12 +1,12 @@
 'use client';
 
-import { FC, useEffect, useState } from 'react';
-import { useCustomProviderFunction } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
+import { FC, useState } from 'react';
+import { useProviderOptions } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
 import { Select } from '@gitroom/react/form/select';
 import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 
-export const WhopExperienceSelect: FC<{
+type Props = {
   name: string;
   companyId: string | undefined;
   onChange: (event: {
@@ -15,15 +15,19 @@ export const WhopExperienceSelect: FC<{
       name: string;
     };
   }) => void;
-}> = (props) => {
+};
+
+export const WhopExperienceSelect: FC<Props> = (props) =>
+  props.companyId ? <Options key={props.companyId} {...props} /> : null;
+
+const Options: FC<Props> = (props) => {
   const { onChange, name, companyId } = props;
   const t = useT();
-  const customFunc = useCustomProviderFunction();
-  const [experiences, setExperiences] = useState([]);
+  const experiences = useProviderOptions('experiences', companyId);
   const { getValues } = useSettings();
-  const [currentExperience, setCurrentExperience] = useState<
-    string | undefined
-  >();
+  const [currentExperience, setCurrentExperience] = useState<string | undefined>(
+    () => getValues()[name]
+  );
   const onChangeInner = (event: {
     target: {
       value: string;
@@ -33,23 +37,7 @@ export const WhopExperienceSelect: FC<{
     setCurrentExperience(event.target.value);
     onChange(event);
   };
-  useEffect(() => {
-    if (!companyId) {
-      setExperiences([]);
-      setCurrentExperience(undefined);
-      return;
-    }
-    customFunc
-      .get('experiences', { id: companyId })
-      .then((data) => setExperiences(data));
-  }, [companyId]);
-  useEffect(() => {
-    const settings = getValues()[name];
-    if (settings) {
-      setCurrentExperience(settings);
-    }
-  }, []);
-  if (!companyId || !experiences.length) {
+  if (!companyId || !experiences?.length) {
     return null;
   }
   return (

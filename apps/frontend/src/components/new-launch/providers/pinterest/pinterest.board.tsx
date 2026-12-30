@@ -1,7 +1,7 @@
 'use client';
 
-import { FC, useEffect, useState } from 'react';
-import { useCustomProviderFunction } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
+import { FC, useState } from 'react';
+import { useProviderOptions } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
 import { Select } from '@gitroom/react/form/select';
 import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -17,10 +17,11 @@ export const PinterestBoard: FC<{
   const { onChange, name } = props;
   const t = useT();
 
-  const customFunc = useCustomProviderFunction();
-  const [orgs, setOrgs] = useState<undefined | any[]>();
+  const orgs = useProviderOptions('boards');
   const { getValues } = useSettings();
-  const [currentMedia, setCurrentMedia] = useState<string | undefined>();
+  const [currentMedia, setCurrentMedia] = useState<string | undefined>(
+    () => getValues()[name]
+  );
   const onChangeInner = (event: {
     target: {
       value: string;
@@ -30,13 +31,7 @@ export const PinterestBoard: FC<{
     setCurrentMedia(event.target.value);
     onChange(event);
   };
-  useEffect(() => {
-    customFunc.get('boards').then((data) => setOrgs(data));
-    const settings = getValues()[props.name];
-    if (settings) {
-      setCurrentMedia(settings);
-    }
-  }, []);
+
   if (!orgs) {
     return null;
   }

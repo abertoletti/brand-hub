@@ -4,11 +4,11 @@ import { FC, useMemo } from 'react';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 
 export const StreakComponent: FC = () => {
-  const user = useUser();
+  const streakSince = useUser()?.streakSince;
 
   const streakDays = useMemo(() => {
-    if (!user?.streakSince) return 0;
-    const streakStart = new Date(user.streakSince);
+    if (!streakSince) return 0;
+    const streakStart = new Date(streakSince);
     const now = new Date();
     const diffTime = now.getTime() - streakStart.getTime();
     const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
@@ -17,7 +17,7 @@ export const StreakComponent: FC = () => {
     }
 
     return diffDays + 1;
-  }, [user?.streakSince]);
+  }, [streakSince]);
 
   const tooltipContent = useMemo(() => {
     if (streakDays === 1) {
@@ -26,7 +26,7 @@ export const StreakComponent: FC = () => {
     return `You're on a ${streakDays} day posting streak! Keep it going!`;
   }, [streakDays]);
 
-  if (!user?.streakSince || streakDays <= 0) {
+  if (!streakSince || streakDays <= 0) {
     return null;
   }
 

@@ -89,7 +89,7 @@ const Polonto: FC<{
     return () => {
       setActivateExitButton(true);
     };
-  }, []);
+  }, [setActivateExitButton]);
 
   const user = useUser();
   const { aiEnabled } = useVariables();
@@ -109,7 +109,7 @@ const Polonto: FC<{
     return () => {
       store.clear();
     };
-  }, []);
+  }, [props.height, props.width]);
   return (
     <div className="bg-white text-black relative z-[400] polonto">
       <CloseContext.Provider

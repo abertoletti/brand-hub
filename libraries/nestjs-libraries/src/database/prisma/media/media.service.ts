@@ -13,7 +13,7 @@ import {
   Sections,
   SubscriptionException,
 } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
-import { TemporalService } from 'nestjs-temporal-core';
+import { TemporalService } from '@gitroom/nestjs-libraries/temporal/temporal.client';
 import { TypedSearchAttributes } from '@temporalio/common';
 import { organizationId } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
@@ -188,7 +188,7 @@ export class MediaService {
     originalName?: string
   ) {
     const media = await this.saveFile(org, fileName, filePath, originalName);
-    const client = this._temporalService.client.getRawClient();
+    const client = this._temporalService;
     if (
       !this.processor ||
       !PROCESSABLE[extname(fileName).toLowerCase()] ||
@@ -580,7 +580,7 @@ export class MediaService {
       throw generationError(err);
     }
 
-    const client = this._temporalService.client.getRawClient();
+    const client = this._temporalService;
     if (!client) {
       throw new HttpException('Video generation is not available', 503);
     }
@@ -620,7 +620,7 @@ export class MediaService {
       throw new HttpException('Video job not found', 404);
     }
 
-    const handle = await this._temporalService.client.getWorkflowHandle(jobId);
+    const handle = this._temporalService.workflow.getHandle(jobId);
     let status: string;
     try {
       status = (await handle.describe()).status.name;

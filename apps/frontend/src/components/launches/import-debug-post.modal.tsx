@@ -1,5 +1,6 @@
 'use client';
 
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import { FC, useCallback, useMemo, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useToaster } from '@gitroom/react/toaster/toaster';
@@ -222,7 +223,9 @@ export const ImportDebugPostModal: FC<{ close: () => void }> = ({ close }) => {
                     )}
                     onClick={() => setSelectedIntegrationId(integration.id)}
                   >
-                    <img
+                    <SafeImage
+                      width={24}
+                      height={24}
                       src={integration.picture || '/no-picture.jpg'}
                       className="w-[24px] h-[24px] rounded-[6px]"
                       alt={integration.name}

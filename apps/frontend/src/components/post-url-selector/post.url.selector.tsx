@@ -1,5 +1,6 @@
 'use client';
 
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import { EventEmitter } from 'events';
 import React, { FC, useCallback, useEffect, useMemo, useState } from 'react';
 import { TopTitle } from '@gitroom/frontend/components/launches/helpers/top.title.component';
@@ -87,11 +88,11 @@ export const PostSelector: FC<{
         },
       }
     ).then((res) => res.json());
-  }, [date]);
+  }, [date, fetch]);
   const onCloseWithEmptyString = useCallback(() => {
     onSelect('');
     onClose();
-  }, []);
+  }, [onClose, onSelect]);
   const [current, setCurrent] = useState<string | undefined>(undefined);
   const select = useCallback(
     (id: string) => () => {
@@ -99,7 +100,7 @@ export const PostSelector: FC<{
       onSelect(current === id ? undefined : `(post:${id})`);
       onClose();
     },
-    [current]
+    [current, onClose, onSelect]
   );
   const { data: loadData } = useSWR('old-posts', fetchOldPosts);
   const data = useMemo(() => {
@@ -175,7 +176,10 @@ export const PostSelector: FC<{
                       >
                         <div className="flex gap-[10px] items-center">
                           <div className="relative">
-                            <img
+                            <SafeImage
+                              width={32}
+                              height={32}
+                              alt=""
                               src={p.integration.picture}
                               className="w-[32px] h-[32px] rounded-full"
                             />

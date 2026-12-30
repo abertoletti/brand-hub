@@ -82,18 +82,15 @@ export const useModals = () => {
     }))
   );
 
-  const modalContext = useContext(CurrentModalContext);
-
-  return {
+  const { id } = useContext(CurrentModalContext);
+  return useMemo<ModalManagerInterface>(() => ({
     openModal,
     closeAll,
     closeById,
     closeCurrent: () => {
-      if (modalContext.id) {
-        closeById(modalContext.id);
-      }
+      if (id) closeById(id);
     },
-  } satisfies ModalManagerInterface;
+  }), [openModal, closeAll, closeById, id]);
 };
 
 export const Component: FC<{
@@ -112,7 +109,7 @@ export const Component: FC<{
     }
     modal?.onClose?.();
     closeModal(modal.id);
-  }, [modal.id, closeModal]);
+  }, [modal, closeModal, decision]);
 
   const RenderComponent = useMemo(() => {
     return typeof modal.children === 'function'
@@ -330,14 +327,11 @@ export const ModalManagerEmitter: FC = () => {
   );
 
   useEffect(() => {
-    emitter.on('show', (params: OpenModalInterface) => {
-      showModal(params);
-    });
-
+    emitter.on('show', showModal);
     return () => {
-      emitter.removeAllListeners('show');
+      emitter.off('show', showModal);
     };
-  }, []);
+  }, [showModal]);
   return null;
 };
 
@@ -409,8 +403,12 @@ export const areYouSure = ({
 export const DecisionEverywhere: FC = () => {
   const decision = useDecisionModal();
   useEffect(() => {
-    decisionModalEmitter.on('open', decision.open);
-  }, []);
+    const open = decision.open;
+    decisionModalEmitter.on('open', open);
+    return () => {
+      decisionModalEmitter.off('open', open);
+    };
+  }, [decision.open]);
   return null;
 };
 
@@ -448,5 +446,5 @@ export const useDecisionModal = () => {
     [modals]
   );
 
-  return { open };
+  return useMemo(() => ({ open }), [open]);
 };

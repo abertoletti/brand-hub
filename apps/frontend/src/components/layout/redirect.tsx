@@ -9,9 +9,10 @@ export const Redirect: FC<{
   const { url, delay } = props;
   const router = useRouter();
   useEffect(() => {
-    setTimeout(() => {
+    const timer = setTimeout(() => {
       router.push(url);
     }, delay);
-  }, []);
+    return () => clearTimeout(timer);
+  }, [delay, router, url]);
   return null;
 };

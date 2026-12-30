@@ -579,7 +579,6 @@ export class RedditProvider extends SocialAbstract implements SocialProvider {
     let pendingData = response.pendingData;
     const started = Date.now();
 
-    // eslint-disable-next-line no-constant-condition
     while (true) {
       const check = await this.checkPostStatus(
         accessToken,
@@ -842,7 +841,6 @@ export class RedditProvider extends SocialAbstract implements SocialProvider {
       )
     ).json();
 
-    // eslint-disable-next-line no-async-promise-executor
     const newData = await new Promise<{ id: string; name: string }[]>(
       async (res) => {
         try {

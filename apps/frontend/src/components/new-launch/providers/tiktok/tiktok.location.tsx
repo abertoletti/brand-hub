@@ -30,19 +30,19 @@ export const TikTokLocationSelector: FC<{
   const { onChange, name, label } = props;
   const t = useT();
   const { getValues } = useSettings();
-  const customFunc = useCustomProviderFunction();
-  const [value, setValue] = useState<SelectedLocation | undefined>();
+  const { get } = useCustomProviderFunction();
+  const [value, setValue] = useState<SelectedLocation | undefined>(() => {
+    const saved = getValues()[name];
+    return saved?.id ? saved : undefined;
+  });
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<LocationResult[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [response, setResponse] = useState<{ key: string; items: LocationResult[] }>();
+  const key = query;
+  const searching = open && !!query;
+  const results = searching && response?.key === key ? response.items : [];
+  const loading = searching && response?.key !== key;
 
-  useEffect(() => {
-    const settings = getValues()[name];
-    if (settings?.id) {
-      setValue(settings);
-    }
-  }, []);
 
   const emit = useCallback(
     (newValue: SelectedLocation | undefined) => {
@@ -58,34 +58,17 @@ export const TikTokLocationSelector: FC<{
   );
 
   useEffect(() => {
-    if (!open || !query) {
-      setResults([]);
-      setLoading(false);
-      return;
-    }
-    let cancelled = false;
-    setLoading(true);
+    if (!searching) return;
+    let active = true;
     const search = setTimeout(async () => {
-      try {
-        const list = await customFunc.get('locationSearch', { q: query });
-        if (!cancelled) {
-          setResults(Array.isArray(list) ? list : []);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setResults([]);
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
+      const list = await get('locationSearch', { q: query }).catch((): LocationResult[] => []);
+      if (active) setResponse({ key, items: Array.isArray(list) ? list : [] });
     }, 500);
     return () => {
-      cancelled = true;
+      active = false;
       clearTimeout(search);
     };
-  }, [query, open]);
+  }, [get, searching, key, query]);
 
   const selectLocation = useCallback(
     (location: LocationResult) => {

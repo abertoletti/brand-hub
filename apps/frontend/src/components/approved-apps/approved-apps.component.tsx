@@ -1,5 +1,6 @@
 'use client';
 
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import { FC, Fragment, useCallback } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import useSWR from 'swr';
@@ -13,7 +14,7 @@ const useApprovedApps = () => {
   const fetch = useFetch();
   const load = useCallback(async () => {
     return (await fetch('/user/approved-apps')).json();
-  }, []);
+  }, [fetch]);
   return useSWR('approved-apps', load, {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
@@ -52,7 +53,7 @@ export const ApprovedAppsComponent: FC = () => {
         }
       }
     },
-    []
+    [fetch, mutate, t, toaster]
   );
 
   if (apps === undefined) {
@@ -82,7 +83,9 @@ export const ApprovedAppsComponent: FC = () => {
               >
                 <div className="flex items-center gap-[12px]">
                   {app.oauthApp?.picture?.path ? (
-                    <img
+                    <SafeImage
+                      width={40}
+                      height={40}
                       src={app.oauthApp.picture.path}
                       alt={app.oauthApp.name}
                       className="w-[40px] h-[40px] rounded-full object-cover"

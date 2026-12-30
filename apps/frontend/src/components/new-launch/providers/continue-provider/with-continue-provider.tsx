@@ -60,7 +60,7 @@ export function withContinueProvider<TItem, TSelection>(
 
   return function ContinueProviderComponent(props: ContinueProviderProps) {
     const { onSave, existingId, initialData, isSaving } = props;
-    const call = useCustomProviderFunction();
+    const { get } = useCustomProviderFunction();
     const t = useT();
     const [selection, setSelection] = useState<TSelection | null>(null);
 
@@ -70,11 +70,11 @@ export function withContinueProvider<TItem, TSelection>(
         return initialData;
       }
       try {
-        return await call.get(endpoint);
+        return await get(endpoint);
       } catch (e) {
         // Handle error silently
       }
-    }, [initialData]);
+    }, [get, initialData]);
 
     const { data, isLoading } = useSWR(
       initialData ? null : swrKey,
@@ -82,7 +82,10 @@ export function withContinueProvider<TItem, TSelection>(
       SWR_OPTIONS
     );
 
-    const resolvedData = initialData || (Array.isArray(data) ? data : []);
+    const resolvedData = useMemo(
+      () => initialData || (Array.isArray(data) ? data : []),
+      [initialData, data]
+    );
 
     const handleSelect = useCallback(
       (item: TItem) => () => {

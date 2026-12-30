@@ -43,7 +43,7 @@ export const SelectCustomer: FC<{
     const { x, y, width, height } = ref.current?.getBoundingClientRect();
     setPos({ top: y + height, left: x });
     setOpen(true);
-  }, [open]);
+  }, [open, ref]);
 
   const totalCustomers = useMemo(() => {
     return uniqBy(integrations, (i) => i?.customer?.id).length;
@@ -60,7 +60,7 @@ export const SelectCustomer: FC<{
       setOpen(false);
       setCurrent('global');
     },
-    [onChange]
+    [onChange, setCurrent, t, toaster]
   );
 
   if (totalCustomers <= 1) {

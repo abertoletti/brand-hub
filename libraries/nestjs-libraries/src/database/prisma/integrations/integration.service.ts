@@ -32,7 +32,7 @@ import { difference, uniq } from 'lodash';
 import utc from 'dayjs/plugin/utc';
 import { AutopostRepository } from '@gitroom/nestjs-libraries/database/prisma/autopost/autopost.repository';
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
-import { TemporalService } from 'nestjs-temporal-core';
+import { TemporalService } from '@gitroom/nestjs-libraries/temporal/temporal.client';
 import { randomBytes } from 'crypto';
 import { ApplicationFailure } from '@temporalio/common';
 import {
@@ -61,7 +61,9 @@ export class IntegrationService {
 
     for (const item of data.filter((f) => f.active)) {
       try {
-        await this._temporalService.terminateWorkflow(`autopost-${item.id}`);
+        await this._temporalService.workflow
+          .getHandle(`autopost-${item.id}`)
+          .terminate();
       } catch (err) {}
     }
 
@@ -223,21 +225,6 @@ export class IntegrationService {
     );
   }
 
-  async refreshToken(provider: SocialProvider, refresh: string) {
-    try {
-      const { refreshToken, accessToken, expiresIn } =
-        await provider.refreshToken(refresh);
-
-      if (!refreshToken || !accessToken || !expiresIn) {
-        return false;
-      }
-
-      return { refreshToken, accessToken, expiresIn };
-    } catch (e) {
-      return false;
-    }
-  }
-
   async disconnectChannel(orgId: string, integration: Integration, err = '') {
     await this._integrationRepository.disconnectChannel(orgId, integration.id);
     await this.informAboutRefreshError(orgId, integration, err);
@@ -371,47 +358,6 @@ export class IntegrationService {
 
   async setBetweenRefreshSteps(id: string) {
     return this._integrationRepository.setBetweenRefreshSteps(id);
-  }
-
-  async refreshTokens() {
-    const integrations = await this._integrationRepository.needsToBeRefreshed();
-    for (const integration of integrations) {
-      const provider = this._integrationManager.getSocialIntegration(
-        integration.providerIdentifier
-      );
-
-      const data = await this.refreshToken(provider, integration.refreshToken!);
-
-      if (!data) {
-        const flagged = await this._integrationRepository.refreshNeeded(
-          integration.organizationId,
-          integration.id
-        );
-        if (flagged) {
-          await this.informAboutRefreshError(
-            integration.organizationId,
-            integration
-          );
-        }
-        continue;
-      }
-
-      const { refreshToken, accessToken, expiresIn } = data;
-
-      await this.createOrUpdateIntegration(
-        undefined,
-        !!provider.oneTimeToken,
-        integration.organizationId,
-        integration.name,
-        undefined,
-        'social',
-        integration.internalId,
-        integration.providerIdentifier,
-        accessToken,
-        refreshToken,
-        expiresIn
-      );
-    }
   }
 
   async enableChannel(

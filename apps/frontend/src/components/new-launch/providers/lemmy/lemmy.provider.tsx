@@ -23,7 +23,7 @@ const LemmySettings: FC = () => {
 
   const addField = useCallback(() => {
     append({});
-  }, [fields, append]);
+  }, [append]);
   const deleteField = useCallback(
     (index: number) => async () => {
       if (
@@ -37,7 +37,7 @@ const LemmySettings: FC = () => {
         return;
       remove(index);
     },
-    [fields, remove]
+    [remove, t]
   );
   return (
     <>

@@ -11,7 +11,7 @@ interface Values {
   id: string;
   content: string;
   delay: number;
-  media: { id: string; path: string; thumbnail?: string }[];
+  media: { id: string; path: string; alt?: string; thumbnail?: string }[];
 }
 
 export interface Internal {
@@ -28,7 +28,7 @@ export interface SelectedIntegrations {
 interface StoreState {
   editor: undefined | 'none' | 'normal' | 'markdown' | 'html';
   inlineImages: boolean;
-  loaded: boolean;
+  editorRevision: number;
   date: dayjs.Dayjs;
   // the other channels of an existing post, each with its own date
   channelDates: Record<string, dayjs.Dayjs>;
@@ -134,7 +134,7 @@ interface StoreState {
   setDummy: (dummy: boolean) => void;
   setEditor: (editor: 'none' | 'normal' | 'markdown' | 'html') => void;
   setInlineImages: (inlineImages: boolean) => void;
-  setLoaded?: (loaded: boolean) => void;
+  reloadEditor: () => void;
   setChars: (id: string, chars: number) => void;
   chars: Record<string, number>;
   setComments: (comments: boolean | 'no-media') => void;
@@ -143,7 +143,7 @@ interface StoreState {
 const initialState = {
   editor: undefined as undefined,
   inlineImages: false,
-  loaded: true,
+  editorRevision: 0,
   dummy: false,
   comments: true,
   activateExitButton: true,
@@ -188,7 +188,7 @@ export const useLaunchStore = create<StoreState>()((set) => ({
           ...(existing.integration.id === state.current
             ? { current: 'global' }
             : {}),
-          loaded: false,
+          editorRevision: state.editorRevision + 1,
           selectedIntegrations: selectedList,
           ...(selectedList.length === 0
             ? {
@@ -636,10 +636,8 @@ export const useLaunchStore = create<StoreState>()((set) => ({
     set((state) => ({
       inlineImages,
     })),
-  setLoaded: (loaded: boolean) =>
-    set((state) => ({
-      loaded,
-    })),
+  reloadEditor: () =>
+    set((state) => ({ editorRevision: state.editorRevision + 1 })),
   setChars: (id: string, chars: number) =>
     set((state) => ({
       chars: {

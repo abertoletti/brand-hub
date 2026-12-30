@@ -10,7 +10,7 @@ export const Slider: FC<{
   const { value, onChange, fill } = props;
   const change = useCallback(() => {
     onChange(value === 'on' ? 'off' : 'on');
-  }, [value]);
+  }, [onChange, value]);
   return (
     <div
       className={clsx(

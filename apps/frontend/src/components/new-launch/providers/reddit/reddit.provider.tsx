@@ -25,6 +25,7 @@ const RenderRedditComponent: FC<{
   images?: Array<{
     id: string;
     path: string;
+    alt?: string;
   }>;
 }> = (props) => {
   const { value: topValue } = useIntegration();
@@ -62,7 +63,10 @@ const RenderRedditComponent: FC<{
                 className="flex-1 h-full"
                 target="_blank"
               >
-                <img
+                <SafeImage
+                  width={375}
+                  height={375}
+                  alt={image.alt || `Media ${index + 1}`}
                   className="w-full h-full object-cover"
                   src={showMedia.set(image.path)}
                 />
@@ -167,7 +171,7 @@ const RedditSettings: FC = () => {
 
   const addField = useCallback(() => {
     append({});
-  }, [fields, append]);
+  }, [append]);
   const deleteField = useCallback(
     (index: number) => async () => {
       if (
@@ -181,7 +185,7 @@ const RedditSettings: FC = () => {
         return;
       remove(index);
     },
-    [fields, remove]
+    [remove, t]
   );
   return (
     <>

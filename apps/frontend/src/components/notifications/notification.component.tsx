@@ -151,7 +151,7 @@ const NotificationComponent = () => {
   const [show, setShow] = useState(false);
   const loadNotifications = useCallback(async () => {
     return await (await fetch('/notifications')).json();
-  }, []);
+  }, [fetch]);
   const { data, mutate } = useSWR('notifications-list', loadNotifications);
   const changeShow = useCallback(() => {
     mutate(
@@ -164,7 +164,7 @@ const NotificationComponent = () => {
       }
     );
     setShow(!show);
-  }, [show, data]);
+  }, [mutate, data, show]);
   const ref = useClickAway<HTMLDivElement>(() => setShow(false));
   return (
     // on phones the popup spans the top bar instead of hanging off the bell

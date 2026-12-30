@@ -1,6 +1,5 @@
 import { Global, Injectable, Module, OnModuleInit } from '@nestjs/common';
-import { TemporalService } from 'nestjs-temporal-core';
-import { Connection } from '@temporalio/client';
+import { TemporalService } from '@gitroom/nestjs-libraries/temporal/temporal.client';
 
 @Injectable()
 export class TemporalRegister implements OnModuleInit {
@@ -10,8 +9,7 @@ export class TemporalRegister implements OnModuleInit {
     if (process.env.TEMPORAL_TLS === 'true') {
       return;
     }
-    const connection = this._client?.client?.getRawClient()
-      ?.connection as Connection;
+    const connection = this._client.connection;
 
     const { customAttributes } =
       await connection.operatorService.listSearchAttributes({

@@ -95,7 +95,7 @@ const WithdrawalForm: FC<{ withdrawal: Withdrawal }> = ({ withdrawal }) => {
     mutate('/billing/invoices');
     mutate('/user/subscription');
     mutate('/user/self');
-  }, [name, email, withdrawal, t]);
+  }, [fetch, withdrawal.id, name, email, modals, toaster, t, mutate]);
 
   return (
     <div className="flex flex-col gap-[12px] max-w-[560px]">

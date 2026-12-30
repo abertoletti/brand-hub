@@ -15,7 +15,7 @@ export const TelegramProvider: FC<Web3ProviderInterface> = (props) => {
   const { onComplete, nonce } = props;
   const { telegramBotName } = useVariables();
   const fetch = useFetch();
-  const word = useRef(makeId(4));
+  const [word] = useState(() => makeId(4));
   const stop = useRef(false);
   const [step, setStep] = useState(false);
   const toaster = useToaster();
@@ -24,7 +24,7 @@ export const TelegramProvider: FC<Web3ProviderInterface> = (props) => {
     while (true) {
       const data = await (
         await fetch(
-          `/integrations/telegram/updates?word=${word.current}${
+          `/integrations/telegram/updates?word=${word}${
             id ? `&id=${id}` : ''
           }`
         )
@@ -53,9 +53,9 @@ export const TelegramProvider: FC<Web3ProviderInterface> = (props) => {
     }
   };
   const copyText = useCallback(() => {
-    copy(`/connect ${word.current}`);
+    copy(`/connect ${word}`);
     toaster.show('Copied to clipboard', 'success');
-  }, []);
+  }, [word, toaster]);
   useEffect(() => {
     return () => {
       stop.current = true;
@@ -109,7 +109,7 @@ export const TelegramProvider: FC<Web3ProviderInterface> = (props) => {
               <div className="flex-1">
                 <Input
                   label=""
-                  value={`/connect ${word.current}`}
+                  value={`/connect ${word}`}
                   readOnly
                   name=""
                   disableForm={true}

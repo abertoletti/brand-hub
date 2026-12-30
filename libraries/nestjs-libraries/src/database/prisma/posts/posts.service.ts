@@ -19,7 +19,7 @@ import {
 import { GetPostsDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.dto';
 import { GetPostsListDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.list.dto';
 import { compact, groupBy, shuffle, sortBy, uniqBy } from 'lodash';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import { CreateGeneratedPostsDto } from '@gitroom/nestjs-libraries/dtos/generator/create.generated.posts.dto';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
@@ -39,7 +39,7 @@ import { resolve, sep } from 'path';
 import { OpenaiService } from '@gitroom/nestjs-libraries/openai/openai.service';
 dayjs.extend(utc);
 import * as Sentry from '@sentry/nestjs';
-import { TemporalService } from 'nestjs-temporal-core';
+import { TemporalService } from '@gitroom/nestjs-libraries/temporal/temporal.client';
 import { TypedSearchAttributes } from '@temporalio/common';
 import {
   organizationId,
@@ -1120,15 +1120,13 @@ export class PostsService {
 
   private async stopWorkflows(postId: string) {
     try {
-      const workflows = this._temporalService.client
-        .getRawClient()
-        ?.workflow.list({
-          query: `postId="${postId}" AND ExecutionStatus="Running"`,
-        });
+      const workflows = this._temporalService.workflow.list({
+        query: `postId="${postId}" AND ExecutionStatus="Running"`,
+      });
 
       for await (const executionInfo of workflows) {
         try {
-          const workflow = await this._temporalService.client.getWorkflowHandle(
+          const workflow = this._temporalService.workflow.getHandle(
             executionInfo.workflowId
           );
           if (
@@ -1334,15 +1332,13 @@ export class PostsService {
     state: State
   ) {
     try {
-      const workflows = this._temporalService.client
-        .getRawClient()
-        ?.workflow.list({
-          query: `postId="${postId}" AND ExecutionStatus="Running"`,
-        });
+      const workflows = this._temporalService.workflow.list({
+        query: `postId="${postId}" AND ExecutionStatus="Running"`,
+      });
 
       for await (const executionInfo of workflows) {
         try {
-          const workflow = await this._temporalService.client.getWorkflowHandle(
+          const workflow = this._temporalService.workflow.getHandle(
             executionInfo.workflowId
           );
           if (
@@ -1360,30 +1356,28 @@ export class PostsService {
     }
 
     try {
-      await this._temporalService.client
-        .getRawClient()
-        ?.workflow.start('postWorkflowV112', {
-          workflowId: `post_${postId}`,
-          taskQueue: 'main',
-          workflowIdConflictPolicy: 'TERMINATE_EXISTING',
-          args: [
-            {
-              taskQueue: taskQueue,
-              postId: postId,
-              organizationId: orgId,
-            },
-          ],
-          typedSearchAttributes: new TypedSearchAttributes([
-            {
-              key: postIdSearchParam,
-              value: postId,
-            },
-            {
-              key: organizationId,
-              value: orgId,
-            },
-          ]),
-        });
+      await this._temporalService.workflow.start('postWorkflowV112', {
+        workflowId: `post_${postId}`,
+        taskQueue: 'main',
+        workflowIdConflictPolicy: 'TERMINATE_EXISTING',
+        args: [
+          {
+            taskQueue: taskQueue,
+            postId: postId,
+            organizationId: orgId,
+          },
+        ],
+        typedSearchAttributes: new TypedSearchAttributes([
+          {
+            key: postIdSearchParam,
+            value: postId,
+          },
+          {
+            key: organizationId,
+            value: orgId,
+          },
+        ]),
+      });
     } catch (err) {}
   }
 
@@ -1523,7 +1517,7 @@ export class PostsService {
     await this.checkPostsPerMonth(orgId, body);
     await this.checkMeteredPosts(orgId, body);
     const postList = [];
-    const batchId = uuidv4();
+    const batchId = randomUUID();
     for (const post of body.posts) {
       // the posts to update can't belong to another organization, an id that
       // doesn't exist yet is a new post (the editor makes one for every post)

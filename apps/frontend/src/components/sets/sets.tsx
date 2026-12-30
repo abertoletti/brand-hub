@@ -65,7 +65,7 @@ export const Sets: FC = () => {
 
   const load = useCallback(async (path: string) => {
     return (await (await fetch(path)).json()).integrations;
-  }, []);
+  }, [fetch]);
 
   const { isLoading, data: integrations } = useSWR('/integrations/list', load, {
     revalidateOnFocus: false,
@@ -79,7 +79,7 @@ export const Sets: FC = () => {
 
   const list = useCallback(async () => {
     return (await fetch('/sets')).json();
-  }, []);
+  }, [fetch]);
 
   const { data, mutate } = useSWR('sets', list, {
     revalidateOnFocus: false,
@@ -147,7 +147,7 @@ export const Sets: FC = () => {
         title: ``,
       });
     },
-    [integrations]
+    [fetch, integrations, modal, mutate, toaster]
   );
 
   const deleteSet = useCallback(
@@ -160,7 +160,7 @@ export const Sets: FC = () => {
         toaster.show('Set deleted successfully', 'success');
       }
     },
-    []
+    [fetch, mutate, toaster]
   );
 
   const t = useT();

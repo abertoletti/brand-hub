@@ -24,9 +24,10 @@ docker run --name "$name-app" --network "$name" --pull never \
   -e NEXT_PUBLIC_BACKEND_URL=http://localhost:3000/api \
   -e FRONTEND_URL=http://localhost:3000 -e STORAGE_PROVIDER=local \
   -e JWT_SECRET=fixture -e BRAND_HUB_TEST_DB=disposable \
-  -e UPLOAD_DIRECTORY=/uploads -e NEXT_PUBLIC_UPLOAD_DIRECTORY=/uploads \
+  -e UPLOAD_DIRECTORY=/uploads -e NEXT_PUBLIC_UPLOAD_STATIC_DIRECTORY=uploads \
   "$image" sh -ec '
     FRONTEND_URL=https://hub.example.org node --test deploy/mac-mini/*.test.cjs
+    node --test deploy/railway/temporal.test.cjs
     pnpm exec prisma db push --skip-generate --schema libraries/nestjs-libraries/src/database/prisma/schema.prisma
     cd /opt/postiz-railway/hub
     node --test *.test.cjs

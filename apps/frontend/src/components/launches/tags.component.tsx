@@ -36,7 +36,7 @@ export const TagsComponent: FC<{
 
   const loadTags = useCallback(async () => {
     return (await fetch('/posts/tags')).json();
-  }, []);
+  }, [fetch]);
 
   const { data, isLoading, mutate } = useSWR('load-tags', loadTags);
 
@@ -393,7 +393,7 @@ export const TagsComponentA: FC<{
   const [showModal, setShowModal] = useState<any>(false);
   const loadTags = useCallback(async () => {
     return (await fetch('/posts/tags')).json();
-  }, []);
+  }, [fetch]);
   const { isLoading, data, mutate } = useSWR<{
     tags: {
       name: string;
@@ -418,7 +418,7 @@ export const TagsComponentA: FC<{
         },
       });
     },
-    [tagValue]
+    [name, onChange, tagValue]
   );
   const createNewTag = useCallback(
     async (newTag: any) => {
@@ -467,7 +467,7 @@ export const TagsComponentA: FC<{
         },
       });
     },
-    [tagValue, data]
+    [mutate, tagValue, onChange, name]
   );
   const onAddition = useCallback(
     async (newTag: any) => {
@@ -492,7 +492,7 @@ export const TagsComponentA: FC<{
         },
       });
     },
-    [tagValue, data]
+    [tagValue, data?.tags, createNewTag, onChange, name]
   );
 
   // useEffect(() => {
@@ -520,7 +520,7 @@ export const TagsComponentA: FC<{
       ].filter((f) => f.label),
       (o) => o.label
     );
-  }, [suggestions, tagValue]);
+  }, [data?.tags, suggestions, tagValue]);
 
   const t = useT();
 
@@ -635,7 +635,7 @@ const ShowModal: FC<{
     });
     resolve(tagName);
     close();
-  }, [tagName, color, id]);
+  }, [fetch, id, tagName, color, resolve, close]);
   return (
     <div>
       <Input

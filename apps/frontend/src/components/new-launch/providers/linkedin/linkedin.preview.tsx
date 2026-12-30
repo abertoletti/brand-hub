@@ -1,3 +1,4 @@
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import { useIntegration } from '@gitroom/frontend/components/launches/helpers/use.integration';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { useMediaDirectory } from '@gitroom/react/helpers/use.media.directory';
@@ -262,7 +263,9 @@ export const LinkedinPreview: FC<{
     <div className="py-[15px] flex flex-col px-[15px] w-full gap-[20px] bg-bgLinkedin rounded-[12px]">
       <div className="flex gap-[8px]">
         <div className="w-[48px] h-[48px]">
-          <img
+          <SafeImage
+            width={48}
+            height={48}
             src={integration?.picture || '/no-picture.jpg'}
             alt="social"
             className="rounded-full relative z-[2] w-[48px] h-[48px]"
@@ -402,7 +405,9 @@ export const LinkedinPreview: FC<{
             <div key={index} className="flex flex-col gap-[12px]">
               <div className="flex gap-[6px] leading-[17px]">
                 <div className="h-[34px]">
-                  <img
+                  <SafeImage
+                    width={34}
+                    height={34}
                     src={integration?.picture || '/no-picture.jpg'}
                     alt="social"
                     className="rounded-full relative z-[2] h-[34px] w-[34px]"

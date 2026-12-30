@@ -149,7 +149,20 @@ export const withProvider = function <T extends object>(params: {
               )
         );
       }
-    }, [justCurrent, current, isGlobal, setTotalChars]);
+    }, [
+      justCurrent,
+      current,
+      isGlobal,
+      setTotalChars,
+      setChars,
+      props.id,
+      selectedIntegration.integration.additionalSettings,
+      selectedIntegration.integration.editor,
+      setComments,
+      setPostComment,
+      setEditor,
+      setInlineImages,
+    ]);
 
     const hasMediaSettings = useMediaSettingsValues().some(
       (p) => p.media?.length
@@ -161,7 +174,7 @@ export const withProvider = function <T extends object>(params: {
           `/integrations/${selectedIntegration.integration.identifier}/internal-plugs`
         )
       ).json();
-    }, [selectedIntegration.integration.identifier]);
+    }, [fetch, selectedIntegration.integration.identifier]);
     const { data, isLoading } = useSWR(
       `internal-${selectedIntegration.integration.identifier}`,
       getInternalPlugs,
@@ -176,7 +189,7 @@ export const withProvider = function <T extends object>(params: {
       }
 
       return global;
-    }, [internal, global, isGlobal]);
+    }, [internal, global]);
 
     const form = useForm({
       resolver: classValidatorResolver(dto || Empty),
@@ -201,7 +214,7 @@ export const withProvider = function <T extends object>(params: {
       if (current) {
         setInlineImages(inlineImages);
       }
-    }, [current, inlineImages]);
+    }, [current, inlineImages, setInlineImages]);
 
     useImperativeHandle(
       ref,
@@ -249,7 +262,14 @@ export const withProvider = function <T extends object>(params: {
           setHide(true);
         },
       }),
-      [value]
+      [
+        form,
+        props.id,
+        selectedIntegration.integration,
+        setCurrent,
+        setHide,
+        value,
+      ]
     );
 
     return (

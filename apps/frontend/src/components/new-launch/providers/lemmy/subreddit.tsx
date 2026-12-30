@@ -66,7 +66,7 @@ export const Subreddit: FC<{
         },
       });
     },
-    [value]
+    [name, onChange, value]
   );
   const setURL = useCallback(
     (e: any) => {
@@ -80,7 +80,7 @@ export const Subreddit: FC<{
         },
       });
     },
-    [value]
+    [name, onChange, value]
   );
   const search = useDebouncedCallback(
     useCallback(async (e: FormEvent<HTMLInputElement>) => {
@@ -94,7 +94,7 @@ export const Subreddit: FC<{
       const results = await func.get('subreddits', { word: e.target.value });
       // @ts-ignore
       setResults(results);
-    }, []),
+    }, [func]),
     500
   );
   return (

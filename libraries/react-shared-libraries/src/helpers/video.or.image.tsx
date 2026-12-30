@@ -1,14 +1,23 @@
+import SafeImage from './safe.image';
 import { FC } from 'react';
 import { clsx } from 'clsx';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 export const VideoOrImage: FC<{
   src: string;
   autoplay: boolean;
+  alt?: string;
   isContain?: boolean;
   imageClassName?: string;
   videoClassName?: string;
 }> = (props) => {
-  const { src, autoplay, isContain, imageClassName, videoClassName } = props;
+  const {
+    src,
+    alt = '',
+    autoplay,
+    isContain,
+    imageClassName,
+    videoClassName,
+  } = props;
   if (hasExtension(src, 'mp4')) {
     return (
       <video
@@ -21,7 +30,10 @@ export const VideoOrImage: FC<{
     );
   }
   return (
-    <img
+    <SafeImage
+      width={1280}
+      height={720}
+      alt={alt}
       className={clsx(
         isContain ? 'object-contain' : 'object-cover',
         'w-full h-full',

@@ -1,4 +1,4 @@
-import React, { FC, useCallback, useEffect, useState } from 'react';
+import React, { FC, useCallback, useEffect, useRef, useState } from 'react';
 import { TopTitle } from '@gitroom/frontend/components/launches/helpers/top.title.component';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -21,7 +21,6 @@ export const FinishTrial: FC<{
   const paymentAction = usePaymentAction();
 
   const finishSubscription = useCallback(async () => {
-    setFailed(false);
     const { finish, requiresAction, clientSecret, url } = await (
       await fetch('/billing/finish-trial', {
         method: 'POST',
@@ -47,23 +46,23 @@ export const FinishTrial: FC<{
       setFailed(true);
       return;
     }
-    checkFinished();
-  }, []);
-
-  const checkFinished = useCallback(async () => {
-    const {finished} = await (await fetch('/billing/is-trial-finished')).json();
-    if (!finished) {
+    while (true) {
+      const result = await (await fetch('/billing/is-trial-finished')).json();
+      if (result.finished) {
+        setFinished(true);
+        return;
+      }
       await timer(2000);
-      return checkFinished();
     }
+  }, [fetch, paymentAction, props.consent, t, toaster]);
 
-    setFailed(false);
-    setFinished(true);
-  }, []);
-
+  // One initial submission per dialog, even if a callback changes identity.
+  const started = useRef(false);
   useEffect(() => {
-    finishSubscription();
-  }, []);
+    if (started.current) return;
+    started.current = true;
+    void finishSubscription();
+  }, [finishSubscription]);
 
   const closeButton = (
     <Button
@@ -118,7 +117,10 @@ export const FinishTrial: FC<{
                       )}
                     </div>
                     <div className="flex gap-[10px] mt-[20px]">
-                      <Button className="flex-1" onClick={finishSubscription}>
+                      <Button className="flex-1" onClick={() => {
+                        setFailed(false);
+                        void finishSubscription();
+                      }}>
                         {t('try_again', 'Try again')}
                       </Button>
                       {closeButton}

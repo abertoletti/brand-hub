@@ -53,7 +53,7 @@ const MetricComponent = () => {
       // everything on screen was rendered in the previous timezone
       window.location.reload();
     },
-    []
+    [fetch, t, toaster, user?.timezoneName]
   );
   return (
     <div className="my-[16px] mt-[16px] bg-sixth border-fifth border rounded-[4px] p-[24px] flex flex-col gap-[24px]">

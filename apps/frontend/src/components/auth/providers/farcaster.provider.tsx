@@ -1,5 +1,6 @@
 'use client';
 
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import { FC, useCallback, useEffect, useRef, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { timer } from '@gitroom/helpers/utils/timer';
@@ -16,93 +17,12 @@ export const FarcasterApproval: FC<{
   const fetch = useFetch();
   const toaster = useToaster();
   const t = useT();
-  const activeSigner = useRef('');
+  const callbacks = useRef({ login, onFail, t, toaster });
+  useEffect(() => {
+    callbacks.current = { login, onFail, t, toaster };
+  }, [login, onFail, t, toaster]);
   const [approvalUrl, setApprovalUrl] = useState('');
   const [qrCode, setQrCode] = useState('');
-
-  async function* load(signerUuid: string) {
-    while (true) {
-      try {
-        yield await (
-          await fetch(
-            `/auth/farcaster/signer?signerUuid=${encodeURIComponent(
-              signerUuid
-            )}`
-          )
-        ).json();
-      } catch (err) {
-        // network blip, keep polling until approved or timed out
-        yield {};
-      }
-    }
-  }
-
-  const poll = async (signerUuid: string) => {
-    activeSigner.current = signerUuid;
-    const startedAt = Date.now();
-    const generator = load(signerUuid);
-    for await (const data of generator) {
-      if (activeSigner.current !== signerUuid) {
-        return;
-      }
-      if (data.status === 'approved') {
-        login(data.code);
-        return;
-      }
-      if (data.status === 'revoked') {
-        toaster.show(
-          t(
-            'farcaster_signer_revoked',
-            'The Farcaster approval was revoked, please try again'
-          ),
-          'warning'
-        );
-        onFail();
-        return;
-      }
-      if (Date.now() - startedAt > 10 * 60 * 1000) {
-        toaster.show(
-          t(
-            'farcaster_approval_timeout',
-            'Farcaster approval timed out, please try again'
-          ),
-          'warning'
-        );
-        onFail();
-        return;
-      }
-      await timer(2000);
-    }
-  };
-
-  const start = async () => {
-    try {
-      const data = await (
-        await fetch('/auth/farcaster/signer', { method: 'POST' })
-      ).json();
-      if (!data.approvalUrl) {
-        toaster.show(
-          data.error ||
-            t(
-              'farcaster_signer_failed',
-              'Failed to start the Farcaster connection'
-            ),
-          'warning'
-        );
-        onFail();
-        return;
-      }
-      setApprovalUrl(data.approvalUrl);
-      setQrCode(data.qrCode);
-      poll(data.signerUuid);
-    } catch (err) {
-      toaster.show(
-        t('farcaster_signer_failed', 'Failed to start the Farcaster connection'),
-        'warning'
-      );
-      onFail();
-    }
-  };
 
   const copyLink = useCallback(() => {
     copy(approvalUrl);
@@ -110,14 +30,68 @@ export const FarcasterApproval: FC<{
       t('link_copied_to_clipboard', 'Link copied to clipboard'),
       'success'
     );
-  }, [approvalUrl]);
+  }, [approvalUrl, toaster, t]);
 
   useEffect(() => {
-    start();
-    return () => {
-      activeSigner.current = '';
+    // Changing a callback must not create another signer.
+    const request = new AbortController();
+    const { signal } = request;
+    const fail = (message?: string) => {
+      if (signal.aborted) return;
+      const { t, toaster, onFail } = callbacks.current;
+      toaster.show(
+        message ||
+          t(
+            'farcaster_signer_failed',
+            'Failed to start the Farcaster connection'
+          ),
+        'warning'
+      );
+      onFail();
     };
-  }, []);
+    async function poll(signerUuid: string) {
+      const url =
+        '/auth/farcaster/signer?signerUuid=' + encodeURIComponent(signerUuid);
+      const started = Date.now();
+      while (!signal.aborted) {
+        const data = await fetch(url, { signal })
+          .then((response) => response.json())
+          .catch((): { status?: string; code?: string } => ({}));
+        if (signal.aborted) return;
+        const { login, t } = callbacks.current;
+        if (data.status === 'approved') return login(data.code);
+        if (data.status === 'revoked') {
+          return fail(
+            t(
+              'farcaster_signer_revoked',
+              'The Farcaster approval was revoked, please try again'
+            )
+          );
+        }
+        if (Date.now() - started > 10 * 60 * 1000) {
+          return fail(
+            t(
+              'farcaster_approval_timeout',
+              'Farcaster approval timed out, please try again'
+            )
+          );
+        }
+        await timer(2000);
+      }
+    }
+
+    fetch('/auth/farcaster/signer', { method: 'POST', signal })
+      .then((response) => response.json())
+      .then((data) => {
+        if (signal.aborted) return;
+        if (!data.approvalUrl) return fail(data.error);
+        setApprovalUrl(data.approvalUrl);
+        setQrCode(data.qrCode);
+        return poll(data.signerUuid);
+      })
+      .catch(() => fail());
+    return () => request.abort();
+  }, [fetch]);
 
   if (!approvalUrl) {
     return (
@@ -129,9 +103,11 @@ export const FarcasterApproval: FC<{
 
   return (
     <div className="flex flex-col items-center gap-[12px] py-[20px] text-center">
-      <img
+      <SafeImage
+        width={200}
+        height={200}
         src={qrCode}
-        alt=""
+        alt="Farcaster QR code"
         className="w-[200px] h-[200px] rounded-[8px] bg-white"
       />
       <div className="max-w-[400px]">

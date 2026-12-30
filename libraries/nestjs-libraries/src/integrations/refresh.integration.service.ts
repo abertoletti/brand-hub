@@ -6,7 +6,7 @@ import {
   AuthTokenDetails,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
-import { TemporalService } from 'nestjs-temporal-core';
+import { TemporalService } from '@gitroom/nestjs-libraries/temporal/temporal.client';
 import { timer } from '@gitroom/helpers/utils/timer';
 
 @Injectable()
@@ -59,14 +59,12 @@ export class RefreshIntegrationService {
       return false;
     }
 
-    return this._temporalService.client
-      .getRawClient()
-      ?.workflow.start(`refreshTokenWorkflow`, {
-        workflowId: `refresh_${id}`,
-        args: [{integrationId: id, organizationId: orgId}],
-        taskQueue: 'main',
-        workflowIdConflictPolicy: 'TERMINATE_EXISTING',
-      });
+    return this._temporalService.workflow.start(`refreshTokenWorkflow`, {
+      workflowId: `refresh_${id}`,
+      args: [{integrationId: id, organizationId: orgId}],
+      taskQueue: 'main',
+      workflowIdConflictPolicy: 'TERMINATE_EXISTING',
+    });
   }
 
   private async refreshProcess(

@@ -1,6 +1,6 @@
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import { AutopostDto } from '@gitroom/nestjs-libraries/dtos/autopost/autopost.dto';
 
 @Injectable()
@@ -72,7 +72,7 @@ export class AutopostRepository {
   async createAutopost(orgId: string, body: AutopostDto, id?: string) {
     const { id: newId, active } = await this._autoPost.model.autoPost.upsert({
       where: {
-        id: id || uuidv4(),
+        id: id || randomUUID(),
         organizationId: orgId,
       },
       create: {
