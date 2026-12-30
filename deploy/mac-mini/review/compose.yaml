@@ -1,0 +1,138 @@
+# A temporary public copy for the platform reviewers, beside the private
+# installation. The project name keeps its containers and data apart: do not
+# start deploy/public/compose.yaml on the Mac mini, its name is the private one.
+name: brand-folio-review
+
+x-service: &service
+  restart: unless-stopped
+  # Under pressure these processes stop before the private installation.
+  oom_score_adj: 600
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: '3'
+
+services:
+  tunnel:
+    <<: *service
+    image: cloudflare/cloudflared:2026.12.2
+    command: ['tunnel', '--no-autoupdate', 'run', '--url', 'http://app:5000']
+    mem_limit: 128m
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN}
+    depends_on:
+      app:
+        condition: service_healthy
+
+  app:
+    <<: *service
+    image: ${BRAND_FOLIO_REVIEW_IMAGE:?set BRAND_FOLIO_REVIEW_IMAGE}
+    mem_limit: 2g
+    cpus: 2
+    command:
+      - sh
+      - -c
+      - |
+        unset PORT
+        ln -sf /dev/null /var/log/nginx/access.log
+        ln -sf /dev/stderr /var/log/nginx/error.log
+        pnpm exec prisma db push --skip-generate --schema libraries/nestjs-libraries/src/database/prisma/schema.prisma &&
+        nginx &&
+        exec pm2-runtime start /opt/postiz-railway/ecosystem.config.cjs
+    environment:
+      MAIN_URL: https://app.brand-folio.app
+      FRONTEND_URL: https://app.brand-folio.app
+      NEXT_PUBLIC_BACKEND_URL: https://app.brand-folio.app/api
+      BACKEND_INTERNAL_URL: http://localhost:3000
+      DATABASE_URL: postgresql://brandhub:${POSTGRES_PASSWORD}@postgres:5432/brandhub
+      REDIS_URL: redis://redis:6379
+      TEMPORAL_ADDRESS: temporal:7233
+      IS_GENERAL: 'true'
+      PUBLIC_INSTANCE: 'true'
+      # Only the first account can register.
+      DISABLE_REGISTRATION: 'true'
+      BRAND_HUB_ERASE_DELETED_DAYS: '1'
+      TERMS_URL: https://brand-folio.app/terms
+      PRIVACY_URL: https://brand-folio.app/privacy
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      ENCRYPTION_PROVIDER: local
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY}
+      STORAGE_PROVIDER: local
+      UPLOAD_DIRECTORY: /uploads
+      NEXT_PUBLIC_UPLOAD_DIRECTORY: /uploads
+      FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:?set FACEBOOK_APP_ID}
+      FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:?set FACEBOOK_APP_SECRET}
+    volumes:
+      - uploads:/uploads
+      - ./nginx.conf:/etc/nginx/brand-hub/public.conf:ro
+      - ./headers.conf:/etc/nginx/brand-hub/headers.conf:ro
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://localhost:5000/api/').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      start_period: 180s
+      retries: 4
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      temporal:
+        condition: service_healthy
+
+  postgres:
+    <<: *service
+    image: postgres:17-alpine
+    mem_limit: 384m
+    environment:
+      POSTGRES_DB: brandhub
+      POSTGRES_USER: brandhub
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'brandhub', '-d', 'brandhub']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    <<: *service
+    image: redis:7.2-alpine
+    mem_limit: 128m
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  temporal:
+    <<: *service
+    image: temporalio/auto-setup:1.28.1
+    mem_limit: 640m
+    environment:
+      DB: postgres12
+      DB_PORT: '5432'
+      POSTGRES_SEEDS: postgres
+      POSTGRES_USER: brandhub
+      POSTGRES_PWD: ${POSTGRES_PASSWORD}
+      SKIP_ADD_CUSTOM_SEARCH_ATTRIBUTES: 'true'
+      FRONTEND_HTTP_PORT: '0'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'temporal', 'operator', 'cluster', 'health', '--address', 'temporal:7233']
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 18
+
+volumes:
+  postgres:
+  redis:
+  uploads:

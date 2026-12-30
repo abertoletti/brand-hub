@@ -54,9 +54,8 @@ async function discoverMeta(source){
   const granted=await graphList('me/permissions',token);const permissions=new Set(granted.filter(p=>p.status==='granted').map(p=>p.permission));
   const pageFields='id,name,about,website,username,access_token'+(permissions.has('instagram_basic')?',instagram_business_account{id,name,username,biography,website}':'');
   const fields=pageFields+',tasks';
-  const pages=new Map();const collect=(list,container)=>{for(const p of list){const old=pages.get(p.id);pages.set(p.id,{...old,...p,access_token:p.access_token||old?.access_token,container:container||old?.container||'Pagine accessibili'});}};
+  const pages=new Map();const collect=list=>{for(const p of list){const old=pages.get(p.id);pages.set(p.id,{...old,...p,access_token:p.access_token||old?.access_token,container:'Pagine accessibili'});}};
   collect(await graphList('me/accounts',token,{fields}));
-  if(permissions.has('business_management')){try{const businesses=await graphList('me/businesses',token,{fields:'id,name'});for(const b of businesses){for(const edge of ['owned_pages','client_pages'])try{collect(await graphList(b.id+'/'+edge,token,{fields}),b.name);}catch{warnings.push('Alcune Pagine del portfolio '+b.name+' non sono accessibili.');}}}catch{warnings.push('Portfolio business non recuperabili; mostriamo le Pagine accessibili direttamente.');}}
   // Meta may omit individually authorized Pages from /me/accounts.
   if(!pages.size&&permissions.has('pages_show_list')){
     try{collect(await pagesFromMetaGrant(token,pageFields,warnings));}

@@ -106,13 +106,15 @@ comment counts can remain in insights where available.
   check it again before submitting.
 - [x] Verify brand-folio.app in the portfolio with a DNS record, which has to stay,
   and use its pages as the privacy, terms and data deletion addresses of the
-  Meta app. Done on 2026-12-30. The app icon is still missing.
+  Meta app. Done on 2026-12-30, together with the app icon.
 - [ ] Configure the public site and OAuth redirects. The current address is only
   reachable inside the private network, so Meta's reviewers cannot open it.
   The owner chose a cloud server separate from the private Mac mini instance on
   2026-12-28 and Oracle Cloud Always Free to start with on 2026-12-29. Oracle
   can reclaim idle free instances, so review the hosting before external
   customers join.
+  Until that server exists, the reviewers use a [temporary separate copy](deploy/mac-mini/review/README.md)
+  on the Mac mini, decided on 2026-12-30.
   Rewrite the privacy, terms and deletion pages, which describe a private
   instance on its former hosting, for external workspaces. Document that
   publishing media are accessible to anyone with the URL, without adding an
@@ -152,9 +154,11 @@ comment counts can remain in insights where available.
   The notices need a working email provider.
 - [ ] Check the price of an X article in the X Developer Console. The public price
   list has none, and an article counts like a post.
-- [ ] Decide whether to drop `business_management`. The running Hub connects
-  channels without it (`META_INCLUDE_BUSINESS_PORTFOLIOS=false`). The inherited
-  Facebook and Instagram providers still require it.
+- [x] Stop requesting `business_management` in Hub and in the inherited Facebook
+  and Instagram providers. Decided on 2026-12-30. Pages come from `/me/accounts`,
+  or from the Pages named in the consent when that list is empty.
+- [ ] Remove `business_management` from the Meta use cases, only once the private
+  instance runs a version that no longer asks for it.
   Reconcile the consent screens, use cases and draft before submission.
   Meta warns that a submission under review cannot be edited or canceled.
 - [ ] Prepare App Review evidence for the permissions actually used. Test both
