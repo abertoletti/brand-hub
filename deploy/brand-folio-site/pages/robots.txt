@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+Disallow: /apri
+Sitemap: https://brand-folio.app/sitemap.xml

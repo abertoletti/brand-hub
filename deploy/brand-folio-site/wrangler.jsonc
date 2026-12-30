@@ -1,0 +1,9 @@
+{
+  "name": "brand-folio",
+  "compatibility_date": "2026-12-03",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {"enabled":false},
+  "assets": {"directory": "./dist", "not_found_handling": "404-page"},
+  "routes": [{"pattern":"brand-folio.app", "custom_domain":true}]
+}
