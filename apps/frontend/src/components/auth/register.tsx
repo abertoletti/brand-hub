@@ -81,8 +81,11 @@ export function RegisterAfter({
   const {
     isGeneral,
     genericOauth,
+    googleOauth,
     appleClientId,
   } = useVariables();
+  const hasProviders =
+    !isGeneral || genericOauth || googleOauth || !!appleClientId;
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const isAfterProvider = useMemo(() => {
@@ -140,7 +143,7 @@ export function RegisterAfter({
             </h1>
           </div>
           <div className="text-[14px] mt-[32px] mb-[12px]">
-            {t('continue_with', 'Continue With')}
+            {hasProviders && t('continue_with', 'Continue With')}
           </div>
           <div className="flex flex-col text-[14px]">
             {!isAfterProvider &&
@@ -151,12 +154,12 @@ export function RegisterAfter({
                   {genericOauth && isGeneral ? (
                     <OauthProvider />
                   ) : (
-                    <GoogleProvider />
+                    googleOauth && <GoogleProvider />
                   )}
                   {!!appleClientId && <AppleProvider />}
                 </div>
               ))}
-            {!isAfterProvider && (
+            {!isAfterProvider && hasProviders && (
               <div className="h-[20px] mb-[24px] mt-[24px] relative">
                 <div className="absolute w-full h-[1px] bg-fifth top-[50%] -translate-y-[50%]" />
                 <div

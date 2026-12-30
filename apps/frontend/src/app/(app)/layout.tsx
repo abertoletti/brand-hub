@@ -49,6 +49,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           genericOauth={!!process.env.POSTIZ_GENERIC_OAUTH}
           oauthLogoUrl={process.env.NEXT_PUBLIC_POSTIZ_OAUTH_LOGO_URL!}
           oauthDisplayName={process.env.NEXT_PUBLIC_POSTIZ_OAUTH_DISPLAY_NAME!}
+          googleOauth={
+            !!process.env.YOUTUBE_CLIENT_ID &&
+            !!process.env.YOUTUBE_CLIENT_SECRET
+          }
           uploadDirectory={process.env.NEXT_PUBLIC_UPLOAD_STATIC_DIRECTORY!}
           cloudflareUrl={process.env.CLOUDFLARE_BUCKET_URL || ''}
           mainUrl={process.env.MAIN_URL || ''}

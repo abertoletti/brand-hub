@@ -9,6 +9,7 @@ interface VariableContextInterface {
   genericOauth: boolean;
   oauthLogoUrl: string;
   oauthDisplayName: string;
+  googleOauth: boolean;
   mcpUrl?: string;
   termsUrl?: string;
   privacyUrl?: string;
@@ -41,6 +42,7 @@ const VariableContext = createContext({
   isChatBase: false,
   oauthLogoUrl: '',
   oauthDisplayName: '',
+  googleOauth: false,
   mcpUrl: '',
   termsUrl: '',
   privacyUrl: '',
