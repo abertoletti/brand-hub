@@ -274,13 +274,14 @@ async function test() {
   const Stripe = dep('stripe');
   const makeRequest = Stripe.StripeResource.prototype._makeRequest;
   const calls = [], notes = [], refunds = [], debits = [];
-  let current = [], customer = {}, sessions = [], invoices = [], broken = 0, refundsDown = false;
+  let current = [], customer = {}, sessions = [], invoices = [], customers = 0, finalized = [], broken = 0, refundsDown = false;
   Stripe.StripeResource.prototype._makeRequest = async function (args, spec) {
     const path = spec.fullPath || spec.path || '';
     const call = `${spec.method || 'GET'} ${path}`;
     if (broken && broken--) throw new Error('Stripe is down');
     if (call === 'POST /v1/subscriptions') { calls.push(['create', args[0]]); current = [{ id: 'sub_1', created: 1, status: 'trialing', trial_end: 1900000000, cancel_at: 1900000000, items: { data: [{ id: 'si_1', current_period_end: 1900000000, price: { unit_amount: 900 } }] }, metadata: args[0].metadata }]; return current[0]; }
-    if (call.startsWith('DELETE /v1/subscriptions/')) { calls.push(['cancel', args[0]]); current = current.filter((s) => s.id !== args[0]); return {}; }
+    if (call.startsWith('DELETE /v1/subscriptions/')) { calls.push(['cancel', args[0]]); current = current.filter((s) => s.id !== args[0]); return { latest_invoice: args[1]?.invoice_now ? { id: 'in_credit', status: 'draft' } : null }; }
+    if (call.endsWith('/finalize')) { finalized.push(args[0]); return {}; }
     if (call.startsWith('POST /v1/subscriptions/')) {
       const changed = current.find((s) => s.id === args[0]);
       const { metadata } = args[1];
@@ -297,6 +298,7 @@ async function test() {
     if (call.startsWith('GET /v1/checkout/sessions/')) return sessions.find((s) => s.id === args[0]);
     if (call.includes('/balance_transactions')) { debits.push(args[1].amount); return {}; }
     if (call.startsWith('GET /v1/customers/')) return { id: args[0], ...customer };
+    if (call === 'POST /v1/customers') { await new Promise((r) => setTimeout(r, 50)); return { id: 'cus_new_' + ++customers }; }
     if (call === 'POST /v1/checkout/sessions') { calls.push(['checkout', args[0]]); return { url: 'https://checkout.example.org' }; }
     if (call.includes('/v1/checkout/sessions')) return { data: sessions };
     if (call.includes('billing_portal')) { calls.push(['portal', args[0]]); return { url: 'https://billing.example.org' }; }
@@ -304,6 +306,17 @@ async function test() {
     if (call.includes('/v1/products')) return { data: [{ id: 'prod_1', name: 'STANDARD', active: true }], id: 'prod_1' };
     throw new Error('Unexpected Stripe call ' + call);
   };
+  // Two purchases opened together have the same customer.
+  const redis = load('redis/redis.service', 'ioRedis');
+  const { set } = redis;
+  redis.set = async (key, ...rest) => (rest.includes('NX') && redis.data.has(key) ? null : set.call(redis, key, ...rest));
+  const hurried = await workspace(null);
+  await join(hurried, 'SUPERADMIN');
+  await db.organization.update({ where: { id: hurried.id }, data: { paymentId: null } });
+  const packs = await Promise.all([1, 2].map(() => stripe.buyPostsPack(hurried.id, { startNow: 'yes' })));
+  assert.equal(packs.length, 2);
+  assert.deepEqual(calls.splice(0).map(([, sent]) => sent.customer), ['cus_new_1', 'cus_new_1']);
+  redis.set = set;
   const curious = await workspace(null);
   await db.organization.update({ where: { id: curious.id }, data: { allowTrial: true, paymentId: 'cus_curious' } });
   await join(curious, 'SUPERADMIN');
@@ -354,6 +367,7 @@ async function test() {
   current.push(plan('sub_3', 3, 'active', 'TEAM'), { ...plan('other', 0, 'active', 'ULTIMATE'), metadata: {} });
   await event('created', 'active', 'sub_3');
   assert.deepEqual([calls.at(-1), await tier()], [['cancel', 'sub_3'], 'PRO']);
+  assert.deepEqual(finalized, ['in_credit']);
   // The end of an old subscription does not touch the one that is on, and an
   // unpaid first payment changes nothing.
   await event('deleted', 'canceled', 'sub_1');

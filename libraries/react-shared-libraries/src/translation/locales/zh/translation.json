@@ -938,5 +938,7 @@
   "billing_withdraw_title": "撤回合同",
   "billing_withdraw_right": "撤回权",
   "billing_withdraw_description": "如果您以消费者身份购买，可以无理由撤回，截止日期：",
-  "billing_withdraw_here": "在此撤回合同"
+  "billing_withdraw_here": "在此撤回合同",
+  "finish_trial_title": "试用结束",
+  "finish_trial_done": "您的试用已结束，套餐的首次付款已扣除。"
 }

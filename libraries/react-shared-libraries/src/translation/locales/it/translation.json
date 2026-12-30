@@ -1049,5 +1049,7 @@
   "billing_withdraw_title": "Recesso dal contratto",
   "billing_withdraw_right": "Diritto di recesso",
   "billing_withdraw_description": "Se hai acquistato come consumatore puoi recedere senza indicare il motivo fino al",
-  "billing_withdraw_here": "Recedere dal contratto qui"
+  "billing_withdraw_here": "Recedere dal contratto qui",
+  "finish_trial_title": "Fine della prova",
+  "finish_trial_done": "La prova è finita e il primo pagamento del tuo piano è stato addebitato."
 }

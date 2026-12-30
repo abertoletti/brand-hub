@@ -938,5 +938,7 @@
   "billing_withdraw_title": "ביטול החוזה",
   "billing_withdraw_right": "הזכות לבטל את החוזה",
   "billing_withdraw_description": "אם קניתם כצרכנים אפשר לבטל בלי לנמק עד",
-  "billing_withdraw_here": "ביטול החוזה כאן"
+  "billing_withdraw_here": "ביטול החוזה כאן",
+  "finish_trial_title": "סיום תקופת הניסיון",
+  "finish_trial_done": "תקופת הניסיון הסתיימה והתשלום הראשון עבור התוכנית שלכם חויב."
 }

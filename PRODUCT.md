@@ -104,6 +104,9 @@ comment counts can remain in insights where available.
   Meta use cases once the release was live. Done on 2026-12-28. Meta then showed
   testing as complete for both use cases. Each test is valid for 30 days, so
   check it again before submitting.
+- [x] Verify brand-folio.app in the portfolio with a DNS record, which has to stay,
+  and use its pages as the privacy, terms and data deletion addresses of the
+  Meta app. Done on 2026-12-30. The app icon is still missing.
 - [ ] Configure the public site and OAuth redirects. The current address is only
   reachable inside the private network, so Meta's reviewers cannot open it.
   The owner chose a cloud server separate from the private Mac mini instance on
@@ -139,8 +142,10 @@ comment counts can remain in insights where available.
   article 54-bis). A renewal is announced 30 days before and the end of a trial 3
   days before. Existing subscribers keep their price on Stripe: raising it needs a
   migration and an email 30 days before, neither of which exists yet.
-- [ ] Before turning billing on, try every purchase, renewal, cancellation and
-  withdrawal with a Stripe test account: so far Stripe was only simulated. The
+- [x] Try every purchase, renewal, cancellation and withdrawal with a Stripe test
+  account. Done on 2026-12-30 on a disposable installation with a sandbox. Only
+  the card fields of the Checkout page were not typed: Stripe hides them from
+  automatic tests. The live
   webhook needs `customer.subscription.created`, `customer.subscription.updated`,
   `customer.subscription.deleted`, `invoice.payment_succeeded`,
   `checkout.session.completed` and `checkout.session.async_payment_succeeded`.

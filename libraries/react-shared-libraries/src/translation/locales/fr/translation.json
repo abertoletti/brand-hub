@@ -938,5 +938,7 @@
   "billing_withdraw_title": "Rétractation du contrat",
   "billing_withdraw_right": "Droit de rétractation",
   "billing_withdraw_description": "Si vous avez acheté en tant que consommateur, vous pouvez vous rétracter sans donner de motif jusqu’au",
-  "billing_withdraw_here": "Renoncer au contrat ici"
+  "billing_withdraw_here": "Renoncer au contrat ici",
+  "finish_trial_title": "Fin de l’essai",
+  "finish_trial_done": "Votre essai est terminé et le premier paiement de votre offre a été débité."
 }

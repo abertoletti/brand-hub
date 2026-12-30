@@ -938,5 +938,7 @@
   "billing_withdraw_title": "চুক্তি প্রত্যাহার",
   "billing_withdraw_right": "প্রত্যাহারের অধিকার",
   "billing_withdraw_description": "ভোক্তা হিসেবে কিনে থাকলে কারণ না জানিয়ে প্রত্যাহার করতে পারবেন এই তারিখ পর্যন্ত:",
-  "billing_withdraw_here": "এখানে চুক্তি প্রত্যাহার করুন"
+  "billing_withdraw_here": "এখানে চুক্তি প্রত্যাহার করুন",
+  "finish_trial_title": "ট্রায়ালের সমাপ্তি",
+  "finish_trial_done": "আপনার ট্রায়াল শেষ হয়েছে এবং আপনার প্ল্যানের প্রথম পেমেন্ট নেওয়া হয়েছে।"
 }

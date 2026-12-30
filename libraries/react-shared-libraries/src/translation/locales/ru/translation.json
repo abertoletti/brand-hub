@@ -938,5 +938,7 @@
   "billing_withdraw_title": "Отказ от договора",
   "billing_withdraw_right": "Право на отказ от договора",
   "billing_withdraw_description": "Если вы купили как потребитель, вы можете отказаться без объяснения причин до",
-  "billing_withdraw_here": "Отказаться от договора здесь"
+  "billing_withdraw_here": "Отказаться от договора здесь",
+  "finish_trial_title": "Окончание пробного периода",
+  "finish_trial_done": "Пробный период завершён, первый платёж за ваш тариф списан."
 }

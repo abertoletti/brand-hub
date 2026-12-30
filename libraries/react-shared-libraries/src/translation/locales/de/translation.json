@@ -938,5 +938,7 @@
   "billing_withdraw_title": "Vertrag widerrufen",
   "billing_withdraw_right": "Widerrufsrecht",
   "billing_withdraw_description": "Wenn du als Verbraucher gekauft hast, kannst du ohne Angabe von Gründen widerrufen bis zum",
-  "billing_withdraw_here": "Vertrag hier widerrufen"
+  "billing_withdraw_here": "Vertrag hier widerrufen",
+  "finish_trial_title": "Ende der Testphase",
+  "finish_trial_done": "Deine Testphase ist beendet und die erste Zahlung für deinen Tarif wurde abgebucht."
 }

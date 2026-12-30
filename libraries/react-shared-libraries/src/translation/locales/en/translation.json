@@ -1049,5 +1049,7 @@
   "billing_withdraw_title": "Withdraw from the contract",
   "billing_withdraw_right": "Right of withdrawal",
   "billing_withdraw_description": "If you bought as a consumer you can withdraw without giving a reason until",
-  "billing_withdraw_here": "Withdraw from contract here"
+  "billing_withdraw_here": "Withdraw from contract here",
+  "finish_trial_title": "End of the trial",
+  "finish_trial_done": "Your trial has ended and the first payment of your plan was charged."
 }

@@ -938,5 +938,7 @@
   "billing_withdraw_title": "Desistir del contrato",
   "billing_withdraw_right": "Derecho de desistimiento",
   "billing_withdraw_description": "Si has comprado como consumidor, puedes desistir sin indicar el motivo hasta el",
-  "billing_withdraw_here": "Desistir del contrato aquí"
+  "billing_withdraw_here": "Desistir del contrato aquí",
+  "finish_trial_title": "Fin de la prueba",
+  "finish_trial_done": "Tu prueba ha terminado y se ha cobrado el primer pago de tu plan."
 }

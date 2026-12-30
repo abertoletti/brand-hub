@@ -938,5 +938,7 @@
   "billing_withdraw_title": "الانسحاب من العقد",
   "billing_withdraw_right": "حق الانسحاب",
   "billing_withdraw_description": "إذا اشتريت بصفتك مستهلكًا فيمكنك الانسحاب دون ذكر السبب حتى",
-  "billing_withdraw_here": "الانسحاب من العقد هنا"
+  "billing_withdraw_here": "الانسحاب من العقد هنا",
+  "finish_trial_title": "نهاية الفترة التجريبية",
+  "finish_trial_done": "انتهت الفترة التجريبية وتم تحصيل الدفعة الأولى لخطتك."
 }
