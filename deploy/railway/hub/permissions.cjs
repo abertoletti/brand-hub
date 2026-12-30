@@ -44,6 +44,7 @@ const features = {
     [
       'brandSearchProperties',
       'brandSearchConnect',
+      'brandAnalyticsProperties',
       'brandAnalyticsStreams',
       'brandAnalyticsConnect',
     ],

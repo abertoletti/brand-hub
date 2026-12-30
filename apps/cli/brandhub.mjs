@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { text as readText } from 'node:stream/consumers';
 
-export const version = '1.13.0';
+export const version = '1.14.0';
 const help = `Brand Hub CLI ${version} · Node 22.12+
 brandhub auth login --url https://HOST --key-file PATH
 brandhub status | tools [TOOL] | call TOOL [JSON | @file.json | @-]
@@ -95,8 +95,10 @@ brandhub stores sync --brand ID --source ID --version N --confirm
   Refresh stored reports. Requires workspace-wide write. Check state and lastSuccess.
 brandhub ga4 status --brand ID [--local-only]
   --local-only reads saved connection details without contacting Google.
-brandhub ga4 streams --brand ID
-brandhub ga4 connect STREAM_ID --brand ID --brand-version N --version N
+brandhub ga4 properties --brand ID
+brandhub ga4 streams --brand ID [--property PROPERTY_ID --source pending|active --brand-version N --version N]
+  Choose a matching property from ga4 properties. Use its source and revisions for preview and connect.
+brandhub ga4 connect STREAM_ID --brand ID --brand-version N --version N [--property PROPERTY_ID --source pending|active]
   [--apps auto|STREAM_ID,STREAM_ID|none] [--realtime-web on|off]
   Inspect ga4 streams first. After consent, omitted options use defaults or preserve previous choices.
   Use --apps auto to restore matching production apps, IDs to pin a list, or none to exclude all.
@@ -658,13 +660,23 @@ async function main(argv) {
   if (group === 'ga4') {
     if (action === 'status')
       return call('brandAnalyticsStatus', { brandId, localOnly: opts['local-only'] });
-    if (action === 'streams') return call('brandAnalyticsStreams', { brandId });
+    if (action === 'properties') return call('brandAnalyticsProperties', { brandId });
+    const selection = opts.property || opts.source
+      ? { propertyId: opts.property, source: opts.source }
+      : undefined;
+    if (selection && (!opts.property || !['active', 'pending'].includes(opts.source) ||
+        !opts.version || !opts['brand-version'] || !['connect','streams'].includes(action)))
+      throw Error('Use ga4 streams or connect with --property ID --source pending|active --version N --brand-version N');
+    if (action === 'streams') return call('brandAnalyticsStreams', {
+      brandId, ...(selection ? {selection, version:Number(opts.version), brandVersion:Number(opts['brand-version'])} : {}),
+    });
     if (action === 'connect' || action === 'disconnect') {
       if (action === 'disconnect') confirm();
       if (action === 'connect' && !value) throw Error('Specify STREAM_ID');
       if (opts['realtime-web'] && !['on','off'].includes(opts['realtime-web']))
         throw Error('Use --realtime-web on or off');
       return call('brandAnalyticsConnect', {
+        selection,
         automaticApps: opts.apps === 'auto' ? true : undefined,
         appStreamIds: opts.apps === 'none' ? [] : opts.apps === 'auto' ? undefined : opts.apps?.split(','),
         realtimeWeb: opts['realtime-web'] ? opts['realtime-web'] === 'on' : undefined,

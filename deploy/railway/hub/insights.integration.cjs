@@ -49,6 +49,7 @@ async function testInsights({
   for (const name of [
     'brandSeoGoalSave',
     'brandSeoGoalArchive',
+    'brandAnalyticsProperties',
     'brandAnalyticsStreams',
     'brandAnalyticsConnect',
   ])
@@ -74,6 +75,7 @@ async function testInsights({
   const gaScope = { brandId, version: 0, brandVersion };
   let gaConnection;
   let googleReads = 0;
+  let denySaved = false;
   try {
     oauth.request = async (opts) => {
       googleReads++;
@@ -94,6 +96,24 @@ async function testInsights({
         };
       }
       if (opts.url.includes('analyticsadmin.googleapis.com')) {
+        if (denySaved && opts.url.endsWith('/properties/123'))
+          throw Object.assign(Error('forbidden'), {
+            response: { status: 403, data: { error: { status: 'PERMISSION_DENIED' } } },
+          });
+        if (opts.url.endsWith('/accountSummaries'))
+          return {
+            data: {
+              accountSummaries: [
+                {
+                  displayName: 'Team',
+                  propertySummaries: [
+                    { property: 'properties/123', displayName: 'Primary' },
+                    { property: 'properties/456', displayName: 'Hidden' },
+                  ],
+                },
+              ],
+            },
+          };
         if (opts.url.endsWith('/dataStreams'))
           return {
             data: {
@@ -605,6 +625,130 @@ async function testInsights({
       gaConnection.appStreams.map((s) => s.streamId),
       ['57', '58'],
     );
+    // Choosing an account first must leave the existing connection usable.
+    const props = 'brandAnalyticsProperties';
+    const activeCatalog = await call(props, { brandId }, manager.key);
+    assert.equal(activeCatalog.source, 'active');
+    assert.equal(activeCatalog.properties.length, 1);
+    assert.equal(activeCatalog.properties[0].accountName, 'Team');
+    assert.equal(activeCatalog.properties[0].propertyId, '123');
+    assert.equal(activeCatalog.properties[0].streams[0].streamId, '55');
+    assert(!JSON.stringify(activeCatalog).includes('Hidden'));
+    assert.deepEqual(activeCatalog, await ui(props, { brandId }));
+    assert.deepEqual(
+      activeCatalog,
+      await cliAs(manager.key, 'ga4', 'properties', '--brand', brandId),
+    );
+    await assert.rejects(call(props, { brandId }, growth.key));
+    await assert.rejects(call(props, { brandId: foreignId }, manager.key));
+    await assert.rejects(cli('ga4', 'properties', '--brand', brandId));
+    const { url: chooseUrl } = await ui('analytics-start', {
+      brandId,
+      brandVersion,
+      version: activeCatalog.version,
+      environment: 'production',
+    });
+    const state = new URL(chooseUrl).searchParams.get('state');
+    const redirected = await fetch(callbackPath + state + '&code=code', {
+      redirect: 'manual',
+    });
+    assert.match(redirected.headers.get('location'), /ga4=select/);
+    const choices = await ui(props, { brandId });
+    assert.equal(choices.source, 'pending');
+    assert.equal(
+      (await ui('brandAnalyticsStreams', { brandId })).selectProperty,
+      true,
+    );
+    const current = await get('brandAnalyticsStatus', { brandId });
+    assert.equal(current.connectionId, activeCatalog.connectionId);
+    assert.equal(current.verified, true);
+    assert.equal((await get('brandAnalyticsStatus', local)).verified, false);
+    const preview = {
+      brandId,
+      brandVersion,
+      version: choices.version,
+      selection: { source: 'pending', propertyId: '123' },
+    };
+    const flags = [
+      '--brand',
+      brandId,
+      '--brand-version',
+      String(brandVersion),
+      '--version',
+      String(choices.version),
+      '--property',
+      '123',
+      '--source',
+      'pending',
+    ];
+    const review = await call('brandAnalyticsStreams', preview, manager.key);
+    assert.equal(review.pending.propertyName, 'Primary');
+    assert.equal(review.defaults.webStreamId, '55');
+    assert.deepEqual(review, await ui('brandAnalyticsStreams', preview));
+    assert.deepEqual(
+      review,
+      await cliAs(manager.key, 'ga4', 'streams', ...flags),
+    );
+    assert(!JSON.stringify(review).includes('grant'));
+    for (const patch of [
+      { version: activeCatalog.version },
+      { brandVersion: brandVersion + 1 },
+      { selection: { source: 'active', propertyId: '123' } },
+      { selection: { source: 'pending', propertyId: '456' } },
+    ]) {
+      await assert.rejects(
+        call('brandAnalyticsStreams', { ...preview, ...patch }, manager.key),
+      );
+      await assert.rejects(
+        call(
+          'brandAnalyticsConnect',
+          { ...preview, ...patch, streamId: '55' },
+          manager.key,
+        ),
+      );
+    }
+    await assert.rejects(
+      call(
+        'brandAnalyticsConnect',
+        { ...preview, streamId: '56' },
+        manager.key,
+      ),
+    );
+    await assert.rejects(
+      call(
+        'brandAnalyticsConnect',
+        { ...preview, streamId: null },
+        manager.key,
+      ),
+    );
+    assert.equal(
+      (await get('brandAnalyticsStatus', local)).connectionId,
+      activeCatalog.connectionId,
+    );
+    denySaved = true;
+    await assert.rejects(
+      call(
+        'brandAnalyticsConnect',
+        {
+          ...preview,
+          selection: { source: 'pending', propertyId: '456' },
+          streamId: '55',
+        },
+        manager.key,
+      ),
+      /accesso negato/,
+    );
+    denySaved = false;
+    assert.equal(
+      (await get('brandAnalyticsStatus', local)).connectionId,
+      activeCatalog.connectionId,
+    );
+    gaConnection = await cliAs(manager.key, 'ga4', 'connect', '55', ...flags);
+    await assert.rejects(cliAs(manager.key, 'ga4', 'connect', '55', ...flags));
+    assert.equal(gaConnection.propertyId, '123');
+    assert.equal(gaConnection.streamId, '55');
+    assert.deepEqual(gaConnection.appStreams, current.appStreams);
+    assert.equal(gaConnection.realtimeWeb, true);
     const allLive = { ...live, platform: 'all', version: gaConnection.version };
     const verifiedLive = await get('brandAnalyticsReport', allLive);
     assert.deepEqual(

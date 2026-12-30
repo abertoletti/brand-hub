@@ -185,3 +185,90 @@ test('provider quota, permission and transient errors are recoverable and do not
     );
   }
 });
+
+test('GA4 lists every matching property across pages, without leaking unrelated websites', async () => {
+  const { discoverProperties } = require('./ga.cjs');
+  const auth = {
+    async request({ url, params }) {
+      if (url.endsWith('/accountSummaries')) {
+        const second = !!params.pageToken;
+        return {
+          data: {
+            accountSummaries: [
+              {
+                displayName: second ? 'Second' : 'First',
+                propertySummaries: (second
+                  ? ['42', '77', '99']
+                  : ['42', 'bad']
+                ).map((id) => ({
+                  displayName: 'Same',
+                  property: 'properties/' + id,
+                })),
+              },
+            ],
+            nextPageToken: second ? undefined : 'page2',
+          },
+        };
+      }
+      const id = url.split('/').at(-2);
+      assert(['42', '77', '99'].includes(id));
+      return {
+        data: params.pageToken
+          ? {
+              dataStreams: [
+                {
+                  ...stream,
+                  name: 'properties/' + id + '/dataStreams/1',
+                  webStreamData: {
+                    defaultUri:
+                      id === '99' ? 'https://private.example.org' : website,
+                  },
+                },
+              ],
+            }
+          : { nextPageToken: 'next' },
+      };
+    },
+  };
+  const rows = await discoverProperties(auth, website);
+  assert.deepEqual(
+    rows.map((p) => [p.propertyName, p.propertyId]),
+    [
+      ['Same', '42'],
+      ['Same', '77'],
+    ]
+  );
+  assert(!JSON.stringify(rows).includes('private'));
+  assert.deepEqual(
+    await discoverProperties(auth, 'https://different.example.org'),
+    []
+  );
+  assert.deepEqual(
+    await discoverProperties({ request: async () => ({ data: {} }) }, website),
+    []
+  );
+  for (const [status, error, pattern] of [
+    [400, 'invalid_grant', /consenso scaduto/],
+    [403, { status: 'PERMISSION_DENIED' }, /leggere la proprietà/],
+    [403, { details: [{ reason: 'SERVICE_DISABLED' }] }, /API disattivata/],
+    [
+      403,
+      { details: [{ reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' }] },
+      /permesso di lettura/,
+    ],
+    [429, {}, /quota/],
+    [503, {}, /non disponibile/],
+  ]) {
+    await assert.rejects(
+      discoverProperties(
+        {
+          request: async () => {
+            throw { response: { status, data: { error } } };
+          },
+        },
+        website
+      ),
+      pattern
+    );
+  }
+});

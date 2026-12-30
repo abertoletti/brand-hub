@@ -357,7 +357,53 @@ function bindGaPlatforms(el, data) {
   };
 }
 
-async function gaSettings(el, brandId, guarded) {
+function gaPicker(catalog, selectedId) {
+  const { properties, propertyId, website, selectionEnvironment } = catalog;
+  const host = new URL(website).hostname;
+  const savedMissing =
+    propertyId && !properties.some((p) => p.propertyId === propertyId);
+  const blocked =
+    savedMissing && catalog.source === 'pending' && catalog.state === 'connected';
+  const items = properties
+    .map((p) => {
+      const name = [p.propertyName, p.accountName, p.propertyId]
+        .filter(Boolean)
+        .join(' · ');
+      return `<option value="${esc(p.propertyId)}" ${
+        p.propertyId === selectedId ? 'selected' : ''
+      }>${esc(name)}</option>`;
+    })
+    .join('');
+  return `<div class="ga-picker">
+    <small>${esc(host)} · ${
+    selectionEnvironment === 'production' ? 'Produzione' : 'Test'
+  }</small>
+    ${
+      savedMissing
+        ? `<p role="alert">La proprietà salvata ${esc(
+            propertyId,
+          )} non è disponibile per questo account e dominio. Controlla l’accesso o scegli un altro account Google.</p>`
+        : ''
+    }
+    ${
+      items
+        ? `<div class="web-filters"><label>Proprietà GA4
+      <select name="propertyId" ${blocked ? 'disabled' : ''}><option value="">Scegli proprietà…</option>${items}</select>
+    </label></div>`
+        : '<p role="status">Nessuna proprietà accessibile con un flusso web per questo dominio.</p>'
+    }
+    ${
+      selectedId && propertyId && selectedId !== propertyId
+        ? `<p role="alert">Passaggio da ${esc(propertyId)} a ${esc(
+            selectedId,
+          )}. I dati delle due proprietà potrebbero non essere confrontabili.</p>`
+        : ''
+    }
+    <span role="status" data-preview-status></span>
+  </div>`;
+}
+
+async function gaSettings(el, brandId, guarded, review = null) {
   const title = '<h2>Google Analytics 4</h2>';
   const here = new URL(location.href);
   if (here.searchParams.has('ga4')) {
@@ -385,10 +431,14 @@ async function gaSettings(el, brandId, guarded) {
   try {
     let data, linkError;
     try {
-      data = await webCall(
-        state.canManageTeam ? 'brandAnalyticsStreams' : 'brandAnalyticsStatus',
-        { brandId },
-      );
+      data =
+        review?.data ||
+        (await webCall(
+          state.canManageTeam
+            ? 'brandAnalyticsStreams'
+            : 'brandAnalyticsStatus',
+          { brandId },
+        ));
     } catch (error) {
       // A revoked grant must not hide reconnect and disconnect controls.
       if (!state.canManageTeam) throw error;
@@ -404,20 +454,34 @@ async function gaSettings(el, brandId, guarded) {
     const env = { production: 'Produzione', test: 'Test' };
     const live = data.state === 'connected';
     const manager = state.canManageTeam;
-    const showPlatforms = (pending || live) && !linkError;
+    const catalog = review?.catalog;
+    const choosing = manager && (data.selectProperty || catalog);
+    const showPlatforms = (pending || (live && !choosing)) && !linkError;
     const source = pending || data;
     el.innerHTML = `<div class="ga-heading"><div>${title}
-        ${showPlatforms ? `<div class="ga-meta">${env[source.environment]}${manager ? ' · <span role="status" data-count></span>' : ''}</div>` : ''}
-      </div>${live && !pending ? `<button class="text-link" data-open>Apri Utilizzo ${uiIcon('next')}</button>` : ''}</div>`;
+        ${
+          showPlatforms
+            ? `<div class="ga-meta">${env[source.environment]}${
+                manager ? ' · <span role="status" data-count></span>' : ''
+              }</div>`
+            : ''
+        }
+      </div>${
+        live && !pending
+          ? `<button class="text-link" data-open>Apri Utilizzo ${uiIcon(
+              'next',
+            )}</button>`
+          : ''
+      }</div>`;
     const add = (html) => el.insertAdjacentHTML('beforeend', html);
-    if (!live && !pending)
+    if (!live && !pending && !choosing)
       add(
         `<p class="small">${
           !data.website
             ? 'Salva prima il sito del brand.'
             : data.state === 'website_changed'
-              ? 'Sito modificato. Ricollega lo stream.'
-              : 'Collega sito e app per misurare acquisizione e utilizzo.'
+            ? 'Sito modificato. Ricollega lo stream.'
+            : 'Collega sito e app per misurare acquisizione e utilizzo.'
         }</p>`,
       );
     if (live && !pending)
@@ -425,12 +489,16 @@ async function gaSettings(el, brandId, guarded) {
         setSelection([brandId]);
         navigate('analytics/usage');
       });
-    if (linkError)
+    if (linkError) add(`<p role="alert">${esc(linkError.message)}</p>`);
+    if (catalog) add(gaPicker(catalog, data.selection?.propertyId));
+    if (choosing && !catalog)
       add(
-        `<p role="alert">${esc(linkError.message)} Verifica le autorizzazioni e ricollega Google.</p>`,
+        '<p role="status" data-loading-properties>Caricamento proprietà GA4…</p>',
       );
     if (pending)
-      add(`<div class="web-filters"><label>Flusso web · ${esc(pending.propertyName || pending.propertyId)}
+      add(`<div class="web-filters"><label>Flusso web · ${esc(
+        pending.propertyName || pending.propertyId,
+      )}
       <select data-stream><option value="">Scegli flusso…</option>${webOptions(
         Object.fromEntries(
           pending.streams.map((s) => [
@@ -454,25 +522,73 @@ async function gaSettings(el, brandId, guarded) {
         );
       add(`<div class="ga-actions" data-ga-actions hidden>
         <button type="button" class="text-link" data-undo>Annulla</button>
-        ${pending ? '<button class="btn" data-link>Associa piattaforme</button>' : '<button class="btn" data-save-platforms>Salva modifiche</button>'}
+        ${
+          pending
+            ? '<button class="btn" data-link>Associa piattaforme</button>'
+            : '<button class="btn" data-save-platforms>Salva modifiche</button>'
+        }
       </div>`);
     }
+    if (live && !choosing && !pending && !linkError)
+      add(
+        '<button type="button" class="text-link" data-properties>Scegli proprietà GA4</button>',
+      );
+    if (catalog && catalog.source === 'active')
+      add(
+        '<button type="button" class="text-link" data-cancel-choice>Annulla scelta</button>',
+      );
     if (data.website || data.propertyId || pending)
-      add(`<details class="ga-connection" ${(!live && !pending) || linkError ? 'open' : ''}>
-        <summary>${live || pending ? 'Gestisci connessione' : 'Collega GA4'} ${uiIcon('down')}</summary>
-        ${live ? `<p class="small">Proprietà ${esc(data.propertyId)} · Flusso web ${esc(data.streamId)}${data.timeZone ? ' · ' + esc(data.timeZone) : ''}</p>` : ''}
-        ${data.automaticAppStreamIds ? '<button type="button" class="text-link" data-auto-apps>Ripristina selezione automatica delle app</button>' : ''}
+      add(`<details class="ga-connection" ${
+        (!live && !pending) || linkError ? 'open' : ''
+      }>
+        <summary>${
+          live || pending ? 'Gestisci connessione' : 'Collega GA4'
+        } ${uiIcon('down')}</summary>
+        ${
+          live
+            ? `<p class="small">Proprietà ${esc(
+                data.propertyId,
+              )} · Flusso web ${esc(data.streamId)}${
+                data.timeZone ? ' · ' + esc(data.timeZone) : ''
+              }</p>`
+            : ''
+        }
+        ${
+          data.automaticAppStreamIds
+            ? '<button type="button" class="text-link" data-auto-apps>Ripristina selezione automatica delle app</button>'
+            : ''
+        }
         ${
           data.website && data.configured
-            ? `<form class="web-filters"><label>ID proprietà GA4<input required pattern="[1-9][0-9]{0,19}" name="propertyId" inputmode="numeric" placeholder="123456789"></label>
-          <label>Ambiente<select required name="environment"><option value="">Scegli…</option>${webOptions(env)}</select></label>
-          <button class="btn secondary">Autorizza Google ↗</button></form>
-          <small>Il flusso web deve avere lo stesso dominio del sito, incluso l’eventuale www.</small>`
-            : data.website
-              ? '<small>Configura il client Google sul server.</small>'
+            ? `<form class="web-filters">
+          ${
+            linkError && data.propertyId
+              ? `<label>Proprietà salvata<select name="propertyId" disabled><option>${esc(
+                  data.propertyId,
+                )} · Da ricollegare</option></select></label>`
               : ''
+          }
+          <label>Ambiente<select required name="environment"><option value="">Scegli…</option>${webOptions(
+            env,
+            data.selectionEnvironment ||
+              pending?.environment ||
+              data.environment,
+          )}</select></label>
+          <button class="btn secondary">${
+            live || choosing ? 'Autorizza di nuovo Google' : 'Autorizza Google'
+          } ↗</button></form>
+          <small>Scegli l’account Google. Vedrai le proprietà con un flusso web per ${esc(
+            new URL(data.website).hostname,
+          )}.</small>`
+            : data.website
+            ? '<small>Configura il client Google sul server.</small>'
+            : ''
         }
-        ${data.propertyId || pending ? '<button class="text-link" data-unlink>Scollega GA4</button>' : ''}
+        ${
+          data.propertyId || pending || choosing
+            ? '<button class="text-link" data-unlink>Scollega GA4</button>'
+            : ''
+        }
       </details>`);
     const selection = showPlatforms ? bindGaPlatforms(el, data) : null;
     const form = el.querySelector('form');
@@ -498,6 +614,89 @@ async function gaSettings(el, brandId, guarded) {
       const btn = el.querySelector(sel);
       if (btn) btn.onclick = guarded(fn);
     };
+    async function preview(list, propertyId, origin) {
+      const selection = { propertyId, source: list.source };
+      const next = propertyId
+        ? await webCall('brandAnalyticsStreams', {
+            brandId,
+            version: list.version,
+            brandVersion: list.brandVersion,
+            selection,
+          })
+        : { ...list, selectProperty: true };
+      if (origin.isConnected)
+        await gaSettings(el, brandId, guarded, { catalog: list, data: next });
+    }
+    const picker = el.querySelector('.ga-picker select');
+    if (picker) {
+      // A blocked change (unsaved brand edits) must not show a different
+      // property above the previous stream controls.
+      picker.onchange = () => {
+        const requested = picker.value;
+        picker.value = data.selection?.propertyId || '';
+        return guarded(async () => {
+          const note = el.querySelector('[data-preview-status]');
+          const save = el.querySelector('[data-link]');
+          picker.disabled = true;
+          const disabled = save?.disabled;
+          if (save) save.disabled = true;
+          note.textContent = 'Verifica della proprietà…';
+          try {
+            await preview(catalog, requested, picker);
+            el.querySelector('.ga-picker select')?.focus();
+          } catch (error) {
+            picker.disabled = false;
+            if (save) save.disabled = disabled;
+            note.textContent = error.message;
+          }
+        })();
+      };
+    }
+    async function loadProperties() {
+      const trigger = el.querySelector('[data-properties]');
+      if (trigger) trigger.disabled = true;
+      const note =
+        el.querySelector('[data-loading-properties]') ||
+        document.createElement('p');
+      note.setAttribute('data-loading-properties', '');
+      note.setAttribute('role', 'status');
+      note.textContent = 'Caricamento proprietà GA4…';
+      if (trigger) trigger.after(note);
+      try {
+        const list = await webCall('brandAnalyticsProperties', { brandId });
+        if (!note.isConnected) return;
+        const only =
+          list.properties.length === 1 &&
+          list.properties[0].streams.length === 1 &&
+          list.properties[0];
+        const same = list.properties.find(
+          (p) => p.propertyId === list.propertyId,
+        );
+        const choice = same || (!list.propertyId && only);
+        if (choice) {
+          try {
+            await preview(list, choice.propertyId, note);
+          } catch (error) {
+            // A single unreadable property must not hide the other choices.
+            await preview(list, null, note);
+            const feedback = el.querySelector('[data-preview-status]');
+            if (feedback) feedback.textContent = error.message;
+          }
+        } else await preview(list, null, note);
+      } catch (error) {
+        note.textContent = error.message;
+        if (trigger) trigger.disabled = false;
+        else {
+          const retry = document.createElement('button');
+          retry.className = 'text-link';
+          retry.textContent = 'Riprova';
+          retry.onclick = guarded(loadProperties);
+          note.append(' ', retry);
+        }
+      }
+    }
+    bind('[data-properties]', loadProperties);
+    bind('[data-cancel-choice]', () => gaSettings(el, brandId, guarded));
     const apply = async (streamId) => {
       if (el.hasAttribute('aria-busy')) return;
       el.setAttribute('aria-busy', 'true');
@@ -509,6 +708,7 @@ async function gaSettings(el, brandId, guarded) {
         await webCall('brandAnalyticsConnect', {
           ...scope,
           streamId,
+          ...(streamId && data.selection ? { selection: data.selection } : {}),
           ...(streamId ? selection() : {}),
         });
         await gaSettings(el, brandId, guarded);
@@ -516,8 +716,8 @@ async function gaSettings(el, brandId, guarded) {
           !streamId
             ? 'GA4 scollegato.'
             : pending
-              ? 'GA4 collegato.'
-              : 'Piattaforme aggiornate.',
+            ? 'GA4 collegato.'
+            : 'Piattaforme aggiornate.',
         );
       } catch (e) {
         toast(e.message, true);
@@ -535,6 +735,7 @@ async function gaSettings(el, brandId, guarded) {
       if (confirm('Rimuovere il collegamento GA4 da Brand Hub?'))
         return apply(null);
     });
+    if (choosing && !catalog) await loadProperties();
   } catch (e) {
     showError(el, e, () => gaSettings(el, brandId, guarded));
   }

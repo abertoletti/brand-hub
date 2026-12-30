@@ -172,6 +172,23 @@ function googleProvider(dep, env = process.env, analytics = false) {
 
 function googleFailure(error, label) {
   const code = error.response?.status;
+  const body = error.response?.data?.error;
+  if (label.startsWith('GA4')) {
+    if (body === 'invalid_grant')
+      fail(
+        label + ' · consenso scaduto o revocato. Autorizza di nuovo Google.',
+        403
+      );
+    const reasons = body?.details?.map((d) => d.reason) || [];
+    if (reasons.includes('SERVICE_DISABLED'))
+      fail(label + ' · API disattivata nel progetto Google Cloud.', 403);
+    if (reasons.includes('ACCESS_TOKEN_SCOPE_INSUFFICIENT'))
+      fail(
+        label +
+          ' · manca il permesso di lettura Analytics. Autorizza di nuovo Google.',
+        403
+      );
+  }
   if (
     code === 429 ||
     /quota|rateLimit/i.test(
@@ -179,6 +196,16 @@ function googleFailure(error, label) {
     )
   )
     fail(label + ' · quota raggiunta. Riprova più tardi.', 429);
+  if (
+    code === 403 &&
+    label.startsWith('GA4') &&
+    body?.status === 'PERMISSION_DENIED'
+  )
+    fail(
+      label +
+        ' · accesso negato. Verifica che l’account possa leggere la proprietà.',
+      403
+    );
   if (
     code === 401 ||
     code === 403 ||
@@ -212,12 +239,14 @@ function mountConsent({ router, db, store, wrap }, web, analytics = false) {
       if (analytics) {
         const { propertyId, environment } = req.body;
         if (
-          typeof propertyId !== 'string' ||
-          !/^[1-9]\d{0,19}$/.test(propertyId) ||
+          (propertyId !== undefined &&
+            (typeof propertyId !== 'string' ||
+              !/^[1-9]\d{0,19}$/.test(propertyId))) ||
           !['production', 'test'].includes(environment)
         )
-          fail('Indica ID proprietà GA4 e ambiente.');
-        Object.assign(extra, { propertyId, environment });
+          fail('Verifica ambiente e proprietà GA4.');
+        extra.environment = environment;
+        if (propertyId) extra.propertyId = propertyId;
       }
       const state = prefix + crypto.randomBytes(32).toString('hex');
       const verifier = crypto.randomBytes(48).toString('base64url');

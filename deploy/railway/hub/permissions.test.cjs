@@ -31,6 +31,7 @@ test('an agent only gets explicitly registered operations, independently of summ
     'brandStoreProjects',
     'brandStoreSync',
     'brandSearchConnect',
+    'brandAnalyticsProperties',
     'brandAnalyticsConnect',
     'brandProfileApply',
     'brandConnectionList',

@@ -345,6 +345,7 @@ function mountWeb(runtime) {
           [
             'brandSearchConnect',
             'brandSearchProperties',
+            'brandAnalyticsProperties',
             'brandAnalyticsStreams',
             'brandAnalyticsConnect',
           ].includes(name) &&
