@@ -481,7 +481,10 @@ test('GA4 management lists only candidates and writes the selected apps with bot
   await w.gaSettings(el, 'one', (fn) => fn);
   assert.equal(calls.at(-1)[1].localOnly, true);
   assert(el.querySelector('[data-unlink]'));
-  assert(el.querySelector('[name=propertyId]'));
+  assert(el.querySelector('select[name=propertyId]:disabled'));
+  assert.equal(el.querySelector('[name=environment]').value, 'production');
+  assert.match(el.textContent, /42 · Da ricollegare/);
+  assert(!new w.FormData(el.querySelector('form')).has('propertyId'));
   assert.equal(el.querySelector('[data-save-platforms]'), null);
 });
 test('SEO daily chart resolves nearest date with pointer or keyboard, including missing and zero', (t) => {
@@ -752,7 +755,195 @@ test('GA4 keeps saved off switches, restores automatic apps only on request, and
   assert.equal(calls[1].realtimeWeb, false);
   w.state.canManageTeam = false;
   await w.gaSettings(el, 'one', (f) => f);
-  assert.equal(find('input,form,[data-unlink],[data-auto-apps]'), null);
+  assert.equal(
+    find('input,form,[data-unlink],[data-auto-apps],[data-properties]'),
+    null,
+  );
   assert.equal(el.querySelectorAll('.ga-platform').length, 2);
   assert(find('[data-open]'));
+});
+
+test('GA4 property chooser keeps the existing grant until explicit confirmation', async (t) => {
+  const w = insightWindow(t);
+  const el = w.document.querySelector('#view');
+  w.state = { canManageTeam: true };
+  w.toast = () => {};
+  const scope = { brandId: 'one', brandVersion: 2, version: 4 };
+  const base = {
+    ...scope,
+    website: 'https://example.org',
+    configured: true,
+    state: 'connected',
+    propertyId: '42',
+    streamId: '11',
+    environment: 'production',
+    selectProperty: true,
+  };
+  const selection = { source: 'pending', propertyId: '66' };
+  const streams = [{ host: 'example.org', streamId: '12', streamName: 'Main' }];
+  const properties = ['66', '77'].map((propertyId) => ({
+    propertyId,
+    propertyName: 'Same',
+    accountName: '<img src=x>',
+    streams,
+  }));
+  const writes = [];
+  w.api = async (path, { body }) => {
+    const args = JSON.parse(body);
+    if (path.endsWith('brandAnalyticsProperties'))
+      return {
+        ...base,
+        source: 'pending',
+        selectionEnvironment: 'production',
+        properties,
+      };
+    if (path.endsWith('brandAnalyticsConnect')) {
+      writes.push(args);
+      return {};
+    }
+    if (!args.selection) return base;
+    assert.deepEqual(args, {
+      ...scope,
+      selection: { ...selection, propertyId: args.selection.propertyId },
+    });
+    return {
+      ...base,
+      selectProperty: false,
+      selection: args.selection,
+      pending: {
+        ...selection,
+        propertyName: 'Same',
+        environment: 'production',
+        streams,
+        appStreams: [],
+      },
+      defaults: {
+        webStreamId: '12',
+        appStreamIds: [],
+        automaticApps: true,
+        realtimeWeb: true,
+      },
+    };
+  };
+  const find = (s) => el.querySelector(s);
+  await w.gaSettings(el, 'one', (fn) => fn);
+  assert(!find('img'));
+  assert.match(el.textContent, /42 non è disponibile/);
+  assert(find('select[name=propertyId]').disabled);
+  assert(!find('[data-link]'));
+  properties.push({ ...properties[0], propertyId: '42' });
+  await w.gaSettings(el, 'one', (fn) => fn);
+  const picker = find('select[name=propertyId]');
+  assert.equal(picker.value, '42');
+  assert.equal(picker.disabled, false);
+  assert.equal(picker.options.length, 4);
+  assert.match(picker.options[1].textContent, /Same.*66/);
+  picker.value = '66';
+  await picker.onchange();
+  assert.match(el.textContent, /da 42 a 66/);
+  assert.equal(find('[data-stream]').value, '12');
+  assert.equal(writes.length, 0);
+  await find('[data-link]').onclick();
+  assert.deepEqual(writes, [
+    {
+      ...scope,
+      selection,
+      streamId: '12',
+      appStreamIds: [],
+      automaticApps: true,
+      realtimeWeb: true,
+    },
+  ]);
+  properties.length = 0;
+  await w.gaSettings(el, 'one', (fn) => fn);
+  assert.match(el.textContent, /Nessuna proprietà accessibile/);
+  assert(!find('[data-link]'));
+});
+
+test('GA4 first consent requests the environment without asking for an ID', async (t) => {
+  const w = insightWindow(t);
+  const el = w.document.querySelector('#view');
+  w.state = { canManageTeam: true };
+  const site = {
+    version: 0,
+    brandVersion: 2,
+    state: 'disconnected',
+    configured: true,
+    website: 'https://example.org',
+  };
+  w.api = async () => site;
+  await w.gaSettings(el, 'one', (fn) => fn);
+  assert(!el.querySelector('input[name=propertyId]'));
+  assert(el.querySelector('form select[name=environment]'));
+  assert.match(el.textContent, /example.org/);
+});
+
+test('Existing Analytics access lists properties on demand and preserves the saved choice', async (t) => {
+  const w = insightWindow(t);
+  const el = w.document.querySelector('#view');
+  w.state = { canManageTeam: true };
+  const find = (s) => el.querySelector(s);
+  let dirty = false,
+    lists = 0;
+  const site = {
+    brandId: 'one',
+    brandVersion: 2,
+    version: 4,
+    website: 'https://example.org',
+    configured: true,
+    state: 'connected',
+    propertyId: '42',
+    streamId: '11',
+    environment: 'production',
+    appStreams: [],
+  };
+  const streams = [{ host: 'example.org', streamId: '11', streamName: 'Main' }];
+  const properties = ['66', '42'].map((propertyId) => ({
+    propertyId,
+    propertyName: 'Example',
+    accountName: 'Team',
+    streams,
+  }));
+  w.api = async (path, { body }) => {
+    if (path.endsWith('brandAnalyticsProperties')) {
+      lists++;
+      return {
+        ...site,
+        source: 'active',
+        selectionEnvironment: 'production',
+        properties,
+      };
+    }
+    assert(path.endsWith('brandAnalyticsStreams'));
+    const { selection } = JSON.parse(body);
+    if (!selection) return site;
+    assert.deepEqual(selection, { propertyId: '42', source: 'active' });
+    return {
+      ...site,
+      selection,
+      pending: { ...site, streams },
+      defaults: {
+        webStreamId: '11',
+        appStreamIds: [],
+        automaticApps: false,
+        realtimeWeb: false,
+      },
+    };
+  };
+  await w.gaSettings(el, 'one', (fn) => () => dirty ? undefined : fn());
+  assert.equal(lists, 0);
+  await find('[data-properties]').onclick();
+  assert.equal(lists, 1);
+  const picker = find('.ga-picker select');
+  assert.equal(picker.value, '42');
+  assert.equal(find('[data-stream]').value, '11');
+  assert.equal(find('[data-live-web]').checked, false);
+  dirty = true;
+  picker.value = '66';
+  await picker.onchange();
+  assert.equal(picker.value, '42');
+  dirty = false;
+  await find('[data-cancel-choice]').onclick();
+  assert(!find('.ga-picker'));
+  assert(find('[data-properties]'));
 });

@@ -283,6 +283,7 @@
 .ga-meta {
   margin-top: 4px;
 }
+.ga-picker + .web-filters label,
 .ga-heading + .web-filters label {
   grid-column: 1 / -1;
 }
@@ -374,6 +375,20 @@
   gap: 16px;
   justify-content: flex-end;
   padding: 12px 0;
+}
+.ga-picker {
+  margin: 14px 0;
+  padding: 14px;
+  background: var(--color-subtle);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.ga-picker .web-filters {
+  margin: 8px 0 0;
+}
+.ga-picker [role="alert"] {
+  margin: 8px 0 0;
 }
 .ga-connection {
   margin-top: 6px;

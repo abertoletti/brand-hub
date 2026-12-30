@@ -92,6 +92,7 @@ Growth Analyst connects to the same MCP endpoint as every other client. Check th
 | Inspect one indexed URL | `brandUrlInspection` | `web inspect URL --brand ID` |
 | Read saved GA4 linkage without contacting Google | `brandAnalyticsStatus` with `localOnly: true` | `ga4 status --brand ID --local-only` |
 | Read GA4 connection, stream and configured events | `brandAnalyticsStatus` | `ga4 status --brand ID` |
+| List GA4 properties with matching website streams (workspace Google managers) | `brandAnalyticsProperties` | `ga4 properties --brand ID` |
 | Review available streams, production defaults and saved choices | `brandAnalyticsStreams` | `ga4 streams --brand ID` |
 | Connect a GA4 stream or disconnect locally | `brandAnalyticsConnect` | `ga4 connect STREAM_ID --brand ID --brand-version B --version V` or `ga4 disconnect --brand ID --brand-version B --version V --confirm` |
 | Select verified apps (Google connection manager) | `brandAnalyticsConnect` with the full replacement appStreamIds | `ga4 connect WEB_STREAM_ID --brand ID --brand-version B --version V --apps IOS_ID,ANDROID_ID --realtime-web off` |
@@ -102,7 +103,7 @@ Growth Analyst connects to the same MCP endpoint as every other client. Check th
 | Recent activity by platform | `brandAnalyticsReport` | `ga4 report --brand ID --group realtime --minutes 5` |
 | Compare GA4 website periods | `brandAnalyticsReport` | `ga4 report --brand ID --group landing --country IT --traffic googleOrganic --key-event open_store` |
 
-After owner consent, check `brandAnalyticsStreams.defaults` before connecting. Production starts with matching apps and a matching Web stream for realtime. Verify the stream is dedicated to the brand, or pass `--realtime-web off`. Existing selections survive reconnection to the same site, property and environment. Use `--apps none` to pin an empty list. Read [GA4 selection and recovery](../../skills/brand-hub/references/web.md#authorize-app-streams) for identifier checks, automatic inclusion and version conflicts.
+For a property choice, use `brandAnalyticsProperties` with `brandId` after owner consent or on an authorized connection. Pass `selection: {source, propertyId}`, `version` and `brandVersion` from that list alongside `brandId` to `brandAnalyticsStreams`. Check the defaults and preserve that exact selection for the confirmed `brandAnalyticsConnect`. Both CLI commands accept `--property ID --source pending|active --version N --brand-version N`. A 409 requires a fresh list and review. Production starts with matching apps and a matching Web stream for realtime. Verify the stream is dedicated to the brand, or pass `--realtime-web off`. Existing selections survive reconnection to the same site, property and environment. Use `--apps none` to pin an empty list. Read [GA4 selection and recovery](../../skills/brand-hub/references/web.md#authorize-app-streams) for identifier checks, automatic inclusion and version conflicts.
 
 Check the respective report permission. Saving and archiving goals require SEO edit access. Use the independent GA4 version for GA4 operations, the Web version for Search Console operations and the relevant goal version for stored intents. Avoid mixing production and test streams. The two providers can report different dates, users, sessions and clicks.
 

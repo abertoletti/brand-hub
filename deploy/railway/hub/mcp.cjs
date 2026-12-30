@@ -24,7 +24,7 @@ function buildTools(store, getAuth, dep, runtime) {
           idempotentHint: read,
           openWorldHint: ['brandPublish', 'brandPublicationUpdate', 'brandChannelLookup',
             'brandConnectionRefresh','brandYouTubePreview','brandYouTubeApply','brandAnalytics','brandEpisodeResults','brandSearchAnalytics',
-            'brandUrlInspection','brandSeoGoalReport','brandAnalyticsReport','brandAnalyticsStatus','brandAnalyticsStreams','brandAnalyticsConnect','brandStoreSync',
+            'brandUrlInspection','brandSeoGoalReport','brandAnalyticsReport','brandAnalyticsStatus','brandAnalyticsProperties','brandAnalyticsStreams','brandAnalyticsConnect','brandStoreSync',
             'brandProfileInspect','brandProfilePermissions','brandProfilePrepare','brandProfilePlan','brandProfileApply','brandProfileDrift'].includes(id),
         },
       },
@@ -50,7 +50,7 @@ function buildTools(store, getAuth, dep, runtime) {
           return outputSchema ? result : { output: result };
         } catch (error) {
           if ([400, 403, 404, 409].includes(error.status) ||
-              (['brandSearchAnalytics','brandUrlInspection','brandSeoGoalReport','brandAnalyticsReport','brandAnalyticsStatus','brandAnalyticsStreams','brandAnalyticsConnect'].includes(id) && [429,503].includes(error.status)))
+              (['brandSearchAnalytics','brandUrlInspection','brandSeoGoalReport','brandAnalyticsReport','brandAnalyticsStatus','brandAnalyticsProperties','brandAnalyticsStreams','brandAnalyticsConnect'].includes(id) && [429,503].includes(error.status)))
             throw Error(error.status + ' ' + error.message);
           throw Error(
             'Errore Brand Hub. Verifica lo stato prima di riprovare.'

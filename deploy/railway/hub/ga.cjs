@@ -46,41 +46,90 @@ function matchingStream(website, stream) {
     return false;
   }
 }
-async function metadata(auth, propertyId, website) {
-  const base =
-    'https://analyticsadmin.googleapis.com/v1beta/properties/' + propertyId;
-  async function read(suffix, params) {
-    try {
-      return (
-        await auth.request({
-          url: base + suffix,
-          method: 'GET',
-          params,
-          timeout: 15000,
-          retry: false,
-        })
-      ).data;
-    } catch (e) {
-      googleFailure(e, 'GA4 Admin API');
+const adminBase = 'https://analyticsadmin.googleapis.com/v1beta/';
+async function readAdmin(auth, path, params) {
+  try {
+    return (
+      await auth.request({
+        url: adminBase + path,
+        method: 'GET',
+        params,
+        timeout: 15000,
+        retry: false,
+      })
+    ).data;
+  } catch (e) {
+    googleFailure(e, 'GA4 Admin API');
+  }
+}
+async function pages(auth, path, key) {
+  const rows = [];
+  let pageToken;
+  do {
+    const data = await readAdmin(auth, path, {
+      pageSize: 200,
+      ...(pageToken ? { pageToken } : {}),
+    });
+    rows.push(...(data[key] || []));
+    pageToken = data.nextPageToken;
+  } while (pageToken);
+  return rows;
+}
+function webStreams(streams, propertyId, website) {
+  const prefix = 'properties/' + propertyId + '/dataStreams/';
+  return streams.flatMap((s) => {
+    const streamId = s.name?.startsWith(prefix)
+      ? s.name.slice(prefix.length)
+      : '';
+    if (!/^\d+$/.test(streamId) || !matchingStream(website, s)) return [];
+    return [
+      {
+        streamId,
+        streamName: s.displayName,
+        host: new URL(s.webStreamData.defaultUri).hostname,
+      },
+    ];
+  });
+}
+async function discoverProperties(auth, website) {
+  const accounts = await pages(auth, 'accountSummaries', 'accountSummaries');
+  const candidates = new Map();
+  for (const account of accounts) {
+    for (const item of account.propertySummaries || []) {
+      const id = /^properties\/([1-9]\d{0,19})$/.exec(item.property)?.[1];
+      if (id)
+        candidates.set(id, {
+          propertyId: id,
+          propertyName: item.displayName,
+          accountName: account.displayName,
+        });
     }
   }
-  async function all(key) {
-    const rows = [];
-    let pageToken;
-    do {
-      const r = await read('/' + key, {
-        pageSize: 50,
-        ...(pageToken ? { pageToken } : {}),
-      });
-      rows.push(...(r[key] || []));
-      pageToken = r.nextPageToken;
-    } while (pageToken);
-    return rows;
+  // Keep other domains private. Limit concurrent requests on large accounts.
+  const properties = [];
+  const all = [...candidates.values()];
+  for (let i = 0; i < all.length; i += 4) {
+    const group = await Promise.all(
+      all.slice(i, i + 4).map(async (item) => {
+        const path = 'properties/' + item.propertyId + '/dataStreams';
+        const streams = webStreams(
+          await pages(auth, path, 'dataStreams'),
+          item.propertyId,
+          website,
+        );
+        return streams.length ? { ...item, streams } : null;
+      }),
+    );
+    properties.push(...group.filter(Boolean));
   }
+  return properties;
+}
+async function metadata(auth, propertyId, website) {
+  const base = 'properties/' + propertyId;
   const [info, streams, events] = await Promise.all([
-    read(''),
-    all('dataStreams'),
-    all('keyEvents'),
+    readAdmin(auth, base),
+    pages(auth, base + '/dataStreams', 'dataStreams'),
+    pages(auth, base + '/keyEvents', 'keyEvents'),
   ]);
   if (
     info.name !== 'properties/' + propertyId ||
@@ -97,18 +146,7 @@ async function metadata(auth, propertyId, website) {
       .map((e) => e.eventName)
       .filter(Boolean)
       .sort(),
-    streams: streams
-      .filter(
-        (s) =>
-          matchingStream(website, s) &&
-          s.name?.startsWith('properties/' + propertyId + '/dataStreams/') &&
-          /^\d+$/.test(s.name.split('/')[3]),
-      )
-      .map((s) => ({
-        streamId: s.name.split('/')[3],
-        streamName: s.displayName,
-        host: new URL(s.webStreamData.defaultUri).hostname,
-      })),
+    streams: webStreams(streams, propertyId, website),
   };
 }
 
@@ -128,18 +166,21 @@ function createAnalytics({ store, dep, commit, stale }) {
     const state = !website
       ? 'missing_website'
       : connected
-        ? 'connected'
-        : waiting
-          ? 'select_stream'
-          : active
-            ? 'website_changed'
-            : 'disconnected';
+      ? 'connected'
+      : waiting
+      ? waiting.propertyId
+        ? 'select_stream'
+        : 'select_property'
+      : active
+      ? 'website_changed'
+      : 'disconnected';
     const status = {
       brandId,
       brandVersion: brand.version,
       website,
       version: row?.version || 0,
       configured: provider.configured,
+      verified: false,
       state,
       propertyId: active?.propertyId ?? null,
       streamId: active?.streamId ?? null,
@@ -179,8 +220,11 @@ function createAnalytics({ store, dep, commit, stale }) {
       site.website,
       context(org, a.brandId),
     );
-    const info = await metadata(auth, a.propertyId, site.website);
-    if (!info.streams.length) return 'unavailable';
+    // Older clients may already have selected a property before consent.
+    const info = a.propertyId
+      ? await metadata(auth, a.propertyId, site.website)
+      : null;
+    if (info && !info.streams.length) return 'unavailable';
     await save(org, site, {
       active,
       pending: {
@@ -225,6 +269,7 @@ function createAnalytics({ store, dep, commit, stale }) {
     return {
       ...site,
       ...stream,
+      verified: true,
       propertyName: info.propertyName,
       timeZone: info.timeZone,
       keyEvents: info.keyEvents,
@@ -234,8 +279,80 @@ function createAnalytics({ store, dep, commit, stale }) {
         .map((s) => s.streamId),
     };
   }
-  async function streams(org, { brandId }) {
-    const { status, pending, active } = await load(org, brandId);
+  function propertySource({ status, pending, active }) {
+    if (pending) return { source: 'pending', connection: pending };
+    if (status.state === 'connected')
+      return { source: 'active', connection: active };
+    fail('Autorizza Google per scegliere una proprietà GA4.', 409);
+  }
+  async function properties(org, { brandId }) {
+    const site = await load(org, brandId);
+    const { source, connection } = propertySource(site);
+    const auth = provider.authorized(connection.grant, context(org, brandId));
+    const properties = await discoverProperties(auth, site.status.website);
+    await guard(org, site.status, async () => {});
+    return {
+      ...site.status,
+      source,
+      selectionEnvironment: connection.environment,
+      expiresAt: site.pending?.expiresAt ?? null,
+      properties,
+    };
+  }
+  function selected(site, a) {
+    const { source, connection } = propertySource(site);
+    if (
+      a.selection.source !== source ||
+      a.version !== site.status.version ||
+      a.brandVersion !== site.status.brandVersion
+    )
+      stale();
+    return {
+      propertyId: a.selection.propertyId,
+      environment: connection.environment,
+      website: site.status.website,
+      grant: connection.grant,
+    };
+  }
+  async function streams(org, a) {
+    const { brandId } = a;
+    const site = await load(org, brandId);
+    const { status, pending, active } = site;
+    if (a.selection) {
+      const choice = selected(site, a);
+      const auth = provider.authorized(choice.grant, context(org, brandId));
+      const info = await metadata(auth, choice.propertyId, status.website);
+      if (!info.streams.length)
+        fail(
+          'Nessun flusso web della proprietà corrisponde al dominio del brand.',
+          403,
+        );
+      const options = await choices(
+        org,
+        brandId,
+        info,
+        choice.environment,
+        prior(active, choice),
+      );
+      await guard(org, status, async () => {});
+      return {
+        ...status,
+        selection: a.selection,
+        pending: {
+          ...info,
+          environment: choice.environment,
+          expiresAt: pending?.expiresAt ?? null,
+        },
+        ...options,
+      };
+    }
+    if (pending && !pending.propertyId)
+      return {
+        ...status,
+        selectProperty: true,
+        selectionEnvironment: pending.environment,
+        expiresAt: pending.expiresAt,
+      };
     if (!pending) {
       if (status.state !== 'connected') return { ...status, pending: null };
       const auth = provider.authorized(active.grant, context(org, brandId));
@@ -268,11 +385,13 @@ function createAnalytics({ store, dep, commit, stale }) {
     return { ...status, pending: info, ...options };
   }
   async function configure(org, a) {
-    const { status: site, pending, active } = await load(org, a.brandId);
+    const loaded = await load(org, a.brandId);
+    const { status: site, pending, active } = loaded;
     if (site.version !== a.version || site.brandVersion !== a.brandVersion)
       stale();
     if (a.streamId === null) {
       if (
+        a.selection ||
         a.appStreamIds ||
         a.automaticApps !== undefined ||
         a.realtimeWeb !== undefined
@@ -281,23 +400,42 @@ function createAnalytics({ store, dep, commit, stale }) {
       await save(org, site, {});
     } else {
       const editing =
+        !a.selection &&
         !pending &&
         site.state === 'connected' &&
         a.streamId === site.streamId &&
         (!!a.appStreamIds ||
           a.automaticApps === true ||
           a.realtimeWeb !== undefined);
-      const source = editing ? active : pending;
+      const source = a.selection
+        ? selected(loaded, a)
+        : editing
+        ? active
+        : pending;
+      if (source && !source.propertyId) fail('Scegli una proprietà GA4.', 409);
       if (!source) fail('Consenso scaduto. Ricollega GA4.', 409);
       const { propertyId, website, grant, environment } = source;
-      const checked = await metadata(
-        provider.authorized(grant, context(org, a.brandId)),
-        propertyId,
-        website,
-      );
+      const auth = provider.authorized(grant, context(org, a.brandId));
+      // A replacement grant must still see the saved property, even if a
+      // client skips the picker and submits another matching property.
+      if (
+        pending &&
+        site.state === 'connected' &&
+        site.propertyId !== propertyId
+      ) {
+        const saved = await metadata(auth, site.propertyId, website);
+        if (!saved.streams.length)
+          fail(
+            'Il nuovo account non vede la proprietà salvata per questo dominio. Verifica gli accessi.',
+            403,
+          );
+      }
+      const checked = await metadata(auth, propertyId, website);
       if (
         !checked.streams.some((s) => s.streamId === a.streamId) ||
-        (!editing && !source.streams.some((s) => s.streamId === a.streamId))
+        (!editing &&
+          !a.selection &&
+          !source.streams.some((s) => s.streamId === a.streamId))
       )
         fail('Stream non autorizzato per il sito.', 403);
       const previous = prior(active, source);
@@ -342,6 +480,7 @@ function createAnalytics({ store, dep, commit, stale }) {
           if (
             !found ||
             (!editing &&
+              !a.selection &&
               !source.appStreams?.some(
                 (s) =>
                   s.streamId === id &&
@@ -395,10 +534,17 @@ function createAnalytics({ store, dep, commit, stale }) {
     await guard(org, site, async () => {});
     return result;
   }
-  return { provider, status, consent, streams, configure, observe };
+  return { provider, status, consent, properties, streams, configure, observe };
 }
 function analyticsOperations(z, ga) {
   const scope = { brandId: z.string().uuid() };
+  const selection = z
+    .object({
+      source: z.enum(['pending', 'active']),
+      propertyId: z.string().regex(/^[1-9]\d{0,19}$/),
+    })
+    .strict()
+    .optional();
   return [
     [
       'brandAnalyticsStatus',
@@ -408,17 +554,30 @@ function analyticsOperations(z, ga) {
       (org, a) => (a.localOnly ? ga.status(org, a) : ga.observe(org, a)),
     ],
     [
-      'brandAnalyticsStreams',
-      'Admin. List pending or current candidates and defaults (appStreamIds, automaticApps, realtimeWeb, webStreamId, reasons). Check brand, environment and identifiers before approving.',
+      'brandAnalyticsProperties',
+      'Google managers. List accessible GA4 properties with matching web streams for this brand. Returns source, selectionEnvironment, expiresAt, properties and both versions. Owner consent required for expired access.',
       scope,
+      'read',
+      ga.properties,
+    ],
+    [
+      'brandAnalyticsStreams',
+      'Google managers. Preview property and platform defaults. For a property choice pass selection {source, propertyId}, version and brandVersion from brandAnalyticsProperties. Without selection returns pending or active settings.',
+      {
+        ...scope,
+        selection,
+        version: z.number().int().nonnegative().optional(),
+        brandVersion: z.number().int().positive().optional(),
+      },
       'read',
       ga.streams,
     ],
     [
       'brandAnalyticsConnect',
-      'Admin. Select web streamId with verified production defaults or prior choices. appStreamIds replaces apps and fixes the list. automaticApps true restores defaults. realtimeWeb covers the entire chosen stream. Null disconnects. Requires both revisions.',
+      'Admin. For a preview repeat its selection {source,propertyId}. Select web streamId with verified production defaults or prior choices. appStreamIds replaces apps and fixes the list. automaticApps true restores defaults. realtimeWeb covers the entire chosen stream. Null disconnects. Requires both revisions.',
       {
         ...scope,
+        selection,
         version: z.number().int().nonnegative(),
         brandVersion: z.number().int().positive(),
         streamId: z.string().regex(/^\d+$/).nullable(),
@@ -441,6 +600,7 @@ function analyticsOperations(z, ga) {
 module.exports = {
   createAnalytics,
   analyticsOperations,
+  discoverProperties,
   matchingStream,
   nativeStreams,
   metadata,

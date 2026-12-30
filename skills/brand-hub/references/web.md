@@ -4,7 +4,7 @@ Call `brandStatus` and `brandList` first. Use one permitted brand at a time. A G
 
 ## Analytics overview
 
-**Fonti e collegamenti** reads saved configuration. The brand growth overview loads live metrics using the operations below. For each authorized brand, use `brandSeoGoalsList` for the Search Console connection and active goals, and `brandAnalyticsStatus` with `{ "brandId": "ID", "localOnly": true }` or `brandhub ga4 status --brand ID --local-only` for the GA4 property, stream ID, environment, state and versions. A connected configuration can still require renewed access. Omit `localOnly` to verify Google access and fetch the time zone, stream metadata and configured key events before reading a live report. Social channel IDs and connection flags come from `brandChannelList` on the full Brand Hub client. The Web-only Growth Analyst adapter intentionally excludes social channels.
+**Fonti e collegamenti** reads saved configuration. The brand growth overview loads live metrics using the operations below. For each authorized brand, use `brandSeoGoalsList` for the Search Console connection and active goals, and `brandAnalyticsStatus` with `{ "brandId": "ID", "localOnly": true }` or `brandhub ga4 status --brand ID --local-only` for the GA4 property, stream ID, environment, state and versions. A connected configuration can still require renewed access. Omit `localOnly` to verify Google access and fetch the time zone, stream metadata and configured key events before reading a live report. Social channel IDs and connection flags come from `brandChannelList` on the full Brand Hub client. Use `brandStatus.tools` to confirm channel access.
 
 **Ricerca e SEO** separates search performance, goals and URL inspection. **Dettagli web** reads GA4 independently. To match a Search Console report, pass its actual current date pair to GA4 for the same brand, preserving GA4's own version and filters. Check both time zones. Compare totals from the API, with changes in session rates expressed in percentage points. **Store e download** reads the [dedicated store reports](stores.md) for each configured app. A website event cannot establish an install or retention.
 
@@ -128,6 +128,21 @@ brandhub call brandAnalyticsReport @- <<'JSON'
 JSON
 ```
 
+### Choose a GA4 property
+
+Only a Google connection manager with `google` on all brands can perform these steps. The owner selects the environment and Google account in Brand Hub when first connecting or renewing an expired grant. A working connection supports a new property choice without another sign-in. Keep the saved link until the replacement has been reviewed.
+
+1. Call `brandAnalyticsProperties` with `brandId`. Inspect `source` (active or pending), `selectionEnvironment`, `expiresAt`, `version` and `brandVersion`. The top-level `propertyId` is the saved selection. Each item in `properties` contains `accountName`, `propertyName`, `propertyId` and matching Web `streams` with host, name and ID. Check IDs when names repeat. An empty list means no eligible website on this account. If the saved property is missing, verify account, access and exact root hostname with the owner. A new consent for the same website cannot replace an existing link without access to its saved property.
+2. Preview the chosen property using `brandAnalyticsStreams` with `brandId`, both revisions and `selection` set to the returned source and chosen ID, e.g. `{"source":"pending","propertyId":"123"}`. Review `pending` (including timezone and key events) and `defaults`. A response with `selectProperty: true` requires this choice. Preview does not switch the active property.
+3. Only on approval, repeat the same inputs and `selection` with `brandAnalyticsConnect`, adding `streamId` and any reviewed platform options below. A property change may break historical comparisons. After a 409 refresh the list and both versions. Pending consent expires after 15 minutes. On 403 follow the specific recovery message for expired consent, scope, API configuration or property permissions. Retry 429 and 503 later. Never disconnect as a recovery step.
+4. Check live `brandAnalyticsStatus` for `verified: true`, property, environment and streams. A local status with `verified: false` describes saved settings only. Verify a seven-day events report and realtime if enabled.
+
+```sh
+brandhub ga4 properties --brand ID
+brandhub ga4 streams --brand ID --property 123 --source pending --version 1 --brand-version 3
+brandhub ga4 connect 55 --brand ID --property 123 --source pending --version 1 --brand-version 3
+```
+
 ### Authorize app streams
 
 Only a workspace-wide Google connection manager can list candidates or change associations. The owner handles Google consent. Readers use `brandAnalyticsStatus` and `brandAnalyticsReport`. A regular status checks Google for the effective selection. `localOnly` returns the last saved configuration and cannot verify later streams or access. Check `unavailableStreamIds` and `selectedStreams` on each report. Inclusion alone says nothing about recent activity.
@@ -145,7 +160,7 @@ brandhub ga4 connect WEB_STREAM_ID --apps auto --brand ID --version 4 --brand-ve
 
 ## GA4 website traffic and key events
 
-`brandAnalyticsStatus` with `brandId` returns the separate GA4 version, property and environment chosen by the owner, time zone, stream, exact hostname and currently configured key events when connected. A Google administrator authorizes read access from the brand card using a numeric GA4 property ID and an explicit production or test label. A workspace-wide Google connection manager may call `brandAnalyticsStreams` with `brandId` to list matching streams after that consent. Use `brandAnalyticsConnect` with `brandId`, `brandVersion`, GA4 `version` and the explicitly chosen string `streamId`, or null for a requested local disconnect. Selection expires in 15 minutes. No provider settings are changed.
+`brandAnalyticsStatus` with `brandId` returns the separate GA4 version, property and environment chosen by the owner, time zone, stream, exact hostname and currently configured key events when connected. Use the [property selection workflow](#choose-a-ga4-property) for a new consent or a property switch. For an existing link, use `brandAnalyticsStreams` to review available platforms. Use `brandAnalyticsConnect` with `brandId`, `brandVersion`, GA4 `version` and the explicitly chosen string `streamId`, or null for a requested local disconnect. Selection expires in 15 minutes. No provider settings are changed.
 
 `brandAnalyticsReport` takes `brandId`, GA4 `version`, optional `days` (1–180) or both `startDate` and `endDate`, two-letter `countryId`, lowercase `device`, `traffic` (all or googleOrganic) and `group`. The default compares 28 completed calendar days through yesterday in the property time zone with the preceding 28. Recent data may change. Reuse filters with the returned `nextOffset` to read subsequent pages of 100. Reports are fetched again and can change. Google may apply thresholds, sampling or aggregation. Check `coverage` and the cap of 5,000 rows per period. Missing rows are unknown. Totals come from separate queries. Never sum users across rows.
 
@@ -154,7 +169,7 @@ Start with `events` for received event names, counts, users and key events in th
 ```sh
 brandhub ga4 status --brand ID
 brandhub ga4 streams --brand ID
-brandhub ga4 connect STREAM_ID --brand ID --brand-version 3 --version 1
+brandhub ga4 connect STREAM_ID --brand ID --brand-version 3 --version 1 --apps auto
 brandhub ga4 report --brand ID --country IT --group events
 brandhub ga4 report --brand ID --group landing --traffic googleOrganic --key-event open_store --country IT --device mobile
 brandhub ga4 disconnect --brand ID --brand-version 3 --version 2 --confirm

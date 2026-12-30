@@ -7,6 +7,7 @@ function webCall(name, data) {
     'brandSeoGoalReport',
     'brandUrlInspection',
     'brandAnalyticsStatus',
+    'brandAnalyticsProperties',
     'brandAnalyticsStreams',
     'brandAnalyticsReport',
   ].includes(name)
