@@ -547,7 +547,7 @@ export class StripeService extends PaymentProviderAbstract {
   // Prices are in EUR and include the VAT
   private async findOrCreatePrice(body: BillingSubscribeDto) {
     const { name, month_price, year_price } = pricing[body.billing];
-    const productName = `Brand Hub ${name}`;
+    const productName = `Brand Folio ${name}`;
     const interval = body.period === 'MONTHLY' ? 'month' : 'year';
     const unit_amount =
       (body.period === 'MONTHLY' ? month_price : year_price) * 100;
@@ -956,7 +956,7 @@ export class StripeService extends PaymentProviderAbstract {
             unit_amount: postsPack.price * 100,
             tax_behavior: 'inclusive',
             product_data: {
-              name: `Brand Hub ${postsPack.posts} posts on X`,
+              name: `Brand Folio ${postsPack.posts} posts on X`,
             },
           },
           quantity: 1,

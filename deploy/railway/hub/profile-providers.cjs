@@ -388,16 +388,16 @@ function createProviders({ db, dep, service }) {
     }
   }
   // Name what blocks one field, and who can remove it. Four facts stay separate:
-  // the permission is named, granted, requested by Brand Hub, and open to the app.
+  // the permission is named, granted, requested by Brand Folio, and open to the app.
   // The first three never prove the last one, so it is a check and not a verdict.
   const isTask = (name) => /^[A-Z_]+$/.test(name);
   const causes = {
     available: ['none', 'Disponibile.'],
     paid_consent: ['allow_paid', 'Ogni richiesta può essere addebitata: serve il consenso per la singola operazione.'],
     reconnect: ['reconnect', 'Il proprietario deve ricollegare l’account.'],
-    missing_grant: ['reconnect', 'Il collegamento non include un permesso che Brand Hub richiede già. Ricollega l’account e accetta tutti i permessi.'],
+    missing_grant: ['reconnect', 'Il collegamento non include un permesso che Brand Folio richiede già. Ricollega l’account e accetta tutti i permessi.'],
     account_role: ['ask_admin', 'La persona che ha collegato l’account non ha il ruolo necessario. Un amministratore deve assegnarlo.'],
-    not_requested: ['check_app_access', 'Brand Hub non chiede questo permesso quando collega l’account. Controlla prima quale accesso ha già l’app: non risulta che serva una revisione.'],
+    not_requested: ['check_app_access', 'Brand Folio non chiede questo permesso quando collega l’account. Controlla prima quale accesso ha già l’app: non risulta che serva una revisione.'],
     app_review: ['request_review', 'Il social dichiara che l’app deve superare una revisione per questa funzione.'],
     access_unknown: ['check_app_access', 'Il social ha rifiutato la richiesta senza una causa verificabile. Controlla prima l’accesso dell’app e il ruolo sull’account.'],
     unsupported: ['manual_update', 'Il social non offre questa funzione nella sua API.'],

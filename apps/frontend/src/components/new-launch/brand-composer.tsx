@@ -264,7 +264,7 @@ function Session({ query }: { query: string }) {
           width="40"
           height="40"
           src="/hub/static/logo.svg"
-          alt="Brand Hub"
+          alt="Brand Folio"
         />
         <h1>{notice || problem || 'Apertura del compositore…'}</h1>
         {problem && (

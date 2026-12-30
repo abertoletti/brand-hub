@@ -213,10 +213,10 @@ function createProfiles({ db, store, dep, app, base }) {
       status: resolution ? 'resolved' : 'active', source: entry.source ?? 'write', at: entry.at, providerCode: entry.providerCode ?? null,
       ...(entry.required?.length ? { required: entry.required } : {}), ...(entry.writeId ? { writeId: entry.writeId } : {}),
       connection, ...(entry.boundAt ? { boundAt: entry.boundAt } : {}), ...(resolution ? { resolution } : {}), automaticRetry: false,
-      ...(!resolution && connection !== 'recorded' ? { uncertainty: (entry.boundAt ? 'Il collegamento usato per il rifiuto non è noto: Brand Hub lo ha associato a quello letto per primo dopo l’aggiornamento.' : 'Il collegamento usato per il rifiuto non è noto e non è ancora stato letto.') + ' Se l’account era già stato ricollegato prima, la causa potrebbe essere risolta: controlla l’accesso dell’app, poi consenti un nuovo tentativo.' } : {}),
+      ...(!resolution && connection !== 'recorded' ? { uncertainty: (entry.boundAt ? 'Il collegamento usato per il rifiuto non è noto: Brand Folio lo ha associato a quello letto per primo dopo l’aggiornamento.' : 'Il collegamento usato per il rifiuto non è noto e non è ancora stato letto.') + ' Se l’account era già stato ricollegato prima, la causa potrebbe essere risolta: controlla l’accesso dell’app, poi consenti un nuovo tentativo.' } : {}),
     };
   }
-  // The permissions that Brand Hub asks for when an account is connected.
+  // The permissions that Brand Folio asks for when an account is connected.
   function requested(provider) {
     const { socialIntegrationList } = require(library + '/integrations/integration.manager.js');
     return socialIntegrationList.find((p) => p.identifier === provider)?.scopes || [];
@@ -1090,7 +1090,7 @@ function createProfiles({ db, store, dep, app, base }) {
           continue;
         }
         const outcome = await applyItem(org, a.brandId, row.id, item, channel, a.retry, paid).catch((error) => {
-          console.error('[Brand Hub] profile write', error.status || error.code || error.name);
+          console.error('[Brand Folio] profile write', error.status || error.code || error.name);
           return { outcome: 'unverified', error: { code: 'uncertain', message: 'Esito non confermato. Verifica lo stato prima di riprovare.' } };
         });
         results.push({ ...ref, ...outcome, ...(outcome.fallback ? { manual: rules.platforms[item.platform].fields[item.field].manual } : {}) });

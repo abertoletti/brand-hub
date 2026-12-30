@@ -10,7 +10,7 @@ Contributions are welcome: code, docs, translations or bug reports.
    ```bash
    git checkout -b feature/your-feature-name
    ```
-3. **Make your changes.** [Get started with Docker](deploy/railway/README.md) explains how to run Brand Hub, [CLAUDE.md](CLAUDE.md) how the code is organised.
+3. **Make your changes.** [Get started with Docker](deploy/railway/README.md) explains how to run Brand Folio, [CLAUDE.md](CLAUDE.md) how the code is organised.
 4. **Push your branch** and open a pull request **to the main branch**, following the template. The `# QA` section is required.
 
 For a change of more than a few lines, describe it first in a draft pull request, so nobody spends time on something that does not fit the project.

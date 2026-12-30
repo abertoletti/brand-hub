@@ -39,7 +39,7 @@ export const initializeSentry = (appName: string, allowLogs = false) => {
         },
         contexts: {
           app: {
-            name: `Brand Hub ${capitalize(appName)}`,
+            name: `Brand Folio ${capitalize(appName)}`,
           },
         },
       },

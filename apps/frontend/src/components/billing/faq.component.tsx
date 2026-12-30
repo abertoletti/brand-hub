@@ -16,7 +16,7 @@ const useFaqList = () => {
           {
             title: t(
               'faq_am_i_going_to_be_charged_by_postiz',
-              'Am I going to be charged by Brand Hub?'
+              'Am I going to be charged by Brand Folio?'
             ),
             description: t(
               'faq_trial_never_charges',
@@ -28,14 +28,14 @@ const useFaqList = () => {
     {
       title: t(
         'faq_can_i_trust_postiz_gitroom',
-        `Can I trust ${isGeneral ? 'Brand Hub' : 'Brand Hub'}?`
+        `Can I trust ${isGeneral ? 'Brand Folio' : 'Brand Folio'}?`
       ),
       description: t(
         'faq_postiz_gitroom_is_proudly_open_source',
         `${
-          isGeneral ? 'Brand Hub' : 'Brand Hub'
+          isGeneral ? 'Brand Folio' : 'Brand Folio'
         } is proudly open-source! We believe in an ethical and transparent culture, meaning that ${
-          isGeneral ? 'Brand Hub' : 'Brand Hub'
+          isGeneral ? 'Brand Folio' : 'Brand Folio'
         } will live forever. You can check out the entire code or use it for personal projects. To view the open-source repository, <a href="https://github.com/abertoletti/brand-hub" target="_blank" style="text-decoration: underline;">click here</a>.`
       ),
     },
@@ -44,7 +44,7 @@ const useFaqList = () => {
       description: t(
         'faq_postiz_gitroom_allows_you_to_schedule_posts',
         `${
-          isGeneral ? 'Brand Hub' : 'Brand Hub'
+          isGeneral ? 'Brand Folio' : 'Brand Folio'
         } allows you to schedule your posts between different channels.
 A channel is a publishing platform where you can schedule your posts.
 For example, you can schedule your posts on X, Facebook, Instagram, TikTok, YouTube, Reddit, Linkedin, Dribbble, Threads and Pinterest.`
@@ -67,7 +67,7 @@ For example, you can schedule your posts on X, Facebook, Instagram, TikTok, YouT
             description: t(
               'faq_delete_account_description',
               `If you don't want to continue using ${
-                isGeneral ? 'Brand Hub' : 'Brand Hub'
+                isGeneral ? 'Brand Folio' : 'Brand Folio'
               }, you can delete your account, including all your organizations, channels and posts. This action cannot be undone.`
             ),
             content: <DeleteAccountComponent isLink={true} />,

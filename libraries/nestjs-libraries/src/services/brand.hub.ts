@@ -7,7 +7,7 @@ export interface UsageReason {
   ids?: string[];
 }
 
-// Brand Hub keeps its own records about media and channels in a separate
+// Brand Folio keeps its own records about media and channels in a separate
 // schema. Its checks lock the rows and run in the transaction of the change,
 // so a file or a channel can't get a new use while it is being removed.
 interface BrandHub {

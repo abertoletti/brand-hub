@@ -83,7 +83,7 @@ services:
       POSTGRES_SEEDS: postgres
       POSTGRES_USER: postiz
       POSTGRES_PWD: postiz-local
-      # Brand Hub needs two Text attributes. The sample attributes would fill the SQL quota.
+      # Brand Folio needs two Text attributes. The sample attributes would fill the SQL quota.
       SKIP_ADD_CUSTOM_SEARCH_ATTRIBUTES: 'true'
     depends_on:
       postgres:

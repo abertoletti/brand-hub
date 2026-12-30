@@ -24,7 +24,7 @@ function install({ app, db, store, dep, base, agentTools, wrap, profiles }, tool
       if (agentTools.integrationSchema && access.available(auth, 'integrationSchema'))
         selected.integrationSchema = agentTools.integrationSchema;
       const server = new MCPServer({
-        name: 'Brand Hub MCP',
+        name: 'Brand Folio MCP',
         version: access.version,
         protocolVersion: '2026-07-28',
         tools: selected,

@@ -1,11 +1,11 @@
-# Brand Hub
+# Brand Folio
 
-Brand Hub is a self-hosted workspace for brand identities, private material libraries, social channels, editorial drafts, scheduled posts and reporting. The browser, MCP server and command-line client use the same workspace data.
+Brand Folio is a self-hosted workspace for brand identities, private material libraries, social channels, editorial drafts, scheduled posts and reporting. The browser, MCP server and command-line client use the same workspace data.
 
 - [Get started with Docker](deploy/railway/README.md)
 - [Agent connections, permissions and SDK](docs/agents/README.md)
 - [Skill for agents](skills/brand-hub/SKILL.md)
-- [Brand Hub implementation and data model](deploy/railway/hub/README.md)
+- [Brand Folio implementation and data model](deploy/railway/hub/README.md)
 - [Mac mini release checks](deploy/mac-mini/README.md)
 - [Public server](deploy/public/README.md)
 

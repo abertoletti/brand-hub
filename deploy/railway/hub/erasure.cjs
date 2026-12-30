@@ -11,7 +11,7 @@ function waitingDays(value = process.env.BRAND_HUB_ERASE_DELETED_DAYS) {
   if (!value) return null;
   // YouTube data must be gone within seven days of the request.
   if (!/^[1-6]$/.test(value)) {
-    console.error('[Brand Hub] BRAND_HUB_ERASE_DELETED_DAYS must be a whole number from 1 to 6. Nothing is erased.');
+    console.error('[Brand Folio] BRAND_HUB_ERASE_DELETED_DAYS must be a whole number from 1 to 6. Nothing is erased.');
     return null;
   }
   return Number(value);
@@ -154,7 +154,7 @@ function createErasure({ db, store, storage }, days, clock = Date.now) {
           } catch (error) {
             // One account must not hold back the others. The next round retries.
             result.failed++;
-            console.error('[Brand Hub] Could not erase', name, id, error.code || error.name);
+            console.error('[Brand Folio] Could not erase', name, id, error.code || error.name);
           }
       const { files: removed, kept, failed } = await leftovers();
       return { ...result, files: removed, keptFiles: kept, failedFiles: failed.length };
@@ -172,9 +172,9 @@ function startErasure(runtime) {
     erasure
       .sweep()
       .then((result) => {
-        if (result && Object.values(result).some(Boolean)) console.log('[Brand Hub] Deleted accounts erased', JSON.stringify(result));
+        if (result && Object.values(result).some(Boolean)) console.log('[Brand Folio] Deleted accounts erased', JSON.stringify(result));
       })
-      .catch((error) => console.error('[Brand Hub] Account erasure failed', error.code || error.name));
+      .catch((error) => console.error('[Brand Folio] Account erasure failed', error.code || error.name));
   setTimeout(tick, 60000).unref();
   setInterval(tick, hour).unref();
 }

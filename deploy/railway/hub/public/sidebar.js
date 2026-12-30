@@ -42,7 +42,7 @@
         *{box-sizing:border-box}
         nav{position:sticky;top:0;width:var(--w);height:100dvh;background:#fffefb;display:flex;flex-direction:column;padding:23px 15px 16px;border-right:1px solid #d8dfd4}
         .top,a,button{display:flex;align-items:center;gap:11px}
-        .top{padding:0 6px;font-size:19px;font-weight:680;letter-spacing:-.7px;gap:8px;margin-bottom:32px;white-space:nowrap}
+        .top{padding:0 3px;font-size:18px;font-weight:680;letter-spacing:-.7px;gap:8px;margin-bottom:32px;white-space:nowrap}
         a,button{color:#526358;min-height:44px;background:transparent;font:inherit;font-weight:550;cursor:pointer;text-decoration:none;padding:10px 12px;border-radius:9px;border:none;position:relative}
         button{margin-left:auto;padding:5px;min-height:32px}
         a+a{margin-top:5px}
@@ -66,7 +66,7 @@
         }
         @media(max-width:1025px){.toggle{display:none}.close{display:flex}nav{width:min(265px,86vw)}}
         @media(max-height:510px){nav{overflow-y:auto;padding-top:12px}.top{margin-bottom:10px}.label{padding-top:10px;margin-top:8px}}
-      </style><nav aria-label="Menu principale"><div class="top"><img width="33" height="33" alt="" src="/hub/static/logo.svg"><span>Brand Hub</span>
+      </style><nav aria-label="Menu principale"><div class="top"><img width="33" height="33" alt="" src="/hub/static/logo.svg"><span>Brand Folio</span>
       <button class="toggle">${icon(
         '<path d="m18 7-5 5 5 5M10 7l-5 5 5 5"/>'
       )}</button>

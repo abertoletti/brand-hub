@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run against the Docker context selected by the operator.
 set -eu
-image=${1:?Supply the local Brand Hub image tag}
+image=${1:?Supply the local Brand Folio image tag}
 docker image inspect "$image" >/dev/null
 name=brandhub-check-$(openssl rand -hex 6)
 docker network create --internal "$name" >/dev/null

@@ -1,4 +1,4 @@
-This project is Brand Hub, a tool to manage brands and schedule their social media posts.
+This project is Brand Folio, a tool to manage brands and schedule their social media posts.
 You can add posts to the calendar, they will be added into a workflow and posted at the right time.
 You can find things like:
 - Schedule posts

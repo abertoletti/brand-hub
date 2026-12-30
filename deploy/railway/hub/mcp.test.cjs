@@ -4,7 +4,7 @@ const dep = require('node:module').createRequire('/app/package.json');
 const { buildTools } = require('./mcp.cjs');
 const { createStore } = require('./store.cjs');
 
-test('Brand Hub tools load without network or database and fail closed', async () => {
+test('Brand Folio tools load without network or database and fail closed', async () => {
   const tools = buildTools({}, () => undefined, dep);
   assert.equal(Object.keys(tools).length, 15);
   for (const tool of Object.values(tools)) {

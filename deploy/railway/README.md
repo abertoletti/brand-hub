@@ -1,8 +1,8 @@
-# Brand Hub runtime
+# Brand Folio runtime
 
 The root Dockerfile builds the frontend, backend and orchestration worker from source. The production stage bundles the [agent tools](../../docs/agents/README.md), CLI and skill and runs regression tests. Use the [Mac mini release procedure](../mac-mini/README.md) for the always-on instance. This directory name is retained for Compose compatibility.
 
-## Run Brand Hub locally
+## Run Brand Folio locally
 
 With Docker running, build the fork and start the stack from the repository
 root. Keep the existing `deploy/railway/.env` when
@@ -14,7 +14,7 @@ and set any OAuth client variables there.
 docker compose --env-file deploy/railway/.env -f deploy/railway/compose.local.yaml up -d --build
 ```
 
-Open [Brand Hub](http://localhost:4007/hub/) and register a local account.
+Open [Brand Folio](http://localhost:4007/hub/) and register a local account.
 PostgreSQL, Redis, and uploads have dedicated local volumes. Temporal
 stores its state in the local PostgreSQL server. The app is available
 on loopback, with development credentials and an empty workspace on
@@ -55,7 +55,7 @@ Apply the credentials using the existing local stack and volumes:
 docker compose --env-file deploy/railway/.env -f deploy/railway/compose.local.yaml up -d
 ```
 
-Sign in to Brand Hub with your local account, then open **Collegamenti → Aggiungi**
+Sign in to Brand Folio with your local account, then open **Collegamenti → Aggiungi**
 and authorize the Google account that manages the YouTube channel. Refresh the
 inventory and assign the channel to a brand to test the linking flow.
 

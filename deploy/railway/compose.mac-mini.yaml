@@ -1,6 +1,6 @@
 name: brand-hub
 
-# Always-on Brand Hub on the Mac mini. Layered over compose.local.yaml:
+# Always-on Brand Folio on the Mac mini. Layered over compose.local.yaml:
 # runs a prebuilt image, serves the Tailscale hostname and restarts on boot.
 services:
   app:

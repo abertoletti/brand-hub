@@ -105,7 +105,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       return {
         type: 'refresh-token' as const,
         value:
-          'Brand Hub is not authorized to publish as this page, please reconnect the channel',
+          'Brand Folio is not authorized to publish as this page, please reconnect the channel',
       };
     }
 

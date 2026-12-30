@@ -1,4 +1,4 @@
-"""Synthetic bot homes only. No running Brand Hub instance or Orca session required."""
+"""Synthetic bot homes only. No running Brand Folio instance or Orca session required."""
 
 import contextlib
 import importlib.util

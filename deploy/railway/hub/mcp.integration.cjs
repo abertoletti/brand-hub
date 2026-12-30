@@ -223,7 +223,7 @@ async function test() {
       'Document ' + name + ' in the downloadable skill',
     );
   console.log(
-    brandTools.length + ' Brand Hub tools covered by the packaged skill',
+    brandTools.length + ' Brand Folio tools covered by the packaged skill',
   );
   assert.equal(
     tools.find((t) => t.name === 'brandList').annotations.readOnlyHint,
@@ -1716,7 +1716,7 @@ async function test() {
   );
   await assert.rejects(call('brandList', {}, reader.key));
   console.log(
-    'Brand Hub tools, key isolation, uploads and revocation passed via HTTP',
+    'Brand Folio tools, key isolation, uploads and revocation passed via HTTP',
   );
   server.close();
   await db.$disconnect();

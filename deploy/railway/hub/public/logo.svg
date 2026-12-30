@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="14" fill="#234d42"/><path d="M13 13h12a8 8 0 0 1 0 16H13zm0 16h15a5 5 0 0 1 0 10H13z" fill="#dcf58b"/><circle cx="34" cy="14" r="5" fill="#f7f8f0"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Brand Folio">
+  <rect width="120" height="120" rx="33" fill="#133f34"/>
+  <path fill="#d2f581" d="M29 41c0-10 8-18 18-18h48v6c0 10-8 18-18 18H52L29 69z"/>
+  <path fill="#77c8a9" d="M29 69c0-9 7-16 16-16h36v5c0 10-8 18-18 18H51L29 96z"/>
+  <path fill="#fffdf5" d="M29 41c0 4 4 6 9 6h14v30c0 11-9 20-20 20h-3z"/>
+</svg>

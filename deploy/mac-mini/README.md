@@ -38,7 +38,7 @@ The deploy command invokes this step automatically. For a recovery retry, use th
 ./deploy/mac-mini/finish-deploy.py "$image" "$previous"
 ```
 
-The command uses the existing SSH alias `mac-mini` and Python 3 on both Macs. It checks the running image ID, tag, health and Git revision, then compares every file in the served `brand-hub.zip` with that commit. It uses no Brand Hub credentials.
+The command uses the existing SSH alias `mac-mini` and Python 3 on both Macs. It checks the running image ID, tag, health and Git revision, then compares every file in the served `brand-hub.zip` with that commit. It uses no Brand Folio credentials.
 
 Both hosts are checked before changes. The script discovers existing `brand-hub` installations under each `~/.orca/bots/*` in `skills`, `.agents/skills`, `.claude/skills` and `.codex/skills`. It counts aliases once and leaves other bots and skills alone. It upgrades recognized official releases, including standalone downloads, by swapping the complete directory and keeping a private backup outside skill discovery. The output shows each backup path. Already current copies stay untouched.
 
@@ -50,7 +50,7 @@ After a confirmed release the Mac mini keeps only the backup made by that releas
 
 ## Image retention
 
-The final step runs `clean-after-deploy.sh` on the Mac mini. It verifies the served package again, keeps the running image and at most one earlier revision for rollback, then prunes unused Brand Hub images, dangling layers and the build cache. It never deletes volumes or service images. Finally `colima ssh -p brand-hub -- sudo fstrim -av` returns the freed blocks to the Mac disk.
+The final step runs `clean-after-deploy.sh` on the Mac mini. It verifies the served package again, keeps the running image and at most one earlier revision for rollback, then prunes unused Brand Folio images, dangling layers and the build cache. It never deletes volumes or service images. Finally `colima ssh -p brand-hub -- sudo fstrim -av` returns the freed blocks to the Mac disk.
 
 Do not leave build cache behind either. Build each release in a temporary Colima profile and delete it with `colima delete -f <profile>` once the image is transferred. On a build profile you keep, run `docker builder prune -af` after `docker save`.
 
@@ -60,7 +60,7 @@ See [App Store Connect and Google Play](STORES.md) for the read-only credential 
 
 ## Direct agent connections
 
-Use the standard Brand Hub MCP endpoint at `/api/mcp` and the same dedicated agent key as the CLI. Authorization is enforced by Brand Hub. The server exposes the allowed tools and enforces the same policy for individual calls and file transfers. The old Growth Analyst stdio server is no longer part of the distribution.
+Use the standard Brand Folio MCP endpoint at `/api/mcp` and the same dedicated agent key as the CLI. Authorization is enforced by Brand Folio. The server exposes the allowed tools and enforces the same policy for individual calls and file transfers. The old Growth Analyst stdio server is no longer part of the distribution.
 
 ### Migrate a running Growth Analyst
 

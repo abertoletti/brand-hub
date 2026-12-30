@@ -7,8 +7,8 @@ import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { text as readText } from 'node:stream/consumers';
 
-export const version = '1.14.0';
-const help = `Brand Hub CLI ${version} · Node 22.12+
+export const version = '1.14.1';
+const help = `Brand Folio CLI ${version} · Node 22.12+
 brandhub auth login --url https://HOST --key-file PATH
 brandhub status | tools [TOOL] | call TOOL [JSON | @file.json | @-]
 brandhub access list | access update --file policy.json --confirm
@@ -141,7 +141,7 @@ brandhub profiles evidence PLAN --brand ID --item ITEM --observed ISO --note TEX
 brandhub profiles kit PLAN --brand ID [--all] [--output DIR]
 brandhub profiles drift --brand ID [--channels ID,ID] [--cached] [--allow-paid ID,ID]
  --allow-paid authorizes charged X requests for the listed accounts, for that command only.
-One agent key works for CLI and direct MCP. The owner sets its brands and permissions in Brand Hub.
+One agent key works for CLI and direct MCP. The owner sets its brands and permissions in Brand Folio.
 Use brandhub status for keyId, revision, permissions, transfers and allowed tools.
 Check the exact tool before writing. A write flag can mean SEO goals alone.
 For example, brandhub tools brandStoreReport checks access to saved store reports.
@@ -191,7 +191,7 @@ export function client(url, key) {
     });
     if (!res.ok)
       throw Error(
-        'Brand Hub HTTP ' +
+        'Brand Folio HTTP ' +
           res.status +
           ' · check permissions, input and instance URL'
       );
@@ -271,7 +271,7 @@ export function client(url, key) {
         signal: AbortSignal.timeout(600000),
       }
     );
-    if (!res.ok) throw Error('Brand Hub HTTP ' + res.status + ' · ' + name);
+    if (!res.ok) throw Error('Brand Folio HTTP ' + res.status + ' · ' + name);
     const data = Buffer.from(await res.arrayBuffer());
     const sha256 = createHash('sha256').update(data).digest('hex');
     if (sha256 !== res.headers.get('x-content-sha256'))
@@ -764,7 +764,7 @@ async function main(argv) {
           filters.version ??
           (await call('brandWebsiteList', { brandId })).version
       );
-      if (!version) throw Error('Connect Search Console in Brand Hub first.');
+      if (!version) throw Error('Connect Search Console in Brand Folio first.');
       if (
         opts.file &&
         Object.keys(opts).some(

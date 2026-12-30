@@ -30,7 +30,7 @@ const refusalEnd = { owner_reset: 'nuovo tentativo consentito dal proprietario',
 // Active and past refusals read differently, and a matching profile is never a permission.
 function profileRefusal(r) {
   if (!r) return [];
-  const origin = r.source === 'legacy_write' ? ' Registrato da una versione precedente di Brand Hub.' : '';
+  const origin = r.source === 'legacy_write' ? ' Registrato da una versione precedente di Brand Folio.' : '';
   return [r.status === 'active'
     ? `Rifiuto attivo dal ${profileDate(r.at)}${r.providerCode ? ` (errore ${r.providerCode})` : ''}.${origin} Nessun nuovo tentativo automatico.`
     : `Rifiuto del ${profileDate(r.at)}${r.providerCode ? ` (errore ${r.providerCode})` : ''} non più attivo: ${refusalEnd[r.resolution.code]}.${origin}`,
@@ -135,7 +135,7 @@ function readRegions(id) {
 // One form for the entire brand. The result opens as a single review.
 function profilePrepare(report) {
   const assets = brandAssets();
-  dialog('Prepara tutti i profili', `<form id="prepare-form"><p>Brand Hub crea le immagini e i testi che mancano, poi apre un solo confronto. I testi già scelti restano. Nulla viene pubblicato.</p>
+  dialog('Prepara tutti i profili', `<form id="prepare-form"><p>Brand Folio crea le immagini e i testi che mancano, poi apre un solo confronto. I testi già scelti restano. Nulla viene pubblicato.</p>
  <div class="field"><label for="prepare-avatar">Immagine profilo</label><select id="prepare-avatar"><option value="">Logo ufficiale</option>${libraryOptions(assets)}</select></div>
  <div class="field"><label for="prepare-cover">Copertina</label><select id="prepare-cover"><option value="">Modello con titolo e colori del brand</option>${libraryOptions(assets)}</select></div>
  <div id="prepare-custom" hidden><div class="field"><label for="prepare-fit">Adattamento</label><select id="prepare-fit">${fitOptions}</select></div>${field('prepare-regions', 'Aree importanti', '', 'textarea', regionHint)}</div>
@@ -253,7 +253,7 @@ function profileArtwork(account) {
   const cover = account.fields.some((f) => f.field === 'cover');
   const photos = brandAssets().filter((a) => a.data.role !== 'logo');
   dialog('Immagine per ' + esc(account.label), `<form id="artwork-form"><div class="field"><label for="art-kind">Immagine</label><select id="art-kind"><option value="avatar">Immagine profilo dal logo</option>${cover ? '<option value="banner">Copertina</option>' : ''}</select></div>
- <div class="field"><label for="art-source">Origine</label><select id="art-source"><option value="">Creata da Brand Hub</option>${libraryOptions(brandAssets())}</select></div>
+ <div class="field"><label for="art-source">Origine</label><select id="art-source"><option value="">Creata da Brand Folio</option>${libraryOptions(brandAssets())}</select></div>
  <div id="art-custom" hidden><div class="field"><label for="art-fit">Adattamento</label><select id="art-fit">${fitOptions}</select></div>${field('art-regions', 'Aree importanti', '', 'textarea', regionHint)}<label class="check"><input type="checkbox" id="art-all">Usa la stessa immagine su tutti gli account</label></div>
  <div id="cover-options" hidden>${field('art-headline', 'Titolo', brand.data.tagline.slice(0, 80))}${field('art-message', 'Messaggio')}<div class="field"><label for="art-photo">Sfondo</label><select id="art-photo"><option value="">Colori del brand</option>${photos.map((a) => `<option value="${a.id}">${esc(a.data.name)}</option>`).join('')}</select></div></div>
  <button class="btn" type="submit">Prepara anteprima</button></form><div id="art-result" aria-live="polite"></div>`);

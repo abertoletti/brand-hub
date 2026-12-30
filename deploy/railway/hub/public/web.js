@@ -137,7 +137,7 @@ async function webSettings(el, b, guarded) {
       toast(
         property
           ? 'Search Console collegata.'
-          : 'Collegamento rimosso da Brand Hub.',
+          : 'Collegamento rimosso da Brand Folio.',
       );
     };
     bind(
@@ -153,7 +153,7 @@ async function webSettings(el, b, guarded) {
       guarded(() => {
         if (
           confirm(
-            'Rimuovere il collegamento e il riepilogo salvato da Brand Hub? Il sito e la proprietà Google resteranno invariati.',
+            'Rimuovere il collegamento e il riepilogo salvato da Brand Folio? Il sito e la proprietà Google resteranno invariati.',
           )
         )
           return apply(null);

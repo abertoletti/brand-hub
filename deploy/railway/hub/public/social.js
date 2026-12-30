@@ -519,7 +519,7 @@ function recentSocial(box, read, channel, brand, days) {
       : '';
     box.innerHTML = `${once}<p class="social-note"><strong>${scope}</strong> ${reportInfo(
       'Risultati dei singoli post',
-      `<span>Uscite degli ultimi ${days} giorni in Brand Hub. Contano solo il singolo post e non vanno confrontate con il totale giornaliero del canale.</span>
+      `<span>Uscite degli ultimi ${days} giorni in Brand Folio. Contano solo il singolo post e non vanno confrontate con il totale giornaliero del canale.</span>
       <span>${age === 'now' ? 'I valori possono includere le attività di oggi.' : 'Prima lettura entro due ore dalla scadenza.'} L’ora di lettura è nei dettagli di ogni post.</span>`,
     )}</p>
       <div class="section-top social-filters">

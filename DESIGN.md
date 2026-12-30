@@ -1,5 +1,5 @@
 ---
-name: Brand Hub
+name: Brand Folio
 description: A calm editorial workspace for brands, credentials, channels and content.
 colors:
   canvas: "#f5f5ef"
@@ -89,13 +89,13 @@ components:
     rounded: "{rounded.control}"
 ---
 
-# Design System: Brand Hub
+# Design System: Brand Folio
 
 ## Overview
 
 **Creative North Star: "Workspace editoriale"**
 
-Brand Hub is a working environment for people maintaining several brands. Its
+Brand Folio is a working environment for people maintaining several brands. Its
 personality is composed, concrete and approachable. The existing green and warm
 light surfaces remain recognizable; hierarchy, legibility and repeatable controls
 carry the identity. This direction was selected by the agent under the user's

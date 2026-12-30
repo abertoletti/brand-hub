@@ -47,7 +47,7 @@ X can charge for each profile read and each write request. No command contacts X
 One brand logo, identity, description and website become one review of all accounts. Set them with `brandUpdate` first. Custom artwork is optional.
 
 1. `brandhub assets upload cover.png --brand ID --role cover`, only for custom artwork.
-2. `brandhub profiles prepare --brand ID --cover ASSET --regions "590,150,862,180"`. Without `--cover`, Brand Hub builds the cover from the brand template. Without `--avatar`, it uses the official logo.
+2. `brandhub profiles prepare --brand ID --cover ASSET --regions "590,150,862,180"`. Without `--cover`, Brand Folio builds the cover from the brand template. Without `--avatar`, it uses the official logo.
 3. Read `setup.problems`. Each one names the account, the field and the fix.
 4. Show the owner every item in `review.items`, then continue from step 5 of the workflow below.
 
@@ -92,7 +92,7 @@ Example for `profiles save --file -`. Take `version` from `kitVersion` in the au
 
 ## Website address
 
-- `https://example.org` and `https://example.org/` are the same address. `http://` counts as the same only when the brand's own host redirects to the same page on `https://`. Brand Hub contacts no other host for this check. A cached report shows `needs_review` until a live read checks it.
+- `https://example.org` and `https://example.org/` are the same address. `http://` counts as the same only when the brand's own host redirects to the same page on `https://`. Brand Folio contacts no other host for this check. A cached report shows `needs_review` until a live read checks it.
 - Any other host, path or query is different.
 - When a field holds several addresses, the desired one can be in any position. The others stay. Instagram returns only its first link and YouTube returns none, so ask the owner about the rest.
 - Extra `utm_*` and click values on the profile do not count as a difference, and a proposal keeps them.
@@ -106,16 +106,16 @@ Example for `profiles save --file -`. Take `version` from `kitVersion` in the au
 | Cause | Who can fix it |
 | --- | --- |
 | `available` | Nothing to fix |
-| `missing_grant` | The owner reconnects and accepts every permission. Brand Hub already asks for it |
+| `missing_grant` | The owner reconnects and accepts every permission. Brand Folio already asks for it |
 | `reconnect` | The owner reconnects an expired or revoked account |
 | `account_role` | A Page administrator assigns the missing task |
-| `not_requested` | Brand Hub does not ask for this permission. Check first which access the app already has. Reconnecting does not help |
+| `not_requested` | Brand Folio does not ask for this permission. Check first which access the app already has. Reconnecting does not help |
 | `app_review` | The provider states that the app must pass a review. Used only with that statement |
 | `unsupported` | Nobody. The API does not offer it. Follow `manual` |
 | `paid_consent` | The owner allows a paid request for one call |
 | `unknown` | The cause is not proven. With `check_app_access`, check the access of the app and the role on the account first. With `inspect_again`, repeat the read |
 
-Four facts are separate. `missing[]` states three: `source` says who names the permission (`provider` or `documentation`), `granted` whether the connection has it (null when unknown) and `requested` whether Brand Hub asks for it. The fourth, `appReview`, is `not_established` unless the provider says that a review is required. Never tell the owner to request a review from the first three. An app used only by people with a role on it can work without one ([Meta access levels](https://developers.facebook.com/docs/graph-api/overview/access-levels)). `check` links to the official page to start from.
+Four facts are separate. `missing[]` states three: `source` says who names the permission (`provider` or `documentation`), `granted` whether the connection has it (null when unknown) and `requested` whether Brand Folio asks for it. The fourth, `appReview`, is `not_established` unless the provider says that a review is required. Never tell the owner to request a review from the first three. An app used only by people with a role on it can work without one ([Meta access levels](https://developers.facebook.com/docs/graph-api/overview/access-levels)). `check` links to the official page to start from.
 
 Meta can refuse a write with error 283 even when the documented permissions are granted. The code is not in the official [Page error list](https://developers.facebook.com/documentation/pages-api/error-codes). `missing` contains a name only when Meta states it. The field becomes manual, and repeating `apply` does not send it again. This ends when the connection is renewed or when `retryWrites` in `profiles save` clears the refusal. After the cause is fixed, `apply` with `--retry` and only that field tries once more.
 
@@ -126,12 +126,12 @@ Meta can refuse a write with error 283 even when the documented permissions are 
 | `status` | `active`: the refusal overrides the nominal permission and the field is manual. `resolved`: history only, the field follows the nominal permission again |
 | `resolution.code` | Why it no longer applies: `connection_renewed`, `access_added` (a permission named in the refusal has been granted since), `owner_reset` (`retryWrites`) or `write_accepted` (a later write went through) |
 | `source` | `write` for a refusal recorded by this version. `legacy_write` for one recorded only in a write record by rules up to 2026-12-21.2, before refusal documents existed |
-| `connection` | `recorded`: the refused connection is known. `assumed`: the refusal predates that record, so Brand Hub bound it to the first connection it read afterwards. `unknown`: no reading yet |
+| `connection` | `recorded`: the refused connection is known. `assumed`: the refusal predates that record, so Brand Folio bound it to the first connection it read afterwards. `unknown`: no reading yet |
 | `uncertainty` | Present on an active refusal whose connection is not recorded. The account may have been reconnected before the upgrade, so the cause may already be fixed. Check the access of the app before clearing it, never assume it |
 | `profile` | Only in `brandProfilePermissions`. The current state of the field on the profile, with `provesWriteAccess` always false. A matching avatar that the owner set by hand is not an accepted write and does not end the refusal |
 | `automaticRetry` | Always false. Nothing is sent again without `retry` or `retryWrites` |
 
-Time, a new rules version, an expired plan, a restart, another brand for the same channel, a change to the kit and a permission not named in the refusal leave an active refusal in place. Adding or removing an unrelated permission does not end it either. A refusal belongs to one account in one workspace: the same Page in another workspace, or another account that used the same channel record, is not affected. Brand Hub never retries on its own and never reports `app_review` unless the provider says so.
+Time, a new rules version, an expired plan, a restart, another brand for the same channel, a change to the kit and a permission not named in the refusal leave an active refusal in place. Adding or removing an unrelated permission does not end it either. A refusal belongs to one account in one workspace: the same Page in another workspace, or another account that used the same channel record, is not affected. Brand Folio never retries on its own and never reports `app_review` unless the provider says so.
 
 On Facebook, `bio` is the text under About > Intro > Bio > Edit bio (`about` in the API) and `description` is Additional Information. Labels change with the language. They are separate fields with separate steps, so never paste one into the other. Recognise the bio by its current text, which the kit gives in `manual.currentText`, never by a character counter.
 
@@ -191,7 +191,7 @@ The CLI exits with 2 when at least one field is not verified, or would not be ap
 
 ## Provider limits
 
-| Network | Applied through Brand Hub | Manual or conditional |
+| Network | Applied through Brand Folio | Manual or conditional |
 | --- | --- | --- |
 | Facebook Page | Avatar. About, additional information, website and cover only with `META_PROFILE_WRITES` | Name, username, category, action button |
 | Instagram | Nothing. The API is read-only | All fields. The API returns only the first website |
@@ -217,7 +217,7 @@ Checked against the official documentation on 2026-12-21. `brandProfileRules` re
 
 The two TikTok APIs use different hosts, apps and tokens. The scope has the same name in both, but a grant for one does not apply to the other. Since 2026-03-20 TikTok asks for its Accounts API Access Application Form before an app can add scopes from the TikTok Accounts group.
 
-Brand Hub does not request `pages_manage_metadata`. Meta describes it as access to Page webhooks and settings, and does not list it for any of these fields.
+Brand Folio does not request `pages_manage_metadata`. Meta describes it as access to Page webhooks and settings, and does not list it for any of these fields.
 
 ## Rollback
 

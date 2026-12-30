@@ -1,4 +1,4 @@
-# Brand Hub
+# Brand Folio
 
 <!-- impeccable:product-schema 1 -->
 
@@ -59,7 +59,7 @@ management of channels. Each workspace's data and credentials must be isolated.
 
 ## Brand Commitments
 
-Brand Hub is the working product name. The final name and identity remain open.
+Brand Folio is the working product name. The final name and identity remain open.
 Italian is the current interface and collaboration language. Use direct task labels,
 clear states and factual explanations. Do not privilege YouTube in general screens.
 
@@ -84,18 +84,18 @@ insights for Facebook Pages and professional Instagram accounts. Comment
 management, including automated first comments, is out of scope. Aggregate
 comment counts can remain in insights where available.
 
-- [x] Confirm that the service operator's portfolio owns Brand Hub and has passed
+- [x] Confirm that the service operator's portfolio owns Brand Folio and has passed
   [Business Verification](https://developers.facebook.com/docs/development/release/business-verification/)
   for developer permissions. Verified in Meta Business Suite on 2026-12-28.
 - [x] Confirm full access to the portfolio and the app for the operator.
 - [x] Confirm the irreversible Tech Provider choice with the owner and
-  select it for Brand Hub. On 2026-12-28 the app showed Business Verification
+  select it for Brand Folio. On 2026-12-28 the app showed Business Verification
   as verified, App Review as not submitted and the app as unpublished.
 - [x] Leave Instagram Unified Login out of the first release, as the owner decided
   on 2026-12-28. Meta recommends it for new integrations but had
   [announced no retirement date](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/migration)
   for existing setups. It issues system-user tokens through a `config_id`
-  instead of the user and Page tokens Brand Hub stores, so it needs its own
+  instead of the user and Page tokens Brand Folio stores, so it needs its own
   discovery, renewal and revocation path. Meta's default configuration also asks
   for ads, messaging and comment permissions. Exclude them when adopting it.
 - [x] Stop requesting comment permissions and publishing comments in Hub, the
