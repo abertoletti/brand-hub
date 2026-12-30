@@ -2740,6 +2740,91 @@ test('The calendar moves, copies, filters and reads the results of its posts', a
   assert.equal($('#clear-filters'), null);
 });
 
+test('A published post is changed and deleted on its social network', async (t) => {
+  const rows = ['p-out', 'p-fixed'].map((id) => ({
+    id,
+    integrationId: 'b',
+    state: 'PUBLISHED',
+    publishDate: new Date().toISOString(),
+    content: '<p>' + id + '</p>',
+    ...(id === 'p-out' && { editable: true, intervalInDays: 7 }),
+  }));
+  const answer = () => ({ results: rows, more: false });
+  const buttons = (all) =>
+    all('[data-release]').map((b) => b.dataset.release + ' ' + b.textContent);
+  // Only where the platform allows it, and only an administrator deletes.
+  const member = await workspace(t, '#calendar', answer);
+  assert.deepEqual(buttons(member.all), ['p-out Modifica su YouTube']);
+  const { w, $, all } = await workspace(t, '#calendar', answer, true);
+  assert.deepEqual(buttons(all), [
+    'p-out Modifica su YouTube',
+    'p-out Elimina da YouTube',
+  ]);
+  $('#dialog').showModal = () => $('#dialog').setAttribute('open', '');
+  $('#dialog').close = () => $('#dialog').removeAttribute('open');
+  w.HTMLElement.prototype.scrollIntoView = () => {};
+  const usual = w.fetch;
+  const sent = [];
+  let status = 200;
+  w.fetch = async (path, opts) => {
+    if (!path.startsWith('/api/posts/')) return usual(path, opts);
+    sent.push([opts.method, path, opts.body && JSON.parse(opts.body)]);
+    return {
+      ok: status === 200,
+      status,
+      json: async () => ({ text: 'Sul social\nA & <b>' }),
+    };
+  };
+  async function submit(form) {
+    $(form).dispatchEvent(new w.Event('submit', { cancelable: true }));
+    await settle();
+    await settle();
+  }
+  $('[data-action=edit]').click();
+  await settle();
+  await settle();
+  assert.equal($('#releaseText').value, 'Sul social\nA & <b>');
+  assert.match($('#dialog').textContent, /prossime ripetizioni escono con questo testo/);
+  $('#releaseText').value = ' \n ';
+  await submit('#release-form');
+  assert.match($('#dialog [role=alert]').textContent, /Scrivi il testo/);
+  $('#releaseText').value = 'Nuovo <i>\n\nB & C\n';
+  await submit('#release-form');
+  assert.equal($('#dialog').hasAttribute('open'), false);
+  assert.match($('#toast').textContent, /aggiornato su YouTube/);
+
+  status = 400;
+  $('[data-action=edit]').click();
+  await settle();
+  await settle();
+  assert.equal($('#dialog').hasAttribute('open'), false);
+  assert.match($('#toast').textContent, /YouTube non ha accettato/);
+  assert.equal($('[data-action=edit]').disabled, false);
+  $('[data-action=delete]').click();
+  assert.match($('#dialog').textContent, /Non puoi annullare.*Le prossime ripetizioni non escono/s);
+  await submit('#release-delete');
+  assert.match($('#dialog [role=alert]').textContent, /YouTube non ha accettato/);
+  // A fault of ours does not say that the platform refused.
+  status = 500;
+  await submit('#release-delete');
+  assert.match($('#dialog [role=alert]').textContent, /Esito incerto\. Controlla il post su YouTube/);
+  status = 200;
+  await submit('#release-delete');
+  assert.equal($('#dialog').hasAttribute('open'), false);
+  assert.deepEqual(sent, [
+    ['GET', '/api/posts/p-out/release-text', undefined],
+    [
+      'PUT',
+      '/api/posts/p-out/release-text',
+      { content: '<p>Nuovo &lt;i&gt;</p><p></p><p>B &amp; C</p>' },
+    ],
+    ['GET', '/api/posts/p-out/release-text', undefined],
+    ['DELETE', '/api/posts/p-out/release', undefined],
+    ['DELETE', '/api/posts/p-out/release', undefined],
+    ['DELETE', '/api/posts/p-out/release', undefined],
+  ]);
+});
+
 test('Channel settings save only what changed and keep the hours of the local clock', async (t) => {
   const offset = new Date().getTimezoneOffset();
   const saved = [];

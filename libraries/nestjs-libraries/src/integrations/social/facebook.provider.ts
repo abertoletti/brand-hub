@@ -1001,6 +1001,75 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     ];
   }
 
+  // Meta documents edits and deletions for feed posts only. Videos and stories
+  // have a bare id, see postAnalytics.
+  canEditRelease(releaseId: string) {
+    return releaseId.includes('_');
+  }
+
+  async releaseText(accessToken: string, releaseId: string) {
+    const { message } = await (
+      await this.fetch(
+        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${releaseId}?fields=message&access_token=${accessToken}`,
+        undefined,
+        'read post'
+      )
+    ).json();
+
+    return message || '';
+  }
+
+  // Meta answers `success: true` to both an edit and a deletion
+  private async changeRelease(
+    accessToken: string,
+    releaseId: string,
+    options: RequestInit,
+    identifier: string
+  ) {
+    const { success } = await (
+      await this.fetch(
+        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${releaseId}?access_token=${accessToken}`,
+        options,
+        identifier
+      )
+    ).json();
+
+    if (!success) {
+      throw new BadBody(
+        this.identifier,
+        JSON.stringify({ success }),
+        '{}',
+        'Facebook did not confirm the change'
+      );
+    }
+  }
+
+  editRelease(accessToken: string, releaseId: string, message: string) {
+    return this.changeRelease(
+      accessToken,
+      releaseId,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ message }),
+      },
+      'edit post'
+    );
+  }
+
+  deleteRelease(accessToken: string, releaseId: string) {
+    return this.changeRelease(
+      accessToken,
+      releaseId,
+      {
+        method: 'DELETE',
+      },
+      'delete post'
+    );
+  }
+
   async analytics(
     id: string,
     accessToken: string,

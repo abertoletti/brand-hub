@@ -51,6 +51,14 @@ export interface IAuthenticator {
     releaseId: string,
     integration: Integration
   ): Promise<string | undefined>; // URL of a post the user connected by hand
+  canEditRelease?(releaseId: string): boolean; // The platform lets the app change and delete this published post, with the three calls below
+  releaseText?(accessToken: string, releaseId: string): Promise<string>; // Its text as it is on the platform now
+  editRelease?(
+    accessToken: string,
+    releaseId: string,
+    message: string
+  ): Promise<void>;
+  deleteRelease?(accessToken: string, releaseId: string): Promise<void>;
   changeNickname?(
     id: string,
     accessToken: string,

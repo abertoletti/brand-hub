@@ -55,6 +55,8 @@ management of channels. Each workspace's data and credentials must be isolated.
   A search query cannot be attributed to an individual GA4 conversion.
 - Trash with restore and a separate permanent purge. Archive for channels and
   unused brands. Published posts and required evidence are never erased.
+- A published Facebook text, link or photo post can be edited on the Page from the
+  calendar. An administrator can also delete it there: it goes to the trash as a draft.
 - Calendar, publishing and MCP remain enabled; internal AI agents/chat disabled.
 
 ## Brand Commitments

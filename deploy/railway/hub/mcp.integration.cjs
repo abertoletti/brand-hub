@@ -83,6 +83,7 @@ async function test() {
   const services = {
     PostsService: {
       ...posting,
+      getEditableReleases: async () => [],
       checkPostAnalytics: async (owner, id) => [
         { label: id, data: [{ total: owner === org.id ? 42 : 0 }] },
       ],

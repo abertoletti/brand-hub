@@ -45,7 +45,10 @@ import {
   organizationId,
   postId as postIdSearchParam,
 } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
-import { AnalyticsData } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
+import {
+  AnalyticsData,
+  SocialProvider,
+} from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { RefreshToken } from '@gitroom/nestjs-libraries/integrations/social.abstract';
@@ -224,6 +227,127 @@ export class PostsService {
       releaseId,
       releaseURL
     );
+  }
+
+  // Which of these posts are out on a platform that still lets us change them
+  async getEditableReleases(orgId: string, ids: string[]) {
+    return (await this._postRepository.getReleases(orgId, ids))
+      .filter((p) =>
+        this._integrationManager
+          .getSocialIntegration(p.integration.providerIdentifier)
+          ?.canEditRelease?.(p.releaseId)
+      )
+      .map((p) => p.id);
+  }
+
+  // Calls the platform about a post that is already out there
+  private async onRelease<T>(
+    orgId: string,
+    postId: string,
+    call: (
+      integrationProvider: SocialProvider,
+      post: Post & { integration: Integration }
+    ) => Promise<T>,
+    forceRefresh = false
+  ): Promise<T> {
+    const post = await this._postRepository.getPostById(postId, orgId);
+    const integrationProvider =
+      post &&
+      this._integrationManager.getSocialIntegration(
+        post.integration.providerIdentifier
+      );
+    if (
+      post?.state !== 'PUBLISHED' ||
+      post.deletedAt ||
+      post.parentPostId ||
+      post.integration.deletedAt ||
+      !integrationProvider?.canEditRelease?.(post.releaseId || '')
+    ) {
+      throw new BadRequestException(
+        'This post can not be changed after it was published'
+      );
+    }
+
+    // only refreshed once the platform rejects the token
+    if (forceRefresh) {
+      const data = await this._refreshIntegrationService.refresh(
+        post.integration
+      );
+      if (!data) {
+        throw new BadRequestException('Please reconnect the channel');
+      }
+
+      post.integration.token = data.accessToken;
+
+      if (integrationProvider.refreshWait) {
+        await timer(10000);
+      }
+    }
+
+    try {
+      return await call(integrationProvider, post);
+    } catch (e: any) {
+      console.log(e);
+      if (e instanceof RefreshToken && !forceRefresh) {
+        return this.onRelease(orgId, postId, call, true);
+      }
+      throw new BadRequestException(e.message);
+    }
+  }
+
+  async getReleaseText(orgId: string, postId: string) {
+    return {
+      text: await this.onRelease(orgId, postId, (provider, post) =>
+        provider.releaseText(post.integration.token, post.releaseId)
+      ),
+    };
+  }
+
+  // The new text goes out like the one of a new post, then the calendar keeps it
+  async updateReleaseText(orgId: string, postId: string, content: string) {
+    await this.onRelease(orgId, postId, (provider, post) =>
+      provider.editRelease(
+        post.integration.token,
+        post.releaseId,
+        stripHtmlValidation(
+          provider.editor,
+          content,
+          true,
+          false,
+          !/<\/?[a-z][\s\S]*>/i.test(content),
+          provider.mentionFormat
+        )
+      )
+    );
+    const post = await this._postRepository.updateContent(
+      postId,
+      orgId,
+      content
+    );
+    await this.detachStaleAnchors([{ id: postId, content }]);
+
+    return post;
+  }
+
+  async deleteRelease(orgId: string, postId: string, actor?: string) {
+    const { group, releaseId } = await this.onRelease(
+      orgId,
+      postId,
+      async (provider, post) => {
+        await provider.deleteRelease(post.integration.token, post.releaseId);
+        return post;
+      }
+    );
+    await this._postRepository.deleteRelease(
+      orgId,
+      postId,
+      group,
+      releaseId,
+      actor
+    );
+    await this.stopWorkflows(postId);
+
+    return { id: postId };
   }
 
   async resolveRelease(

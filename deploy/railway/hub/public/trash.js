@@ -488,6 +488,7 @@ function renderTrash(view) {
 const historyLabels = {
   trash: 'Nel cestino', restore: 'Ripristinato', purge: 'Eliminato per sempre', archive: 'Archiviato', disconnect: 'Disconnesso',
   reactivate: 'Riattivato', unassign: 'Tolto dal brand', detach: 'Scollegato', arrange: 'Riordinato', 'stop-repeat': 'Ripetizione fermata',
+  'delete-release': 'Eliminato dal social',
   'erase-connection': 'Credenziale rimossa', 'erase-file': 'File rimosso', 'keep-file': 'File conservato',
 };
 function trashHistory(root) {

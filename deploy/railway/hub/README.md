@@ -38,6 +38,14 @@ one only to a future time, and it keeps its status. **Duplica** opens the compos
 the same text, files and channel settings on the next usual time of the channel. It
 saves a new post and never writes the original.
 
+Where the platform allows it, a published post also has **Modifica su** and
+**Elimina da** its network: today Facebook text, link and photo posts. They use the
+posts API (`/api/posts/:id/release-text` and `/api/posts/:id/release`), which changes
+the platform first and leaves the calendar as it was when the platform refuses. The
+text to edit is read from the platform, and a repeating post keeps the new one for its
+next outings. Deleting needs an administrator, and the post goes to the trash as a
+draft. Agents have neither action: for them a published post cannot change.
+
 An episode can have a planned date, set from its page or by an agent. The
 calendar shows it with a dashed card and its next step until every edition has a
 post. It never schedules or publishes. The date is a local day with an optional

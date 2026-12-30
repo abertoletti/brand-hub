@@ -157,6 +157,50 @@ export class PostsRepository {
     });
   }
 
+  updateContent(id: string, orgId: string, content: string) {
+    return this._post.model.post.update({
+      where: {
+        id,
+        organizationId: orgId,
+      },
+      data: {
+        content,
+      },
+      select: {
+        id: true,
+      },
+    });
+  }
+
+  getReleases(orgId: string, ids: string[]) {
+    return this._post.model.post.findMany({
+      where: {
+        organizationId: orgId,
+        id: {
+          in: ids,
+        },
+        state: 'PUBLISHED',
+        releaseId: {
+          not: null,
+        },
+        integration: {
+          refreshNeeded: false,
+          deletedAt: null,
+        },
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        releaseId: true,
+        integration: {
+          select: {
+            providerIdentifier: true,
+          },
+        },
+      },
+    });
+  }
+
   getPostUrls(orgId: string, ids: string[]) {
     return this._post.model.post.findMany({
       where: {
@@ -542,6 +586,32 @@ export class PostsRepository {
         { kind: 'post', id: root.id },
       ]);
       return { id: root.id, deleted: true, stopped: false };
+    });
+  }
+
+  // The post is gone from the platform, so it is no longer history: it goes to
+  // the trash as a draft, and once restored it can be published again
+  deleteRelease(
+    orgId: string,
+    id: string,
+    group: string,
+    releaseId: string,
+    actor = 'workspace'
+  ) {
+    return this._transaction.model.$transaction(async (tx) => {
+      await tx.post.updateMany({
+        where: { organizationId: orgId, group, deletedAt: null },
+        data: {
+          state: 'DRAFT',
+          releaseId: null,
+          releaseURL: null,
+          intervalInDays: null,
+          deletedAt: new Date(),
+        },
+      });
+      await brandHub()?.record(tx, orgId, actor, 'delete-release', [
+        { kind: 'post', id, details: { releaseId } },
+      ]);
     });
   }
 
