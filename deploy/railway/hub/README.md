@@ -151,7 +151,7 @@ runs the collector with a synthetic clock and no provider requests.
   one provider identity are preserved without showing duplicate credential cards.
 - Inline brand assignment can create a brand or move/remove a channel association
   transactionally. A new-brand name is requested only when chosen explicitly.
-- Reuse existing application credentials; read Meta Pages, portfolios and linked
+- Reuse existing application credentials; read Meta Pages and linked
   professional Instagram profiles, and the YouTube channels in each OAuth grant.
 - Explicit proposals based on existing assignments, Page/Instagram links, names
   and website hosts. Users can exclude resources or change their destination.

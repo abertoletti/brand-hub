@@ -27,6 +27,45 @@ import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashbo
 
 export const META_GRAPH_API_VERSION = 'v25.0';
 
+// Meta may leave Pages selected in the consent dialog out of /me/accounts.
+// The token itself lists them.
+export async function metaGrantedPages(
+  accessToken: string,
+  fields: string,
+  known: Set<string> = new Set()
+): Promise<any[]> {
+  try {
+    const { data } = await (
+      await fetch(
+        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/debug_token?input_token=${accessToken}`,
+        {
+          headers: {
+            Authorization: `Bearer ${process.env.FACEBOOK_APP_ID}|${process.env.FACEBOOK_APP_SECRET}`,
+          },
+        }
+      )
+    ).json();
+    const ids: string[] = (
+      data?.granular_scopes?.find((p: any) => p.scope === 'pages_show_list')
+        ?.target_ids || []
+    ).filter((id: string) => !known.has(id));
+    const pages = await Promise.all(
+      ids.map(async (id) =>
+        (
+          await fetch(
+            `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${id}?fields=${fields}&access_token=${accessToken}`
+          )
+        )
+          .json()
+          .catch(() => null)
+      )
+    );
+    return pages.filter((page) => page?.id);
+  } catch {
+    return [];
+  }
+}
+
 // Editing the AI self-disclosure of a Page post only exists from v27.0
 const META_AI_DISCLOSURE_API_VERSION = 'v27.0';
 const AI_DISCLOSURE_TIMEOUT = 30_000;
@@ -47,7 +86,6 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
   pageRequiredToPost = true;
   scopes = [
     'pages_show_list',
-    'business_management',
     'pages_manage_posts',
     'pages_read_engagement',
     'read_insights',
@@ -427,117 +465,49 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?fields=id,username,name,access_token,picture.type(large)&limit=100&access_token=${accessToken}`
     );
 
-    // Also fetch pages via Business Manager API to discover pages
-    // not selected during the OAuth page selection step
-    try {
-      let bizUrl:
-        | string
-        | undefined = `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/businesses?access_token=${accessToken}`;
-
-      while (bizUrl) {
-        const bizResponse = await (await fetch(bizUrl)).json();
-        if (bizResponse.data) {
-          for (const business of bizResponse.data) {
-            try {
-              await fetchPaginated(
-                `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${business.id}/owned_pages?fields=id,username,name,access_token,picture.type(large)&limit=100&access_token=${accessToken}`
-              );
-            } catch {
-              // Continue with other businesses
-            }
-
-            try {
-              await fetchPaginated(
-                `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${business.id}/client_pages?fields=id,username,name,access_token,picture.type(large)&limit=100&access_token=${accessToken}`
-              );
-            } catch {
-              // Continue with other businesses
-            }
-          }
-        }
-        bizUrl = bizResponse.paging?.next;
-      }
-    } catch {
-      // Business Manager API not available for all users
-    }
-
-    return allPages;
+    return [
+      ...allPages,
+      ...(await metaGrantedPages(
+        accessToken,
+        'id,username,name,access_token,picture.type(large)',
+        seenIds
+      )),
+    ];
   }
 
   async fetchPageInformation(accessToken: string, data: { page: string }) {
     const pageId = data.page;
     const fields = 'id,username,name,access_token,picture.type(large)';
-    let foundWithoutToken = false;
+    let found: any;
 
-    const searchPaginated = async (startUrl: string) => {
-      let url: string | undefined = startUrl;
-      while (url) {
-        const response = await (await fetch(url)).json();
-        if (response.data) {
-          const page = response.data.find(
-            (p: any) => String(p.id) === String(pageId)
-          );
-          // A page listed through a business the user has no role on comes
-          // back without a page token, keep looking for a listing that has one
-          if (page && !page.access_token) {
-            foundWithoutToken = true;
-          } else if (page) {
-            return {
-              id: page.id,
-              name: page.name,
-              access_token: page.access_token,
-              picture: page.picture?.data?.url || '',
-              username: page.username,
-            };
-          }
-        }
-        url = response.paging?.next;
-      }
-      return null;
-    };
-
-    // 1. Check /me/accounts
-    const fromAccounts = await searchPaginated(
-      `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?fields=${fields}&limit=100&access_token=${accessToken}`
-    );
-    if (fromAccounts) return fromAccounts;
-
-    // 2. Check Business Manager owned_pages and client_pages
-    try {
-      let bizUrl:
-        | string
-        | undefined = `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/businesses?access_token=${accessToken}`;
-
-      while (bizUrl) {
-        const bizResponse = await (await fetch(bizUrl)).json();
-        if (bizResponse.data) {
-          for (const business of bizResponse.data) {
-            try {
-              const fromOwned = await searchPaginated(
-                `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${business.id}/owned_pages?fields=${fields}&limit=100&access_token=${accessToken}`
-              );
-              if (fromOwned) return fromOwned;
-            } catch {
-              // Continue with other businesses
-            }
-
-            try {
-              const fromClient = await searchPaginated(
-                `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${business.id}/client_pages?fields=${fields}&limit=100&access_token=${accessToken}`
-              );
-              if (fromClient) return fromClient;
-            } catch {
-              // Continue with other businesses
-            }
-          }
-        }
-        bizUrl = bizResponse.paging?.next;
-      }
-    } catch {
-      // Business Manager API not available for all users
+    let url:
+      | string
+      | undefined = `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?fields=${fields}&limit=100&access_token=${accessToken}`;
+    while (url && !found) {
+      const response = await (await fetch(url)).json();
+      found = response.data?.find((p: any) => String(p.id) === String(pageId));
+      url = response.paging?.next;
     }
 
-    if (foundWithoutToken) {
+    if (!found?.access_token) {
+      found =
+        (await metaGrantedPages(accessToken, fields)).find(
+          (p: any) => String(p.id) === String(pageId)
+        ) || found;
+    }
+
+    if (found?.access_token) {
+      return {
+        id: found.id,
+        name: found.name,
+        access_token: found.access_token,
+        picture: found.picture?.data?.url || '',
+        username: found.username,
+      };
+    }
+
+    // A page the user has no role on comes back without a page token
+    if (found) {
       throw new Error(
         'Your Facebook user has no permission to manage this page. Ask a page admin for full content access, then reconnect the channel'
       );

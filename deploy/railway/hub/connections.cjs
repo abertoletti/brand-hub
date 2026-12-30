@@ -27,7 +27,6 @@ function mountConnections({router,db,list,save,wrap,dep}){
  const {sources,encrypt,decrypt,google,configured,safeError}=connectionContext({db,list,dep});
  const origin=new URL(process.env.FRONTEND_URL).origin;
  const callback=p=>origin+'/integrations/social/'+(p==='meta'?'facebook':'youtube');
- const metaScopes=process.env.META_INCLUDE_BUSINESS_PORTFOLIOS==='false'?META_SCOPES:[...META_SCOPES,'business_management'];
  const googleClient=()=>new google.auth.OAuth2(process.env.YOUTUBE_CLIENT_ID,process.env.YOUTUBE_CLIENT_SECRET,callback('google'));
  require('./credentials.cjs').mountCredentialRoutes({router,db,list,sources,encrypt,decrypt,wrap,google,configured,safeError});
  router.get('/api/connections',wrap(async(req,res)=>{const {all}=await sources(req.org.id);res.json({connections:all.map(s=>({id:s.id,provider:s.provider,name:s.name,existing:!!s.existing})),configured:{meta:configured('meta'),google:configured('google')}});}));
@@ -37,7 +36,7 @@ function mountConnections({router,db,list,save,wrap,dep}){
   await db.$executeRawUnsafe("DELETE FROM brand_hub.documents WHERE org_id=$1 AND kind IN ('oauth-state','discovery') AND updated_at < now()-interval '1 day'",req.org.id);
   await db.$executeRawUnsafe('INSERT INTO brand_hub.documents(org_id,id,kind,data) VALUES($1,$2,$3,$4::jsonb)',req.org.id,state,'oauth-state',JSON.stringify({userId:req.user.id,provider:p,verifier,expiresAt:Date.now()+600000}));
   let url;if(p==='google')url=googleClient().generateAuthUrl({scope:GOOGLE_SCOPES,access_type:'offline',prompt:'consent select_account',state,code_challenge:crypto.createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'});
-  else {const u=new URL('https://www.facebook.com/v25.0/dialog/oauth');for(const[k,v]of Object.entries({client_id:process.env.FACEBOOK_APP_ID,redirect_uri:callback(p),state,scope:metaScopes.join(','),response_type:'code'}))u.searchParams.set(k,v);url=u.href;}
+  else {const u=new URL('https://www.facebook.com/v25.0/dialog/oauth');for(const[k,v]of Object.entries({client_id:process.env.FACEBOOK_APP_ID,redirect_uri:callback(p),state,scope:META_SCOPES.join(','),response_type:'code'}))u.searchParams.set(k,v);url=u.href;}
   res.json({url});
  }));
  router.get('/api/oauth/:provider/callback',wrap(async(req,res)=>{
