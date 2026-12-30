@@ -18,6 +18,7 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { Media } from '@prisma/client';
 import { useMediaDirectory } from '@gitroom/react/helpers/use.media.directory';
+import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
 import EventEmitter from 'events';
 import { useToaster } from '@gitroom/react/toaster/toaster';
@@ -808,6 +809,7 @@ export const MultiMediaComponent: FC<{
     insertInContent,
   } = props;
   const user = useUser();
+  const { plontoKey, aiEnabled } = useVariables();
   const modals = useModals();
   const t = useT();
   useEffect(() => {
@@ -1001,22 +1003,26 @@ export const MultiMediaComponent: FC<{
                 </button>
                 {!!user?.tier?.ai && (
                   <>
-                    <button
-                      type="button"
-                      aria-label={t('design_media', 'Design Media')}
-                      onClick={designMedia}
-                      className="cursor-pointer h-[30px] rounded-[6px] justify-center items-center flex bg-newColColor px-[8px] mobile:hidden"
-                    >
-                      <div className="flex gap-[5px] items-center">
-                        <div>
-                          <DesignMediaIcon />
+                    {!!plontoKey && (
+                      <button
+                        type="button"
+                        aria-label={t('design_media', 'Design Media')}
+                        onClick={designMedia}
+                        className="cursor-pointer h-[30px] rounded-[6px] justify-center items-center flex bg-newColColor px-[8px] mobile:hidden"
+                      >
+                        <div className="flex gap-[5px] items-center">
+                          <div>
+                            <DesignMediaIcon />
+                          </div>
+                          <div className="text-[10px] font-[600] iconBreak:hidden block">
+                            {t('design_media', 'Design Media')}
+                          </div>
                         </div>
-                        <div className="text-[10px] font-[600] iconBreak:hidden block">
-                          {t('design_media', 'Design Media')}
-                        </div>
-                      </div>
-                    </button>
-                    <AiImage value={text} onChange={changeMedia} />
+                      </button>
+                    )}
+                    {aiEnabled && (
+                      <AiImage value={text} onChange={changeMedia} />
+                    )}
                     {!insertInContent && (
                       <AiVideo value={text} onChange={changeMedia} />
                     )}
@@ -1082,6 +1088,7 @@ export const MediaComponent: FC<{
     props;
   const { getValues } = useSettings();
   const user = useUser();
+  const { plontoKey } = useVariables();
   useEffect(() => {
     const settings = getValues()[props.name];
     if (settings) {
@@ -1156,12 +1163,14 @@ export const MediaComponent: FC<{
       )}
       <div className="flex gap-[5px]">
         <Button onClick={showModal}>{t('select', 'Select')}</Button>
-        <Button
-          onClick={showDesignModal}
-          className="!bg-customColor45 mobile:hidden"
-        >
-          {t('editor', 'Editor')}
-        </Button>
+        {!!plontoKey && (
+          <Button
+            onClick={showDesignModal}
+            className="!bg-customColor45 mobile:hidden"
+          >
+            {t('editor', 'Editor')}
+          </Button>
+        )}
         <Button secondary={true} onClick={clearMedia}>
           {t('clear', 'Clear')}
         </Button>
