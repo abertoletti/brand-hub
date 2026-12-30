@@ -459,10 +459,13 @@ export class InstagramProvider
     const findPage = (await this.pages(accessToken)).find(
       (p) => p.id === requiredId
     );
+    if (!findPage) {
+      throw new Error('Page not found in your accounts');
+    }
 
     const information = await this.fetchPageInformation(accessToken, {
       id: requiredId,
-      pageId: findPage?.pageId!,
+      pageId: findPage.pageId,
     });
 
     return {
@@ -574,14 +577,13 @@ export class InstagramProvider
       `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?fields=id,instagram_business_account,username,name,picture.type(large)&limit=100&access_token=${accessToken}`
     );
 
-    if (!allFacebookPages.length) {
-      allFacebookPages.push(
-        ...(await metaGrantedPages(
-          accessToken,
-          'id,instagram_business_account,username,name,picture.type(large)'
-        ))
-      );
-    }
+    allFacebookPages.push(
+      ...(await metaGrantedPages(
+        accessToken,
+        'id,instagram_business_account,username,name,picture.type(large)',
+        seenPageIds
+      ))
+    );
 
     const onlyConnectedAccounts = await Promise.all(
       allFacebookPages

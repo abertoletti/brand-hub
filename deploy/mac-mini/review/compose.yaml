@@ -17,7 +17,8 @@ services:
   tunnel:
     <<: *service
     image: cloudflare/cloudflared:2026.12.2
-    command: ['tunnel', '--no-autoupdate', 'run', '--url', 'http://app:5000']
+    # Cloudflare holds the only route: app.brand-folio.app to http://app:5000.
+    command: ['tunnel', '--no-autoupdate', 'run']
     mem_limit: 128m
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN}
@@ -37,6 +38,9 @@ services:
         unset PORT
         ln -sf /dev/null /var/log/nginx/access.log
         ln -sf /dev/stderr /var/log/nginx/error.log
+        # Cloudflare keeps the X-Forwarded-For a client sends: pass on only the
+        # address nginx.conf has verified, for the limits of the backend.
+        sed -i 's/$$proxy_add_x_forwarded_for/$$remote_addr/' /etc/nginx/nginx.conf
         pnpm exec prisma db push --skip-generate --schema libraries/nestjs-libraries/src/database/prisma/schema.prisma &&
         nginx &&
         exec pm2-runtime start /opt/postiz-railway/ecosystem.config.cjs
@@ -50,8 +54,8 @@ services:
       TEMPORAL_ADDRESS: temporal:7233
       IS_GENERAL: 'true'
       PUBLIC_INSTANCE: 'true'
-      # Only the first account can register.
-      DISABLE_REGISTRATION: 'true'
+      # Open only while the accounts are created, before the tunnel starts.
+      DISABLE_REGISTRATION: ${DISABLE_REGISTRATION:-true}
       BRAND_HUB_ERASE_DELETED_DAYS: '1'
       TERMS_URL: https://brand-folio.app/terms
       PRIVACY_URL: https://brand-folio.app/privacy
@@ -131,6 +135,13 @@ services:
       timeout: 5s
       start_period: 30s
       retries: 18
+
+networks:
+  default:
+    ipam:
+      config:
+        # isolate.sh keeps this network away from the private ones.
+        - subnet: 172.31.250.0/24
 
 volumes:
   postgres:

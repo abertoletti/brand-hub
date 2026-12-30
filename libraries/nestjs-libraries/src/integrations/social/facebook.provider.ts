@@ -31,7 +31,8 @@ export const META_GRAPH_API_VERSION = 'v25.0';
 // The token itself lists them.
 export async function metaGrantedPages(
   accessToken: string,
-  fields: string
+  fields: string,
+  known: Set<string> = new Set()
 ): Promise<any[]> {
   try {
     const { data } = await (
@@ -44,9 +45,10 @@ export async function metaGrantedPages(
         }
       )
     ).json();
-    const ids: string[] =
+    const ids: string[] = (
       data?.granular_scopes?.find((p: any) => p.scope === 'pages_show_list')
-        ?.target_ids || [];
+        ?.target_ids || []
+    ).filter((id: string) => !known.has(id));
     const pages = await Promise.all(
       ids.map(async (id) =>
         (
@@ -463,14 +465,14 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?fields=id,username,name,access_token,picture.type(large)&limit=100&access_token=${accessToken}`
     );
 
-    if (!allPages.length) {
-      return metaGrantedPages(
+    return [
+      ...allPages,
+      ...(await metaGrantedPages(
         accessToken,
-        'id,username,name,access_token,picture.type(large)'
-      );
-    }
-
-    return allPages;
+        'id,username,name,access_token,picture.type(large)',
+        seenIds
+      )),
+    ];
   }
 
   async fetchPageInformation(accessToken: string, data: { page: string }) {

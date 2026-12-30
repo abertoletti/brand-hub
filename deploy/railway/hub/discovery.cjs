@@ -27,7 +27,7 @@ async function graph(route,token,params={}){
   return result;
 }
 async function graphList(route,token,params={}){let after,items=[];for(let i=0;i<50;i++){const r=await graph(route,token,{...params,limit:'100',...(after?{after}:{})});items.push(...r.data||[]);if(!r.paging?.next)return items;after=r.paging?.cursors?.after;if(!after)fail('Elenco Meta incompleto. Riprova.',422);}fail('Troppe risorse per una singola importazione.',422);}
-async function pagesFromMetaGrant(token,fields,warnings){
+async function pagesFromMetaGrant(token,fields,warnings,known){
   const appId=process.env.FACEBOOK_APP_ID,appSecret=process.env.FACEBOOK_APP_SECRET;
   if(!appId||!appSecret)return [];
   const {data}=await graph('debug_token',appId+'|'+appSecret,{input_token:token});
@@ -39,7 +39,7 @@ async function pagesFromMetaGrant(token,fields,warnings){
     .map(String)
     .filter(id=>/^\d+$/.test(id)));
   const instagramIds=targetIds('instagram_basic');
-  const results=await Promise.allSettled([...targetIds('pages_show_list')].map(id=>graph(id,token,{fields})));
+  const results=await Promise.allSettled([...targetIds('pages_show_list')].filter(id=>!known.has(id)).map(id=>graph(id,token,{fields})));
   if(results.some(result=>result.status==='rejected'))warnings.push('Alcune Pagine selezionate non sono accessibili con questo consenso.');
   return results.flatMap(result=>{
     if(result.status==='rejected')return [];
@@ -57,8 +57,8 @@ async function discoverMeta(source){
   const pages=new Map();const collect=list=>{for(const p of list){const old=pages.get(p.id);pages.set(p.id,{...old,...p,access_token:p.access_token||old?.access_token,container:'Pagine accessibili'});}};
   collect(await graphList('me/accounts',token,{fields}));
   // Meta may omit individually authorized Pages from /me/accounts.
-  if(!pages.size&&permissions.has('pages_show_list')){
-    try{collect(await pagesFromMetaGrant(token,pageFields,warnings));}
+  if(permissions.has('pages_show_list')){
+    try{collect(await pagesFromMetaGrant(token,pageFields,warnings,pages));}
     catch{warnings.push('Le Pagine selezionate nel consenso Meta non sono verificabili.');}
   }
   for(const p of pages.values()){
