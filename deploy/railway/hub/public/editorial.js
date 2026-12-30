@@ -394,6 +394,78 @@ function moveForm(group) {
     toast('Post spostato a ' + planDate(when) + '.');
   });
 }
+// A published post changes on the social network itself, through the posts API.
+async function release(post, path, method = 'GET', body) {
+  const response = await fetch(
+    `/api/posts/${encodeURIComponent(post.id)}/${path}`,
+    {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      ...(body && { body: JSON.stringify(body) }),
+    },
+  );
+  if (!response.ok)
+    throw Error(
+      response.status === 400
+        ? `${releaseNetwork(post)} non ha accettato la richiesta. Controlla che il post ci sia ancora e che il canale sia collegato, poi riprova.`
+        : `Esito incerto. Controlla il post su ${releaseNetwork(post)} prima di riprovare.`,
+    );
+  return response.json();
+}
+function releaseNetwork(post) {
+  return providerName(state.channels.find((c) => c.id === post.integrationId));
+}
+// Read the text from the network first: someone may have changed it there.
+async function editRelease(post) {
+  const network = esc(releaseNetwork(post));
+  const { text } = await release(post, 'release-text');
+  dialog(
+    'Modifica su ' + network,
+    `<form id="release-form">${field(
+      'releaseText',
+      'Testo del post',
+      text,
+      'textarea',
+      `È il testo che si legge ora su ${network}. Immagini, data e commenti restano uguali.${
+        post.intervalInDays
+          ? ' Anche le prossime ripetizioni escono con questo testo.'
+          : ''
+      }`,
+    )}
+    <button type="submit" class="btn">Salva su ${network}</button></form>`,
+  );
+  submitForm('#release-form', async (f) => {
+    const lines = f.get('releaseText').trim().split(/\r?\n/);
+    if (!lines.join('')) throw Error('Scrivi il testo del post.');
+    // The calendar keeps the paragraphs of the publication editor.
+    await release(post, 'release-text', 'PUT', {
+      content: lines.map((line) => `<p>${esc(line)}</p>`).join(''),
+    });
+    $('#dialog').close();
+    await load();
+    toast('Testo aggiornato su ' + releaseNetwork(post) + '.');
+  });
+}
+function deleteRelease(post) {
+  const network = esc(releaseNetwork(post));
+  dialog(
+    'Elimina da ' + network,
+    `<form id="release-delete"><p>${esc(postTitle(post))}</p>
+    <p class="warning">Il post sparisce da ${network} con commenti, reazioni e risultati. Non puoi annullare.</p>
+    <p>In Brand Folio resta una copia nel Cestino, come bozza.${
+      post.intervalInDays
+        ? ' Le prossime ripetizioni non escono. Le uscite precedenti restano online.'
+        : ''
+    }</p>
+    <button type="submit" class="btn delete">Elimina da ${network}</button></form>`,
+  );
+  submitForm('#release-delete', async () => {
+    await release(post, 'release', 'DELETE');
+    $('#dialog').close();
+    await load();
+    toast('Post eliminato da ' + releaseNetwork(post) + '.');
+  });
+}
 function calendar() {
   calendarMode ??=
     readPreference('calendarMode') === 'month' ? 'month' : 'week';
@@ -615,6 +687,17 @@ function calendar() {
     if (item) plannedForm(item.entry.group.brand, item.entry.row);
     const move = e.target.closest('[data-move]')?.dataset.move;
     if (move) moveForm(groups.find((group) => group[0].id === move));
+    const out = e.target.closest('[data-release]');
+    if (out) {
+      const post = groups.flat().find((p) => p.id === out.dataset.release);
+      if (out.dataset.action === 'delete') deleteRelease(post);
+      else {
+        out.disabled = true;
+        editRelease(post)
+          .catch((error) => toast(error.message, true))
+          .finally(() => (out.disabled = false));
+      }
+    }
     const button = e.target.closest('[data-results]');
     if (button)
       postResults(
@@ -941,7 +1024,21 @@ function postCard(groups, plan, actions) {
               actions && b && channel(p) && p.state === 'PUBLISHED'
                 ? ` <button type="button" class="text-link" data-results="${esc(p.id)}" data-brand="${esc(b.id)}" data-provider="${esc(
                     channel(p).providerIdentifier,
-                  )}" aria-expanded="false">Risultati</button><div class="plan-results" hidden></div>`
+                  )}" aria-expanded="false">Risultati</button>${
+                    p.editable
+                      ? [
+                          ['edit', 'Modifica su '],
+                          ...(state.canManageTeam
+                            ? [['delete', 'Elimina da ']]
+                            : []),
+                        ]
+                          .map(
+                            ([action, label]) =>
+                              ` <button type="button" class="text-link" data-release="${esc(p.id)}" data-action="${action}">${label}${esc(providerName(channel(p)))}</button>`,
+                          )
+                          .join('')
+                      : ''
+                  }<div class="plan-results" hidden></div>`
                 : ''
             }</div>`;
           })

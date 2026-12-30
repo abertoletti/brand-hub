@@ -20,7 +20,8 @@ const codes = (item) => item.blockers.map((b) => b.code).sort();
 const day = 86400000;
 
 // The upstream services with their real repositories. Only the workflow engine
-// is a fixture that remembers which posts still have a running workflow.
+// is a fixture that remembers which posts still have a running workflow, and no
+// login can be renewed.
 function upstream(db, running) {
   const load = (file, name) => require(libs + file + '.js')[name];
   const prisma = require(libs + 'database/prisma/prisma.service.js');
@@ -50,7 +51,9 @@ function upstream(db, running) {
   const integrationRepository = new IntegrationRepository(table, table, table, table, table, table, encryption);
   const integrations = new IntegrationService(integrationRepository, {}, {}, {}, {}, temporal, encryption);
   const media = new MediaService(new MediaRepository(table, transaction), {}, {}, {}, temporal);
-  const posts = new PostsService(postRepository, {}, integrations, media, {}, {}, temporal, {});
+  const facebook = new (load('integrations/social/facebook.provider', 'FacebookProvider'))();
+  const providers = { getSocialIntegration: (name) => ({ facebook })[name] };
+  const posts = new PostsService(postRepository, providers, integrations, media, {}, {}, temporal, { refresh: async () => false });
   return { posts, postRepository, integrationRepository, media, integrations, DeletePostTool: load('chat/tools/delete.post.tool', 'DeletePostTool'), ScheduleTool: load('chat/tools/integration.schedule.post', 'IntegrationSchedulePostTool') };
 }
 
@@ -464,6 +467,76 @@ async function test() {
   single = await db.post.findUnique({ where: { id: single.id } });
   assert.equal(single.state, 'DRAFT');
   await update(single, 'remove');
+
+  // A post that is out changes on its platform first, then in the calendar.
+  const network = globalThis.fetch, graph = [];
+  let reply = () => Response.json({ success: true });
+  globalThis.fetch = async (url, options = {}) => {
+    const { hostname, pathname, searchParams } = new URL(url);
+    if (hostname !== 'graph.facebook.com') return network(url, options);
+    graph.push([options.method || 'GET', pathname.split('/').pop(), searchParams.get('access_token'), options.body && JSON.parse(options.body)]);
+    return reply();
+  };
+  const past = { integrationId: facebook.id, state: 'PUBLISHED', publishDate: new Date(Date.now() - 2 * day) };
+  const live = await post({ ...past, releaseId: '10_20', releaseURL: 'https://www.facebook.com/20', intervalInDays: 7 });
+  const reply1 = await post({ ...past, releaseId: '10_20_30', parentPostId: live.id, group: live.group });
+  const video = await post({ ...past, releaseId: '40' });
+  const lost = await post({ ...past, releaseId: '10_50', deletedAt: new Date() });
+  const theirs = await post({ ...past, releaseId: '10_60', organizationId: other.id });
+  const [stale, closed] = [await channel('facebook', { refreshNeeded: true }), await channel('facebook', { deletedAt: new Date() })];
+  const asleep = await post({ ...past, releaseId: '10_70', integrationId: stale.id });
+  const orphan = await post({ ...past, releaseId: '10_80', integrationId: closed.id });
+  assert.deepEqual((await web('/posts?view=published')).results.filter((p) => p.editable).map((p) => p.id), [live.id]);
+  const { PostsController } = require('/app/apps/backend/dist/apps/backend/src/api/routes/posts.controller.js');
+  assert.deepEqual(Reflect.getMetadata('check_policy', PostsController.prototype.deleteRelease), [['create', 'admin']], 'an administrator deletes what is public');
+  for (const row of [reply1, video, lost, theirs, orphan, history, queued])
+    for (const action of [() => posts.getReleaseText(org.id, row.id), () => posts.updateReleaseText(org.id, row.id, 'No'), () => posts.deleteRelease(org.id, row.id)])
+      await denied(action, /can not be changed/);
+  assert.deepEqual(graph, []);
+  // Whatever the platform refuses stays as it was in the calendar too.
+  for (const [answer, status, pattern] of [
+    [{ error: { message: '(#200) Permissions error', code: 200 } }, 400, /missing permissions/],
+    [{ error: { message: 'Error validating access token', code: 200 } }, 400, /reconnect/],
+    [{ success: false }, 200, /did not confirm/],
+  ]) {
+    reply = () => Response.json(answer, { status });
+    await denied(() => posts.updateReleaseText(org.id, live.id, '<p>No</p>'), pattern);
+    await denied(() => posts.deleteRelease(org.id, live.id), pattern);
+  }
+  graph.length = 0;
+  reply = () => Response.json({ message: 'On the page', success: true });
+  assert.deepEqual(await posts.getReleaseText(org.id, live.id), { text: 'On the page' });
+  before = await dump();
+  await posts.updateReleaseText(org.id, live.id, '<p>One &amp; two</p><p></p><p>&lt;three&gt;</p>');
+  after = await dump();
+  same(before, after, [live.id]);
+  const edited = after.posts.find((p) => p.id === live.id);
+  assert.deepEqual({ ...edited, content: live.content, updatedAt: live.updatedAt }, live);
+  assert.equal(edited.content, '<p>One &amp; two</p><p></p><p>&lt;three&gt;</p>');
+  running.add(live.id);
+  assert.deepEqual(await posts.deleteRelease(org.id, live.id, 'user:owner'), { id: live.id });
+  assert.deepEqual(graph, [
+    ['GET', '10_20', 'secret-token', undefined],
+    ['POST', '10_20', 'secret-token', { message: 'One & two\n\n<three>' }],
+    ['DELETE', '10_20', 'secret-token', undefined],
+  ]);
+  globalThis.fetch = network;
+  // Nothing says it is published any more: a draft in the trash, not history.
+  same(before, await dump(), [live.id, reply1.id]);
+  for (const { id } of [live, reply1]) {
+    const row = await db.post.findUnique({ where: { id } });
+    assert.deepEqual([row.state, row.releaseId, row.releaseURL, row.intervalInDays, !!row.deletedAt], ['DRAFT', null, null, null, true]);
+  }
+  assert.ok(!running.has(live.id), 'its repetition stopped');
+  const [entry] = (await call('brandTrashHistory', {})).results;
+  assert.deepEqual([entry.action, entry.id, entry.actor, entry.details], ['delete-release', live.id, 'user:owner', { releaseId: '10_20' }]);
+  await settle('restore', [await pick('post', live.id)]);
+  assert.equal((await db.post.findUnique({ where: { id: live.id } })).state, 'DRAFT');
+  await update(await db.post.findUnique({ where: { id: live.id } }), 'remove');
+  await settle('purge', [await pick('post', live.id)]);
+  await db.post.deleteMany({ where: { id: { in: [video, lost, theirs, asleep, orphan].map((p) => p.id) } } });
+  await db.integration.deleteMany({ where: { id: { in: [stale.id, closed.id] } } });
+  console.log('Releases: changed and deleted on the platform first, refusals change nothing');
 
   // Restore: a scheduled post is a draft again, with its comment and no workflow.
   before = await dump();

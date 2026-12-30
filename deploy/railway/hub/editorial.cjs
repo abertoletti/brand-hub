@@ -237,9 +237,24 @@ function routes({ router, db, store, app, base, wrap }) {
   }
   router.get(
     '/api/posts',
-    wrap(async (req, res) =>
-      res.json(await postList(db, store, req.org.id, req.query)),
-    ),
+    wrap(async (req, res) => {
+      const page = await postList(db, store, req.org.id, req.query);
+      // Only the posts service knows which published posts can still change.
+      const editable = await service(
+        'posts/posts',
+        'PostsService',
+      ).getEditableReleases(
+        req.org.id,
+        page.results.map((p) => p.id),
+      );
+      res.json({
+        ...page,
+        results: page.results.map((p) => ({
+          ...p,
+          ...(editable.includes(p.id) && { editable: true }),
+        })),
+      });
+    }),
   );
   router.post(
     '/api/posts/move',

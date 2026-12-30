@@ -24,6 +24,7 @@ import { Response } from 'express';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
 import { ShortLinkService } from '@gitroom/nestjs-libraries/short-linking/short.link.service';
 import { CreateTagDto } from '@gitroom/nestjs-libraries/dtos/posts/create.tag.dto';
+import { UpdateReleaseTextDto } from '@gitroom/nestjs-libraries/dtos/posts/update.release.text.dto';
 import {
   AuthorizationActions,
   Sections,
@@ -75,6 +76,33 @@ export class PostsController {
     @Body('releaseId') releaseId: string
   ) {
     return this._postsService.updateReleaseId(org.id, id, releaseId);
+  }
+
+  @Get('/:id/release-text')
+  async getReleaseText(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string
+  ) {
+    return this._postsService.getReleaseText(org.id, id);
+  }
+
+  @Put('/:id/release-text')
+  async updateReleaseText(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string,
+    @Body() body: UpdateReleaseTextDto
+  ) {
+    return this._postsService.updateReleaseText(org.id, id, body.content);
+  }
+
+  @Delete('/:id/release')
+  @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
+  async deleteRelease(
+    @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
+    @Param('id') id: string
+  ) {
+    return this._postsService.deleteRelease(org.id, id, 'user:' + user.id);
   }
 
   @Post('/should-shortlink')
