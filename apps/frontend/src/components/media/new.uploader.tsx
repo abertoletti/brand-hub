@@ -36,6 +36,27 @@ export class CompressionWrapper<M = any, B = any> extends Compressor<any, any> {
     // 2) Let @uppy/compressor do its work (convert/resize/etc)
     return super.prepareUpload(filteredIDs);
   }
+
+  // Same limits as the media processor: up to 1080px on the shorter side and
+  // 1920px on the longer one. A photo already inside them stays as it is
+  override async compress(blob: Blob) {
+    const image = await createImageBitmap(blob);
+    const { width, height } = image;
+    image.close();
+    const maxWidth = width > height ? 1920 : 1080;
+    const maxHeight = width > height ? 1080 : 1920;
+
+    if (
+      width <= maxWidth &&
+      height <= maxHeight &&
+      blob.size <= this.opts.convertSize
+    ) {
+      return blob;
+    }
+
+    this.setOptions({ maxWidth, maxHeight });
+    return super.compress(blob);
+  }
 }
 
 export function useUppyUploader(props: {
@@ -235,9 +256,9 @@ export function useUppyUploader(props: {
     if (!disableImageCompression && !mediaProcessing) {
       uppy2.use(CompressionWrapper, {
         convertTypes: ['image/jpeg', 'image/png', 'image/webp'],
-        maxWidth: 1000,
-        maxHeight: 1000,
-        quality: 1,
+        // Facebook refuses heavier photos
+        convertSize: 4000000,
+        quality: 0.9,
       });
     }
     // Set additional metadata when a file is added
