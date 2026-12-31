@@ -135,7 +135,7 @@ def smoke(image, runtime):
             "Invalid public origin")
     for base in (LOCAL, public):
         get(base + "/api/")
-        get(base + "/auth")
+        get(base + "/auth/login")
         get(base + "/hub/", redirect=True)
         path = "/mcp-oauth-dynamic"
         resource = json.loads(get(base + "/.well-known/oauth-protected-resource" + path))

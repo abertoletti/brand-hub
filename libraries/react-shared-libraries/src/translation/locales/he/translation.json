@@ -304,8 +304,6 @@
   "stars": "כוכבים",
   "processing_stars": "מעבד כוכבים...",
   "forks": "פיצולים",
-  "registration_is_disabled": "ההרשמה מושבתת",
-  "login_instead": "התחבר במקום",
   "select_a_conversation_and_chat_away": "בחר שיחה והתחל לצ'וטט.",
   "adding_channel_redirecting_you": "מוסיף ערוץ, מפנה אותך",
   "could_not_add_provider": "לא ניתן להוסיף ספק.",

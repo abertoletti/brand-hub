@@ -92,7 +92,10 @@ export async function proxy(request: NextRequest) {
   const url = new URL(nextUrl).search;
   if (!nextUrl.pathname.startsWith('/auth') && !authCookie) {
     const providers = ['google', 'settings'];
-    const findIndex = providers.find((p) => nextUrl.href.indexOf(p) > -1);
+    // a provider can only finish a sign-in that comes back with a code
+    const findIndex =
+      nextUrl.searchParams.has('code') &&
+      providers.find((p) => nextUrl.href.indexOf(p) > -1);
     const additional = !findIndex
       ? ''
       : (url.indexOf('?') > -1 ? '&' : '?') +

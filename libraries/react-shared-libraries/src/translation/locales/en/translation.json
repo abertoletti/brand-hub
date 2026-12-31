@@ -304,8 +304,6 @@
   "stars": "Stars",
   "processing_stars": "Processing stars...",
   "forks": "Forks",
-  "registration_is_disabled": "Registration is disabled",
-  "login_instead": "Login instead",
   "select_a_conversation_and_chat_away": "Select a conversation and chat away.",
   "adding_channel_redirecting_you": "Adding channel, Redirecting You",
   "could_not_add_provider": "Could not add provider.",
