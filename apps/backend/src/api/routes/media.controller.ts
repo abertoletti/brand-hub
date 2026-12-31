@@ -54,37 +54,20 @@ export class MediaController {
     return this._mediaService.generateVideo(org, body);
   }
 
-  @Post('/generate-image')
-  async generateImage(
+  @Post('/generate-image-with-prompt')
+  async generateImageFromText(
     @GetOrgFromRequest() org: Organization,
-    @Req() req: Request,
-    @Body('prompt') prompt: string,
-    isPicturePrompt = false
+    @Body('prompt') prompt: string
   ) {
     const total = await this._subscriptionService.checkCredits(org);
     if (process.env.STRIPE_PUBLISHABLE_KEY && total.credits <= 0) {
       return false;
     }
 
-    return {
-      output:
-        'data:image/png;base64,' +
-        (await this._mediaService.generateImage(prompt, org, isPicturePrompt)),
-    };
-  }
-
-  @Post('/generate-image-with-prompt')
-  async generateImageFromText(
-    @GetOrgFromRequest() org: Organization,
-    @Req() req: Request,
-    @Body('prompt') prompt: string
-  ) {
-    const image = await this.generateImage(org, req, prompt, true);
-    if (!image) {
-      return false;
-    }
-
-    const file = await this.storage.uploadSimple(image.output);
+    const file = await this.storage.uploadSimple(
+      'data:image/png;base64,' +
+        (await this._mediaService.generateImage(prompt, org, true))
+    );
 
     return this._mediaService.saveFile(org.id, file.split('/').pop(), file);
   }
