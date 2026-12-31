@@ -1,5 +1,5 @@
 const { fail } = require('./domain.cjs');
-const { revision } = require('./usage.cjs');
+const { revision, plain } = require('./usage.cjs');
 const { socialMetric } = require('./public/social-model.js');
 const { mediaKind } = require('./public/plan-model.js');
 const { modelFor, episodeView } = require('./agent-plan.cjs');
@@ -165,7 +165,7 @@ async function recent({
           .filter(Boolean);
         return {
           ...p,
-          title: (post.title || post.content || '').slice(0, 120),
+          title: post.title?.slice(0, 120) || plain(post.content, 120),
           url: post.releaseURL,
           state: metrics.length ? 'available' : 'unavailable',
           readAt: new Date(),
