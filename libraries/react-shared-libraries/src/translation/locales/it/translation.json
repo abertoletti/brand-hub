@@ -916,8 +916,6 @@
   "success_emails_description": "Ricevi un’email quando un post viene pubblicato",
   "failure_emails": "Pubblicazioni non riuscite",
   "failure_emails_description": "Ricevi un’email quando un post non viene pubblicato",
-  "streak_emails": "Promemoria di costanza",
-  "streak_emails_description": "Ricevi un promemoria quando la tua serie di pubblicazioni sta per interrompersi",
   "apps": "App",
   "approved_apps": "App autorizzate",
   "media_imported_successfully": "Media importati",
