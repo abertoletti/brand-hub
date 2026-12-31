@@ -57,7 +57,7 @@ const formatAmount = (amount: number, currency: string) => {
 };
 
 const formatDate = (unix: number | null) =>
-  unix ? fromUtc(unix * 1000).format('D MMM, YYYY') : '';
+  unix ? fromUtc(unix * 1000).format('D MMM YYYY') : '';
 
 const ActionLink: FC<{
   href: string;

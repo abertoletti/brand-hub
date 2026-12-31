@@ -1,9 +1,11 @@
 import { createContext, FC, ReactNode, useContext } from 'react';
 import { Post } from '@prisma/client';
+// `failure` says why a channel did not publish the post
+type ExistingPost = Post & { failure?: string };
 const ExistingDataContext = createContext({
   integration: '',
   group: undefined as undefined | string,
-  posts: [] as Post[],
+  posts: [] as ExistingPost[],
   settings: {} as any,
   // the other channels the post was created with
   siblings: undefined as
@@ -11,7 +13,7 @@ const ExistingDataContext = createContext({
     | {
         integration: string;
         group: string;
-        posts: Post[];
+        posts: ExistingPost[];
         settings: any;
       }[],
 });

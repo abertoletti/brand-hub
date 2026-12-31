@@ -1239,6 +1239,20 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                   id="social-content"
                   className="gap-[32px] mobile:gap-[16px] flex flex-col pe-[8px] pt-[20px] ps-[20px] mobile:px-[16px] mobile:pt-[12px] mobile:static mobile:flex-1 absolute top-0 left-0 w-full h-full mobile:h-auto overflow-x-hidden overflow-y-scroll mobile:overflow-y-visible scrollbar scrollbar-thumb-newColColor scrollbar-track-newBgColorInner"
                 >
+                  {channel.posts?.[0]?.state === 'ERROR' && (
+                    <div
+                      role="alert"
+                      className="flex flex-col gap-[4px] shrink-0 p-[12px] rounded-[8px] border border-red-400/40 bg-red-400/10 text-[14px]"
+                    >
+                      <div className="font-[600] text-red-400">
+                        {t(
+                          'post_had_a_problem',
+                          'There was a problem with this post'
+                        )}
+                      </div>
+                      <div>{channel.posts[0].failure}</div>
+                    </div>
+                  )}
                   {composer ? (
                     <ComposerChannels source={composer.source} />
                   ) : (

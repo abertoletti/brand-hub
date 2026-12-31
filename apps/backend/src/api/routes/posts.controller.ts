@@ -226,7 +226,10 @@ export class PostsController {
     @GetOrgFromRequest() org: Organization,
     @Body() rawBody: any
   ) {
-    return this._postsService.validatePosts(org.id, rawBody?.posts || []);
+    return this._postsService.validatePostsForEditor(
+      org.id,
+      rawBody?.posts || []
+    );
   }
 
   @Post('/')

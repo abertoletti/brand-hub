@@ -103,7 +103,7 @@ const WithdrawalForm: FC<{ withdrawal: Withdrawal }> = ({ withdrawal }) => {
         <div className="font-[600]">{contractName(withdrawal)}</div>
         <div className="text-[14px]">
           {t('billing_withdraw_bought', 'Bought on')}{' '}
-          <bdi>{fromUtc(withdrawal.boughtAt * 1000).format('D MMM, YYYY')}</bdi>
+          <bdi>{fromUtc(withdrawal.boughtAt * 1000).format('D MMM YYYY')}</bdi>
         </div>
       </div>
       <div>
@@ -183,7 +183,7 @@ export const WithdrawalComponent: FC = () => {
                 'If you bought as a consumer you can withdraw without giving a reason until'
               )}{' '}
               <bdi className="font-[600] text-newTextColor">
-                {fromUtc(withdrawal.until * 1000).format('D MMM, YYYY')}
+                {fromUtc(withdrawal.until * 1000).format('D MMM YYYY')}
               </bdi>
             </div>
           </div>

@@ -181,13 +181,18 @@ function Session({ query }: { query: string }) {
         if (!res.ok)
           throw Error('Il post è cambiato. Riaprilo dal calendario.');
         const group: Existing = await res.json();
+        const channel = integrations.find((c) => c.id === group.integration);
         if (
           group.posts?.[0]?.id !== source.post.id ||
           group.integration !== source.post.integrationId ||
           !available.some((c) => c.id === group.integration)
         )
           throw Error(
-            'Il canale di questo post non è disponibile. Verifica il collegamento al brand.'
+            channel?.refreshNeeded
+              ? 'Il canale di questo post va ricollegato. Fallo da “Gestisci i canali”, poi riapri il post.'
+              : channel?.disabled
+              ? 'Il canale di questo post è disattivato. Riattivalo da “Gestisci i canali”, poi riapri il post.'
+              : 'Il canale di questo post non è disponibile. Verifica il collegamento al brand.'
           );
         existing = {
           ...group,
