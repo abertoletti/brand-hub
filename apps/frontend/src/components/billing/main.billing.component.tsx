@@ -181,7 +181,7 @@ const BillingCycle: FC<{
             <>
               {t('billing_renews_on', 'Your plan renews on')}{' '}
               <bdi className="font-[600] text-newTextColor">
-                {fromUtc(renewal.renewsAt * 1000).format('D MMM, YYYY')}
+                {fromUtc(renewal.renewsAt * 1000).format('D MMM YYYY')}
               </bdi>
               {'. '}
             </>
@@ -1070,7 +1070,7 @@ export const MainBillingComponent: FC<{
       return {
         label: subscription?.cancelAt
           ? t('billing_downgrade_on', 'Downgrade on {{date}}', {
-              date: fromUtc(subscription.cancelAt).format('D MMM, YYYY'),
+              date: fromUtc(subscription.cancelAt).format('D MMM YYYY'),
             })
           : t('cancel_subscription_1', 'Cancel subscription'),
         onClick: moveToCheckout('FREE'),
@@ -1163,7 +1163,7 @@ export const MainBillingComponent: FC<{
                   plan: pricing[currentTier].name,
                 })}{' '}
                 <bdi className="font-[600]">
-                  {fromUtc(subscription!.cancelAt!).format('D MMM, YYYY')}
+                  {fromUtc(subscription!.cancelAt!).format('D MMM YYYY')}
                 </bdi>
                 {'. '}
               </>
@@ -1185,7 +1185,7 @@ export const MainBillingComponent: FC<{
               'Your subscription will be canceled at'
             )}{' '}
             <bdi className="font-[600]">
-              {fromUtc(subscription.cancelAt).format('D MMM, YYYY')}
+              {fromUtc(subscription.cancelAt).format('D MMM YYYY')}
             </bdi>
             {'. '}
             {t(

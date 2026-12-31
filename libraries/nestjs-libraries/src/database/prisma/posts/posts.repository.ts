@@ -27,6 +27,7 @@ import utc from 'dayjs/plugin/utc';
 import { v4 as uuidv4 } from 'uuid';
 import { capitalize } from 'lodash';
 import { CreateTagDto } from '@gitroom/nestjs-libraries/dtos/posts/create.tag.dto';
+import { readFailure } from '@gitroom/nestjs-libraries/integrations/provider.texts';
 import {
   EncryptionService,
   integrationEncryptedFields,
@@ -241,20 +242,10 @@ export class PostsRepository {
         integration?.name
       } account before posting again to avoid duplicates.`;
     }
-    try {
-      const parsed = JSON.parse(error);
-      const [type, message] = parsed?.cause?.failure?.message
-        ? [parsed?.cause?.type, parsed?.cause?.failure?.message]
-        : [
-            parsed?.failure?.cause?.applicationFailureInfo?.type,
-            parsed?.failure?.cause?.message,
-          ];
-      return type === 'bad_body' && message && message !== 'Unknown Error'
-        ? message
-        : null;
-    } catch (err) {
-      return null;
-    }
+    const { type, message } = readFailure(error);
+    return type === 'bad_body' && message && message !== 'Unknown Error'
+      ? message
+      : null;
   }
 
   async getPosts(orgId: string, query: GetPostsDto) {

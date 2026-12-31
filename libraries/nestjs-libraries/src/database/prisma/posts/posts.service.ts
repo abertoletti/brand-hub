@@ -52,6 +52,10 @@ import {
 import { timer } from '@gitroom/helpers/utils/timer';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { RefreshToken } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import {
+  failureText,
+  providerText,
+} from '@gitroom/nestjs-libraries/integrations/provider.texts';
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
 import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
 import {
@@ -915,6 +919,9 @@ export class PostsService {
       posts: await Promise.all(
         (posts || []).map(async ({ integration, ...post }) => ({
           ...post,
+          ...(post.state === 'ERROR'
+            ? { failure: failureText(post.error) }
+            : {}),
           ...(integration
             ? {
                 integration: {
@@ -1496,6 +1503,18 @@ export class PostsService {
         };
       })
     );
+  }
+
+  // The same checks for who is writing the post. A setting the validator
+  // describes with the name of its field is explained under the field itself.
+  async validatePostsForEditor(
+    ...params: Parameters<PostsService['validatePosts']>
+  ) {
+    return (await this.validatePosts(...params)).map((post) => ({
+      ...post,
+      settingsError: providerText(post.settingsError, ''),
+      errors: post.errors === true ? post.errors : providerText(post.errors),
+    }));
   }
 
   /** Returns the first class-validator message (incl. nested children), or ''. */
