@@ -493,29 +493,6 @@ export class PostActivity {
             integration
           );
 
-    // The post is already published at this point: the streak is best-effort,
-    // failing the activity here would retry it and publish again.
-    setHeartbeatDetails(`${integration.providerIdentifier}: published, streak`);
-    try {
-      await this._temporalService.client
-        .getRawClient()
-        .workflow.start('streakWorkflowV2', {
-          args: [{ organizationId: integration.organizationId }],
-          workflowId: `streak_${integration.organizationId}`,
-          taskQueue: 'main',
-          // Keep a running streak, it checks for newer posts before it ends
-          workflowIdConflictPolicy: 'USE_EXISTING',
-          typedSearchAttributes: new TypedSearchAttributes([
-            {
-              key: organizationId,
-              value: integration.organizationId,
-            },
-          ]),
-        });
-    } catch (err) {
-      /**empty**/
-    }
-
     return postNow;
   }
 

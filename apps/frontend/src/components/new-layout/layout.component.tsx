@@ -37,7 +37,6 @@ import { LanguageComponent } from '@gitroom/frontend/components/layout/language.
 import NotificationComponent from '@gitroom/frontend/components/notifications/notification.component';
 import { OrganizationSelector } from '@gitroom/frontend/components/layout/organization.selector';
 import { InvoicesComponent } from '@gitroom/frontend/components/layout/invoices.component';
-import { StreakComponent } from '@gitroom/frontend/components/layout/streak.component';
 import { PreConditionComponent } from '@gitroom/frontend/components/layout/pre-condition.component';
 import { AttachToFeedbackIcon } from '@gitroom/frontend/components/new-layout/sentry.feedback.component';
 import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
@@ -188,8 +187,6 @@ export const LayoutComponent = ({
                       <Title />
                     </div>
                     <div className="flex gap-[20px] mobile:gap-[14px] mobile:items-center text-textItemBlur">
-                      <StreakComponent />
-                      <div className="w-[1px] h-[20px] bg-blockSeparator mobile:hidden" />
                       <OrganizationSelector />
                       <InvoicesComponent />
                       <div className="hover:text-newTextColor">

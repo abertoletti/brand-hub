@@ -108,7 +108,6 @@ export class UsersController {
         : // @ts-ignore
           !!organization?.subscription && organization?.isTrailing,
       allowTrial: organization?.allowTrial,
-      streakSince: organization?.streakSince || null,
       publicApi:
         // @ts-ignore
         organization?.users[0]?.role === 'SUPERADMIN' ||
