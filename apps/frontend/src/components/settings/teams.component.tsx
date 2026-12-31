@@ -17,6 +17,7 @@ import { useToaster } from '@gitroom/react/toaster/toaster';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import copy from 'copy-to-clipboard';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import i18next from '@gitroom/react/translation/i18next';
 
 const roles = [
   {
@@ -52,7 +53,10 @@ export const AddMember = () => {
     async (values: { email: string; role: string; sendEmail: boolean }) => {
       const response = await fetch('/settings/team', {
         method: 'POST',
-        body: JSON.stringify(values),
+        body: JSON.stringify({
+          ...values,
+          language: i18next.resolvedLanguage,
+        }),
       });
       if (!response.ok) {
         const { message } = await response.json().catch(() => ({} as any));

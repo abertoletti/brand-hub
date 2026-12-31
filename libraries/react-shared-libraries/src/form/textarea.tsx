@@ -4,6 +4,7 @@ import { DetailedHTMLProps, FC, InputHTMLAttributes, useMemo } from 'react';
 import clsx from 'clsx';
 import { useFormContext } from 'react-hook-form';
 import { TranslatedLabel } from '../translation/translated-label';
+import { FieldError } from './field.error';
 
 export const Textarea: FC<
   DetailedHTMLProps<
@@ -55,7 +56,9 @@ export const Textarea: FC<
         )}
         {...rest}
       />
-      <div className="text-red-400 text-[12px]">{err || <>&nbsp;</>}</div>
+      <div className="text-red-400 text-[12px]">
+        <FieldError error={err} />
+      </div>
     </div>
   );
 };

@@ -5,7 +5,11 @@ import { FormProvider, SubmitHandler, useForm } from 'react-hook-form';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { Button } from '@gitroom/react/form/button';
 import { Input } from '@gitroom/react/form/input';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { classValidatorResolver } from '@hookform/resolvers/class-validator';
+import { ResendActivationDto } from '@gitroom/nestjs-libraries/dtos/auth/resend-activation.dto';
+import i18next from '@gitroom/react/translation/i18next';
+import { useAuthError } from '@gitroom/frontend/components/auth/use.auth.error';
 import Link from 'next/link';
 
 type ResendInputs = {
@@ -22,7 +26,13 @@ export function Activate() {
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<ResendStatus>('idle');
   const [cooldown, setCooldown] = useState(0);
-  const form = useForm<ResendInputs>();
+  const authError = useAuthError();
+  const resolver = useMemo(() => {
+    return classValidatorResolver(ResendActivationDto);
+  }, []);
+  const form = useForm<ResendInputs>({
+    resolver,
+  });
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -44,8 +54,17 @@ export function Activate() {
     try {
       const response = await fetch('/auth/resend-activation', {
         method: 'POST',
-        body: JSON.stringify(data),
+        body: JSON.stringify({
+          ...data,
+          language: i18next.resolvedLanguage,
+        }),
       });
+      if (!response.ok) {
+        form.setError('email', {
+          message: await authError(response),
+        });
+        return;
+      }
       const result = await response.json();
       if (result.success) {
         setStatus('sent');
@@ -127,7 +146,7 @@ export function Activate() {
               <Input
                 label={t('label_email', 'Email')}
                 translationKey="label_email"
-                {...form.register('email', { required: true })}
+                {...form.register('email')}
                 type="email"
                 placeholder={t('email_address', 'Email Address')}
               />

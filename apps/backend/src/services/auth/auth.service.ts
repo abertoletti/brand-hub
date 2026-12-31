@@ -8,7 +8,7 @@ import { AuthService as AuthChecker } from '@gitroom/helpers/auth/auth.service';
 import { AuthProviderManager } from '@gitroom/backend/services/auth/providers/providers.manager';
 import dayjs from 'dayjs';
 import { ForgotReturnPasswordDto } from '@gitroom/nestjs-libraries/dtos/auth/forgot-return.password.dto';
-import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
+import { AccountEmailService } from '@gitroom/nestjs-libraries/services/account.email.service';
 import { NewsletterService } from '@gitroom/nestjs-libraries/newsletter/newsletter.service';
 
 @Injectable()
@@ -16,7 +16,7 @@ export class AuthService {
   constructor(
     private _userService: UsersService,
     private _organizationService: OrganizationService,
-    private _emailService: EmailService,
+    private _accountEmailService: AccountEmailService,
     private _providerManager: AuthProviderManager
   ) {}
   async canRegister(provider: string) {
@@ -71,10 +71,10 @@ export class AuthService {
             : false;
 
         const obj = { addedOrg, jwt: await this.jwt(create.users[0].user) };
-        await this._emailService.sendEmailSync(
+        await this._accountEmailService.activation(
           body.email,
-          'Activate your account',
-          `Click <a href="${process.env.FRONTEND_URL}/auth/activate/${obj.jwt}">here</a> to activate your account`
+          body.language,
+          obj.jwt
         );
         return obj;
       }
@@ -161,7 +161,10 @@ export class AuthService {
     userAgent: string
   ) {
     const providerInstance = this._providerManager.getProvider(provider);
-    const providerUser = await providerInstance.getUser(body.providerToken);
+    // the token can expire while the person fills in the page
+    const providerUser = await Promise.resolve(
+      providerInstance.getUser(body.providerToken)
+    ).catch((): undefined => undefined);
 
     if (!providerUser) {
       throw new Error('Invalid provider token');
@@ -204,7 +207,7 @@ export class AuthService {
     return create.users[0].user;
   }
 
-  async forgot(email: string) {
+  async forgot(email: string, language?: string) {
     const user = await this._userService.getUserByEmail(email);
     if (!user || user.providerName !== Provider.LOCAL) {
       return false;
@@ -215,10 +218,10 @@ export class AuthService {
       expires: dayjs().add(20, 'minutes').format('YYYY-MM-DD HH:mm:ss'),
     });
 
-    await this._emailService.sendEmailSync(
+    await this._accountEmailService.resetPassword(
       user.email,
-      'Reset your password',
-      `You have requested to reset your password. <br />Click <a href="${process.env.FRONTEND_URL}/auth/forgot/${resetValues}">here</a> to reset your password<br />The link will expire in 20 minutes`
+      language,
+      resetValues
     );
   }
 
@@ -254,7 +257,7 @@ export class AuthService {
     return false;
   }
 
-  async resendActivationEmail(email: string) {
+  async resendActivationEmail(email: string, language?: string) {
     const user = await this._userService.getUserByEmail(email);
 
     if (!user) {
@@ -267,11 +270,7 @@ export class AuthService {
 
     const jwt = await this.jwt(user);
 
-    await this._emailService.sendEmailSync(
-      user.email,
-      'Activate your account',
-      `Click <a href="${process.env.FRONTEND_URL}/auth/activate/${jwt}">here</a> to activate your account`
-    );
+    await this._accountEmailService.activation(user.email, language, jwt);
 
     return true;
   }

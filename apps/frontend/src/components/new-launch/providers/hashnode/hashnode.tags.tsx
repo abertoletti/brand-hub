@@ -5,6 +5,7 @@ import { useCustomProviderFunction } from '@gitroom/frontend/components/launches
 import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
 import { ReactTags } from 'react-tag-autocomplete';
 import { TranslatedLabel } from '@gitroom/react/translation/translated-label';
+import { FieldError } from '@gitroom/react/form/field.error';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 
 export const HashnodeTags: FC<{
@@ -82,7 +83,9 @@ export const HashnodeTags: FC<{
         onAdd={onAddition}
         onDelete={onDelete}
       />
-      <div className="text-red-400 text-[12px]">{err || <>&nbsp;</>}</div>
+      <div className="text-red-400 text-[12px]">
+        <FieldError error={err} />
+      </div>
     </div>
   );
 };

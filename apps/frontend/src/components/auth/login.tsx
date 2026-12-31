@@ -14,6 +14,7 @@ import { GoogleProvider } from '@gitroom/frontend/components/auth/providers/goog
 import { AppleProvider } from '@gitroom/frontend/components/auth/providers/apple.provider';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { useAuthError } from '@gitroom/frontend/components/auth/use.auth.error';
 type Inputs = {
   email: string;
   password: string;
@@ -43,6 +44,7 @@ export function Login({ canRegister }: { canRegister: boolean }) {
     },
   });
   const fetchData = useFetch();
+  const authError = useAuthError();
   const onSubmit: SubmitHandler<Inputs> = async (data) => {
     setLoading(true);
     setNotActivated(false);
@@ -52,18 +54,20 @@ export function Login({ canRegister }: { canRegister: boolean }) {
         ...data,
         provider: 'LOCAL',
       }),
-    });
-    if (login.status === 400) {
-      const errorMessage = await login.text();
-      if (errorMessage === 'User is not activated') {
-        setNotActivated(true);
-      } else {
-        form.setError('email', {
-          message: errorMessage,
-        });
-      }
-      setLoading(false);
+    }).catch((): undefined => undefined);
+    // the page reloads by itself
+    if (login?.ok) {
+      return;
     }
+    const errorMessage = await authError(login);
+    if (errorMessage === 'User is not activated') {
+      setNotActivated(true);
+    } else {
+      form.setError('email', {
+        message: errorMessage,
+      });
+    }
+    setLoading(false);
   };
   return (
     <FormProvider {...form}>

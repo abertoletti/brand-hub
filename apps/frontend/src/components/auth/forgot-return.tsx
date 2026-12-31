@@ -8,6 +8,7 @@ import { useMemo, useState } from 'react';
 import { classValidatorResolver } from '@hookform/resolvers/class-validator';
 import { ForgotReturnPasswordDto } from '@gitroom/nestjs-libraries/dtos/auth/forgot-return.password.dto';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { useAuthError } from '@gitroom/frontend/components/auth/use.auth.error';
 type Inputs = {
   password: string;
   repeatPassword: string;
@@ -28,29 +29,35 @@ export function ForgotReturn({ token }: { token: string }) {
     },
   });
   const fetchData = useFetch();
+  const authError = useAuthError();
   const onSubmit: SubmitHandler<Inputs> = async (data) => {
     setLoading(true);
-    const { reset } = await (
-      await fetchData('/auth/forgot-return', {
-        method: 'POST',
-        body: JSON.stringify({
-          ...data,
-        }),
-      })
-    ).json();
-    setState(true);
+    const response = await fetchData('/auth/forgot-return', {
+      method: 'POST',
+      body: JSON.stringify({
+        ...data,
+      }),
+    }).catch((): undefined => undefined);
+    setLoading(false);
+    if (!response?.ok) {
+      form.setError('password', {
+        message: await authError(response),
+      });
+      return;
+    }
+    const { reset } = await response.json();
     if (!reset) {
       form.setError('password', {
         type: 'manual',
-        message: t('password_reset_link_expired', 'Your password reset link has expired. Please try again.'),
+        message: t('password_reset_link_expired', 'This link has expired. Go back to login and ask for a new one.'),
       });
-      return false;
+      return;
     }
-    setLoading(false);
+    setState(true);
   };
   return (
     <FormProvider {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)}>
+      <form className="flex-1" onSubmit={form.handleSubmit(onSubmit)}>
         <div>
           <h1 className="text-3xl font-bold text-start mb-4 cursor-pointer">
             {t('forgot_password_1', 'Forgot Password')}
@@ -92,7 +99,7 @@ export function ForgotReturn({ token }: { token: string }) {
             <div className="text-start mt-6">
               {t(
                 'we_successfully_reset_your_password_you_can_now_login_with_your',
-                'We successfully reset your password. You can now login with your'
+                'Your password has been changed. You can now sign in.'
               )}
             </div>
             <p className="mt-4 text-sm">

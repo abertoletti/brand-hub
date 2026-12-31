@@ -9,6 +9,8 @@ import { useMemo, useState } from 'react';
 import { classValidatorResolver } from '@hookform/resolvers/class-validator';
 import { ForgotPasswordDto } from '@gitroom/nestjs-libraries/dtos/auth/forgot.password.dto';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import i18next from '@gitroom/react/translation/i18next';
+import { useAuthError } from '@gitroom/frontend/components/auth/use.auth.error';
 type Inputs = {
   email: string;
 };
@@ -23,17 +25,25 @@ export function Forgot() {
     resolver,
   });
   const fetchData = useFetch();
+  const authError = useAuthError();
   const onSubmit: SubmitHandler<Inputs> = async (data) => {
     setLoading(true);
-    await fetchData('/auth/forgot', {
+    const response = await fetchData('/auth/forgot', {
       method: 'POST',
       body: JSON.stringify({
         ...data,
         provider: 'LOCAL',
+        language: i18next.resolvedLanguage,
       }),
-    });
-    setState(true);
+    }).catch((): undefined => undefined);
     setLoading(false);
+    if (response?.ok) {
+      setState(true);
+      return;
+    }
+    form.setError('email', {
+      message: await authError(response),
+    });
   };
   return (
     <div className="flex flex-1 flex-col">
@@ -76,7 +86,7 @@ export function Forgot() {
               <div className="text-start mt-6">
                 {t(
                   'we_have_send_you_an_email_with_a_link_to_reset_your_password',
-                  'We have send you an email with a link to reset your password.'
+                  'If there is an account with this email, you will receive a link to choose a new password.'
                 )}
               </div>
               <p className="mt-4 text-sm">

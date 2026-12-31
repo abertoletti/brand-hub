@@ -9,6 +9,7 @@ import {
 import { clsx } from 'clsx';
 import { useFormContext } from 'react-hook-form';
 import { TranslatedLabel } from '../translation/translated-label';
+import { FieldError } from './field.error';
 
 export const CustomSelect: FC<{
   error?: any;
@@ -163,7 +164,7 @@ export const CustomSelect: FC<{
       )}
       {!removeError && (
         <div className="text-red-400 text-[12px]">
-          {(err as any) || <>&nbsp;</>}
+          <FieldError error={err} />
         </div>
       )}
     </div>

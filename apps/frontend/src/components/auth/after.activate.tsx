@@ -6,12 +6,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { useAuthError } from '@gitroom/frontend/components/auth/use.auth.error';
 export const AfterActivate = () => {
   const fetch = useFetch();
   const params = useParams();
   const [showLoader, setShowLoader] = useState(true);
+  const [error, setError] = useState('');
   const run = useRef(false);
   const t = useT();
+  const authError = useAuthError();
 
   useEffect(() => {
     if (!run.current) {
@@ -29,7 +32,12 @@ export const AfterActivate = () => {
         headers: {
           'Content-Type': 'application/json',
         },
-      });
+      }).catch((): undefined => undefined);
+      if (!response?.ok) {
+        setError(await authError(response));
+        setShowLoader(false);
+        return;
+      }
       if (response.headers.get('onboarding')) {
         return;
       }
@@ -45,7 +53,8 @@ export const AfterActivate = () => {
         <LoadingComponent />
       ) : (
         <>
-          {t('user_already_activated', 'This user is already activated,')}
+          {error ||
+            t('user_already_activated', 'This user is already activated,')}
           <br />
           <Link href="/auth/login" className="underline">
             {t(
