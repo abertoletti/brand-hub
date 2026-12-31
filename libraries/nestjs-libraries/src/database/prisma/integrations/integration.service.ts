@@ -31,6 +31,7 @@ import { PlugDto } from '@gitroom/nestjs-libraries/dtos/plugs/plug.dto';
 import { difference, uniq } from 'lodash';
 import utc from 'dayjs/plugin/utc';
 import { AutopostRepository } from '@gitroom/nestjs-libraries/database/prisma/autopost/autopost.repository';
+import { MediaRepository } from '@gitroom/nestjs-libraries/database/prisma/media/media.repository';
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
 import { TemporalService } from 'nestjs-temporal-core';
 import { randomBytes } from 'crypto';
@@ -53,7 +54,8 @@ export class IntegrationService {
     @Inject(forwardRef(() => RefreshIntegrationService))
     private _refreshIntegrationService: RefreshIntegrationService,
     private _temporalService: TemporalService,
-    private _encryptionService: EncryptionService
+    private _encryptionService: EncryptionService,
+    private _mediaRepository: MediaRepository
   ) {}
 
   async changeActiveCron(orgId: string) {
@@ -99,6 +101,42 @@ export class IntegrationService {
     return this._integrationRepository.checkPreviousConnections(org, id);
   }
 
+  // The platforms change the address of a picture, so a channel keeps a copy
+  private async uploadPicture(picture: string) {
+    return this.storage.uploadSimple(picture).catch((err) => {
+      console.log('Failed to upload profile picture:', picture, err);
+      return undefined;
+    });
+  }
+
+  // A replaced copy would stay public with no record of it. Every stored file has
+  // its own name, so a name that another channel, a post or the media library
+  // still uses is kept, whatever address leads to it.
+  private async removeReplacedPicture(picture?: string | null) {
+    if (
+      !picture ||
+      ![process.env.CLOUDFLARE_BUCKET_URL, process.env.FRONTEND_URL].some(
+        (url) => !!url && picture.startsWith(url.replace(/\/?$/, '/'))
+      )
+    ) {
+      return;
+    }
+
+    try {
+      const fileName = picture.split('/').pop()!;
+      if (
+        /^[\w-]+\.\w+$/.test(fileName) &&
+        !(await this._integrationRepository.countByPicture(fileName)) &&
+        !(await this._integrationRepository.countPostsByFile(fileName)) &&
+        !(await this._mediaRepository.countByFileName(fileName))
+      ) {
+        await this.storage.removeFile(picture);
+      }
+    } catch (err) {
+      console.log('Failed to remove profile picture:', picture, err);
+    }
+  }
+
   async createOrUpdateIntegration(
     additionalSettings:
       | {
@@ -125,39 +163,40 @@ export class IntegrationService {
     timezone?: number,
     customInstanceDetails?: string
   ) {
-    // A token refresh passes the stored picture again: another copy would stay
-    // public with no record of it.
-    const alreadyStored = [
-      process.env.CLOUDFLARE_BUCKET_URL,
-      process.env.FRONTEND_URL,
-    ].some((url) => !!url && picture?.startsWith(url.replace(/\/?$/, '/')));
-    const uploadedPicture = picture
-      ? alreadyStored || picture?.indexOf('imagedelivery.net') > -1
-        ? picture
-        : await this.storage.uploadSimple(picture).catch((err) => {
-            console.log('Failed to upload profile picture:', picture, err);
-            return undefined;
-          })
+    const storedPicture = picture
+      ? await this._integrationRepository.getPicture(org, internalId)
       : undefined;
+    // A token refresh passes the stored picture again
+    const uploadedPicture =
+      picture && picture !== storedPicture
+        ? await this.uploadPicture(picture)
+        : undefined;
 
-    return this._integrationRepository.createOrUpdateIntegration(
-      additionalSettings,
-      oneTimeToken,
-      org,
-      name,
-      uploadedPicture,
-      type,
-      internalId,
-      provider,
-      token,
-      refreshToken,
-      expiresIn,
-      username,
-      isBetweenSteps,
-      refresh,
-      timezone,
-      customInstanceDetails
-    );
+    const integration =
+      await this._integrationRepository.createOrUpdateIntegration(
+        additionalSettings,
+        oneTimeToken,
+        org,
+        name,
+        uploadedPicture,
+        type,
+        internalId,
+        provider,
+        token,
+        refreshToken,
+        expiresIn,
+        username,
+        isBetweenSteps,
+        refresh,
+        timezone,
+        customInstanceDetails
+      );
+
+    if (uploadedPicture) {
+      await this.removeReplacedPicture(storedPicture);
+    }
+
+    return integration;
   }
 
   updateIntegrationGroup(org: string, id: string, group: string) {
@@ -206,10 +245,6 @@ export class IntegrationService {
 
   updateCustomName(org: string, id: string, name: string) {
     return this._integrationRepository.updateCustomName(org, id, name);
-  }
-
-  updateNameAndUrl(id: string, name: string, url: string) {
-    return this._integrationRepository.updateNameAndUrl(id, name, url);
   }
 
   getIntegrationById(org: string, id: string) {
@@ -517,8 +552,17 @@ export class IntegrationService {
       org,
       String(getIntegrationInformation.id)
     );
+    const pagePicture = await this._integrationRepository.getPicture(
+      org,
+      String(getIntegrationInformation.id)
+    );
     await this._integrationRepository.updateIntegration(id, {
-      picture: getIntegrationInformation.picture,
+      // Never the photo of the person who signed in
+      picture:
+        (getIntegrationInformation.picture &&
+          (await this.uploadPicture(getIntegrationInformation.picture))) ||
+        pagePicture ||
+        null,
       internalId: String(getIntegrationInformation.id),
       organizationId: org,
       name: getIntegrationInformation.name,
@@ -526,6 +570,8 @@ export class IntegrationService {
       token: getIntegrationInformation.access_token,
       profile: getIntegrationInformation.username,
     });
+    await this.removeReplacedPicture(getIntegration.picture);
+    await this.removeReplacedPicture(pagePicture);
 
     return { success: true };
   }

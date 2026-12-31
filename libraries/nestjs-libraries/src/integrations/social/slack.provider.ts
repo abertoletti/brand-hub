@@ -325,16 +325,4 @@ export class SlackProvider extends SocialAbstract implements SocialProvider {
       },
     ];
   }
-
-  async changeProfilePicture(id: string, accessToken: string, url: string) {
-    return {
-      url,
-    };
-  }
-
-  async changeNickname(id: string, accessToken: string, name: string) {
-    return {
-      name,
-    };
-  }
 }

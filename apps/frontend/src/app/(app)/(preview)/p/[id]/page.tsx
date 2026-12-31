@@ -98,7 +98,7 @@ export default async function Auth(
                         <img
                           className="w-full h-full relative z-[20] bg-newBgColor aspect-square rounded-full"
                           alt={post[0].integration.name}
-                          src={post[0].integration.picture}
+                          src={post[0].integration.picture || '/no-picture.jpg'}
                         />
                       </div>
                       <PlatformIcon
