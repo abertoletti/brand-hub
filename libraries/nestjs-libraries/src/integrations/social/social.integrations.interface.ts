@@ -59,16 +59,6 @@ export interface IAuthenticator {
     message: string
   ): Promise<void>;
   deleteRelease?(accessToken: string, releaseId: string): Promise<void>;
-  changeNickname?(
-    id: string,
-    accessToken: string,
-    name: string
-  ): Promise<{ name: string }>;
-  changeProfilePicture?(
-    id: string,
-    accessToken: string,
-    url: string
-  ): Promise<{ url: string }>;
   missing?(
     id: string,
     accessToken: string

@@ -151,8 +151,6 @@ export class IntegrationsController {
             display: p.profile,
             type: p.type,
             time: JSON.parse(p.postingTimes),
-            changeProfilePicture: !!findIntegration?.changeProfilePicture,
-            changeNickName: !!findIntegration?.changeNickname,
             customer: p.customer,
             additionalSettings: p.additionalSettings || '[]',
           };
@@ -172,45 +170,6 @@ export class IntegrationsController {
     }
 
     await this._integrationService.updateProviderSettings(org.id, id, body);
-  }
-  @Post('/:id/nickname')
-  async setNickname(
-    @GetOrgFromRequest() org: Organization,
-    @Param('id') id: string,
-    @Body() body: { name: string; picture: string }
-  ) {
-    const integration = await this._integrationService.getIntegrationById(
-      org.id,
-      id
-    );
-    if (!integration) {
-      throw new Error('Invalid integration');
-    }
-
-    const manager = this._integrationManager.getSocialIntegration(
-      integration.providerIdentifier
-    );
-    if (!manager.changeProfilePicture && !manager.changeNickname) {
-      throw new Error('Invalid integration');
-    }
-
-    const { url } = manager.changeProfilePicture
-      ? await manager.changeProfilePicture(
-          integration.internalId,
-          integration.token,
-          body.picture
-        )
-      : { url: '' };
-
-    const { name } = manager.changeNickname
-      ? await manager.changeNickname(
-          integration.internalId,
-          integration.token,
-          body.name
-        )
-      : { name: '' };
-
-    return this._integrationService.updateNameAndUrl(id, name, url);
   }
 
   @Get('/:id')

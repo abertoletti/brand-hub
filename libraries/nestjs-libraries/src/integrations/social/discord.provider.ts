@@ -263,25 +263,6 @@ export class DiscordProvider extends SocialAbstract implements SocialProvider {
     ];
   }
 
-  async changeNickname(id: string, accessToken: string, name: string) {
-    await (
-      await this.fetch(`https://discord.com/api/guilds/${id}/members/@me`, {
-        method: 'PATCH',
-        headers: {
-          Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN_ID}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          nick: name,
-        }),
-      })
-    ).json();
-
-    return {
-      name,
-    };
-  }
-
   override async mention(
     token: string,
     data: { query: string },
