@@ -524,6 +524,8 @@ async function dashboard({ origin, brandId, net, save, db, org, ids }) {
   const problems = [], virtualConsole = new VirtualConsole();
   // jsdom cannot parse the newest CSS. Every script error still fails the test.
   virtualConsole.on('jsdomError', (error) => /CSS stylesheet/.test(error.message) || problems.push(error.message));
+  // The account connected first comes first, wherever its row lies.
+  await db.integration.update({ where: { id: ids.youtube }, data: { createdAt: new Date(0) } });
   const { window } = await JSDOM.fromURL(origin + '/hub/#' + brandId + '/profiles', {
     runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true, virtualConsole,
     beforeParse(view) {
@@ -564,7 +566,8 @@ async function dashboard({ origin, brandId, net, save, db, org, ids }) {
   assert.match($('#view').textContent, /TikTok non usa una copertina/);
   clean();
   await save('dashboard-audit.html', window.document.documentElement.outerHTML);
-  const facebook = [...window.document.querySelectorAll('[id^="rights-"]')][0].id.slice(7);
+  const { facebook } = ids;
+  assert.deepEqual([...window.document.querySelectorAll('[id^="rights-"]')].map((e) => e.id.slice(7)), [ids.youtube, facebook, ids.instagram, ids.x, ids.tiktok]);
   await open('#rights-' + facebook, 'Solo a mano');
   await save('dashboard-permissions.html', window.document.documentElement.outerHTML);
   clean();

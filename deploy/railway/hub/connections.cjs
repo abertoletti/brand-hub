@@ -12,7 +12,7 @@ function connectionContext({db,list,dep}){
  const safeError=(p,e)=>e.status?e.message:(p==='google'?'Google non restituisce un canale utilizzabile. Se il canale esiste, ricollega Google scegliendo quel canale.':'Accesso Meta non disponibile: ricollega le Pagine da recuperare.');
  async function sources(org,client=db){
   const stored=await list(org,'connection',undefined,client);
-  const existing=await client.integration.findMany({where:{organizationId:org,deletedAt:null,providerIdentifier:{in:['facebook','instagram','youtube']}}});
+  const existing=await client.integration.findMany({where:{organizationId:org,deletedAt:null,providerIdentifier:{in:['facebook','instagram','youtube']}},orderBy:[{createdAt:'asc'},{id:'asc'}]});
   const all=stored.map(r=>({...decrypt(r.data.credentials,org),id:r.id,provider:r.data.provider,name:r.data.name}));
   for(const row of existing){const provider=row.providerIdentifier==='youtube'?'google':'meta',token=provider==='meta'?(row.refreshToken||row.token):row.token;
    // A disconnected channel keeps no login of its own.
