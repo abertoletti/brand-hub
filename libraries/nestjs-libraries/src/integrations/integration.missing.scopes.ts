@@ -2,6 +2,7 @@ import { ExceptionFilter, Catch, ArgumentsHost } from '@nestjs/common';
 import { Response } from 'express';
 import { NotEnoughScopes } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { HttpStatusCode } from 'axios';
+import { providerText } from '@gitroom/nestjs-libraries/integrations/provider.texts';
 
 @Catch(NotEnoughScopes)
 export class NotEnoughScopesFilter implements ExceptionFilter {
@@ -11,6 +12,6 @@ export class NotEnoughScopesFilter implements ExceptionFilter {
 
     response
       .status(HttpStatusCode.Conflict)
-      .json({ msg: exception.message });
+      .json({ msg: providerText(exception.message) });
   }
 }

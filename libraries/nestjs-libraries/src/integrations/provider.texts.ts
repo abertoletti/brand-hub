@@ -1,6 +1,6 @@
-// What the channels and the publishing workflow say about a post, in English in the
-// code and here as the person reads it. The key is the whole sentence: a new one
-// without a translation stays as the provider wrote it.
+// What the channels and the publishing workflow say about a post or a new
+// connection, in English in the code and here as the person reads it. The key is
+// the whole sentence: a new one without a translation stays as the provider wrote it.
 const italian: Record<string, string> = {
   'Unknown Error':
     "Non sappiamo il motivo. Riprova e, se succede ancora, contatta l'assistenza",
@@ -562,6 +562,65 @@ const italian: Record<string, string> = {
   'A draft article cannot have thread replies, remove them or publish the article':
     "La bozza di un articolo non può avere altri post sotto. Toglili o pubblica l'articolo",
   'Invalid media': 'Il file non va bene',
+  'Not enough scopes, when choosing a provider, please add all the scopes':
+    'Mancano dei permessi. Collega di nuovo il canale e accettali tutti',
+  'Invalid credentials':
+    'I dati di accesso non sono giusti. Controllali e riprova',
+  'Invalid API key':
+    'Il canale non ha accettato i dati di accesso. Controllali e riprova',
+  'Authentication failed': 'Il collegamento non è riuscito. Riprova',
+  'This connection link expired or was already used, please connect the channel again':
+    'Questo collegamento è scaduto o è già stato usato. Collega di nuovo il canale',
+  'Please sign in with the account that started this connection, then connect the channel again':
+    "Entra con l'account che ha iniziato il collegamento, poi collega di nuovo il canale",
+  'We could not load the pages or accounts of this channel right now, please try connecting it again in a few minutes':
+    'Non siamo riusciti a leggere le pagine o gli account di questo canale. Riprova a collegarlo tra qualche minuto',
+  'Please refresh the channel that needs to be refreshed':
+    'Hai usato un altro account. Riprova con quello di questo canale',
+  'This account is already connected as another channel, please delete one of them first':
+    'Questo account è già collegato come un altro canale. Prima togli uno dei due',
+  'Page not found in your accounts':
+    "Non abbiamo trovato questa Pagina nel tuo account. Riprova con l'account giusto e selezionala nella finestra di Facebook",
+  'Your Facebook user has no permission to manage this page. Ask a page admin for full content access, then reconnect the channel':
+    "Il tuo account Facebook non può gestire questa Pagina. Chiedi a chi la amministra l'accesso completo ai contenuti, poi ricollega il canale",
+  'Channel not found':
+    "Questo canale non è nell'account che hai scelto. Riprova con l'account giusto",
+  'Location not found':
+    "Questa sede non è nell'account Google che hai scelto. Riprova con l'account giusto",
+  'Tumblr blog not found':
+    "Questo blog non è nell'account Tumblr che hai scelto. Riprova con l'account giusto",
+  'This Google account has no YouTube channel, please create one or connect the Google account that owns your channel':
+    "Questo account Google non ha un canale YouTube. Creane uno o entra con l'account Google del tuo canale",
+  'Invalid service URL: must be a public HTTPS address':
+    "L'indirizzo del server non va bene: deve essere pubblico e iniziare con https",
+  'Bluesky is temporarily refusing logins for this account, please try again later':
+    'Per ora Bluesky non accetta accessi per questo account. Riprova più tardi',
+  'Could not reach a Bluesky server at the Service URL':
+    "Non c'è un server Bluesky all'indirizzo indicato",
+  'No login request token received. Please try again.':
+    'MeWe non ha risposto come previsto. Riprova.',
+  'Failed to exchange token. Please try again.':
+    'Il collegamento con MeWe non è riuscito. Riprova.',
+  'Login request is still pending. Please approve on MeWe and try again.':
+    'Devi ancora approvare la richiesta su MeWe. Fallo e riprova.',
+  'No API token received. Please try again.':
+    'MeWe non ha risposto come previsto. Riprova.',
+  'Failed to fetch MeWe profile.':
+    'Non siamo riusciti a leggere il profilo MeWe.',
+  'MeWe authentication failed. Please try again.':
+    'Il collegamento con MeWe non è riuscito. Riprova.',
+  'Invalid cookie data':
+    'La sessione di Skool non è valida. Entra di nuovo in Skool e riprova',
+  'No chat found':
+    'La chat non si trova. Controlla di aver aggiunto il bot e riprova',
+  'Could not reach your WordPress site. Check the Domain URL and that the site is publicly accessible.':
+    "Il tuo sito WordPress non risponde. Controlla l'indirizzo e che il sito sia pubblico.",
+  'WordPress rejected the login. A security plugin or server setting may be blocking the REST API or stripping the Authorization header, or the username / Application Password is incorrect.':
+    "WordPress ha rifiutato l'accesso. Controlla il nome utente e la password per le applicazioni. Se sono giusti, un plugin di sicurezza o il server blocca la REST API o l'intestazione Authorization.",
+  'WordPress did not return a valid response. The REST API may be disabled or blocked by a security plugin.':
+    'WordPress non ha risposto come previsto. Forse la REST API è spenta o bloccata da un plugin di sicurezza.',
+  'This Brand Folio workspace reached the channel limit of its plan, it has to be upgraded before this channel can be added':
+    'Questo spazio di Brand Folio ha raggiunto il numero di canali del suo piano. Chiedi a chi ti ha mandato il link di passare a un piano più grande',
 };
 
 // the ones with a part that changes
@@ -598,6 +657,19 @@ const italianPatterns: [RegExp, string][] = [
     /^Image (\d+) is (\S+), TikTok allows a maximum of 1080px on the shorter side$/,
     "L'immagine $1 è $2: TikTok accetta al massimo 1080 px sul lato corto",
   ],
+  [
+    /^Please connect the same account \(@(.*)\) that needs to be refreshed$/,
+    'Hai usato un altro account. Per ricollegare questo canale entra con @$1',
+  ],
+  [
+    /^WordPress returned an unexpected error \(HTTP (\d+)\)\. Make sure the REST API is enabled and Application Passwords are available\.$/,
+    'WordPress ha risposto con un errore ($1). Controlla che la REST API sia accesa e che si possano usare le password per le applicazioni.',
+  ],
+  [
+    /^Missing required cookies: (.*)$/,
+    'Manca una parte della sessione ($1). Entra di nuovo in Skool e riprova',
+  ],
+  [/^Authentication failed: ([\s\S]*)$/, 'Il collegamento non è riuscito: $1'],
 ];
 
 // The titles and the messages of the notices. They are saved in English, the
