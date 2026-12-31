@@ -16,6 +16,7 @@ import { Checkbox } from '@gitroom/react/form/checkbox';
 import { YoutubePreview } from '@gitroom/frontend/components/new-launch/providers/youtube/youtube.preview';
 import { useIntegration } from '@gitroom/frontend/components/launches/helpers/use.integration';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { TranslatedLabel } from '@gitroom/react/translation/translated-label';
 const type = [
   {
     label: 'Public',
@@ -90,7 +91,7 @@ const YoutubeSettings: FC = () => {
       >
         {type.map((t) => (
           <option key={t.value} value={t.value}>
-            {t.label}
+            <TranslatedLabel label={t.label} />
           </option>
         ))}
       </Select>
@@ -102,7 +103,7 @@ const YoutubeSettings: FC = () => {
       >
         {madeForKids.map((t) => (
           <option key={t.value} value={t.value}>
-            {t.label}
+            <TranslatedLabel label={t.label} />
           </option>
         ))}
       </Select>

@@ -11,6 +11,7 @@ import { Textarea } from '@gitroom/react/form/textarea';
 import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { TranslatedLabel } from '@gitroom/react/translation/translated-label';
 const delayOptions = [
   {
     name: 'Immediately',
@@ -150,7 +151,9 @@ const Plug: FC<{
       className="flex flex-col gap-[10px] border-tableBorder border p-[15px] rounded-lg"
     >
       <div className="flex items-center">
-        <div className="flex-1">{plug.title}</div>
+        <div className="flex-1">
+          <TranslatedLabel label={plug.title} />
+        </div>
         <div>
           <Slider
             value={active ? 'on' : 'off'}
@@ -163,7 +166,7 @@ const Plug: FC<{
       </div>
       <div className="w-full max-w-[600px] overflow-y-auto pb-[10px] text-[12px] flex flex-col gap-[10px]">
         {!allowedIntegrations.length ? (
-          'No available accounts'
+          t('no_available_accounts', 'No available accounts')
         ) : (
           <div
             className={clsx(
@@ -171,7 +174,9 @@ const Plug: FC<{
               !active && 'opacity-25 pointer-events-none'
             )}
           >
-            <div>{plug.description}</div>
+            <div>
+              <TranslatedLabel label={plug.description} />
+            </div>
             <Select
               label="Delay"
               hideErrors={true}
@@ -179,7 +184,7 @@ const Plug: FC<{
             >
               {delayOptions.map((p) => (
                 <option key={p.name} value={p.value}>
-                  {p.name}
+                  <TranslatedLabel label={p.name} />
                 </option>
               ))}
             </Select>

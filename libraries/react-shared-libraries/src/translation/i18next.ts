@@ -20,7 +20,8 @@ i18next
     fallbackNS: defaultNS,
     defaultNS,
     detection: {
-      order: ['cookie', 'header'],
+      // Without a saved choice, the language the server wrote in the page
+      order: ['cookie', 'htmlTag'],
     },
     preload: runsOnServerSide ? languages : [],
   });

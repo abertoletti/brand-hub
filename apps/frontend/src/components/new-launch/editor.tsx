@@ -835,7 +835,10 @@ export const Editor: FC<{
     onDrop: (files, _, event) => {
       if (loading) {
         toaster.show(
-          'Upload current in progress, please wait and then try again.',
+          t(
+            'upload_in_progress',
+            'An upload is in progress, please wait and then try again.'
+          ),
           'warning'
         );
         return;

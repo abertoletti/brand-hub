@@ -1,9 +1,7 @@
-import { Metadata } from 'next';
+import { getTitle } from '@gitroom/react/translation/get.translation.service.backend';
 import { ReactNode } from 'react';
 
-export const metadata: Metadata = {
-  title: 'Connect Channel',
-};
+export const generateMetadata = () => getTitle('connect_a_channel', 'Connect a channel');
 
 export default async function ConnectLinkLayout({
   children,

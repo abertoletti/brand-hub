@@ -134,11 +134,17 @@ export const ContinueIntegration: FC<{
 
       if (data.status === HttpStatusCode.PreconditionFailed) {
         const { returnURL } = await data.json().catch(() => ({}));
-        navigateOrShow(
-          `/connect?precondition=true`,
-          returnURL,
-          'Precondition failed'
-        );
+        if (!logged && !returnURL) {
+          setErrorMessage(
+            t(
+              'channel_used_in_another_trial',
+              'This channel was previously connected to another Brand Folio account, so it cannot be added during a free trial.'
+            )
+          );
+          setError(true);
+          return;
+        }
+        navigateOrShow(`/connect?precondition=true`, returnURL, '');
         return;
       }
 
@@ -159,7 +165,9 @@ export const ContinueIntegration: FC<{
       ) {
         const errorData = await data.json().catch(() => ({}));
         setErrorMessage(
-          errorData.message || errorData.msg || 'Could not add provider'
+          errorData.message ||
+            errorData.msg ||
+            t('could_not_add_provider', 'Could not add provider')
         );
         setError(true);
         return;
@@ -219,7 +227,7 @@ export const ContinueIntegration: FC<{
           onboarding ? '&onboarding=true' : ''
         }`,
         returnURL,
-        'Channel Updated'
+        ''
       );
     })();
   }, []);
@@ -260,7 +268,11 @@ export const ContinueIntegration: FC<{
         ) {
           const errorData = await response.json().catch(() => ({}));
           setErrorMessage(
-            errorData.message || 'Failed to save channel configuration'
+            errorData.message ||
+              t(
+                'could_not_save_channel',
+                'Failed to save channel configuration'
+              )
           );
           setError(true);
           return;
@@ -271,7 +283,7 @@ export const ContinueIntegration: FC<{
             twoStepState.onboarding ? '&onboarding=true' : ''
           }`,
           twoStepState.returnURL,
-          'Channel Added'
+          ''
         );
       } finally {
         setIsSaving(false);
@@ -331,7 +343,7 @@ export const ContinueIntegration: FC<{
             {successState.message ||
               t(
                 'channel_connected_description',
-                `Your ${providerDisplayName} channel has been successfully connected. You can close this window now.`
+                'Your channel has been successfully connected. You can close this window now.'
               )}
           </div>
         </div>
@@ -359,7 +371,8 @@ export const ContinueIntegration: FC<{
               <p className="text-[14px] text-gray-400">
                 {t(
                   'select_the_page_or_account',
-                  `Select the ${providerDisplayName} page or account you want to connect.`
+                  'Select the {{name}} page or account you want to connect.',
+                  { name: providerDisplayName }
                 )}
               </p>
             </div>

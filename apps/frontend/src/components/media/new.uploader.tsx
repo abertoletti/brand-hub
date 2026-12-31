@@ -101,7 +101,10 @@ export function useUppyUploader(props: {
         await onUploadSuccess(files);
       } catch {
         toast.show(
-          'Verifica i file caricati in Media prima di continuare.',
+          t(
+            'check_uploaded_files',
+            'Check the uploaded files in Media before continuing.'
+          ),
           'warning'
         );
       } finally {
@@ -116,6 +119,32 @@ export function useUppyUploader(props: {
         // maxNumberOfFiles: 5,
         // allowedFileTypes: allowedFileTypes.split(','),
         maxFileSize: 1000000000, // Default 1GB, but we'll override with custom validation
+      },
+    });
+
+    // what the bar says during an upload, Uppy fills in %{…}
+    uppy2.setOptions({
+      locale: {
+        strings: {
+          compressingImages: t('compressing_images', 'Compressing images...'),
+          compressedX: t(
+            'saved_by_compressing_images',
+            'Saved %{size} by compressing images'
+          ),
+          uploading: t('uploading', 'Uploading'),
+          dataUploadedOfTotal: t(
+            'data_uploaded_of_total',
+            '%{complete} of %{total}'
+          ),
+          filesUploadedOfTotal: t(
+            'files_uploaded_of_total',
+            'Files uploaded: %{complete} of %{smart_count}'
+          ),
+          xTimeLeft: t('upload_time_left', '%{time} left'),
+          complete: t('upload_complete', 'Complete'),
+          uploadFailed: t('upload_failed', 'Upload failed'),
+          showErrorDetails: t('show_error_details', 'Show error details'),
+        },
       },
     });
 
@@ -167,14 +196,19 @@ export function useUppyUploader(props: {
 
             if (!isAllowed) {
               const error = new Error(
-                `File type "${fileType}" is not allowed for file "${file.name}". Allowed types: ${allowedFileTypes}`
+                t(
+                  'file_type_not_allowed',
+                  'File type "{{type}}" is not allowed. Allowed types: {{allowed}}',
+                  {
+                    type: fileType,
+                    allowed: allowedFileTypes,
+                    interpolation: { escapeValue: false },
+                  }
+                )
               );
               uppy2.log(error.message, 'error');
               uppy2.info(error.message, 'error', 5000);
-              toast.show(
-                `File type "${fileType}" is not allowed. Allowed types: ${allowedFileTypes}`,
-                'warning'
-              );
+              toast.show(error.message, 'warning');
               uppy2.removeFile(file.id);
               return reject(error);
             }
@@ -199,26 +233,28 @@ export function useUppyUploader(props: {
 
             if (isImage && file.size > maxImageSize) {
               const error = new Error(
-                `Image file "${file.name}" is too large. Maximum size allowed is 30MB.`
+                t(
+                  'image_too_large',
+                  'Image file is too large. Maximum size allowed is 30MB.'
+                )
               );
               uppy2.log(error.message, 'error');
               uppy2.info(error.message, 'error', 5000);
-              toast.show(
-                `Image file is too large. Maximum size allowed is 30MB.`
-              );
+              toast.show(error.message);
               uppy2.removeFile(file.id); // Remove file from queue
               return reject(error);
             }
 
             if (isVideo && file.size > maxVideoSize) {
               const error = new Error(
-                `Video file "${file.name}" is too large. Maximum size allowed is 1GB.`
+                t(
+                  'video_too_large',
+                  'Video file is too large. Maximum size allowed is 1GB.'
+                )
               );
               uppy2.log(error.message, 'error');
               uppy2.info(error.message, 'error', 5000);
-              toast.show(
-                `Video file is too large. Maximum size allowed is 1GB.`
-              );
+              toast.show(error.message);
               uppy2.removeFile(file.id); // Remove file from queue
               return reject(error);
             }

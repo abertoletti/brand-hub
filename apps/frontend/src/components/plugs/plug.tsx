@@ -82,6 +82,7 @@ export const PlugPop: FC<{
 }> = (props) => {
   const { plug, settings, data } = props;
   const { closeAll } = useModals();
+  const t = useT();
   const fetch = useFetch();
   const toaster = useToaster();
   const values = useMemo(() => {
@@ -102,7 +103,7 @@ export const PlugPop: FC<{
           ...acc,
           [field.name]: field.validation
             ? string().matches(convertBackRegex(field.validation), {
-                message: 'Invalid value',
+                message: t('invalid_value', 'Invalid value'),
               })
             : null,
         };
@@ -125,11 +126,9 @@ export const PlugPop: FC<{
         })),
       }),
     });
-    toaster.show('Plug updated', 'success');
+    toaster.show(t('plug_updated', 'Plug updated'), 'success');
     closeAll();
   }, []);
-
-  const t = useT();
 
   return (
     <FormProvider {...form}>
@@ -174,6 +173,7 @@ export const PlugItem: FC<{
   };
 }> = (props) => {
   const { plug, addPlug, data } = props;
+  const t = useT();
   const [activated, setActivated] = useState(!!data?.activated);
   useEffect(() => {
     setActivated(!!data?.activated);
@@ -214,12 +214,15 @@ export const PlugItem: FC<{
           )}
         </div>
         <div className="flex-1">{plug.description}</div>
-        <Button>{!data ? 'Set Plug' : 'Edit Plug'}</Button>
+        <Button>
+          {!data ? t('set_plug', 'Set Plug') : t('edit_plug', 'Edit Plug')}
+        </Button>
       </div>
     </div>
   );
 };
 export const Plug = () => {
+  const t = useT();
   const plug = usePlugs();
   const modals = useModals();
   const fetch = useFetch();
@@ -243,7 +246,9 @@ export const Plug = () => {
             mutate();
           },
           size: '500px',
-          title: `Auto Plug: ${p.title}`,
+          title: t('top_title_auto_plug', 'Auto Plug: {{title}}', {
+            title: p.title,
+          }),
           children: (
             <PlugPop
               plug={p}
