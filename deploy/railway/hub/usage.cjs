@@ -281,8 +281,20 @@ function settle(checked, { dryRun = false, confirm }, extra = {}) {
 // Posts, media and channels have no version column. Their last change, in
 // milliseconds, identifies the revision in the same ID:VERSION form.
 const revision = (row) => +new Date(row.updatedAt || row.createdAt);
+// The editor saves rich text. A post without a title is named by its first
+// words, on one plain line.
+const entities = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' ' };
+function plain(html, max) {
+  const text = String(html || '')
+    .replace(/<\/(p|div|li|blockquote|h\d)>|<br[^>]*>/g, ' ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name) => entities[name])
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text.length > max ? text.slice(0, max + 1).replace(/\s\S*$|.$/u, '') + '…' : text;
+}
 
 module.exports = {
   reasons, reasonList, plan, room, lock, mentions, postCode, mediaUsage, channelUsage,
-  initialize, record, history, batch, settle, revision,
+  initialize, record, history, batch, settle, revision, plain,
 };

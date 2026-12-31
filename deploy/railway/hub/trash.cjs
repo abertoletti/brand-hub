@@ -49,8 +49,6 @@ const labelOf = (data) =>
     : Object.keys(documents).find((k) => documents[k] === data.kind) || data.kind;
 const titleOf = (data) =>
   data.title || data.name || [data.account, data.format].filter(Boolean).join(' · ');
-const plain = (html) =>
-  String(html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
 const hash = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 function createTrash({ db, store, storage }) {
@@ -209,7 +207,7 @@ function createTrash({ db, store, storage }) {
       };
       counts.post = await db.post.count({ where });
       for (const p of await db.post.findMany({ where, take, orderBy: [{ deletedAt: 'desc' }, { id: 'asc' }], select: { id: true, title: true, content: true, state: true, publishDate: true, integrationId: true, releaseId: true, updatedAt: true, deletedAt: true } }))
-        rows.push({ kind: 'post', id: p.id, version: usage.revision(p), title: p.title || plain(p.content), brandId: owner(p.integrationId), channelId: p.integrationId, state: p.releaseId ? 'PUBLISHED' : p.state, publishDate: p.publishDate, deletedAt: p.deletedAt.toISOString() });
+        rows.push({ kind: 'post', id: p.id, version: usage.revision(p), title: p.title || usage.plain(p.content, 80), brandId: owner(p.integrationId), channelId: p.integrationId, state: p.releaseId ? 'PUBLISHED' : p.state, publishDate: p.publishDate, deletedAt: p.deletedAt.toISOString() });
     }
     if (!brandId && wanted.has('channel')) {
       const where = {
@@ -270,7 +268,7 @@ function createTrash({ db, store, storage }) {
         if (row) Object.assign(entry, { row, link, brandId: link?.data.brandId || null, current: usage.revision(row), trashed: !!row.deletedAt, title: row.originalName || row.name });
       } else if (kind === 'post') {
         const row = posts.find((p) => p.id === id);
-        if (row) Object.assign(entry, { row, brandId: brands.find((b) => b.data.channelIds.includes(row.integrationId))?.id || null, current: usage.revision(row), trashed: !!row.deletedAt, title: row.title || plain(row.content) });
+        if (row) Object.assign(entry, { row, brandId: brands.find((b) => b.data.channelIds.includes(row.integrationId))?.id || null, current: usage.revision(row), trashed: !!row.deletedAt, title: row.title || usage.plain(row.content, 80) });
       } else if (kind === 'channel') {
         const row = channels.find((c) => c.id === id);
         if (row) Object.assign(entry, { row, current: usage.revision(row), trashed: !!row.deletedAt, title: row.customName || row.name });
