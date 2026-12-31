@@ -201,7 +201,6 @@ export const EditorWrapper: FC<{
     internalFromAll,
     totalChars,
     postComment,
-    dummy,
     editor,
     inlineImages,
     loadedState,
@@ -217,7 +216,6 @@ export const EditorWrapper: FC<{
       comments: state.comments,
       current: state.current,
       addRemoveInternal: state.addRemoveInternal,
-      dummy: state.dummy,
       setInternalValueText: state.setInternalValueText,
       setGlobalValueText: state.setGlobalValueText,
       addInternalValue: state.addInternalValue,
@@ -572,7 +570,6 @@ export const EditorWrapper: FC<{
                 identifier={internalFromAll?.identifier || 'global'}
                 totalChars={totalChars}
                 appendImages={appendImages(index)}
-                dummy={dummy}
                 selectedIntegration={selectedIntegration}
                 chars={chars}
                 childButton={
@@ -645,7 +642,6 @@ export const Editor: FC<{
   identifier?: string;
   totalChars?: number;
   selectedIntegration: SelectedIntegrations[];
-  dummy: boolean;
   chars: Record<string, number>;
   childButton?: React.ReactNode;
 }> = (props) => {
@@ -663,7 +659,6 @@ export const Editor: FC<{
     num,
     identifier,
     appendImages,
-    dummy,
     chars,
     childButton,
     comments,
@@ -1036,7 +1031,6 @@ export const Editor: FC<{
                     label={t('attachments', 'Attachments')}
                     description=""
                     value={props.pictures}
-                    dummy={dummy}
                     name="image"
                     insertInContent={
                       inlineImages

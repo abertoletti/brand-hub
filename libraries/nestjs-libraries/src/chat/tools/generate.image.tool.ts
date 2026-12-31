@@ -47,7 +47,7 @@ export class GenerateImageTool implements AgentToolInterface {
         checkAuth(inputData, context);
         const org = JSON.parse((context?.requestContext as any)?.get('organization') as string);
         try {
-          // Same credit gate as the dashboard's /media/generate-image route -
+          // Same credit gate as the dashboard's /media/generate-image-with-prompt -
           // only enforced when billing is enabled (cloud), self-hosted is free
           const total = await this._subscriptionService.checkCredits(org);
           if (process.env.STRIPE_PUBLISHABLE_KEY && total.credits <= 0) {
