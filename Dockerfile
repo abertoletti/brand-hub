@@ -14,7 +14,7 @@ RUN addgroup --system www \
 WORKDIR /app
 
 COPY package.json ./
-RUN npm --no-update-notifier --no-fund --global install "$(node -p "require('./package.json').packageManager")" pm2
+RUN npm --no-update-notifier --no-fund --global install "$(node -p "require('./package.json').packageManager")"
 COPY var/docker/nginx.conf /etc/nginx/nginx.conf
 # Usage statistics these packages send to their makers unless told not to
 ENV COPILOTKIT_TELEMETRY_DISABLED=true MASTRA_TELEMETRY_DISABLED=true NEXT_TELEMETRY_DISABLED=1
@@ -47,8 +47,9 @@ ENV BRAND_HUB_MODULE=/opt/postiz-railway/hub/server.cjs
 # Take one out once its developer app is configured.
 ENV HIDDEN_PROVIDERS=bluesky,devto,discord,dribbble,gmb,hashnode,instagram-standalone,kick,lemmy,linkedin,linkedin-page,listmonk,mastodon,medium,mewe,moltbook,nostr,pinterest,reddit,skool,slack,telegram,threads,tiktok,tumblr,twitch,vk,whop,wordpress,wrapcast
 COPY --from=source /app /app
+ENV PATH="${PATH}:/app/node_modules/.bin"
 
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core \
+RUN apt-get update && apt-get install -y --no-install-recommends fontconfig-config fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/*
 
 COPY deploy/railway/cookie-domains.test.cjs deploy/railway/internal-ai.test.cjs /opt/postiz-railway/

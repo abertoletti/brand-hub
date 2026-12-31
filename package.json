@@ -7,7 +7,7 @@
   "engines": {
     "node": "26.13.1"
   },
-  "packageManager": "pnpm@10.6.1",
+  "packageManager": "pnpm@10.34.10",
   "scripts": {
     "dev": "pnpm run --filter ./apps/orchestrator --filter ./apps/backend --filter ./apps/frontend --parallel dev",
     "dev-backend": "pnpm run --filter ./apps/backend --filter ./apps/frontend --parallel dev",
@@ -29,7 +29,7 @@
     "prisma-db-pull": "prisma db pull --schema ./libraries/nestjs-libraries/src/database/prisma/schema.prisma",
     "prisma-reset": "prisma db push --schema ./libraries/nestjs-libraries/src/database/prisma/schema.prisma --force-reset",
     "postinstall": "pnpm run prisma-generate",
-    "test": "node --test deploy/lint.test.cjs deploy/railway/cookie-domains.test.cjs \"deploy/railway/hub/*.test.cjs\" deploy/mac-mini/apple-reports.test.cjs",
+    "test": "node --test deploy/dependencies.test.cjs deploy/lint.test.cjs deploy/railway/cookie-domains.test.cjs \"deploy/railway/hub/*.test.cjs\" deploy/mac-mini/apple-reports.test.cjs",
     "lint": "eslint --max-warnings=0 ."
   },
   "dependencies": {
@@ -62,7 +62,7 @@
     "@nestjs/core": "11.2.7",
     "@nestjs/microservices": "11.2.7",
     "@nestjs/platform-express": "11.2.7",
-    "@nestjs/swagger": "^11.4.7",
+    "@nestjs/swagger": "^11.4.8",
     "@nestjs/throttler": "^6.5.0",
     "@neynar/nodejs-sdk": "^3.137.2",
     "@prisma/client": "6.5.0",
@@ -130,7 +130,7 @@
     "google-auth-library": "^11.4.1",
     "googleapis": "^191.0.0",
     "i18n-iso-countries": "^7.14.0",
-    "i18next": "^25.2.1",
+    "i18next": "^26.7.2",
     "i18next-browser-languagedetector": "^8.1.0",
     "i18next-resources-to-backend": "^1.2.1",
     "ioredis": "^5.3.2",
@@ -152,7 +152,8 @@
     "p-limit": "^3.1.0",
     "parse5": "^6.0.1",
     "pdfkit": "^0.21.0",
-    "polotno": "^3.0.0-beta.25",
+    "pm2": "7.1.4",
+    "polotno": "3.0.0-beta.25",
     "qrcode": "^1.5.4",
     "react": "19.2.4",
     "react-colorful": "^5.6.1",
@@ -195,7 +196,7 @@
     "viem": "^2.22.9",
     "ws": "^8.23.4",
     "yup": "^1.4.0",
-    "zod": "^4.6.7",
+    "zod": "4.6.7",
     "zustand": "^5.0.5"
   },
   "devDependencies": {
@@ -229,21 +230,34 @@
       "@types/react-dom": "19.2.7",
       "viem>ws": "^8.22.0",
       "fetch-blob@3.2.0>node-domexception": "-",
-      "quill-delta@5.1.0>lodash.isequal": "-",
       "streamdown@1.6.11>hast": "-",
       "eslint-plugin-import@2.32.0>eslint": "10.17.0",
       "eslint-plugin-react@7.37.5>eslint": "10.17.0",
-      "eslint-plugin-jsx-a11y@6.10.2>eslint": "10.17.0"
+      "eslint-plugin-jsx-a11y@6.10.2>eslint": "10.17.0",
+      "@nestjs/cli@12.1.0>minimatch": "11.0.31",
+      "pm2@7.1.4>semver": "7.8.6",
+      "pm2@7.1.4>ws": "8.23.4",
+      "pm2@7.1.4>js-yaml": "4.3.3",
+      "@sentry/bundler-plugins@11.30.0>glob": "15.0.14",
+      "polotno@3.0.0-beta.25>quill": "npm:quill-next@2.2.6",
+      "polotno@3.0.0-beta.25>react-konva": "19.2.7",
+      "katex@0.16": "0.18.10",
+      "@atproto/api@0.15.27>zod": "file:./patches/zod-v3",
+      "@atproto/lexicon@0.4.14>zod": "file:./patches/zod-v3",
+      "@atproto/lexicon@0.6.2>zod": "file:./patches/zod-v3",
+      "@atproto/common-web@0.4.21>zod": "file:./patches/zod-v3",
+      "@atproto/xrpc@0.7.7>zod": "file:./patches/zod-v3",
+      "@ag-ui/client@0.0.59>zod": "file:./patches/zod-v3",
+      "@ag-ui/core@0.0.59>zod": "file:./patches/zod-v3",
+      "@a2ui/web_core@0.10.4>zod": "file:./patches/zod-v3",
+      "@copilotkit/a2ui-renderer@1.72.0>zod": "file:./patches/zod-v3",
+      "@copilotkit/shared@1.72.0>zod": "file:./patches/zod-v3",
+      "transloadit@6.16.1>zod": "file:./patches/zod-v3"
     },
     "onlyBuiltDependencies": [
       "bcrypt"
     ],
     "packageExtensions": {
-      "quill-delta@5.1.0": {
-        "dependencies": {
-          "lodash": "^4.18.1"
-        }
-      },
       "@nestjs/schematics@12.1.0": {
         "dependencies": {
           "chokidar": "^6.0.1"
@@ -252,7 +266,7 @@
     },
     "patchedDependencies": {
       "fetch-blob@3.2.0": "patches/fetch-blob@3.2.0.patch",
-      "quill-delta@5.1.0": "patches/quill-delta@5.1.0.patch"
+      "zod@4.6.7": "patches/zod@4.6.7.patch"
     }
   }
 }

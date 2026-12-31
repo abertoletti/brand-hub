@@ -26,6 +26,10 @@ docker run --name "$name-app" --network "$name" --pull never \
   -e JWT_SECRET=fixture -e BRAND_HUB_TEST_DB=disposable \
   -e UPLOAD_DIRECTORY=/uploads -e NEXT_PUBLIC_UPLOAD_STATIC_DIRECTORY=uploads \
   "$image" sh -ec '
+    command -v pm2
+    command -v pm2-runtime
+    test -r /etc/fonts/fonts.conf
+    node --test deploy/dependencies.test.cjs
     FRONTEND_URL=https://hub.example.org node --test deploy/mac-mini/*.test.cjs
     node --test deploy/railway/temporal.test.cjs
     pnpm exec prisma db push --skip-generate --schema libraries/nestjs-libraries/src/database/prisma/schema.prisma
