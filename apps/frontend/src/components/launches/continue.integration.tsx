@@ -316,12 +316,6 @@ export const ContinueIntegration: FC<{
   if (successState) {
     return (
       <div className="flex flex-1 items-center justify-center text-white relative overflow-hidden">
-        {/* Background gradient decoration */}
-        <div className="absolute inset-0 opacity-30">
-          <div className="absolute top-[20%] left-[10%] w-[300px] h-[300px] bg-[#612BD3] rounded-full blur-[120px]" />
-          <div className="absolute bottom-[20%] right-[10%] w-[250px] h-[250px] bg-[#FC69FF] rounded-full blur-[120px]" />
-        </div>
-
         <div className="relative z-10 text-center">
           <div className="w-[80px] h-[80px] mx-auto mb-[24px] rounded-full bg-green-500/20 flex items-center justify-center">
             <svg
@@ -355,12 +349,6 @@ export const ContinueIntegration: FC<{
   if (twoStepState && Provider) {
     return (
       <div className="flex flex-1 items-center justify-center text-white relative overflow-hidden">
-        {/* Background gradient decoration */}
-        <div className="absolute inset-0 opacity-30">
-          <div className="absolute top-[20%] left-[10%] w-[300px] h-[300px] bg-[#612BD3] rounded-full blur-[120px]" />
-          <div className="absolute bottom-[20%] right-[10%] w-[250px] h-[250px] bg-[#FC69FF] rounded-full blur-[120px]" />
-        </div>
-
         {/* Content */}
         <div className="relative z-10 w-full max-w-[550px] mx-auto px-[20px]">
           <div className="bg-[#1A1919] rounded-[16px] p-[32px] flex flex-col gap-[24px]">
@@ -412,12 +400,6 @@ export const ContinueIntegration: FC<{
   if (error) {
     return (
       <div className="flex flex-1 items-center justify-center text-white relative overflow-hidden">
-        {/* Background gradient decoration */}
-        <div className="absolute inset-0 opacity-30">
-          <div className="absolute top-[20%] left-[10%] w-[300px] h-[300px] bg-[#612BD3] rounded-full blur-[120px]" />
-          <div className="absolute bottom-[20%] right-[10%] w-[250px] h-[250px] bg-[#FC69FF] rounded-full blur-[120px]" />
-        </div>
-
         <div className="relative z-10 text-center">
           <div className="w-[80px] h-[80px] mx-auto mb-[24px] rounded-full bg-red-500/20 flex items-center justify-center">
             <svg
@@ -451,12 +433,6 @@ export const ContinueIntegration: FC<{
   // Loading state
   return (
     <div className="flex flex-1 items-center justify-center text-white relative overflow-hidden">
-      {/* Background gradient decoration */}
-      <div className="absolute inset-0 opacity-30">
-        <div className="absolute top-[20%] left-[10%] w-[300px] h-[300px] bg-[#612BD3] rounded-full blur-[120px]" />
-        <div className="absolute bottom-[20%] right-[10%] w-[250px] h-[250px] bg-[#FC69FF] rounded-full blur-[120px]" />
-      </div>
-
       <div className="relative z-10 text-center">
         <div className="text-[28px] font-semibold mb-[12px]">
           {t('adding_channel', 'Adding Channel')}
@@ -466,7 +442,7 @@ export const ContinueIntegration: FC<{
         </div>
         {/* Loading spinner */}
         <div className="mt-[32px] flex justify-center">
-          <div className="w-[48px] h-[48px] border-[3px] border-[#612BD3] border-t-transparent rounded-full animate-spin" />
+          <div className="w-[48px] h-[48px] border-[3px] border-forth border-t-transparent rounded-full animate-spin" />
         </div>
       </div>
     </div>

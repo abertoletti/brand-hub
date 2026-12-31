@@ -22,9 +22,9 @@ function mergeDataPoints(data: TotalList[], numPoints: number): TotalList[] {
 
 export const ChartSocial: FC<{
   data: TotalList[];
-  color?: 'purple' | 'green' | 'blue';
+  color?: 'primary' | 'green' | 'blue';
 }> = (props) => {
-  const { data, color = 'purple' } = props;
+  const { data, color = 'primary' } = props;
   const [mode] = useCookie('mode', 'dark');
 
   const list = useMemo(() => {
@@ -43,10 +43,10 @@ export const ChartSocial: FC<{
   const chart = useRef<null | DrawChart>(null);
 
   const colorSchemes = {
-    purple: {
-      start: 'rgba(97, 43, 211, 0.8)',
-      end: 'rgba(97, 43, 211, 0.1)',
-      border: 'rgb(97, 43, 211)',
+    primary: {
+      start: 'rgba(35, 77, 66, 0.8)',
+      end: 'rgba(35, 77, 66, 0.1)',
+      border: 'rgb(35, 77, 66)',
     },
     green: {
       start: 'rgba(50, 213, 131, 0.8)',

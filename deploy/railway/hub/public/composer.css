@@ -237,9 +237,6 @@
   opacity: 0.62;
   cursor: not-allowed;
 }
-.brand-composer [class*='bg-[#612BD3]'] {
-  background: #234d42 !important;
-}
 .brand-composer #wrapper-settings > div {
   border-radius: 10px;
 }

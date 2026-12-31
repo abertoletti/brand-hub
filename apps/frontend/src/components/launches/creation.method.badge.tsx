@@ -35,7 +35,7 @@ export const CreationMethodBadge: FC<Props> = ({
         sizeClasses,
         creationMethod === 'WEB' && 'bg-[#6b7280]',
         creationMethod === 'API' && 'bg-[#2563eb]',
-        creationMethod === 'MCP' && 'bg-[#9333ea]',
+        creationMethod === 'MCP' && 'bg-forth',
         creationMethod === 'AUTOPOST' && 'bg-[#d97706]',
         creationMethod === 'CLI' && 'bg-[#0f766e]',
         className
