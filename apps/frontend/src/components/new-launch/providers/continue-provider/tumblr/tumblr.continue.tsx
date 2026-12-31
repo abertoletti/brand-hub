@@ -67,7 +67,11 @@ export const TumblrContinue = withContinueProvider<
       )}
       {!!item.followers && (
         <div className="text-xs text-gray-400">
-          {item.followers.toLocaleString()} followers
+          <TranslatedLabel
+            label="{{number}} followers"
+            translationKey="followers_count"
+            translationParams={{ number: item.followers.toLocaleString() }}
+          />
         </div>
       )}
       {item.primary && (

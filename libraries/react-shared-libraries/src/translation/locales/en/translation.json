@@ -1507,5 +1507,20 @@
   "label_board_is_required": "Choose a board",
   "label_invalid_x_community_url_it_should_be_in_the_format_httpsxcomicommunities1493446837214187523": "Enter the address of the community, like https://x.com/i/communities/1493446837214187523",
   "too_many_attempts": "Too many attempts. Wait a minute and try again.",
-  "post_had_a_problem": "There was a problem with this post"
+  "post_had_a_problem": "There was a problem with this post",
+  "subscribers_count": "{{number}} subscribers",
+  "followers_count": "{{number}} followers",
+  "connection_not_completed": "The connection was not completed. Please try again.",
+  "select_channel": "Select YouTube Channel:",
+  "youtube_no_channels_found": "We couldn't find any YouTube channels connected to your account.",
+  "youtube_ensure_channel_exists": "Please ensure you have a YouTube channel created.",
+  "youtube_try_again": "Please close this dialog, delete the integration and try again.",
+  "select_location": "Select Business Location:",
+  "gmb_no_locations_found": "We couldn't find any business locations connected to your account.",
+  "gmb_ensure_business_verified": "Please ensure your business is verified on Google My Business.",
+  "gmb_try_again": "Please close this dialog, delete the integration and try again.",
+  "select_tumblr_blog": "Select Tumblr Blog:",
+  "tumblr_no_blogs_found": "We couldn't find any Tumblr blogs connected to your account.",
+  "tumblr_ensure_blog_exists": "Please ensure your Tumblr account has a blog you can post to.",
+  "tumblr_try_again": "Please close this dialog, delete the integration and try again."
 }

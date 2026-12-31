@@ -18,6 +18,7 @@ import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/in
 import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
 import { ApiTags } from '@nestjs/swagger';
 import { User } from '@prisma/client';
+import { providerText } from '@gitroom/nestjs-libraries/integrations/provider.texts';
 import { NotEnoughScopesFilter } from '@gitroom/nestjs-libraries/integrations/integration.missing.scopes';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { AuthTokenDetails } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
@@ -87,22 +88,22 @@ export class NoAuthIntegrationsController {
     const getCodeVerifier = integrationProvider.customFields
       ? 'none'
       : await ioRedis.get(`login:${body.state}`);
-    if (!getCodeVerifier) {
+    const organization = await ioRedis.get(`organization:${body.state}`);
+    if (!getCodeVerifier || !organization) {
       // The state expires after an hour and is deleted once used (page reload)
       throw new HttpException(
-        'This connection link expired or was already used, please connect the channel again',
+        providerText(
+          'This connection link expired or was already used, please connect the channel again'
+        ),
         400
       );
     }
 
-    const organization = await ioRedis.get(`organization:${body.state}`);
-    if (!organization) {
-      throw new Error('Organization not found');
-    }
-
     if (await this.startedByAnotherUser(body.state, req)) {
       throw new HttpException(
-        'Please sign in with the account that started this connection, then connect the channel again',
+        providerText(
+          'Please sign in with the account that started this connection, then connect the channel again'
+        ),
         400
       );
     }
@@ -451,7 +452,9 @@ export class NoAuthIntegrationsController {
       !ability.can(AuthorizationActions.Create, Sections.CHANNEL)
     ) {
       throw new HttpException(
-        'This Brand Folio workspace reached the channel limit of its plan, it has to be upgraded before this channel can be added',
+        providerText(
+          'This Brand Folio workspace reached the channel limit of its plan, it has to be upgraded before this channel can be added'
+        ),
         400
       );
     }
