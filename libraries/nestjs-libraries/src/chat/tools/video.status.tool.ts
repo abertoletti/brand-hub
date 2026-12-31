@@ -2,13 +2,21 @@ import { AgentToolInterface } from '@gitroom/nestjs-libraries/chat/agent.tool.in
 import { createTool } from '@mastra/core/tools';
 import { Injectable } from '@nestjs/common';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
+import { VideoManager } from '@gitroom/nestjs-libraries/videos/video.manager';
 import { checkAuth } from '@gitroom/nestjs-libraries/chat/auth.context';
 import { z } from 'zod';
 
 @Injectable()
 export class VideoStatusTool implements AgentToolInterface {
-  constructor(private _mediaService: MediaService) {}
+  constructor(
+    private _mediaService: MediaService,
+    private _videoManager: VideoManager
+  ) {}
   name = 'videoStatusTool';
+
+  available() {
+    return !!this._videoManager.getAllVideos().length;
+  }
 
   run() {
     return createTool({

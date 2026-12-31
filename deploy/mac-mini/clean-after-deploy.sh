@@ -17,7 +17,7 @@ test "$current" = "${1:?expected deployed brand-hub-app tag}"
 echo "$current" | grep -Eq "$revision"
 test "$(docker inspect --format '{{.State.Running}} {{.Image}}' "$app")" = "true $(docker image inspect --format '{{.Id}}' "$current")"
 curl -fsS --max-time 10 http://127.0.0.1:4007/api/ >/dev/null
-curl -fsS --max-time 10 http://127.0.0.1:4007/auth >/dev/null
+curl -fsS --max-time 10 http://127.0.0.1:4007/auth/login >/dev/null
 skill=http://127.0.0.1:4007/hub/static/brand-hub.zip
 if [ "${2:-}" = --package ]; then
   docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$app"

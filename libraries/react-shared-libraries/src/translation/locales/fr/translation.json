@@ -308,8 +308,6 @@
   "stars": "Étoiles",
   "processing_stars": "Traitement des étoiles...",
   "forks": "Forks",
-  "registration_is_disabled": "L'inscription est désactivée",
-  "login_instead": "Connectez-vous à la place",
   "select_a_conversation_and_chat_away": "Sélectionnez une conversation et discutez.",
   "adding_channel_redirecting_you": "Ajout du canal, redirection en cours",
   "could_not_add_provider": "Impossible d'ajouter le fournisseur.",
