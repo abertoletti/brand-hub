@@ -12,6 +12,7 @@ import { WordpressPostType } from '@gitroom/frontend/components/new-launch/provi
 import { WordpressTerms } from '@gitroom/frontend/components/new-launch/providers/wordpress/wordpress.terms';
 import { MediaComponent } from '@gitroom/frontend/components/media/media.component';
 import { WordpressDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/wordpress.dto';
+import { TranslatedLabel } from '@gitroom/react/translation/translated-label';
 
 const WordpressSettings: FC = () => {
   const form = useSettings();
@@ -20,10 +21,18 @@ const WordpressSettings: FC = () => {
       <Input label="Title" {...form.register('title')} />
       <WordpressPostType {...form.register('type')} />
       <Select label="Status" {...form.register('status', { value: 'publish' })}>
-        <option value="publish">Publish</option>
-        <option value="draft">Draft</option>
-        <option value="pending">Pending</option>
-        <option value="private">Private</option>
+        <option value="publish">
+          <TranslatedLabel label="Publish" />
+        </option>
+        <option value="draft">
+          <TranslatedLabel label="Draft" />
+        </option>
+        <option value="pending">
+          <TranslatedLabel label="Pending" />
+        </option>
+        <option value="private">
+          <TranslatedLabel label="Private" />
+        </option>
       </Select>
       <WordpressTerms
         label="Categories"

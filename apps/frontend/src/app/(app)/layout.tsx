@@ -11,21 +11,18 @@ import { jakartaSans } from '@gitroom/frontend/fonts/plus-jakarta-sans/plus.jaka
 import clsx from 'clsx';
 import { VariableContextComponent } from '@gitroom/react/helpers/variable.context';
 import { Fragment } from 'react';
-import { cookies } from 'next/headers';
-import {
-  cookieName,
-  fallbackLng,
-} from '@gitroom/react/translation/i18n.config';
+import { getLanguage } from '@gitroom/react/translation/get.translation.service.backend';
 import { HtmlComponent } from '@gitroom/frontend/components/layout/html.component';
 import Script from 'next/script';
 import { ChangeDirClient } from '@gitroom/frontend/components/new-layout/change.dir.client';
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const cookieStore = await cookies();
-  const language = cookieStore.get(cookieName)?.value ||
-    (process.env.BRAND_HUB_MODULE ? 'it' : fallbackLng);
+  const language = await getLanguage();
   return (
-    <html>
+    <html
+      lang={language}
+      dir={['he', 'ar'].includes(language) ? 'rtl' : 'ltr'}
+    >
       <head>
         <link rel="icon" href="/favicon.ico" sizes="any" />
       </head>

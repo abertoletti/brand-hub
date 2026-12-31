@@ -6,6 +6,7 @@ import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
 import { useReturnUrl } from '@gitroom/frontend/app/(app)/auth/return.url.component';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
 export default function LayoutContext(params: { children: ReactNode }) {
   if (params?.children) {
     // eslint-disable-next-line react/no-children-prop
@@ -26,6 +27,7 @@ function LayoutContextInner(params: { children: ReactNode }) {
   const returnUrl = useReturnUrl();
   const { backendUrl, isGeneral, isSecured } = useVariables();
   const decision = useDecisionModal();
+  const t = useT();
   const afterRequest = useCallback(
     async (url: string, options: RequestInit, response: Response) => {
       if (
@@ -92,10 +94,12 @@ function LayoutContextInner(params: { children: ReactNode }) {
       if (response.status === 406) {
         if (
           await deleteDialog(
-            "This feature is not available during the trial. You can end the trial now: your subscription starts today and the first payment is charged. Only an admin or the super admin of the organization can end the trial and pay.",
-            'End trial and pay now',
-            'Trial',
-
+            t(
+              'feature_not_available_during_trial',
+              'This feature is not available during the trial. You can end the trial now: your subscription starts today and the first payment is charged. Only an admin or the super admin of the organization can end the trial and pay.'
+            ),
+            t('end_trial_and_pay_now', 'End trial and pay now'),
+            t('trial', 'Trial')
           )
         ) {
           window.open('/billing?finishTrial=true', '_blank');
@@ -105,20 +109,31 @@ function LayoutContextInner(params: { children: ReactNode }) {
       }
 
       if (response.status === 402) {
-        const { message, canManageBillingUi } = await response
+        const { message, section, canManageBillingUi } = await response
           .clone()
           .json()
           .catch(() => ({}));
+        const title = t('payment_required', 'Payment Required');
+        const description = t(`plan_limit_${section}`, message as string);
         if (canManageBillingUi === false) {
           await decision.open({
-            title: 'Payment Required',
+            title,
             onlyApprove: true,
-            approveLabel: 'OK',
-            description: `${message} Please ask an admin of your organization.`,
+            approveLabel: t('ok', 'OK'),
+            description: `${description} ${t(
+              'please_ask_an_admin',
+              'Please ask an admin of your organization.'
+            )}`,
           });
           return true;
         }
-        if (await deleteDialog(message, 'Move to billing', 'Payment Required')) {
+        if (
+          await deleteDialog(
+            description,
+            t('move_to_billing', 'Move to billing'),
+            title
+          )
+        ) {
           window.open('/billing', '_blank');
           return false;
         }

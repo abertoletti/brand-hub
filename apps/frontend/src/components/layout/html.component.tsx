@@ -6,21 +6,14 @@ import { useVariables } from '@gitroom/react/helpers/variable.context';
 export const HtmlComponent: FC = () => {
   const settings = useTranslationSettings();
   const { language } = useVariables();
-  const [dir, setDir] = useState(settings.dir());
+  const [dir, setDir] = useState(settings.dir(language));
 
   useEffect(() => {
     settings.on('languageChanged', (lng) => {
-      setDir(settings.dir());
+      setDir(settings.dir(lng));
+      document.querySelector('html')?.setAttribute('lang', lng);
     });
   }, []);
-
-  useEffect(() => {
-    // Without a saved choice the browser falls back to English, while the
-    // server already knows the language of this installation.
-    if (language && settings.language !== language) {
-      settings.changeLanguage(language);
-    }
-  }, [language]);
 
   useEffect(() => {
     const htmlElement = document.querySelector('html');

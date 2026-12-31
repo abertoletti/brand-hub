@@ -122,7 +122,10 @@ export const Plugs = () => {
                 onClick={() => {
                   if (integration.refreshNeeded) {
                     toaster.show(
-                      'Please refresh the integration from the calendar',
+                      t(
+                        'reconnect_channel_first',
+                        'Please reconnect the channel first'
+                      ),
                       'warning'
                     );
                     return;

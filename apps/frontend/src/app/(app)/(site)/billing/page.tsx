@@ -1,11 +1,8 @@
 export const dynamic = 'force-dynamic';
 import { BillingComponent } from '@gitroom/frontend/components/billing/billing.component';
-import { Metadata } from 'next';
+import { getTitle } from '@gitroom/react/translation/get.translation.service.backend';
 import { isGeneralServerSide } from '@gitroom/helpers/utils/is.general.server.side';
-export const metadata: Metadata = {
-  title: `${'Brand Folio'} Billing`,
-  description: '',
-};
+export const generateMetadata = () => getTitle('billing', 'Billing');
 export default async function Page() {
   return (
     <div className="bg-newBgColorInner flex-1 flex-col flex p-[20px] gap-[12px]">

@@ -12,6 +12,7 @@ import { XDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/x.
 import { Input } from '@gitroom/react/form/input';
 import { Checkbox } from '@gitroom/react/form/checkbox';
 import { MediaComponent } from '@gitroom/frontend/components/media/media.component';
+import { TranslatedLabel } from '@gitroom/react/translation/translated-label';
 
 const whoCanReply = [
   {
@@ -103,15 +104,16 @@ const SettingsComponent = () => {
           >
             {whoCanReply.map((item) => (
               <option key={item.value} value={item.value}>
-                {item.label}
+                <TranslatedLabel label={item.label} />
               </option>
             ))}
           </Select>
 
           <Input
-            label={
+            label={t(
+              'label_x_community',
               'Post to a community, URL (Ex: https://x.com/i/communities/1493446837214187523)'
-            }
+            )}
             {...register('community')}
           />
 

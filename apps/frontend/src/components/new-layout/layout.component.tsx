@@ -43,6 +43,7 @@ import { AttachToFeedbackIcon } from '@gitroom/frontend/components/new-layout/se
 import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { setSentryUser } from '@gitroom/react/sentry/initialize.sentry.client';
 import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
 
 function WithoutAssistant({ children }: { children: ReactNode }) {
   return <>{children}</>;
@@ -56,6 +57,7 @@ export const LayoutComponent = ({
   brandWorkspace?: boolean;
 }) => {
   const fetch = useFetch();
+  const t = useT();
 
   const { backendUrl, billingEnabled } = useVariables();
 
@@ -165,7 +167,7 @@ export const LayoutComponent = ({
                     <button
                       className="hidden mobile:flex items-center justify-center w-[36px] h-[36px] -ms-[6px] rounded-[8px] text-textItemBlur hover:text-newTextColor hover:bg-boxFocused"
                       onClick={() => setMenuOpen(true)}
-                      aria-label="Open menu"
+                      aria-label={t('open_menu', 'Open menu')}
                     >
                       <svg
                         xmlns="http://www.w3.org/2000/svg"

@@ -4,7 +4,9 @@ import { usePathname } from 'next/navigation';
 import { useMemo } from 'react';
 import { useBrandScope } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
 import { useMenuItem } from '@gitroom/frontend/components/layout/top.menu';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
 export const Title = () => {
+  const t = useT();
   const path = usePathname();
   const { brands } = useBrandScope();
   const { all: menuItems } = useMenuItem();
@@ -13,7 +15,9 @@ export const Title = () => {
   }, [path]);
 
   const heading =
-    path === '/connect' ? 'Collega un account social' : currentTitle;
+    path === '/connect'
+      ? t('connect_social_account', 'Connect a social account')
+      : currentTitle;
   const label =
     brands &&
     (brands.length > 2
