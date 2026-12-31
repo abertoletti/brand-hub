@@ -719,6 +719,49 @@ export class XProvider extends SocialAbstract implements SocialProvider {
     }
   }
 
+  // A GIF holds 256 colors at most, so only a GIF is sent as GIF, to keep it
+  // animated. PNG keeps its format while it fits X's 5MB per picture; anything
+  // else, and every article picture (articles reject GIF media), goes as JPEG.
+  private async prepareImage(path: string, asArticleImage: boolean) {
+    const file = await this.readOrFetch(path);
+
+    if (hasExtension(path, 'gif') && !asArticleImage) {
+      return {
+        buffer: await sharp(file, { animated: true })
+          .resize({
+            width: 1000,
+          })
+          .gif()
+          .toBuffer(),
+        mediaType: 'image/gif',
+      };
+    }
+
+    // X shows at most 4096px in height; 2048px in width keeps any photo under
+    // the 5MB. Rotated first: the orientation of a phone photo is not kept.
+    const image = sharp(file, { autoOrient: true }).resize({
+      width: 2048,
+      height: 4096,
+      fit: 'inside',
+      withoutEnlargement: true,
+    });
+
+    if (hasExtension(path, 'png') && !asArticleImage) {
+      const buffer = await image.png().toBuffer();
+      if (buffer.length <= 5000000) {
+        return { buffer, mediaType: 'image/png' };
+      }
+    }
+
+    return {
+      buffer: await image
+        .flatten({ background: '#ffffff' })
+        .jpeg({ quality: 90 })
+        .toBuffer(),
+      mediaType: 'image/jpeg',
+    };
+  }
+
   private async uploadMediaEntries(
     client: TwitterApi,
     postDetails: PostDetails<any>[],
@@ -738,38 +781,15 @@ export class XProvider extends SocialAbstract implements SocialProvider {
                   this.uploadVideoInChunks(client, m.path)
                 )
               : {
-                  // Articles reject GIF media, so the tweet pipeline (which
-                  // converts every image to GIF) can't be reused for them -
-                  // article images are uploaded as JPEG with the tweet_image
-                  // category the article references them by.
-                  mediaId: await this.uploadWithRateLimitRetry(async () =>
-                    asArticleImage
-                      ? client.v2.uploadMedia(
-                          await sharp(await this.readOrFetch(m.path))
-                            .resize({
-                              width: 1000,
-                            })
-                            .jpeg()
-                            .toBuffer(),
-                          {
-                            media_type: 'image/jpeg' as any,
-                            media_category: 'tweet_image' as any,
-                          }
-                        )
-                      : client.v2.uploadMedia(
-                          await sharp(await this.readOrFetch(m.path), {
-                            animated: lookup(m.path) === 'image/gif',
-                          })
-                            .resize({
-                              width: 1000,
-                            })
-                            .gif()
-                            .toBuffer(),
-                          {
-                            media_type: (lookup(m.path) || '') as any,
-                          }
-                        )
-                  ),
+                  mediaId: await this.uploadWithRateLimitRetry(async () => {
+                    const { buffer, mediaType } = await this.prepareImage(
+                      m.path,
+                      asArticleImage
+                    );
+                    return client.v2.uploadMedia(buffer, {
+                      media_type: mediaType as any,
+                    });
+                  }),
                   processing: false,
                 },
           true
