@@ -90,6 +90,8 @@ function createStore(db, sharp, uploadDir) {
   async function channels(org) {
     const rows = await db.integration.findMany({
       where: { organizationId: org, deletedAt: null, inBetweenSteps: false },
+      // Without it the order changes every time a login is refreshed.
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: {
         id: true,
         name: true,

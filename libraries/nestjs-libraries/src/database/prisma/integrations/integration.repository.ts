@@ -703,6 +703,9 @@ export class IntegrationRepository {
         organizationId: org,
         deletedAt: null,
       },
+      orderBy: {
+        createdAt: 'asc',
+      },
       omit: {
         token: true,
         refreshToken: true,
