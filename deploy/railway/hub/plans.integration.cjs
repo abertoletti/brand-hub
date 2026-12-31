@@ -25,7 +25,7 @@ async function test() {
   const manager = new (load('integrations/integration.manager', 'IntegrationManager'))();
   const organizations = new (load('database/prisma/organizations/organization.service', 'OrganizationService'))(
     new (load('database/prisma/organizations/organization.repository', 'OrganizationRepository'))(table, table, table),
-    { sendEmail: async () => {} },
+    { sendEmail: async () => {} }, { invitation: async () => {} },
   );
   const integrations = new (load('database/prisma/integrations/integration.service', 'IntegrationService'))(
     new (load('database/prisma/integrations/integration.repository', 'IntegrationRepository'))(table, table, table, table, table, table, encryption),

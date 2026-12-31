@@ -11,6 +11,7 @@ import { clsx } from 'clsx';
 import { useFormContext } from 'react-hook-form';
 import { RegisterOptions } from 'react-hook-form/dist/types/validator';
 import { TranslatedLabel } from '../translation/translated-label';
+import { FieldError } from './field.error';
 
 export const Select: FC<
   DetailedHTMLProps<
@@ -63,7 +64,9 @@ export const Select: FC<
         {...rest}
       />
       {!hideErrors && (
-        <div className="text-red-400 text-[12px]">{err || <>&nbsp;</>}</div>
+        <div className="text-red-400 text-[12px]">
+          <FieldError error={err} />
+        </div>
       )}
     </div>
   );

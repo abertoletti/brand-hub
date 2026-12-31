@@ -3,7 +3,9 @@ import {
   IsDefined,
   IsEmail,
   IsIn,
+  IsOptional,
   IsString,
+  Matches,
   ValidateIf,
 } from 'class-validator';
 
@@ -20,4 +22,9 @@ export class AddTeamMemberDto {
   @IsDefined()
   @IsBoolean()
   sendEmail: boolean;
+
+  // the language of the email
+  @IsOptional()
+  @Matches(/^[a-z_]{2,5}$/)
+  language?: string;
 }

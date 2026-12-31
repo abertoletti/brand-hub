@@ -7,6 +7,7 @@ import { SesProvider } from '@gitroom/nestjs-libraries/emails/ses.provider';
 import { TemporalService } from 'nestjs-temporal-core';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { randomUUID } from 'crypto';
+import { escape } from 'lodash';
 
 @Injectable()
 export class EmailService {
@@ -105,7 +106,7 @@ export class EmailService {
                 margin-bottom: 1.5rem;
                 text-align: left;
                 color: #1f2937;
-            ">${subject}</h1>
+            ">${escape(subject)}</h1>
             
             <div style="
                 margin-bottom: 2rem;
@@ -128,7 +129,8 @@ export class EmailService {
                         margin: 0;
                     ">${process.env.EMAIL_FROM_NAME}</h2>
                     <div style="font-size: 12px">
-                      You can change your notification preferences in your <a href="${settingsUrl}">account settings.</a>
+                      Scegli quali email ricevere nelle <a href="${settingsUrl}">impostazioni</a>.<br />
+                      Choose which emails you receive in the <a href="${settingsUrl}">settings</a>.
                      </div>
                 </div>
             </div>
