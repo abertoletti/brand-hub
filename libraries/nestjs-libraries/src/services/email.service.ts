@@ -84,7 +84,7 @@ export class EmailService {
 
     const modifiedHtml = `
     <div style="
-        background: linear-gradient(to bottom right, #e6f2ff, #f0e6ff);
+        background-color: #f5f5ef;
         display: flex;
         align-items: center;
         justify-content: center;
