@@ -74,7 +74,12 @@ function provider(env = process.env) {
       method: 'POST',
       body: new URLSearchParams({ client_id, client_secret, ...params }),
     });
-    if (r.scope && String(r.scope).toLowerCase().trim() !== scope)
+    // Bing can return "Read" for a webmaster.read request, including on refresh.
+    if (
+      r.scope !== undefined &&
+      (typeof r.scope !== 'string' ||
+        ![scope, 'read'].includes(r.scope.trim().toLowerCase()))
+    )
       accessDenied();
     const refresh = r.refresh_token || params.refresh_token;
     if (!refresh || !r.access_token) accessDenied();

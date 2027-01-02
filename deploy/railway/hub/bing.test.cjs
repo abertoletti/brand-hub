@@ -157,6 +157,38 @@ test('Bing restricts origin, path, ranges and filters before any provider read',
   assert.throws(() => provider({}).authorize('state'), { status: 503 });
 });
 
+test('Bing accepts only read-only scope names when a token response includes scope', async (t) => {
+  const client = provider({
+    BING_WEBMASTER_CLIENT_ID: 'fixture',
+    BING_WEBMASTER_CLIENT_SECRET: 'fixture',
+    FRONTEND_URL: siteUrl,
+    JWT_SECRET: 'fixture',
+  });
+  let scope;
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({
+      access_token: 'access-fixture',
+      refresh_token: 'refresh-fixture',
+      scope,
+    })
+  );
+  const redeem = () => client.redeem('code-fixture', 'context');
+  for (scope of [undefined, 'webmaster.read', 'Webmaster.Read', 'Read']) {
+    assert.equal((await redeem()).access, 'access-fixture');
+  }
+  for (scope of [
+    'Manage',
+    'webmaster.manage',
+    'webmaster.read webmaster.manage',
+    'Read Manage',
+    'other.read',
+    ['Read'],
+    '',
+  ]) {
+    await assert.rejects(redeem(), { status: 403 });
+  }
+});
+
 test('Bing accepts only read methods and normalizes every on-demand group', async (t) => {
   const requests = [];
   const page = {
