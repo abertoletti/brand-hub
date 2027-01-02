@@ -619,6 +619,7 @@
   "time_table_slots": "Horários da Tabela",
   "channel_id_copied": "ID do canal copiado para a área de transferência",
   "settings_updated": "Configurações Atualizadas",
+  "settings_update_failed": "Não foi possível salvar as configurações",
   "customer_updated": "Cliente Atualizado",
   "edit_group_name": "Editar nome do grupo",
   "group_name": "Nome",

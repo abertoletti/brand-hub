@@ -619,6 +619,7 @@
   "time_table_slots": "সময়সূচির স্লট",
   "channel_id_copied": "চ্যানেল আইডি ক্লিপবোর্ডে কপি হয়েছে",
   "settings_updated": "সেটিংস আপডেট হয়েছে",
+  "settings_update_failed": "সেটিংস সংরক্ষণ করা যায়নি",
   "customer_updated": "গ্রাহক আপডেট হয়েছে",
   "edit_group_name": "গ্রুপের নাম সম্পাদনা করুন",
   "group_name": "নাম",

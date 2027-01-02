@@ -619,6 +619,7 @@
   "time_table_slots": "Fasce orarie",
   "channel_id_copied": "ID canale copiato negli appunti",
   "settings_updated": "Impostazioni aggiornate",
+  "settings_update_failed": "Non è stato possibile salvare le impostazioni",
   "customer_updated": "Cliente aggiornato",
   "edit_group_name": "Modifica nome del gruppo",
   "group_name": "Nome",

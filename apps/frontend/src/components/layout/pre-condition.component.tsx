@@ -18,7 +18,12 @@ export const PreConditionComponentModal: FC = () => {
         )}
       </div>
       <div className="flex gap-[2px] justify-center">
-        <Button onClick={() => router.push('/billing?finishTrial=true')}>
+        <Button
+          onClick={() => {
+            modal.closeAll();
+            router.push('/billing?finishTrial=true');
+          }}
+        >
           {t('end_trial_and_pay_now', 'End trial and pay now')}
         </Button>
         <Button onClick={modal.closeCurrent} secondary={true}>

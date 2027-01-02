@@ -619,6 +619,7 @@
   "time_table_slots": "Zaman Tablosu Dilimleri",
   "channel_id_copied": "Kanal kimliği panoya kopyalandı",
   "settings_updated": "Ayarlar Güncellendi",
+  "settings_update_failed": "Ayarlar kaydedilemedi",
   "customer_updated": "Müşteri Güncellendi",
   "edit_group_name": "Grup adını düzenle",
   "group_name": "Ad",

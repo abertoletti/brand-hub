@@ -720,6 +720,8 @@ export const MainBillingComponent: FC<{
         ? await response.json()
         : { id: '', blocked: false };
       if (id) {
+        // the channels saved in the page are from before the trial
+        mutate('/integrations/list', undefined, { revalidate: false });
         router.push('/connect?check=' + encodeURIComponent(id));
         return;
       }
@@ -736,7 +738,7 @@ export const MainBillingComponent: FC<{
         'warning'
       );
     },
-    [fetch, monthlyOrYearly, router, showOtherAccount, t, toast]
+    [fetch, monthlyOrYearly, mutate, router, showOtherAccount, t, toast]
   );
   const moveToCheckout = useCallback(
     (billing: 'STANDARD' | 'PRO' | 'FREE', reactivate = false) =>

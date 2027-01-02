@@ -460,6 +460,7 @@ export const AddProviderComponent: FC<{
               <div>
                 <Web3Providers
                   onComplete={(code, newState) => {
+                    modal.closeAll();
                     router.push(`/integrations/social/${identifier}?code=${encodeURIComponent(
                       code
                     )}&state=${newState}${

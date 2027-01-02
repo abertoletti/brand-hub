@@ -619,6 +619,7 @@
   "time_table_slots": "فترات الجدول الزمني",
   "channel_id_copied": "تم نسخ معرف القناة إلى الحافظة",
   "settings_updated": "تم تحديث الإعدادات",
+  "settings_update_failed": "تعذّر حفظ الإعدادات",
   "customer_updated": "تم تحديث العميل",
   "edit_group_name": "تعديل اسم المجموعة",
   "group_name": "الاسم",

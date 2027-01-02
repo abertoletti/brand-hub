@@ -619,6 +619,7 @@
   "time_table_slots": "Khung giờ thời gian biểu",
   "channel_id_copied": "Đã sao chép ID kênh vào bộ nhớ tạm",
   "settings_updated": "Đã cập nhật cài đặt",
+  "settings_update_failed": "Không thể lưu cài đặt",
   "customer_updated": "Đã cập nhật khách hàng",
   "edit_group_name": "Chỉnh sửa tên nhóm",
   "group_name": "Tên",

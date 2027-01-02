@@ -27,7 +27,6 @@ Recheck the overrides with `node --test deploy/dependencies.test.cjs` when updat
 
 - Remove each override when Nest CLI accepts a patched minimatch, PM2 accepts patched semver, ws and js-yaml releases, or the math renderers accept a patched KaTeX release.
 - Sentry's bundler plugins use glob 15 for source map discovery. Recheck file selection and exclusions when upgrading Sentry and remove the override when its dependency range includes a patched release.
-- Polotno uses quill-next for escaped HTML exports and react-konva 19.2 for React 19.2. Revisit both pins when upgrading the editor.
 - Some SDKs still require Zod 3 APIs. The private adapter in `patches/zod-v3` forwards those imports to the `v3` entry point of the pinned Zod 4 release. Its version tracks that release. The patch makes the compatibility entry point reject oversized arrays and sets before processing their elements. Keep both module formats covered. Remove each adapter override when its SDK migrates to Zod 4, and retire the patch once the compatibility entry point handles these limits upstream.
 - The pinned fetch-blob version uses Node's built-in `DOMException`. Streamdown needs only the types for HAST, so its empty legacy package is excluded.
 

@@ -619,6 +619,7 @@
   "time_table_slots": "Time Table Slots",
   "channel_id_copied": "Channel ID copied to clipboard",
   "settings_updated": "Settings Updated",
+  "settings_update_failed": "Could not save your settings",
   "customer_updated": "Customer Updated",
   "edit_group_name": "Edit group name",
   "group_name": "Name",
