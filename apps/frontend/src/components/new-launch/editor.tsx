@@ -202,7 +202,6 @@ export const EditorWrapper: FC<{
     internalFromAll,
     totalChars,
     postComment,
-    dummy,
     editor,
     inlineImages,
     editorRevision,
@@ -218,7 +217,6 @@ export const EditorWrapper: FC<{
       comments: state.comments,
       current: state.current,
       addRemoveInternal: state.addRemoveInternal,
-      dummy: state.dummy,
       setInternalValueText: state.setInternalValueText,
       setGlobalValueText: state.setGlobalValueText,
       addInternalValue: state.addInternalValue,
@@ -430,7 +428,7 @@ export const EditorWrapper: FC<{
           onClick={goBackToGlobal}
         >
           <div className="flex gap-[6px] items-center mobile:hidden">
-            <div className="w-[8px] h-[8px] rounded-full bg-[#FC69FF]" />
+            <div className="w-[8px] h-[8px] rounded-full bg-forth" />
             <div className="text-[14px] font-[600]">
               {brandComposer
                 ? 'Variante'
@@ -506,7 +504,7 @@ export const EditorWrapper: FC<{
                   )}
             </div>
             <div>
-              <div className="text-white rounded-[8px] h-[44px] px-[20px] bg-[#D82D7E] cursor-pointer flex justify-center items-center">
+              <div className="text-white rounded-[8px] h-[44px] px-[20px] bg-btnPrimary cursor-pointer flex justify-center items-center">
                 {brandComposer
                   ? 'Crea variante'
                   : t('edit_content', 'Edit content')}
@@ -559,7 +557,6 @@ export const EditorWrapper: FC<{
                 identifier={internalFromAll?.identifier || 'global'}
                 totalChars={totalChars}
                 appendImages={appendImages(index)}
-                dummy={dummy}
                 selectedIntegration={selectedIntegration}
                 chars={chars}
                 childButton={
@@ -632,7 +629,6 @@ export const Editor: FC<{
   identifier?: string;
   totalChars?: number;
   selectedIntegration: SelectedIntegrations[];
-  dummy: boolean;
   chars: Record<string, number>;
   childButton?: React.ReactNode;
 }> = (props) => {
@@ -650,7 +646,6 @@ export const Editor: FC<{
     num,
     identifier,
     appendImages,
-    dummy,
     chars,
     childButton,
     comments,
@@ -834,7 +829,10 @@ export const Editor: FC<{
     onDrop: (files, _, event) => {
       if (loading) {
         toaster.show(
-          'Upload current in progress, please wait and then try again.',
+          t(
+            'upload_in_progress',
+            'An upload is in progress, please wait and then try again.'
+          ),
           'warning'
         );
         return;
@@ -1009,7 +1007,6 @@ export const Editor: FC<{
                     label={t('attachments', 'Attachments')}
                     description=""
                     value={props.pictures}
-                    dummy={dummy}
                     name="image"
                     insertInContent={
                       inlineImages

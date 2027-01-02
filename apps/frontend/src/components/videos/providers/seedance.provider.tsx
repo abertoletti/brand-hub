@@ -36,7 +36,6 @@ const SeedanceSettings: FC = () => {
       />
       <div className="mb-[6px]">Images (max 3)</div>
       <MultiMediaComponent
-        dummy={true}
         text="Images"
         description="Images"
         name="images"

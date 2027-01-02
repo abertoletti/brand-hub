@@ -25,6 +25,8 @@ export class EmailActivity {
     return this._organizationService.getTeam(id);
   }
 
+  // Nothing starts a streak anymore: setStreak and getLastPublishDate stay for
+  // the streak workflows that were already running, until they end
   @ActivityMethod()
   async setStreak(organizationId: string, type: 'start' | 'end') {
     return this._organizationService.setStreak(organizationId, type);

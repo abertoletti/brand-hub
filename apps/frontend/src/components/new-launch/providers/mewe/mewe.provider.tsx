@@ -10,6 +10,7 @@ import { MeweGroupSelect } from '@gitroom/frontend/components/new-launch/provide
 import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
 import { Select } from '@gitroom/react/form/select';
 import { useWatch } from 'react-hook-form';
+import { TranslatedLabel } from '@gitroom/react/translation/translated-label';
 
 const MeweComponent: FC = () => {
   const form = useSettings();
@@ -21,8 +22,12 @@ const MeweComponent: FC = () => {
         label="Post To"
         {...form.register('postType')}
       >
-        <option value="timeline">My Timeline</option>
-        <option value="group">Group</option>
+        <option value="timeline">
+          <TranslatedLabel label="My Timeline" />
+        </option>
+        <option value="group">
+          <TranslatedLabel label="Group" />
+        </option>
       </Select>
       {postType === 'group' && (
         <MeweGroupSelect {...form.register('group')} />

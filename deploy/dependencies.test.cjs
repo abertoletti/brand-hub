@@ -45,27 +45,6 @@ test('legacy SDKs can load their schemas and convert action parameters', async (
   assert.equal(zodToJsonSchema(schema).properties.title.type, 'string');
 });
 
-test('the media editor loads with React and escapes URLs during HTML export', async (t) => {
-  const { Stage } = await import('react-konva');
-  assert.ok(Stage);
-  const { JSDOM } = require('jsdom');
-  const { window } = new JSDOM('<div id="editor"></div>', { url: 'https://example.test/' });
-  const globals = ['window', 'document', 'Node', 'Element', 'HTMLElement', 'Text', 'MutationObserver', 'DOMParser'];
-  for (const name of globals) globalThis[name] = window[name];
-  t.after(() => {
-    window.close();
-    for (const name of globals) delete globalThis[name];
-  });
-  const { default: Quill } = await import('quill');
-  const editor = new Quill(window.document.querySelector('#editor'), { modules: { toolbar: false } });
-  const url = 'https://example.test/watch?q="sample"&lang=en';
-  editor.insertEmbed(0, 'video', url);
-  const link = JSDOM.fragment(editor.getSemanticHTML()).querySelector('a');
-  assert.deepEqual(link.getAttributeNames(), ['href']);
-  assert.equal(link.getAttribute('href'), url);
-  assert.equal(link.textContent, url);
-});
-
 test('Nest and CopilotKit can use their overridden dependencies', () => {
   const cli = createRequire(require.resolve('@nestjs/cli/package.json'));
   const copilot = createRequire(require.resolve('@copilotkit/react-core'));

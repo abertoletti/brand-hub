@@ -344,11 +344,16 @@ const ChromeExtensionWarning: FC<{
           )}
         </li>
         <li>
-          We will store your cookies securely to facilitate the connection.
+          {t(
+            'chrome_extension_warning_cookies',
+            'We will store your cookies securely to facilitate the connection.'
+          )}
         </li>
         <li>
-          Brand Folio does not take responsibility for any issues arising or
-          account termination due to the use of this method.
+          {t(
+            'chrome_extension_warning_responsibility',
+            'Brand Folio does not take responsibility for any issues arising or account termination due to the use of this method.'
+          )}
         </li>
       </ul>
       <div className="flex gap-[10px] mt-[8px]">
@@ -444,7 +449,9 @@ export const AddProviderComponent: FC<{
           }
           const { url } = await response.json();
           modal.openModal({
-            title: `Add ${capitalize(identifier)}`,
+            title: t('add_channel_name', 'Add {{name}}', {
+              name: capitalize(identifier),
+            }),
             withCloseButton: true,
             classNames: {
               modal: 'bg-transparent text-textColor',
@@ -493,7 +500,10 @@ export const AddProviderComponent: FC<{
 
           if (invite) {
             toaster.show(
-              'Invite link copied to clipboard, link will be available for 1 hour',
+              t(
+                'invite_link_copied',
+                'Invite link copied to clipboard, link will be available for 1 hour'
+              ),
               'success'
             );
             modal.closeAll();

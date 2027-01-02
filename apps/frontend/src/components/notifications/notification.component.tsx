@@ -5,6 +5,7 @@ import useSWR from 'swr';
 import { FC, useCallback, useState } from 'react';
 import clsx from 'clsx';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
+import { isUSCitizen } from '@gitroom/frontend/components/launches/helpers/isuscitizen.utils';
 import { useClickAway } from '@uidotdev/usehooks';
 import ReactLoading from '@gitroom/frontend/components/layout/loading';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -40,7 +41,9 @@ export const ShowNotification: FC<{
   const { notification, newNotification } = props;
   const createdAt = newDayjs(notification.createdAt);
   const isWithin24h = newDayjs().diff(createdAt, 'hour') < 24;
-  const fullDate = createdAt.format('MMM D, YYYY h:mm A');
+  const fullDate = createdAt.format(
+    isUSCitizen() ? 'MMM D, YYYY h:mm A' : 'D MMM YYYY, HH:mm'
+  );
   return (
     <div className="flex gap-[12px] px-[16px] py-[14px] border-b border-newTableBorder last:border-b-0">
       <div className="flex-1 min-w-0 flex flex-col gap-[4px]">
@@ -55,7 +58,7 @@ export const ShowNotification: FC<{
         </div>
       </div>
       {newNotification && (
-        <div className="w-[8px] h-[8px] mt-[6px] rounded-full bg-[#FF3EA2] shrink-0" />
+        <div className="w-[8px] h-[8px] mt-[6px] rounded-full bg-forth shrink-0" />
       )}
     </div>
   );
@@ -99,7 +102,7 @@ export const NotificationOpenComponent = () => {
           {t('notifications', 'Notifications')}
         </div>
         {!!newCount && (
-          <div className="h-[20px] min-w-[20px] px-[6px] rounded-full bg-[#FF3EA2] text-white text-[12px] font-[600] flex items-center justify-center">
+          <div className="h-[20px] min-w-[20px] px-[6px] rounded-full bg-forth text-white text-[12px] font-[600] flex items-center justify-center">
             {newCount}
           </div>
         )}
@@ -113,7 +116,7 @@ export const NotificationOpenComponent = () => {
         )}
         {!isLoading && !notifications.length && (
           <div className="flex flex-col items-center justify-center gap-[12px] py-[40px] px-[16px] text-center">
-            <div className="w-[48px] h-[48px] rounded-full bg-[#612bd3]/10 flex items-center justify-center text-[#612bd3]">
+            <div className="w-[48px] h-[48px] rounded-full bg-newColColor flex items-center justify-center text-forth">
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 width="24"
@@ -193,7 +196,7 @@ const NotificationComponent = () => {
               cx="17.0625"
               cy="5"
               r="4"
-              fill="#FF3EA2"
+              fill="var(--color-forth)"
               stroke="currentColor"
               strokeWidth="2"
               className="text-newBgColorInner"

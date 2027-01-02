@@ -37,11 +37,13 @@ type Source = {
   draft?: Draft;
   post?: { id: string; group: string; integrationId: string };
   channelIds: string[];
+  disabledChannelIds: string[];
 };
 type Existing = ReturnType<typeof useExistingData>;
 type Saved = { postId: string; integration: string };
 export type ComposerSession = {
   source: Source;
+  disabledChannels: Integrations[];
   verify: (ids: string[]) => Promise<void>;
   finish: (result: string, posts?: Saved[]) => Promise<void>;
   close: () => void;
@@ -174,6 +176,9 @@ function Session({ query }: { query: string }) {
           !c.inBetweenSteps &&
           Providers.some((p) => p.identifier === c.identifier)
       );
+      const disabledChannels = integrations.filter((c) =>
+        source.disabledChannelIds.includes(c.id)
+      );
       let existing: Existing | undefined;
       if (source.post) {
         const res = await fetch(
@@ -182,13 +187,18 @@ function Session({ query }: { query: string }) {
         if (!res.ok)
           throw Error('Il post è cambiato. Riaprilo dal calendario.');
         const group: Existing = await res.json();
+        const channel = integrations.find((c) => c.id === group.integration);
         if (
           group.posts?.[0]?.id !== source.post.id ||
           group.integration !== source.post.integrationId ||
           !available.some((c) => c.id === group.integration)
         )
           throw Error(
-            'Il canale di questo post non è disponibile. Verifica il collegamento al brand.'
+            channel?.refreshNeeded
+              ? 'Il canale di questo post va ricollegato. Fallo da “Gestisci i canali”, poi riapri il post.'
+              : channel?.disabled
+              ? 'Il canale di questo post è disattivato. Riattivalo da “Gestisci i canali”, poi riapri il post.'
+              : 'Il canale di questo post non è disponibile. Verifica il collegamento al brand.'
           );
         existing = {
           ...group,
@@ -205,14 +215,20 @@ function Session({ query }: { query: string }) {
           ? fromUtc((await slot.json()).date)
           : initialDate(null, null);
         const copy = [existing, ...existing.siblings];
-        return { source, available, copy, date: date.locale('it') };
+        return {
+          source,
+          available,
+          disabledChannels,
+          copy,
+          date: date.locale('it'),
+        };
       }
       const date = initialDate(
         params.get('day'),
         params.get('at'),
         existing
       ).locale('it');
-      return { source, available, existing, date };
+      return { source, available, disabledChannels, existing, date };
     },
     {
       revalidateOnFocus: false,
@@ -257,7 +273,9 @@ function Session({ query }: { query: string }) {
     error?.message ||
     (!isLoading &&
       !data?.available.length &&
-      'Collega un canale attivo per preparare un post per questo brand.');
+      (data?.disabledChannels.length
+        ? 'I canali di questo brand sono disattivati. Riattivane uno da “Gestisci i canali”.'
+        : 'Collega un canale attivo per preparare un post per questo brand.'));
   if (!data || problem || notice)
     return (
       <main className="composer-message">
@@ -283,9 +301,10 @@ function Session({ query }: { query: string }) {
         )}
       </main>
     );
-  const { source, existing, copy, available, date } = data;
+  const { source, existing, copy, available, disabledChannels, date } = data;
   const composer: ComposerSession = {
     source: copy ? { ...source, post: undefined } : source,
+    disabledChannels,
     destination,
     close,
     changed,

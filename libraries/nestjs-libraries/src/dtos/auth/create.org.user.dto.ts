@@ -1,7 +1,9 @@
 import {
   IsDefined,
   IsEmail,
+  IsOptional,
   IsString,
+  Matches,
   MaxLength,
   MinLength,
   ValidateIf,
@@ -10,7 +12,7 @@ import { Provider } from '@prisma/client';
 
 export class CreateOrgUserDto {
   @IsString()
-  @MinLength(3)
+  @MinLength(8)
   @MaxLength(64)
   @IsDefined()
   @ValidateIf((o) => !o.providerToken)
@@ -35,4 +37,9 @@ export class CreateOrgUserDto {
   @MinLength(3)
   @MaxLength(128)
   company: string;
+
+  // the language of the email
+  @IsOptional()
+  @Matches(/^[a-z_]{2,5}$/)
+  language?: string;
 }

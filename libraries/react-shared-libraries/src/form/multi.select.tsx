@@ -4,6 +4,7 @@ import { FC } from 'react';
 import { clsx } from 'clsx';
 import { useFormContext } from 'react-hook-form';
 import { TranslatedLabel } from '../translation/translated-label';
+import { FieldError } from './field.error';
 
 export interface MultiSelectOption {
   label: string;
@@ -81,7 +82,9 @@ export const MultiSelect: FC<{
         ))}
       </div>
       {!hideErrors && (
-        <div className="text-red-400 text-[12px]">{err || <>&nbsp;</>}</div>
+        <div className="text-red-400 text-[12px]">
+          <FieldError error={err} />
+        </div>
       )}
     </div>
   );

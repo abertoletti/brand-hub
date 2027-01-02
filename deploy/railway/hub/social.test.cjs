@@ -30,7 +30,15 @@ for (const provider of [
             assert.equal(where.state, 'PUBLISHED');
             const posts = [
               { id: 'old', publishDate: old },
-              { id: 'new', publishDate: current, updatedAt: current },
+              {
+                id: 'new',
+                publishDate: current,
+                updatedAt: current,
+                content:
+                  '<p>A &amp; <strong>B</strong>!</p><p></p><p>1 &lt; 2 ' +
+                  'parola '.repeat(30) +
+                  '</p>',
+              },
             ];
             return posts.filter((p) =>
               where.publishDate
@@ -76,6 +84,11 @@ for (const provider of [
       const recent = await run('recent');
       assert.equal(recent.total, 1);
       assert.equal(recent.publications[0].metrics[0].value, 3);
+      // The text of the editor is a title without tags, cut at a word.
+      assert.equal(
+        recent.publications[0].title,
+        'A & B! 1 < 2 ' + 'parola '.repeat(15).trim() + '…',
+      );
     },
   );
 }

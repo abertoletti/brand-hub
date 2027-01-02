@@ -590,7 +590,7 @@ function analyticsOperations(z, ga) {
     ],
     [
       'brandAnalyticsReport',
-      'GA4 version from status. Groups usage, features, audience, acquisition, starts, versions, realtime (5 or 30 minutes) default to all verified streams. platform web/ios/android, streamId, countryId ISO-2. Historical comparison defaults to 28 completed days vs previous. Offset in hundreds. Legacy events, landing, sources, daily are website only.',
+      'GA4 version from status. Groups usage, features, audience, acquisition, starts, versions, realtime (5 or 30 minutes) default to all verified streams. platform web/ios/android, streamId, countryId ISO-2. Historical comparison defaults to 28 completed days vs previous. Offset in hundreds. Legacy events, landing, sources, daily are website only with traffic all, bingOrganic or googleOrganic.',
       { ...scope, version: z.number().int().positive(), ...parameters(z) },
       'read',
       (org, a) => ga.observe(org, a, true),

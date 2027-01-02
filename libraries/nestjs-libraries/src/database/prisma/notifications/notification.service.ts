@@ -5,6 +5,9 @@ import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prism
 import { TemporalService } from '@gitroom/nestjs-libraries/temporal/temporal.client';
 import { TypedSearchAttributes } from '@temporalio/common';
 import { organizationId } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
+import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
+import { noticeText } from '@gitroom/nestjs-libraries/integrations/provider.texts';
+import { escape } from 'lodash';
 
 export type NotificationType = 'success' | 'fail' | 'info';
 
@@ -14,8 +17,21 @@ export class NotificationService {
     private _notificationRepository: NotificationsRepository,
     private _emailService: EmailService,
     private _organizationRepository: OrganizationRepository,
-    private _temporalService: TemporalService
+    private _temporalService: TemporalService,
+    private _integrationManager: IntegrationManager
   ) {}
+
+  // The workflows write the notices in English and they are saved like that,
+  // the person reads them in the language of the installation
+  private noticeText(text: string) {
+    return noticeText(
+      text,
+      (identifier) =>
+        this._integrationManager
+          .getSocialIntegration(identifier.toLowerCase())
+          ?.name.split(/\n| Page$/)[0] || identifier
+    );
+  }
 
   getMainPageCount(organizationId: string, userId: string) {
     return this._notificationRepository.getMainPageCount(
@@ -31,11 +47,20 @@ export class NotificationService {
     );
   }
 
-  getNotifications(organizationId: string, userId: string) {
-    return this._notificationRepository.getNotifications(
-      organizationId,
-      userId
-    );
+  async getNotifications(organizationId: string, userId: string) {
+    const { notifications, ...list } =
+      await this._notificationRepository.getNotifications(
+        organizationId,
+        userId
+      );
+
+    return {
+      ...list,
+      notifications: notifications.map((notification) => ({
+        ...notification,
+        content: this.noticeText(notification.content),
+      })),
+    };
   }
 
   async inAppNotification(
@@ -51,16 +76,22 @@ export class NotificationService {
       return;
     }
 
+    const title = this.noticeText(subject);
+    const html = escape(this.noticeText(message));
+
     if (digest) {
       try {
-        await this._temporalService.workflow.signalWithStart('digestEmailWorkflowV101', {
-          workflowId: 'digest_email_workflow_v1.0.1_' + orgId,
+        await this._temporalService.workflow.signalWithStart('digestEmailWorkflowV102', {
+          workflowId: 'digest_email_workflow_v1.0.2_' + orgId,
           signal: 'email',
           signalArgs: [
             [
               {
-                title: subject,
-                message,
+                title,
+                summary: this.noticeText(
+                  '[Brand Folio] Your latest notifications'
+                ),
+                message: html,
                 type,
               },
             ],
@@ -80,7 +111,7 @@ export class NotificationService {
       return;
     }
 
-    await this.sendEmailsToOrg(orgId, subject, message, type);
+    await this.sendEmailsToOrg(orgId, title, html, type);
   }
 
   async sendEmailsToOrg(

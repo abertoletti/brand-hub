@@ -758,20 +758,20 @@ summary {
 .entry {
   padding: 18px 20px;
 }
-.entry summary,
+.entry > summary,
 .metric-item summary {
   list-style: none;
 }
-.entry summary::-webkit-details-marker,
+.entry > summary::-webkit-details-marker,
 .metric-item summary::-webkit-details-marker {
   display: none;
 }
-.entry summary {
+.entry > summary {
   display: flex;
   gap: 14px;
   align-items: center;
 }
-.entry summary > div {
+.entry > summary > div {
   flex: 1;
   min-width: 0;
 }
@@ -809,11 +809,11 @@ summary {
 .entry .entry-states {
   flex: none;
 }
-.entry summary + .text-link {
+.entry > summary + .text-link {
   display: inline-block;
   margin-top: 12px;
 }
-.entry[open] summary > .ui-icon {
+.entry[open] > summary > .ui-icon {
   transform: rotate(180deg);
 }
 .post-variant {
@@ -1053,16 +1053,16 @@ summary {
     width: 100%;
     margin-left: 54px;
   }
-  .entry summary {
+  .entry > summary {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 9px;
   }
-  .entry summary > .ui-icon {
+  .entry > summary > .ui-icon {
     grid-row: 1;
     grid-column: 2;
   }
-  .entry summary .entry-states {
+  .entry > summary .entry-states {
     justify-self: start;
   }
   .library-grid,

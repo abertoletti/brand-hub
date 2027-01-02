@@ -54,8 +54,8 @@ export const TelegramProvider: FC<Web3ProviderInterface> = (props) => {
   };
   const copyText = useCallback(() => {
     copy(`/connect ${word}`);
-    toaster.show('Copied to clipboard', 'success');
-  }, [word, toaster]);
+    toaster.show(t('copied_to_clipboard', 'Copied to clipboard'), 'success');
+  }, [word, t, toaster]);
   useEffect(() => {
     return () => {
       stop.current = true;

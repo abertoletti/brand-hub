@@ -1,9 +1,7 @@
-import { Metadata } from 'next';
+import { getTitle } from '@gitroom/react/translation/get.translation.service.backend';
 import { ReactNode } from 'react';
 
-export const metadata: Metadata = {
-  title: 'Connect Channel',
-};
+export const generateMetadata = () => getTitle('connect_a_channel', 'Connect a channel');
 
 export default async function ConnectLinkLayout({
   children,
@@ -13,7 +11,7 @@ export default async function ConnectLinkLayout({
   // w-full: the page can be taller than a small window, and w-screen then adds
   // a horizontal scrollbar next to the vertical one
   return (
-    <div className="bg-[#0B0A0A] flex flex-1 min-h-screen w-full">
+    <div className="brand-hub-oauth flex flex-1 min-h-screen w-full">
       {children}
     </div>
   );

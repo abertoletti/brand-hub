@@ -26,6 +26,7 @@ export const CheckPaymentInner: FC<{
   const fetch = useFetch();
   const toaster = useToaster();
   const modal = useDecisionModal();
+  const t = useT();
 
   useEffect(() => {
     if (showLoader) {
@@ -42,16 +43,17 @@ export const CheckPaymentInner: FC<{
   }, [showLoader]);
 
   const { check, mutate } = props;
-  const callbacks = useRef({ modal, mutate });
+  const callbacks = useRef({ modal, mutate, t });
   useEffect(() => {
-    callbacks.current = { modal, mutate };
-  }, [modal, mutate]);
+    callbacks.current = { modal, mutate, t };
+  }, [modal, mutate, t]);
   useEffect(() => {
     let active = true;
     async function checkSubscription() {
       while (active) {
         const response = await fetch('/billing/check/' + check);
         if (!active) return;
+        // the plan is already paid: a failed answer is asked again
         if (!response.ok) {
           await timer(5000);
           continue;
@@ -63,12 +65,15 @@ export const CheckPaymentInner: FC<{
           continue;
         }
         if (status === 1) {
-          callbacks.current.modal.open({
-            title: 'Invalid Payment',
+          const { modal, t } = callbacks.current;
+          modal.open({
+            title: t('invalid_payment', 'Invalid Payment'),
             onlyApprove: true,
-            approveLabel: 'OK',
-            description:
-              'We could not validate your payment method, please try again',
+            approveLabel: t('ok', 'OK'),
+            description: t(
+              'could_not_validate_payment_method',
+              'We could not validate your payment method, please try again'
+            ),
           });
           setShowLoader(false);
         } else if (status === 2) {
@@ -87,7 +92,7 @@ export const CheckPaymentInner: FC<{
     return (
       <div className="fixed bg-black/40 w-full h-full flex justify-center items-center z-[400]">
         <div>
-          <Loading type="spin" color="#612AD5" height={250} width={250} />
+          <Loading type="spin" height={250} width={250} />
         </div>
       </div>
     );

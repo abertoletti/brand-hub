@@ -87,6 +87,14 @@ export class MediaRepository {
     });
   }
 
+  countByFileName(fileName: string) {
+    return this._media.model.media.count({
+      where: {
+        path: { endsWith: `/${fileName}` },
+      },
+    });
+  }
+
   getMediaById(id: string) {
     return this._media.model.media.findUnique({
       where: {

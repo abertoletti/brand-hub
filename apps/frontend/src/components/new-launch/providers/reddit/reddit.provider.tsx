@@ -78,6 +78,7 @@ const RenderRedditComponent: FC<{
   return <></>;
 };
 const RedditPreview: FC = (props) => {
+  const t = useT();
   const { value: topValue, integration } = useIntegration();
   const settings = useWatch({
     name: 'subreddit',
@@ -90,7 +91,14 @@ const RedditPreview: FC = (props) => {
     },
   });
   if (!settings || !settings.length) {
-    return <>Please add at least one Subreddit from the settings</>;
+    return (
+      <>
+        {t(
+          'please_add_at_least_one_subreddit',
+          'Please add at least one Subreddit'
+        )}
+      </>
+    );
   }
   return (
     <div className="flex flex-col gap-[40px] w-full">

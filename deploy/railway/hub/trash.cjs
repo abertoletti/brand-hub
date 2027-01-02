@@ -49,8 +49,6 @@ const labelOf = (data) =>
     : Object.keys(documents).find((k) => documents[k] === data.kind) || data.kind;
 const titleOf = (data) =>
   data.title || data.name || [data.account, data.format].filter(Boolean).join(' · ');
-const plain = (html) =>
-  String(html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
 const hash = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 function createTrash({ db, store, storage }) {
@@ -113,7 +111,7 @@ function createTrash({ db, store, storage }) {
     const uses = await Promise.all([
       tx.media.findFirst({ where: { id, OR: [{ path: exact }, { thumbnail: exact }] }, select: { id: true } }),
       tx.post.findFirst({ where: { id, OR: ['image', 'settings', 'content'].flatMap(within) }, select: { id: true } }),
-      tx.integration.findFirst({ where: { picture: exact }, select: { id: true } }),
+      tx.integration.findFirst({ where: { id, picture: exact }, select: { id: true } }),
       tx.sets.findFirst({ where: { OR: within('content') }, select: { id: true } }),
       tx.signatures.findFirst({ where: { OR: within('content') }, select: { id: true } }),
       tx.clippingClip.findFirst({ where: { OR: [{ path: exact }, { thumbnail: exact }] }, select: { id: true } }),
@@ -209,7 +207,7 @@ function createTrash({ db, store, storage }) {
       };
       counts.post = await db.post.count({ where });
       for (const p of await db.post.findMany({ where, take, orderBy: [{ deletedAt: 'desc' }, { id: 'asc' }], select: { id: true, title: true, content: true, state: true, publishDate: true, integrationId: true, releaseId: true, updatedAt: true, deletedAt: true } }))
-        rows.push({ kind: 'post', id: p.id, version: usage.revision(p), title: p.title || plain(p.content), brandId: owner(p.integrationId), channelId: p.integrationId, state: p.releaseId ? 'PUBLISHED' : p.state, publishDate: p.publishDate, deletedAt: p.deletedAt.toISOString() });
+        rows.push({ kind: 'post', id: p.id, version: usage.revision(p), title: p.title || usage.plain(p.content, 80), brandId: owner(p.integrationId), channelId: p.integrationId, state: p.releaseId ? 'PUBLISHED' : p.state, publishDate: p.publishDate, deletedAt: p.deletedAt.toISOString() });
     }
     if (!brandId && wanted.has('channel')) {
       const where = {
@@ -255,7 +253,7 @@ function createTrash({ db, store, storage }) {
     const where = (ids) => ({ organizationId: org, id: { in: ids } });
     const media = mediaIds.length ? await tx.media.findMany({ where: where(mediaIds), select: { id: true, name: true, originalName: true, path: true, thumbnail: true, fileSize: true, updatedAt: true, deletedAt: true } }) : [];
     const posts = postIds.length ? await tx.post.findMany({ where: { ...where(postIds), parentPostId: null }, select: { id: true, title: true, content: true, group: true, state: true, integrationId: true, intervalInDays: true, releaseId: true, releaseURL: true, image: true, updatedAt: true, deletedAt: true } }) : [];
-    const channels = channelIds.length ? await tx.integration.findMany({ where: where(channelIds), select: { id: true, name: true, customName: true, createdAt: true, updatedAt: true, deletedAt: true } }) : [];
+    const channels = channelIds.length ? await tx.integration.findMany({ where: where(channelIds), select: { id: true, name: true, customName: true, picture: true, createdAt: true, updatedAt: true, deletedAt: true } }) : [];
     const pending = await jobs(tx, org, of('file').filter((id) => id.startsWith('reclaim/')).map((id) => id.slice(8)));
     const entries = [];
     for (const { kind, id, version } of items) {
@@ -270,7 +268,7 @@ function createTrash({ db, store, storage }) {
         if (row) Object.assign(entry, { row, link, brandId: link?.data.brandId || null, current: usage.revision(row), trashed: !!row.deletedAt, title: row.originalName || row.name });
       } else if (kind === 'post') {
         const row = posts.find((p) => p.id === id);
-        if (row) Object.assign(entry, { row, brandId: brands.find((b) => b.data.channelIds.includes(row.integrationId))?.id || null, current: usage.revision(row), trashed: !!row.deletedAt, title: row.title || plain(row.content) });
+        if (row) Object.assign(entry, { row, brandId: brands.find((b) => b.data.channelIds.includes(row.integrationId))?.id || null, current: usage.revision(row), trashed: !!row.deletedAt, title: row.title || usage.plain(row.content, 80) });
       } else if (kind === 'channel') {
         const row = channels.find((c) => c.id === id);
         if (row) Object.assign(entry, { row, current: usage.revision(row), trashed: !!row.deletedAt, title: row.customName || row.name });
@@ -395,6 +393,12 @@ function createTrash({ db, store, storage }) {
       entries.jobs.push({ id: randomUUID(), area, name, record: entry.id, brandId: entry.brandId });
       entry.bytes = entry.bytes === null || bytes === null ? null : (entry.bytes || 0) + bytes;
     };
+    const erasePublic = async (entry, url, size) => {
+      const file = await mediaBytes(url, size);
+      if (!file.managed) entry.effects.push('external_file_kept');
+      else if (await sharedFile(tx, url, [...chosen])) entry.effects.push('shared_file_kept');
+      else if (!entries.jobs.some((j) => j.name === url)) erase(entry, 'public', url, file.bytes);
+    };
     for (const entry of entries.filter((e) => e.row)) {
       const { kind, row, data, block, effects } = entry;
       const mentioned = found.filter((m) => m.target === entry.id && !chosen.has(m.id));
@@ -404,8 +408,8 @@ function createTrash({ db, store, storage }) {
           if (link && !link.postIds.length && link.detached?.length) {
             if (link.detached.some((d) => d.published)) block('publication_history', m.id);
           } else if (kind === 'brand') {
-            if (['web-site', 'ga-site', 'web-report', 'web-history', 'web-oauth', 'profile-denial', 'store-report', 'store-project'].includes(m.kind)) {
-              const [site] = ['web-site', 'ga-site'].includes(m.kind) ? await tx.$queryRawUnsafe('SELECT data FROM brand_hub.documents WHERE org_id=$1 AND id=$2', org, m.id) : [];
+            if (['web-site', 'ga-site', 'bing-site', 'bing-snapshot', 'bing-oauth', 'bing-import', 'web-report', 'web-history', 'web-oauth', 'profile-denial', 'store-report', 'store-project'].includes(m.kind)) {
+              const [site] = ['web-site', 'ga-site', 'bing-site'].includes(m.kind) ? await tx.$queryRawUnsafe('SELECT data FROM brand_hub.documents WHERE org_id=$1 AND id=$2', org, m.id) : [];
               if (site?.data.active) block('referenced', m.id);
               else (entry.derived ||= []).push(m.id);
             } else block('has_records', m.id);
@@ -423,12 +427,8 @@ function createTrash({ db, store, storage }) {
         if (name) erase(entry, 'private', name, (await measure(privatePath(name)))?.bytes || 0);
       } else if (kind === 'media') {
         for (const b of uses.find((u) => u.id === entry.id).blockers) for (const ref of b.ids || [undefined]) block(b.code, ref);
-        for (const url of new Set([row.path, row.thumbnail].filter(Boolean))) {
-          const file = await mediaBytes(url, url === row.path ? row.fileSize : 0);
-          if (!file.managed) effects.push('external_file_kept');
-          else if (await sharedFile(tx, url, [...chosen])) effects.push('shared_file_kept');
-          else if (!entries.jobs.some((j) => j.name === url)) erase(entry, 'public', url, file.bytes);
-        }
+        for (const url of new Set([row.path, row.thumbnail].filter(Boolean)))
+          await erasePublic(entry, url, url === row.path ? row.fileSize : 0);
       } else if (kind === 'post') {
         const all = await tx.post.findMany({ where: { id: { in: entry.thread } }, select: { state: true, releaseId: true, releaseURL: true, submittedForOrderId: true } });
         if (all.some((p) => p.state === 'PUBLISHED' || p.releaseId || p.releaseURL)) block('published');
@@ -441,6 +441,7 @@ function createTrash({ db, store, storage }) {
         for (const b of await usage.channelUsage(tx, org, entry.id, chosen)) for (const ref of b.ids || [undefined]) block(b.code, ref);
         if (await tx.post.count({ where: { integrationId: entry.id, id: { notIn: [...chosen] } } })) block('has_posts');
         effects.push('credentials_erased');
+        if (row.picture) await erasePublic(entry, row.picture);
       } else {
         if (entry.job) {
           entries.jobs.push({ ...entry.job, retry: true });

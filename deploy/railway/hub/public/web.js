@@ -10,6 +10,10 @@ function webCall(name, data) {
     'brandAnalyticsProperties',
     'brandAnalyticsStreams',
     'brandAnalyticsReport',
+    'brandBingStatus',
+    'brandBingSites',
+    'brandBingReport',
+    'brandBingImports',
   ].includes(name)
     ? analyticsRead
     : api;
@@ -21,6 +25,7 @@ function sourceSetup(site, brandId, source) {
     missing_website: 'Salva il sito nella scheda del brand.',
     select_property: 'Scegli la proprietà da associare al sito.',
     select_stream: 'Scegli lo stream web da associare al sito.',
+    select_site: 'Scegli il sito verificato da associare.',
     disconnected: source + ' non è collegato a questo brand.',
   }[site.state];
   return `<p>${esc(message || 'Verifica il collegamento.')}</p>

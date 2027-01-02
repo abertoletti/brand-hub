@@ -82,6 +82,7 @@ export const PlugPop: FC<{
 }> = (props) => {
   const { plug, settings, data } = props;
   const { closeAll } = useModals();
+  const t = useT();
   const fetch = useFetch();
   const toaster = useToaster();
   const savedFields = data?.data;
@@ -103,13 +104,13 @@ export const PlugPop: FC<{
           ...acc,
           [field.name]: field.validation
             ? string().matches(convertBackRegex(field.validation), {
-                message: 'Invalid value',
+                message: t('invalid_value', 'Invalid value'),
               })
             : null,
         };
       }, {})
     );
-  }, [plug.fields]);
+  }, [plug.fields, t]);
   const form = useForm({
     resolver: yupResolver(yupSchema),
     values,
@@ -126,11 +127,9 @@ export const PlugPop: FC<{
         })),
       }),
     });
-    toaster.show('Plug updated', 'success');
+    toaster.show(t('plug_updated', 'Plug updated'), 'success');
     closeAll();
-  }, [closeAll, fetch, plug.methodName, settings.providerId, toaster]);
-
-  const t = useT();
+  }, [closeAll, fetch, plug.methodName, settings.providerId, toaster, t]);
 
   return (
     <FormProvider {...form}>
@@ -175,6 +174,7 @@ export const PlugItem: FC<{
   };
 }> = (props) => {
   const { plug, addPlug, data } = props;
+  const t = useT();
   const [saved, setSaved] = useState({ data, activated: !!data?.activated });
   const activated = saved.data === data ? saved.activated : !!data?.activated;
   const fetch = useFetch();
@@ -213,12 +213,15 @@ export const PlugItem: FC<{
           )}
         </div>
         <div className="flex-1">{plug.description}</div>
-        <Button>{!data ? 'Set Plug' : 'Edit Plug'}</Button>
+        <Button>
+          {!data ? t('set_plug', 'Set Plug') : t('edit_plug', 'Edit Plug')}
+        </Button>
       </div>
     </div>
   );
 };
 export const Plug = () => {
+  const t = useT();
   const plug = usePlugs();
   const modals = useModals();
   const fetch = useFetch();
@@ -242,7 +245,9 @@ export const Plug = () => {
             mutate();
           },
           size: '500px',
-          title: `Auto Plug: ${p.title}`,
+          title: t('top_title_auto_plug', 'Auto Plug: {{title}}', {
+            title: p.title,
+          }),
           children: (
             <PlugPop
               plug={p}
@@ -256,7 +261,7 @@ export const Plug = () => {
           ),
         });
       },
-    [modals, mutate, plug.identifier, plug.name, plug.providerId]
+    [modals, mutate, plug.identifier, plug.name, plug.providerId, t]
   );
   if (isLoading) {
     return null;

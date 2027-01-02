@@ -57,7 +57,13 @@ const providerNames: Record<string, string> = {
   linkedin: 'LinkedIn',
   x: 'X',
 };
-export function ComposerChannels({ source }: { source: Source }) {
+export function ComposerChannels({
+  source,
+  disabledChannels,
+}: {
+  source: Source;
+  disabledChannels: Integrations[];
+}) {
   const {
     integrations,
     selectedIntegrations,
@@ -139,7 +145,33 @@ export function ComposerChannels({ source }: { source: Source }) {
                 </button>
               );
             })}
+            {disabledChannels.map((c) => (
+              <button
+                type="button"
+                key={c.id}
+                data-hub-publish-target
+                // light: the page is always light, so the brand mark is the dark one
+                className="compose-disabled light"
+                disabled={true}
+                title={c.name}
+              >
+                <PlatformIcon identifier={c.identifier} size={20} inactive />
+                <span>
+                  <strong>
+                    {providerNames[c.identifier] || c.display || c.identifier}
+                  </strong>
+                  <small>Disattivato · {c.name}</small>
+                </span>
+                <span aria-hidden="true" className="compose-check" />
+              </button>
+            ))}
           </div>
+          {!!disabledChannels.length && (
+            <small className="compose-note">
+              Per riattivare un canale apri la pagina del brand e premi
+              Gestisci.
+            </small>
+          )}
         </>
       )}
       <div

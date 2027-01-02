@@ -29,6 +29,15 @@ import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id'
 import * as Sentry from '@sentry/nestjs';
 import { FarcasterProvider } from '@gitroom/nestjs-libraries/integrations/social/farcaster.provider';
 
+// The refusals of the service are sentences for the visitor. Anything else, like
+// an error of the database, is not: it goes to the log and answers a 500
+const refusal = (e: any): string => {
+  if (e?.name !== 'Error') {
+    throw e;
+  }
+  return e.message;
+};
+
 @ApiTags('Auth')
 @Controller('/auth')
 export class AuthController {
@@ -114,7 +123,7 @@ export class AuthController {
         register: true,
       });
     } catch (e: any) {
-      response.status(400).send(e.message);
+      response.status(400).send(refusal(e));
     }
   }
 
@@ -178,14 +187,14 @@ export class AuthController {
         login: true,
       });
     } catch (e: any) {
-      response.status(400).send(e.message);
+      response.status(400).send(refusal(e));
     }
   }
 
   @Post('/forgot')
   async forgot(@Body() body: ForgotPasswordDto) {
     try {
-      await this._authService.forgot(body.email);
+      await this._authService.forgot(body.email, body.language);
       return {
         forgot: true,
       };
@@ -260,14 +269,17 @@ export class AuthController {
   @Post('/resend-activation')
   async resendActivation(@Body() body: ResendActivationDto) {
     try {
-      await this._authService.resendActivationEmail(body.email);
+      await this._authService.resendActivationEmail(
+        body.email,
+        body.language
+      );
       return {
         success: true,
       };
     } catch (e: any) {
       return {
         success: false,
-        message: e.message,
+        message: refusal(e),
       };
     }
   }

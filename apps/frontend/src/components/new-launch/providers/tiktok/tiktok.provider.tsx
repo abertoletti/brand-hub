@@ -169,7 +169,14 @@ const TikTokSettings: FC<{
           </option>
         ))}
       </Select>
-      {isUploadMode && <div className="-mt-[23px] mb-[23px] text-red-600">After posting you fill find a notification inside your Inbox about your post (not content studio)</div>}
+      {isUploadMode && (
+        <div className="-mt-[23px] mb-[23px] text-red-600">
+          {t(
+            'tiktok_upload_inbox_note',
+            'After posting you will find a notification about your post in your TikTok inbox (not in the content studio)'
+          )}
+        </div>
+      )}
       <div className={clsx('flex flex-col', directPostOnly)}>
         <Select
           label={
@@ -356,7 +363,7 @@ const TikTokSettings: FC<{
                 brand_organic_toggle || brand_content_toggle ? (
                   <a
                     target="_blank"
-                    className="text-[#B69DEC] hover:underline"
+                    className="text-forth underline"
                     href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en"
                   >
                     {t('music_usage_confirmation', 'Music Usage Confirmation')}
@@ -366,7 +373,7 @@ const TikTokSettings: FC<{
                 brand_content_toggle ? (
                   <a
                     target="_blank"
-                    className="text-[#B69DEC] hover:underline"
+                    className="text-forth underline"
                     href="https://www.tiktok.com/legal/page/global/bc-policy/en"
                   >
                     {t('branded_content_policy', 'Branded Content Policy')}

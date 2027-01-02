@@ -90,7 +90,7 @@ Scheduled or repeating posts stop the change. Ask the owner, then pass queued=dr
 
 ## Stored connections
 
-`brandConnectionRemove` erases the encrypted login, its grants and the cached channel inventory. It never reaches the trash. It is blocked while a connected channel uses the login. Pass the `revision` from the dry run. The owner revokes the access itself in the Google or Meta account settings. Disconnect a Search Console association with `brandSearchConnect` and property null or a GA4 stream with `brandAnalyticsConnect` and streamId null only when requested. An active connection blocks brand archival. Saved SEO goals survive brand archival and restoration and count as records when checking a permanent purge.
+`brandConnectionRemove` erases the encrypted login, its grants and the cached channel inventory. It never reaches the trash. It is blocked while a connected channel uses the login. Pass the `revision` from the dry run. The owner revokes the access itself in the Google or Meta account settings. Disconnect a Search Console association with `brandSearchConnect` and property null or a GA4 stream with `brandAnalyticsConnect` and streamId null only when requested. For [Bing Webmaster Tools](bing.md), only a confirmed local disconnect with `brandBingConnect`, `siteUrl: null`, both revisions and `confirm: true` removes the connection, saved history and file imports. Obtain approval first. An active connection blocks brand archival. Saved SEO goals survive brand archival and restoration and count as records when checking a permanent purge.
 
 ## Series order
 
@@ -113,5 +113,5 @@ A post removed from the calendar still blocks its content through the link. `bra
 | `parent_missing`, `media_missing`, `channel_missing`, `file_missing` | The needed record or file was erased |
 | `linked`, `comments`, `orders`, `active_thread` | The post is linked, has team comments, belongs to an order or to an active thread |
 | `store_connected` | Read `brandStoreProjects` and unlink the project only when authorized. See [store assignments](stores.md#project-assignments). A purge with `store_reports_erased` permanently removes the indicated store records. |
-| `has_channels`, `web_connected`, `ga_connected`, `has_records` | The brand still has channels, a Search Console property, a GA4 stream or records |
+| `has_channels`, `web_connected`, `ga_connected`, `bing_connected`, `has_records` | The brand still has channels, a Search Console property, a GA4 stream, a verified Bing site or records |
 | `active_scheduled`, `active_pending`, `active_published`, `not_linked` | The post is in the calendar or not part of this link |

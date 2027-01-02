@@ -26,12 +26,12 @@ import { useToaster } from '@gitroom/react/toaster/toaster';
 import clsx from 'clsx';
 import { VideoFrame } from '@gitroom/react/helpers/video.frame';
 import { useUppyUploader } from '@gitroom/frontend/components/media/new.uploader';
-import dynamic from 'next/dynamic';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { AiImage } from '@gitroom/frontend/components/launches/ai.image';
 import { DropFiles } from '@gitroom/frontend/components/layout/drop.files';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { TranslatedLabel } from '@gitroom/react/translation/translated-label';
 import { ReactSortable } from 'react-sortablejs';
 import { MediaComponentInner } from '@gitroom/frontend/components/launches/helpers/media.settings.component';
 import { AiVideo } from '@gitroom/frontend/components/launches/ai.video';
@@ -46,7 +46,6 @@ import {
   DragHandleIcon,
   MediaSettingsIcon,
   InsertMediaIcon,
-  DesignMediaIcon,
   VerticalDividerIcon,
   NoMediaIcon,
   TrashIcon,
@@ -55,9 +54,6 @@ import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { useShallow } from 'zustand/react/shallow';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 import { useDebounce } from 'use-debounce';
-const Polonto = dynamic(
-  () => import('@gitroom/frontend/components/launches/polonto')
-);
 const showModalEmitter = new EventEmitter();
 // on phones the media library takes the whole screen
 export const mediaLibrarySize = () =>
@@ -130,7 +126,7 @@ export const Pagination: FC<{
       <li className={clsx(current === 0 && 'opacity-20 pointer-events-none')}>
         <div
           className="cursor-pointer inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 h-10 px-4 py-2 gap-1 ps-2.5 text-gray-400 hover:text-white border-[#1F1F1F] hover:bg-forth"
-          aria-label="Go to previous page"
+          aria-label={t('previous_page', 'Go to previous page')}
           onClick={() => setPage(current - 1)}
         >
           <ChevronLeftIcon className="lucide lucide-chevron-left h-4 w-4" />
@@ -170,7 +166,7 @@ export const Pagination: FC<{
       >
         <a
           className="text-textColor hover:text-white group cursor-pointer inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 h-10 px-4 py-2 gap-1 pe-2.5 text-gray-400 border-[#1F1F1F] hover:bg-forth"
-          aria-label="Go to next page"
+          aria-label={t('next_page', 'Go to next page')}
           onClick={() => setPage(current + 1)}
         >
           <span className="mobile:hidden">{t('next', 'Next')}</span>
@@ -523,7 +519,7 @@ export const MediaBox: FC<{
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('search_media_by_name', 'Search by file name')}
-              className="w-full h-[44px] px-[14px] rounded-[8px] bg-newBgColorInner border border-newColColor text-[14px] outline-none focus:border-[#612BD3]"
+              className="w-full h-[44px] px-[14px] rounded-[8px] bg-newBgColorInner border border-newColColor text-[14px] outline-none focus:border-forth"
             />
           </div>
           <input
@@ -661,13 +657,13 @@ export const MediaBox: FC<{
                     className={clsx(
                       'w-full h-full rounded-[6px] border-[4px] relative',
                       !!selected.find((p) => p.id === media.id)
-                        ? 'border-[#612BD3]'
+                        ? 'border-forth'
                         : 'border-transparent'
                     )}
                     onClick={addRemoveSelected(media)}
                   >
                     {!!selected.find((p: any) => p.id === media.id) ? (
-                      <div className="text-white flex z-[101] justify-center items-center text-[14px] font-[500] w-[24px] h-[24px] rounded-full bg-[#612BD3] absolute -bottom-[10px] -end-[10px]">
+                      <div className="text-white flex z-[101] justify-center items-center text-[14px] font-[500] w-[24px] h-[24px] rounded-full bg-forth absolute -bottom-[10px] -end-[10px]">
                         {selected.findIndex((z: any) => z.id === media.id) + 1}
                       </div>
                     ) : (
@@ -751,7 +747,7 @@ export const MediaBox: FC<{
               <button
                 onClick={standalone ? () => {} : addMedia}
                 disabled={selected.length === 0}
-                className="cursor-pointer text-white disabled:opacity-80 disabled:cursor-not-allowed h-[52px] px-[20px] items-center justify-center bg-[#612BD3] flex rounded-[10px] mobile:h-[44px] mobile:rounded-[8px] mobile:font-[600] mobile:disabled:opacity-100 mobile:disabled:bg-btnSimple mobile:disabled:text-textItemBlur"
+                className="cursor-pointer text-white disabled:opacity-80 disabled:cursor-not-allowed h-[52px] px-[20px] items-center justify-center bg-btnPrimary flex rounded-[10px] mobile:h-[44px] mobile:rounded-[8px] mobile:font-[600] mobile:disabled:opacity-100 mobile:disabled:bg-btnSimple mobile:disabled:text-textItemBlur"
               >
                 {t('add_selected_media', 'Add selected media')}
               </button>
@@ -766,7 +762,6 @@ export const MultiMediaComponent: FC<{
   label: string;
   description: string;
   mediaNotAvailable?: boolean;
-  dummy: boolean;
   value?: Array<{
     path: string;
     id: string;
@@ -803,7 +798,6 @@ export const MultiMediaComponent: FC<{
     text,
     onChange,
     value,
-    dummy,
     toolBar,
     toolBarEnd,
     toolsClassName,
@@ -813,7 +807,7 @@ export const MultiMediaComponent: FC<{
     insertInContent,
   } = props;
   const user = useUser();
-  const { plontoKey, aiEnabled } = useVariables();
+  const { aiEnabled } = useVariables();
   const modals = useModals();
   const t = useT();
   const [edited, setEdited] = useState({ source: value, media: value });
@@ -883,19 +877,6 @@ export const MultiMediaComponent: FC<{
     },
     [currentMedia, name, onChange, setCurrentMedia]
   );
-
-  const designMedia = useCallback(() => {
-    if (!!user?.tier?.ai && !dummy) {
-      modals.openModal({
-        askClose: false,
-        title: t('design_media', 'Design Media'),
-        size: '80%',
-        children: (close) => (
-          <Polonto setMedia={changeMedia} closeModal={close} />
-        ),
-      });
-    }
-  }, [changeMedia, dummy, modals, t, user?.tier?.ai]);
 
   return (
     <>
@@ -1009,23 +990,6 @@ export const MultiMediaComponent: FC<{
                 </button>
                 {!!user?.tier?.ai && (
                   <>
-                    {!!plontoKey && (
-                      <button
-                        type="button"
-                        aria-label={t('design_media', 'Design Media')}
-                        onClick={designMedia}
-                        className="cursor-pointer h-[30px] rounded-[6px] justify-center items-center flex bg-newColColor px-[8px] mobile:hidden"
-                      >
-                        <div className="flex gap-[5px] items-center">
-                          <div>
-                            <DesignMediaIcon />
-                          </div>
-                          <div className="text-[10px] font-[600] iconBreak:hidden block">
-                            {t('design_media', 'Design Media')}
-                          </div>
-                        </div>
-                      </button>
-                    )}
                     {aiEnabled && (
                       <AiImage value={text} onChange={changeMedia} />
                     )}
@@ -1085,16 +1049,11 @@ export const MediaComponent: FC<{
     };
   }) => void;
   type?: 'image' | 'video';
-  width?: number;
-  height?: number;
 }> = (props) => {
   const t = useT();
 
-  const { name, type, label, description, onChange, value, width, height } =
-    props;
+  const { name, type, label, description, onChange, value } = props;
   const { getValues } = useSettings();
-  const user = useUser();
-  const { plontoKey } = useVariables();
   const [currentMedia, setCurrentMedia] = useState<typeof value>(
     () => getValues()[name] || value
   );
@@ -1110,24 +1069,6 @@ export const MediaComponent: FC<{
       },
     });
   }, [name, onChange]);
-  const showDesignModal = useCallback(() => {
-    modals.openModal({
-      title: t('media_editor', 'Media Editor'),
-      askClose: false,
-      closeOnEscape: true,
-      fullScreen: true,
-      size: 'calc(100% - 80px)',
-      height: 'calc(100% - 80px)',
-      children: (close) => (
-        <Polonto
-          width={width}
-          height={height}
-          setMedia={changeMedia}
-          closeModal={close}
-        />
-      ),
-    });
-  }, [changeMedia, height, modals, t, width]);
   const showModal = useCallback(() => {
     modals.openModal({
       title: t('media_library', 'Media Library'),
@@ -1152,8 +1093,12 @@ export const MediaComponent: FC<{
   }, [name, onChange]);
   return (
     <div className="flex flex-col gap-[8px]">
-      <div className="text-[14px]">{label}</div>
-      <div className="text-[12px]">{description}</div>
+      <div className="text-[14px]">
+        <TranslatedLabel label={label} />
+      </div>
+      <div className="text-[12px]">
+        <TranslatedLabel label={description} />
+      </div>
       {!!currentMedia && (
         <div className="my-[20px] cursor-pointer w-[200px] h-[200px] border-2 border-tableBorder">
           <SafeImage
@@ -1168,14 +1113,6 @@ export const MediaComponent: FC<{
       )}
       <div className="flex gap-[5px]">
         <Button onClick={showModal}>{t('select', 'Select')}</Button>
-        {!!plontoKey && (
-          <Button
-            onClick={showDesignModal}
-            className="!bg-customColor45 mobile:hidden"
-          >
-            {t('editor', 'Editor')}
-          </Button>
-        )}
         <Button secondary={true} onClick={clearMedia}>
           {t('clear', 'Clear')}
         </Button>

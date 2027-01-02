@@ -52,7 +52,9 @@ export const Checkbox = forwardRef<
         className={clsx(
           'cursor-pointer rounded-[4px] select-none w-[24px] h-[24px] shrink-0 justify-center items-center flex text-white',
           variant === 'default' || !variant
-            ? 'bg-forth'
+            ? val
+              ? 'bg-forth'
+              : 'border-2 border-newTextColor/40'
             : 'border-customColor1 border-2 bg-customColor2',
           className
         )}

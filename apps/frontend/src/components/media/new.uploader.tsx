@@ -98,6 +98,32 @@ export function useUppyUploader(props: {
       },
     });
 
+    // what the bar says during an upload, Uppy fills in %{…}
+    uploader.setOptions({
+      locale: {
+        strings: {
+          compressingImages: t('compressing_images', 'Compressing images...'),
+          compressedX: t(
+            'saved_by_compressing_images',
+            'Saved %{size} by compressing images'
+          ),
+          uploading: t('uploading', 'Uploading'),
+          dataUploadedOfTotal: t(
+            'data_uploaded_of_total',
+            '%{complete} of %{total}'
+          ),
+          filesUploadedOfTotal: t(
+            'files_uploaded_of_total',
+            'Files uploaded: %{complete} of %{smart_count}'
+          ),
+          xTimeLeft: t('upload_time_left', '%{time} left'),
+          complete: t('upload_complete', 'Complete'),
+          uploadFailed: t('upload_failed', 'Upload failed'),
+          showErrorDetails: t('show_error_details', 'Show error details'),
+        },
+      },
+    });
+
     // check for valid file types it can be something like this image/*,video/mp4.
     // If it's an image, I need to replace image/* with image/png, image/jpeg, image/jpeg, image/gif (separately)
     uploader.addPreProcessor((fileIDs) => {
@@ -146,14 +172,19 @@ export function useUppyUploader(props: {
 
             if (!isAllowed) {
               const error = new Error(
-                `File type "${fileType}" is not allowed for file "${file.name}". Allowed types: ${allowedFileTypes}`
+                t(
+                  'file_type_not_allowed',
+                  'File type "{{type}}" is not allowed. Allowed types: {{allowed}}',
+                  {
+                    type: fileType,
+                    allowed: allowedFileTypes,
+                    interpolation: { escapeValue: false },
+                  }
+                )
               );
               uploader.log(error.message, 'error');
               uploader.info(error.message, 'error', 5000);
-              toast.show(
-                `File type "${fileType}" is not allowed. Allowed types: ${allowedFileTypes}`,
-                'warning'
-              );
+              toast.show(error.message, 'warning');
               uploader.removeFile(file.id);
               return reject(error);
             }
@@ -178,26 +209,28 @@ export function useUppyUploader(props: {
 
             if (isImage && file.size > maxImageSize) {
               const error = new Error(
-                `Image file "${file.name}" is too large. Maximum size allowed is 30MB.`
+                t(
+                  'image_too_large',
+                  'Image file is too large. Maximum size allowed is 30MB.'
+                )
               );
               uploader.log(error.message, 'error');
               uploader.info(error.message, 'error', 5000);
-              toast.show(
-                `Image file is too large. Maximum size allowed is 30MB.`
-              );
+              toast.show(error.message);
               uploader.removeFile(file.id); // Remove file from queue
               return reject(error);
             }
 
             if (isVideo && file.size > maxVideoSize) {
               const error = new Error(
-                `Video file "${file.name}" is too large. Maximum size allowed is 1GB.`
+                t(
+                  'video_too_large',
+                  'Video file is too large. Maximum size allowed is 1GB.'
+                )
               );
               uploader.log(error.message, 'error');
               uploader.info(error.message, 'error', 5000);
-              toast.show(
-                `Video file is too large. Maximum size allowed is 1GB.`
-              );
+              toast.show(error.message);
               uploader.removeFile(file.id); // Remove file from queue
               return reject(error);
             }
@@ -292,7 +325,10 @@ export function useUppyUploader(props: {
         await notifySuccess(files);
       } catch {
         toast.show(
-          'Verifica i file caricati in Media prima di continuare.',
+          t(
+            'check_uploaded_files',
+            'Check the uploaded files in Media before continuing.'
+          ),
           'warning'
         );
       } finally {

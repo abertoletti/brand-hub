@@ -38,12 +38,13 @@ const CopyButton = ({
   label: string;
 }) => {
   const toaster = useToaster();
+  const t = useT();
   return (
     <button
       type="button"
       onClick={() => {
         copy(text);
-        toaster.show(`${label} copied to clipboard`, 'success');
+        toaster.show(t('copied_to_clipboard', 'Copied to clipboard'), 'success');
       }}
       className="cursor-pointer px-[16px] h-[36px] bg-btnSimple hover:bg-boxHover transition-colors rounded-[8px] text-[13px] font-[600] flex items-center gap-[6px]"
     >
@@ -119,7 +120,13 @@ export const DeveloperComponent: FC = () => {
 
   const createApp = useCallback(async () => {
     if (!name || !redirectUrl) {
-      toaster.show('Name and Redirect URL are required', 'warning');
+      toaster.show(
+        t(
+          'oauth_app_name_and_redirect_required',
+          'Name and Redirect URL are required'
+        ),
+        'warning'
+      );
       return;
     }
     try {
@@ -138,16 +145,22 @@ export const DeveloperComponent: FC = () => {
       if (result.clientSecret) {
         setPlaintextSecret(result.clientSecret);
         toaster.show(
-          'App created! Copy your client secret now - it will only be shown once.',
+          t(
+            'oauth_app_created',
+            'App created! Copy your client secret now - it will only be shown once.'
+          ),
           'success'
         );
       }
       setCreating(false);
       mutate();
     } catch {
-      toaster.show('Failed to create app', 'warning');
+      toaster.show(
+        t('oauth_app_could_not_create', 'Failed to create app'),
+        'warning'
+      );
     }
-  }, [name, redirectUrl, toaster, fetch, description, pictureId, mutate]);
+  }, [name, redirectUrl, toaster, fetch, description, pictureId, mutate, t]);
 
   const updateApp = useCallback(async () => {
     try {
@@ -160,21 +173,26 @@ export const DeveloperComponent: FC = () => {
           pictureId,
         }),
       });
-      toaster.show('App updated', 'success');
+      toaster.show(t('oauth_app_updated', 'App updated'), 'success');
       setEditing(false);
       mutate();
     } catch {
-      toaster.show('Failed to update app', 'warning');
+      toaster.show(
+        t('oauth_app_could_not_update', 'Failed to update app'),
+        'warning'
+      );
     }
-  }, [fetch, name, description, redirectUrl, pictureId, toaster, mutate]);
+  }, [fetch, name, description, redirectUrl, pictureId, toaster, mutate, t]);
 
   const rotateSecret = useCallback(async () => {
     const approved = await decision.open({
-      title: 'Rotate Client Secret?',
-      description:
-        'This will generate a new client secret and invalidate the current one. Any integrations using the old secret will stop working.',
-      approveLabel: 'Rotate',
-      cancelLabel: 'Cancel',
+      title: t('rotate_client_secret_title', 'Rotate Client Secret?'),
+      description: t(
+        'rotate_client_secret_description',
+        'This will generate a new client secret and invalidate the current one. Any integrations using the old secret will stop working.'
+      ),
+      approveLabel: t('rotate', 'Rotate'),
+      cancelLabel: t('cancel', 'Cancel'),
     });
     if (!approved) return;
     try {
@@ -184,34 +202,45 @@ export const DeveloperComponent: FC = () => {
       if (result.clientSecret) {
         setPlaintextSecret(result.clientSecret);
         toaster.show(
-          'Secret rotated! Copy your new client secret now.',
+          t(
+            'client_secret_rotated',
+            'Secret rotated! Copy your new client secret now.'
+          ),
           'success'
         );
         mutate();
       }
     } catch {
-      toaster.show('Failed to rotate secret', 'warning');
+      toaster.show(
+        t('could_not_rotate_client_secret', 'Failed to rotate secret'),
+        'warning'
+      );
     }
-  }, [decision, fetch, mutate, toaster]);
+  }, [decision, fetch, mutate, toaster, t]);
 
   const deleteApp = useCallback(async () => {
     const approved = await decision.open({
-      title: 'Delete OAuth App?',
-      description:
-        'This will delete the OAuth application and revoke all user authorizations. This action cannot be undone.',
-      approveLabel: 'Delete',
-      cancelLabel: 'Cancel',
+      title: t('delete_oauth_app_title', 'Delete OAuth App?'),
+      description: t(
+        'delete_oauth_app_description',
+        'This will delete the OAuth application and revoke all user authorizations. This action cannot be undone.'
+      ),
+      approveLabel: t('delete', 'Delete'),
+      cancelLabel: t('cancel', 'Cancel'),
     });
     if (!approved) return;
     try {
       await fetch('/user/oauth-app', { method: 'DELETE' });
-      toaster.show('OAuth app deleted', 'success');
+      toaster.show(t('oauth_app_deleted', 'OAuth app deleted'), 'success');
       setPlaintextSecret(null);
       mutate();
     } catch {
-      toaster.show('Failed to delete app', 'warning');
+      toaster.show(
+        t('oauth_app_could_not_delete', 'Failed to delete app'),
+        'warning'
+      );
     }
-  }, [decision, fetch, mutate, toaster]);
+  }, [decision, fetch, mutate, toaster, t]);
 
   if (app === undefined) {
     return null;
@@ -247,7 +276,7 @@ export const DeveloperComponent: FC = () => {
             </div>
             <div className="flex flex-wrap gap-[6px] shrink-0 pt-[2px]">
               <a
-                className="cursor-pointer px-[16px] h-[36px] bg-[#612BD3] hover:bg-[#5520CB] text-white transition-colors rounded-[8px] text-[13px] font-[600] flex items-center gap-[6px]"
+                className="cursor-pointer px-[16px] h-[36px] bg-btnPrimary text-white transition-colors rounded-[8px] text-[13px] font-[600] flex items-center gap-[6px]"
                 href="/hub/#agents"
                 target="_blank"
               >
@@ -260,7 +289,7 @@ export const DeveloperComponent: FC = () => {
             <button
               type="button"
               onClick={() => setCreating(true)}
-              className="cursor-pointer px-[20px] h-[44px] bg-[#612BD3] hover:bg-[#5520CB] transition-colors text-white rounded-[8px] text-[15px] font-[600]"
+              className="cursor-pointer px-[20px] h-[44px] bg-btnPrimary transition-colors text-white rounded-[8px] text-[15px] font-[600]"
             >
               {t('create_oauth_app', 'Create OAuth App')}
             </button>
@@ -306,7 +335,7 @@ export const DeveloperComponent: FC = () => {
                 className="bg-newBgColorInner border border-newBorder rounded-[8px] px-[16px] h-[44px] text-textColor outline-none"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="My Application"
+                placeholder={t('oauth_app_name_example', 'My Application')}
                 maxLength={100}
               />
             </div>
@@ -318,7 +347,10 @@ export const DeveloperComponent: FC = () => {
                 className="bg-newBgColorInner border border-newBorder rounded-[8px] p-[16px] text-textColor outline-none min-h-[80px]"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Describe what your app does"
+                placeholder={t(
+                  'oauth_app_description_example',
+                  'Describe what your app does'
+                )}
                 maxLength={500}
               />
             </div>
@@ -332,7 +364,7 @@ export const DeveloperComponent: FC = () => {
                     width={48}
                     height={48}
                     src={picturePath}
-                    alt="App picture"
+                    alt={t('app_picture', 'App picture')}
                     className="w-[48px] h-[48px] rounded-full object-cover"
                   />
                 ) : (
@@ -364,7 +396,7 @@ export const DeveloperComponent: FC = () => {
               <button
                 type="button"
                 onClick={createApp}
-                className="cursor-pointer px-[20px] h-[44px] bg-[#612BD3] hover:bg-[#5520CB] transition-colors text-white rounded-[8px] text-[15px] font-[600]"
+                className="cursor-pointer px-[20px] h-[44px] bg-btnPrimary transition-colors text-white rounded-[8px] text-[15px] font-[600]"
               >
                 {t('create', 'Create')}
               </button>
@@ -412,7 +444,7 @@ export const DeveloperComponent: FC = () => {
           </div>
           <div className="flex flex-wrap gap-[6px] shrink-0 pt-[2px]">
             <a
-              className="cursor-pointer px-[16px] h-[36px] bg-[#612BD3] hover:bg-[#5520CB] text-white transition-colors rounded-[8px] text-[13px] font-[600] flex items-center gap-[6px]"
+              className="cursor-pointer px-[16px] h-[36px] bg-btnPrimary text-white transition-colors rounded-[8px] text-[13px] font-[600] flex items-center gap-[6px]"
               href="/hub/#agents"
               target="_blank"
             >
@@ -432,7 +464,7 @@ export const DeveloperComponent: FC = () => {
                 className="bg-newBgColorInner border border-newBorder rounded-[8px] px-[16px] h-[44px] text-textColor outline-none"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="My Application"
+                placeholder={t('oauth_app_name_example', 'My Application')}
                 maxLength={100}
               />
             </div>
@@ -444,7 +476,10 @@ export const DeveloperComponent: FC = () => {
                 className="bg-newBgColorInner border border-newBorder rounded-[8px] p-[16px] text-textColor outline-none min-h-[80px]"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Describe what your app does"
+                placeholder={t(
+                  'oauth_app_description_example',
+                  'Describe what your app does'
+                )}
                 maxLength={500}
               />
             </div>
@@ -458,7 +493,7 @@ export const DeveloperComponent: FC = () => {
                     width={48}
                     height={48}
                     src={picturePath}
-                    alt="App picture"
+                    alt={t('app_picture', 'App picture')}
                     className="w-[48px] h-[48px] rounded-full object-cover"
                   />
                 ) : (
@@ -490,7 +525,7 @@ export const DeveloperComponent: FC = () => {
               <button
                 type="button"
                 onClick={updateApp}
-                className="cursor-pointer px-[20px] h-[44px] bg-[#612BD3] hover:bg-[#5520CB] transition-colors text-white rounded-[8px] text-[15px] font-[600]"
+                className="cursor-pointer px-[20px] h-[44px] bg-btnPrimary transition-colors text-white rounded-[8px] text-[15px] font-[600]"
               >
                 {t('save', 'Save')}
               </button>
@@ -584,7 +619,7 @@ export const DeveloperComponent: FC = () => {
             </div>
           </div>
           <div className="flex flex-wrap gap-[8px]">
-            <CopyButton text={app.clientId} label={t('copy_id', 'Copy ID')} />
+            <CopyButton text={app.clientId} label={t('copy_client_id', 'Copy ID')} />
             {plaintextSecret && (
               <CopyButton
                 text={plaintextSecret}

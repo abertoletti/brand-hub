@@ -48,8 +48,9 @@ function upstream(db, running) {
   const IntegrationService = load('database/prisma/integrations/integration.service', 'IntegrationService');
   const postRepository = new PostsRepository(table, table, table, table, table, table, encryption, transaction);
   const integrationRepository = new IntegrationRepository(table, table, table, table, table, table, encryption);
-  const integrations = new IntegrationService(integrationRepository, {}, {}, {}, {}, temporal, encryption);
-  const media = new MediaService(new MediaRepository(table, transaction), {}, {}, {}, temporal);
+  const mediaRepository = new MediaRepository(table, transaction);
+  const integrations = new IntegrationService(integrationRepository, {}, {}, {}, {}, temporal, encryption, mediaRepository);
+  const media = new MediaService(mediaRepository, {}, {}, {}, temporal);
   const facebook = new (load('integrations/social/facebook.provider', 'FacebookProvider'))();
   const providers = { getSocialIntegration: (name) => ({ facebook })[name] };
   const posts = new PostsService(postRepository, providers, integrations, media, {}, {}, temporal, { refresh: async () => false });
@@ -608,6 +609,7 @@ async function test() {
   console.log('Series: complete reorder and a move between series, contents and schedules unchanged');
 
   await channels();
+  await pictures();
   await brands();
   await connections();
   await artwork();
@@ -666,11 +668,14 @@ async function test() {
 
     // Never used: trash, restore disconnected, purge. A channel deleted by an
     // earlier version still has its login, which no restore brings back.
-    const unused = await channel('threads');
+    const avatar = await file('Avatar', null, 700);
+    await db.media.delete({ where: { id: avatar.id } });
+    const unused = await channel('threads', { picture: avatar.path });
     await cli('channels', 'trash', unused.id + ':' + (await revision('integration', unused.id)), '--confirm');
     row = await db.integration.findUnique({ where: { id: unused.id } });
     assert.ok(row.deletedAt && row.token === '');
-    const legacy = await channel('linkedin', { deletedAt: new Date() });
+    const shown = await file('Shown', null);
+    const legacy = await channel('linkedin', { deletedAt: new Date(), picture: shown.path });
     const listed = (await call('brandTrashList', { kinds: ['channel'] })).results;
     assert.deepEqual(listed.map((c) => [c.id, !!c.credentials]).sort(), [[unused.id, false], [legacy.id, true]].sort());
     assert.doesNotMatch(JSON.stringify(listed), /secret-/);
@@ -684,8 +689,13 @@ async function test() {
     await web403('brandTrashRestore', { items: [await pick('channel', legacy.id)], preview: 'x', confirm: true });
     role = 'ADMIN';
     before = await dump();
-    await settle('purge', [await pick('channel', legacy.id), await pick('post', old.id), await pick('channel', unused.id)], {});
+    const leaving = [await pick('channel', legacy.id), await pick('post', old.id), await pick('channel', unused.id)];
+    assert.deepEqual((await preview('purge', leaving, {})).items.filter((i) => i.effects.includes('shared_file_kept')).map((i) => i.id), [legacy.id]);
+    const emptied = await settle('purge', leaving, {});
     same(before, await dump(), [legacy.id, old.id, unused.id]);
+    assert.deepEqual([emptied.files, emptied.reclaimedBytes], [1, 700]);
+    await assert.rejects(fs.stat(avatar.stored), /ENOENT/);
+    await fs.stat(shown.stored);
     // Connecting a page again merges the temporary login into the channel.
     const page = await channel('facebook', { internalId: 'merged-page', token: '', refreshToken: '', refreshNeeded: true, disabled: true });
     const login = await channel('facebook', { internalId: 'login', inBetweenSteps: true });
@@ -861,6 +871,87 @@ async function test() {
     await fs.stat('/uploads/.brand-hub/' + fresh + '.png');
     await fs.stat('/uploads/.brand-hub/' + asset.id + '.png');
     console.log('Artwork: selected versions kept, unused versions and leftover files purged with their bytes');
+  }
+
+  // A channel keeps one picture: the copy it replaces leaves the storage too.
+  async function pictures() {
+    const { id: workspace } = await db.organization.create({ data: { name: 'Pictures' } });
+    const { storage } = integrations;
+    const stored = async () => (await fs.readdir('/uploads')).filter((name) => name.startsWith('avatar-')).map((name) => process.env.FRONTEND_URL + '/uploads/' + name).sort();
+    let failing = false;
+    // Only the download from the platform is a fixture, the files are real.
+    integrations.storage = {
+      uploadSimple: async (url) => {
+        if (url.endsWith('broken')) throw Error('Unsupported file type.');
+        const name = 'avatar-' + randomUUID() + '.png';
+        await fs.writeFile('/uploads/' + name, url);
+        return process.env.FRONTEND_URL + '/uploads/' + name;
+      },
+      removeFile: async (url) => { if (failing) throw Error('storage'); await storage.removeFile(url); },
+    };
+    const connect = async (picture, internalId = 'person') =>
+      (await integrations.createOrUpdateIntegration(undefined, false, workspace, 'Fixture', picture, 'social', internalId, 'facebook', 'token', '', 3600, 'fixture', internalId === 'person')).picture;
+
+    const first = await connect('https://platform.example/one', 'page');
+    assert.deepEqual(await stored(), [first]);
+    // A token refresh passes the stored picture, or none at all.
+    for (const same of [first, undefined, '', 'https://platform.example/broken']) assert.equal(await connect(same, 'page'), first);
+    assert.deepEqual(await stored(), [first]);
+    const second = await connect('https://platform.example/two', 'page');
+    assert.notEqual(second, first);
+    assert.deepEqual(await stored(), [second]);
+    // A file of the library or of another channel is not a copy of this one.
+    const library = await db.media.create({ data: { name: 'library', path: second, organizationId: other.id } });
+    const third = await connect('https://platform.example/three', 'page');
+    assert.deepEqual(await stored(), [second, third].sort());
+    await db.media.delete({ where: { id: library.id } });
+    const twin = await db.integration.create({ data: { organizationId: other.id, internalId: 'twin', name: 'Twin', picture: third, providerIdentifier: 'facebook', type: 'social', token: '' } });
+    const fourth = await connect('https://platform.example/four', 'page');
+    assert.deepEqual(await stored(), [second, third, fourth].sort());
+    await db.integration.delete({ where: { id: twin.id } });
+    const attached = await post({ image: image({ id: 'x', path: fourth }) });
+    const fifth = await connect('https://platform.example/five', 'page');
+    const written = await post({ content: '<img src="' + fifth + '">' });
+    const sixth = await connect('https://platform.example/six', 'page');
+    assert.deepEqual(await stored(), [second, third, fourth, fifth, sixth].sort());
+    await db.post.deleteMany({ where: { id: { in: [attached.id, written.id] } } });
+    // A storage that does not answer never stops a connection.
+    failing = true;
+    const seventh = await connect('https://platform.example/seven', 'page');
+    assert.deepEqual(await stored(), [second, third, fourth, fifth, sixth, seventh].sort());
+    failing = false;
+    // Whatever address the server of a customer gives, it is copied, and no
+    // spelling of it ever removes a file of someone else.
+    const target = await file('Target', null), address = process.env.FRONTEND_URL + '/uploads/';
+    const name = target.stored.split('/').pop();
+    const crafted = ['imagedelivery.net/../2027/' + name, '2027/' + name, '2027/' + name + '/.', '2027/' + name + '?x'];
+    assert.notEqual(await connect(address + crafted[0], 'page'), address + crafted[0]);
+    for (const path of crafted) {
+      await db.integration.updateMany({ where: { organizationId: workspace, internalId: 'page' }, data: { picture: address + path } });
+      await connect('https://platform.example/next', 'page');
+      await fs.stat(target.stored);
+    }
+    for (const url of await stored()) await storage.removeFile(url);
+
+    // Choosing the page after a new login: the photo of the person leaves too,
+    // and never stays on a page without a picture of its own.
+    const choose = async (id, picture) => {
+      integrations._integrationManager = { getSocialIntegration: () => ({ fetchPageInformation: async () => ({ id, name: 'Page', access_token: 'token', picture, username: 'page' }) }) };
+      const person = await connect('https://platform.example/person');
+      const row = await db.integration.findFirst({ where: { organizationId: workspace, internalId: 'person' } });
+      assert.equal(row.picture, person);
+      await integrations.saveProviderPage(workspace, row.id, {});
+      return (await db.integration.findFirst({ where: { organizationId: workspace, internalId: id } })).picture;
+    };
+    const own = await choose('page', 'https://platform.example/page');
+    assert.deepEqual(await stored(), [own]);
+    for (const [id, picture, expected] of [['page', 'https://platform.example/broken', own], ['page', '', own], ['new', 'https://platform.example/broken', null], ['empty', undefined, null]]) {
+      assert.equal(await choose(id, picture), expected);
+      assert.deepEqual(await stored(), [own]);
+    }
+    for (const url of await stored()) await storage.removeFile(url);
+    integrations.storage = storage;
+    console.log('Pictures: one stored copy for each channel, files in use kept');
   }
 
   // Hold the workspace lock so both requests wait, then release them.

@@ -3,9 +3,17 @@
 import i18next from './i18next';
 import { useState } from 'react';
 import { useTranslation, type UseTranslationOptions } from 'react-i18next';
+import { useVariables } from '@gitroom/react/helpers/variable.context';
 
 export function useT(ns?: string, options?: UseTranslationOptions<any>) {
-  const { t } = useTranslation(ns, options);
+  const { language } = useVariables();
+  // On the server one instance answers every visitor, so each page names its own
+  const { t } = useTranslation(
+    ns,
+    typeof window === 'undefined' && language
+      ? { lng: language, ...options }
+      : options
+  );
   return t;
 }
 

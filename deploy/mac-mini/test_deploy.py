@@ -85,6 +85,7 @@ n=$(cat active)
 case "$url" in
   */api/) touch "http-ready-$n";;
   */hub/) printf '\n302 %s/auth/login' "${url%/hub/}"; exit;;
+  */auth) printf '\n307 %s/login' "$url"; exit;;
   */oauth-protected-resource/*) echo '{"resource":"https://example.test/mcp-oauth-dynamic"}';;
   */oauth-authorization-server/*) echo '{"issuer":"https://example.test/mcp-oauth-dynamic","token_endpoint":"https://example.test/api/oauth/token"}';;
   */brandhub.mjs) printf 'cli-%s' "$n";;

@@ -17,6 +17,8 @@ import { AppleProvider } from '@gitroom/frontend/components/auth/providers/apple
 import { OauthProvider } from '@gitroom/frontend/components/auth/providers/oauth.provider';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import i18next from '@gitroom/react/translation/i18next';
+import { useAuthError } from '@gitroom/frontend/components/auth/use.auth.error';
 type Inputs = {
   email: string;
   password: string;
@@ -31,20 +33,41 @@ export function Register() {
   const [code] = useState(getQuery?.get('code') || '');
   const [state] = useState(getQuery?.get('state') || '');
   const [token, setToken] = useState('');
-
+  const [failed, setFailed] = useState(false);
+  const t = useT();
   useEffect(() => {
     if (!provider || !code) return;
     let active = true;
     fetch(`/auth/oauth/${provider}/exists`, {
       method: 'POST',
       body: JSON.stringify({ code, state }),
-    }).then((response) => response.json()).then((result) => {
-      if (active && result.token) setToken(result.token);
-    });
+    })
+      .then((response) => response.json())
+      .catch(() => ({} as any))
+      .then((result) => {
+        if (!active) return;
+        if (result.token) {
+          setToken(result.token);
+        } else if (!result.login) {
+          // the code of the provider works only once: a reload ends here
+          setFailed(true);
+        }
+      });
     return () => { active = false; };
   }, [provider, code, state, fetch]);
   if (!code && !provider) {
     return <RegisterAfter token="" provider="LOCAL" />;
+  }
+  if (failed) {
+    return (
+      <div>
+        {t('error_occurred', 'An error occurred. Please try again.')}
+        <br />
+        <Link href="/auth/login" className="underline">
+          {t('go_back_to_login', 'Go back to login')}
+        </Link>
+      </div>
+    );
   }
   if (!token) {
     return <LoadingComponent />;
@@ -52,15 +75,6 @@ export function Register() {
   return (
     <RegisterAfter token={token} provider={provider?.toUpperCase() || 'LOCAL'} />
   );
-}
-function getHelpfulReasonForRegistrationFailure(httpCode: number) {
-  switch (httpCode) {
-    case 400:
-      return 'Email already exists';
-    case 404:
-      return 'Your browser got a 404 when trying to contact the API, the most likely reasons for this are the NEXT_PUBLIC_BACKEND_URL is set incorrectly, or the backend is not running.';
-  }
-  return 'Unhandled error: ' + httpCode;
 }
 export function RegisterAfter({
   token,
@@ -94,36 +108,29 @@ export function RegisterAfter({
     },
   });
   const fetchData = useFetch();
+  const authError = useAuthError();
   const onSubmit: SubmitHandler<Inputs> = async (data) => {
     setLoading(true);
-    await fetchData('/auth/register', {
+    const response = await fetchData('/auth/register', {
       method: 'POST',
       body: JSON.stringify({
         ...data,
+        language: i18next.resolvedLanguage,
       }),
-    })
-      .then(async (response) => {
-        setLoading(false);
-        if (response.status === 200) {
-          if (response.headers.get('activate') === 'true') {
-            router.push('/auth/activate');
-          } else {
-            router.push('/auth/login');
-          }
-        } else {
-          form.setError('email', {
-            message: await response.text(),
-          });
-        }
-      })
-      .catch((e) => {
-        form.setError('email', {
-          message:
-            'General error: ' +
-            e.toString() +
-            '. Please check your browser console.',
-        });
-      });
+    }).catch((): undefined => undefined);
+    setLoading(false);
+    if (response?.ok) {
+      if (response.headers.get('activate') === 'true') {
+        router.push('/auth/activate');
+      } else {
+        router.push('/auth/login');
+      }
+      return;
+    }
+    // after a provider the company is the only field of the page
+    form.setError(isAfterProvider ? 'company' : 'email', {
+      message: await authError(response),
+    });
   };
   return (
     <FormProvider {...form}>

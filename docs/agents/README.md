@@ -11,7 +11,7 @@ Use one dedicated key per agent for both the full CLI and the native HTTP MCP se
 | Profile | Initial access |
 | --- | --- |
 | Sola lettura | All read areas for the chosen brands |
-| Growth Analyst | Read brand identity, channels, social metrics, Search Console, GA4 and both stores. Create, edit and archive SEO goals |
+| Growth Analyst | Read brand identity, channels, social metrics, Search Console, Bing Webmaster Tools, GA4 and both stores. Create, edit and archive SEO goals |
 | Social Manager | Read brand identity, channels and social metrics. Manage assets, media, editorial work, profiles and calendar links. Publishing needs a separate grant |
 | Amministratore | All product areas on all brands, including publishing and permanent erasure. Managing credentials remains a workspace administrator action |
 | Personalizzato | Choose each area individually. Unselected areas grant no tools |
@@ -70,7 +70,7 @@ Profile commands never send a request to X by default, because X can charge for 
 
 ## Analytics
 
-The read-only preset includes reports for the selected brands. A custom key can grant access to specific sources. **Fonti e collegamenti** uses `brandChannelList`, `brandSeoGoalsList` and `brandAnalyticsStatus` with `localOnly: true` to show saved connections. **Social** uses the [read-only channel and publication reports](../../skills/brand-hub/references/publishing.md#measurement) in `brandAnalytics`. **Ricerca e SEO** uses Search Console. **Crescita** combines search, social, acquisition and stores for a selected brand. **Utilizzo** reads verified GA4 Web, iOS and Android streams. Review [product reports](../../skills/brand-hub/references/web.md#product-reports) for filters, windows, denominators, missing data and recovery. **Store e download** uses [saved App Store Connect and Google Play reports](../../skills/brand-hub/references/stores.md). User-managed credentials stay on the host. See [server setup](../../deploy/mac-mini/STORES.md). Keep website events separate from app acquisitions. The brand's public website and the Google property have separate versions. Search data never grants a publishing channel.
+The read-only preset includes reports for the selected brands. A custom key can grant access to specific sources. **Fonti e collegamenti** uses `brandChannelList`, `brandSeoGoalsList`, `brandBingStatus` and `brandAnalyticsStatus` with `localOnly: true` to show saved connections. **Social** uses the [read-only channel and publication reports](../../skills/brand-hub/references/publishing.md#measurement) in `brandAnalytics`. **Ricerca e SEO** uses Search Console. **Crescita** combines search, social, acquisition and stores for a selected brand. **Utilizzo** reads verified GA4 Web, iOS and Android streams. Review [product reports](../../skills/brand-hub/references/web.md#product-reports) for filters, windows, denominators, missing data and recovery. **Store e download** uses [saved App Store Connect and Google Play reports](../../skills/brand-hub/references/stores.md). User-managed credentials stay on the host. See [server setup](../../deploy/mac-mini/STORES.md). Keep website events separate from app acquisitions. The brand's public website and the Google property have separate versions. Search data never grants a publishing channel.
 
 Growth Analyst connects to the same MCP endpoint as every other client. Check the effective grants before writing. Social analytics uses channel IDs from `brandChannelList`. Store discovery includes only the providers enabled on this key. An ID from another brand or a hidden provider cannot fetch a report. A Google connection change requires the separate `google` grant on all brands.
 
@@ -110,6 +110,26 @@ For a property choice, use `brandAnalyticsProperties` with `brandId` after owner
 Check the respective report permission. Saving and archiving goals require SEO edit access. Use the independent GA4 version for GA4 operations, the Web version for Search Console operations and the relevant goal version for stored intents. Avoid mixing production and test streams. The two providers can report different dates, users, sessions and clicks.
 
 Property and stream selection, listing eligible properties or streams, and disconnection require Google connection access on all brands. The owner handles Google sign-in and consent. See the [Web guide](../../skills/brand-hub/references/web.md) for paired periods, filters, exact query-to-URL lookups, cursor expiry, coverage, CSV and recovery.
+
+### Bing Webmaster Tools
+
+Use the [Bing guide](../../skills/brand-hub/references/bing.md) for all groups, date handling, weekly coverage, site selection, permission errors, pagination and imports. The read-only and Growth Analyst presets include `bing: "read"` for newly configured keys. For an existing key, review its policy under **Chiavi e permessi** and enable Bing on the requested brands. The GA4 comparison requires its own read permission and version.
+
+| Task | MCP | CLI after `brandhub` |
+| --- | --- | --- |
+| Verify the site and read versions | `brandBingStatus` | `bing status --brand ID` or add `--local-only` for saved state |
+| Compare all-surface clicks and impressions | `brandBingReport` | `bing report --brand ID --group daily --days 28` |
+| Compare the GA4 web stream on the returned dates | `brandAnalyticsReport` | `ga4 report --brand ID --group daily --traffic bingOrganic --from DATE --to DATE` |
+| Inspect weekly rows for a page | `brandBingReport` | `bing report --brand ID --group query --url https://example.org/article` |
+| Read crawl and index history | `brandBingReport` | `bing report --brand ID --group crawl --saved` |
+| List and read AI and other portal exports | `brandBingImports`, `brandBingReport` | `bing imports --brand ID` then `bing report --brand ID --group import --import-id IMPORT_ID` |
+| List verified sites after owner consent | `brandBingSites` | `bing sites --brand ID` |
+| Select a site with current revisions | `brandBingConnect` | `bing connect SITE_URL --source pending --brand ID --brand-version B --version V` |
+| Disconnect and delete saved Bing data | `brandBingConnect` with `siteUrl: null` and `confirm: true` | `bing disconnect --brand ID --brand-version B --version V --confirm` |
+| Preview a local export, then save after review | CLI file transfer | `bing import export.csv --type ai --brand ID --version V --from DATE --to DATE` then repeat with `--digest HASH --confirm` |
+| Remove one reviewed export | `brandBingImportRemove` | `bing remove IMPORT_ID --brand ID --version V --import-version N --confirm` |
+
+Only an owner completes interactive OAuth. All-brand `bingManage` controls site selection and removal. Replacing a site requires confirmation and erases its local history and files. All-brand `bingImport` controls file changes. Both grants require Bing read access. A 409 requires fresh versions and another review. Microsoft access remains read-only. Report Bing and Google independently and retain the actual dates, time zone caveats and missing-day indicators.
 
 ## Editorial operations
 

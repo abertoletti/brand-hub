@@ -41,7 +41,7 @@ const SaveSetModal: FC<{
           value={name}
           disableForm={true}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Enter a name for this set"
+          placeholder={t('enter_set_name', 'Enter a name for this set')}
           autoFocus
         />
       </div>
@@ -90,6 +90,8 @@ export const Sets: FC = () => {
     refreshWhenOffline: false,
   });
 
+  const t = useT();
+
   const addSet = useCallback(
     (params?: { id?: string; name?: string; content?: string }) => () => {
       modal.openModal({
@@ -111,7 +113,7 @@ export const Sets: FC = () => {
             {...(params?.id ? { set: JSON.parse(params.content) } : {})}
             addEditSets={(data) => {
               modal.openModal({
-                title: 'Save as Set',
+                title: t('save_set', 'Save Set'),
                 children: (
                   <SaveSetModal
                     initialValue={params?.name || ''}
@@ -128,9 +130,15 @@ export const Sets: FC = () => {
                         });
                         modal.closeAll();
                         mutate();
-                        toaster.show('Set saved successfully', 'success');
+                        toaster.show(
+                          t('set_saved', 'Set saved successfully'),
+                          'success'
+                        );
                       } catch (error) {
-                        toaster.show('Failed to save set', 'warning');
+                        toaster.show(
+                          t('could_not_save_set', 'Failed to save set'),
+                          'warning'
+                        );
                       }
                     }}
                     onCancel={() => modal.closeAll()}
@@ -147,29 +155,40 @@ export const Sets: FC = () => {
         title: ``,
       });
     },
-    [fetch, integrations, modal, mutate, toaster]
+    [fetch, integrations, modal, mutate, toaster, t]
   );
 
   const deleteSet = useCallback(
     (data: any) => async () => {
-      if (await deleteDialog(`Are you sure you want to delete ${data.name}?`)) {
+      if (
+        await deleteDialog(
+          t(
+            'are_you_sure_you_want_to_delete',
+            'Are you sure you want to delete {{name}}?',
+            { name: data.name, interpolation: { escapeValue: false } }
+          )
+        )
+      ) {
         await fetch(`/sets/${data.id}`, {
           method: 'DELETE',
         });
         mutate();
-        toaster.show('Set deleted successfully', 'success');
+        toaster.show(t('set_deleted', 'Set deleted successfully'), 'success');
       }
     },
-    [fetch, mutate, toaster]
+    [fetch, mutate, toaster, t]
   );
-
-  const t = useT();
 
   return (
     <div className="flex flex-col">
-      <h3 className="text-[20px]">Sets ({data?.length || 0})</h3>
+      <h3 className="text-[20px]">
+        {t('sets', 'Sets')} ({data?.length || 0})
+      </h3>
       <div className="text-customColor18 mt-[4px]">
-        Manage your content sets for easy reuse across posts.
+        {t(
+          'manage_your_sets',
+          'Manage your content sets for easy reuse across posts.'
+        )}
       </div>
       <div className="my-[16px] mt-[16px] bg-sixth border-fifth items-center border rounded-[4px] p-[24px] flex gap-[24px]">
         <div className="flex flex-col w-full">
@@ -202,7 +221,7 @@ export const Sets: FC = () => {
               onClick={addSet()}
               className={clsx((data?.length || 0) > 0 && 'my-[16px]')}
             >
-              Add a set
+              {t('add_a_set', 'Add a set')}
             </Button>
           </div>
         </div>

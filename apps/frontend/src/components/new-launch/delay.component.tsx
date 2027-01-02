@@ -84,7 +84,7 @@ export const DelayComponent: FC<{
         }
         className={clsx(
           'cursor-pointer flex items-center gap-[4px]',
-          currentDelay > 0 && 'bg-[#D82D7E] text-white rounded-full'
+          currentDelay > 0 && 'bg-forth text-white rounded-full'
         )}
       >
         <DelayIcon />
@@ -97,8 +97,10 @@ export const DelayComponent: FC<{
                 onClick={() => handleSelectDelay(option.value)}
                 key={option.value}
                 className={clsx(
-                  'h-[32px] flex items-center justify-center rounded-[4px] cursor-pointer hover:bg-newBgColor text-[13px]',
-                  currentDelay === option.value && 'bg-[#612BD3] text-white hover:bg-[#612BD3]'
+                  'h-[32px] flex items-center justify-center rounded-[4px] cursor-pointer text-[13px]',
+                  currentDelay === option.value
+                    ? 'bg-forth text-white'
+                    : 'hover:bg-newBgColor'
                 )}
               >
                 {option.label}
@@ -113,10 +115,10 @@ export const DelayComponent: FC<{
                 value={customValue}
                 onChange={(e) => setCustomValue(e.target.value)}
                 onClick={(e) => e.stopPropagation()}
-                placeholder="Custom min"
+                placeholder={t('custom_minutes', 'Custom min')}
                 className={clsx(
-                  'flex-1 w-full h-[32px] px-[8px] rounded-[4px] bg-newBgColor border text-[13px] outline-none focus:border-[#612BD3]',
-                  isCustomDelay ? 'border-[#612BD3]' : 'border-newTextColor/10'
+                  'flex-1 w-full h-[32px] px-[8px] rounded-[4px] bg-newBgColor border text-[13px] outline-none focus:border-forth',
+                  isCustomDelay ? 'border-forth' : 'border-newTextColor/10'
                 )}
               />
               <button
@@ -128,9 +130,9 @@ export const DelayComponent: FC<{
                     setCustomValue('');
                   }
                 }}
-                className="h-[32px] px-[10px] rounded-[4px] bg-[#612BD3] text-white text-[12px] font-[600] hover:bg-[#612BD3]/80"
+                className="h-[32px] px-[10px] rounded-[4px] bg-forth text-white text-[12px] font-[600]"
               >
-                Set
+                {t('set', 'Set')}
               </button>
             </div>
           </div>
@@ -139,7 +141,7 @@ export const DelayComponent: FC<{
               onClick={() => handleSelectDelay(0)}
               className="mt-[8px] h-[32px] w-full rounded-[4px] text-[13px] text-red-400 hover:bg-red-400/10"
             >
-              Remove delay
+              {t('remove_delay', 'Remove delay')}
             </button>
           )}
         </div>

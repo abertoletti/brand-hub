@@ -2,6 +2,7 @@
 
 import SafeImage from '@gitroom/react/helpers/safe.image';
 import { withContinueProvider } from '../with-continue-provider';
+import { TranslatedLabel } from '@gitroom/react/translation/translated-label';
 
 interface TumblrBlogItem {
   id: string;
@@ -69,10 +70,18 @@ export const TumblrContinue = withContinueProvider<
       )}
       {!!item.followers && (
         <div className="text-xs text-gray-400">
-          {item.followers.toLocaleString()} followers
+          <TranslatedLabel
+            label="{{number}} followers"
+            translationKey="followers_count"
+            translationParams={{ number: item.followers.toLocaleString() }}
+          />
         </div>
       )}
-      {item.primary && <div className="text-xs text-gray-400">Primary</div>}
+      {item.primary && (
+        <div className="text-xs text-gray-400">
+          <TranslatedLabel label="Primary" />
+        </div>
+      )}
     </>
   ),
 });

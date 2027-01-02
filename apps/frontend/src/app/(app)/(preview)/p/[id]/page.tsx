@@ -1,7 +1,6 @@
 import { internalFetch } from '@gitroom/helpers/utils/internal.fetch';
 import { sanitizePostContent } from '@gitroom/helpers/utils/sanitize.post.content';
 export const dynamic = 'force-dynamic';
-import { Metadata } from 'next';
 import { isGeneralServerSide } from '@gitroom/helpers/utils/is.general.server.side';
 import SafeImage from '@gitroom/react/helpers/safe.image';
 import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
@@ -13,15 +12,15 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import { VideoOrImage } from '@gitroom/react/helpers/video.or.image';
 import { CopyClient } from '@gitroom/frontend/components/preview/copy.client';
-import { getT } from '@gitroom/react/translation/get.translation.service.backend';
+import {
+  getT,
+  getTitle,
+} from '@gitroom/react/translation/get.translation.service.backend';
 import { RenderPreviewDateClient } from '@gitroom/frontend/components/preview/render.preview.date.client';
 import { CreationMethodBadge } from '@gitroom/frontend/components/launches/creation.method.badge';
 
 dayjs.extend(utc);
-export const metadata: Metadata = {
-  title: `${'Brand Folio'} Preview`,
-  description: '',
-};
+export const generateMetadata = () => getTitle('post_preview', 'Post Preview');
 export default async function Auth(
   props: {
     params: Promise<{
@@ -105,7 +104,7 @@ export default async function Auth(
                           height={50}
                           className="w-full h-full relative z-[20] bg-newBgColor aspect-square rounded-full"
                           alt={post[0].integration.name}
-                          src={post[0].integration.picture}
+                          src={post[0].integration.picture || '/no-picture.jpg'}
                         />
                       </div>
                       <PlatformIcon

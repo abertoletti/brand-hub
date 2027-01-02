@@ -1163,7 +1163,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       onClick={() => setMobileTab(mobileTab === 'preview' ? 'edit' : 'preview')}
       className={clsx(
         'hidden mobile:flex shrink-0 w-[32px] h-[44px] justify-end items-center cursor-pointer',
-        mobileTab === 'preview' ? 'text-[#FC69FF]' : 'text-[#A3A3A3]'
+        mobileTab === 'preview' ? 'text-forth' : 'text-[#A3A3A3]'
       )}
     >
       <EyeIcon />
@@ -1224,8 +1224,25 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                   id="social-content"
                   className="gap-[32px] mobile:gap-[16px] flex flex-col pe-[8px] pt-[20px] ps-[20px] mobile:px-[16px] mobile:pt-[12px] mobile:static mobile:flex-1 absolute top-0 left-0 w-full h-full mobile:h-auto overflow-x-hidden overflow-y-scroll mobile:overflow-y-visible scrollbar scrollbar-thumb-newColColor scrollbar-track-newBgColorInner"
                 >
+                  {channel.posts?.[0]?.state === 'ERROR' && (
+                    <div
+                      role="alert"
+                      className="flex flex-col gap-[4px] shrink-0 p-[12px] rounded-[8px] border border-red-400/40 bg-red-400/10 text-[14px]"
+                    >
+                      <div className="font-[600] text-red-400">
+                        {t(
+                          'post_had_a_problem',
+                          'There was a problem with this post'
+                        )}
+                      </div>
+                      <div>{channel.posts[0].failure}</div>
+                    </div>
+                  )}
                   {composer ? (
-                    <ComposerChannels source={composer.source} />
+                    <ComposerChannels
+                      source={composer.source}
+                      disabledChannels={composer.disabledChannels}
+                    />
                   ) : (
                     <div
                       className={clsx(
@@ -1362,7 +1379,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                       aria-expanded={showSettings}
                       onClick={() => setShowSettings(!showSettings)}
                       className={clsx(
-                        'bg-[#612BD3] rounded-[12px] flex items-center gap-[8px] cursor-pointer p-[12px] mobile:hidden text-start',
+                        'bg-forth rounded-[12px] flex items-center gap-[8px] cursor-pointer p-[12px] mobile:hidden text-start',
                         showSettings ? '!rounded-b-none' : ''
                       )}
                     >
@@ -1488,13 +1505,13 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
             )}
             {addEditSets && (
               <button
-                className="text-white text-[15px] font-[600] min-w-[180px] btnSub disabled:cursor-not-allowed disabled:opacity-80 outline-none gap-[8px] flex justify-center items-center h-[44px] rounded-[8px] bg-[#612BD3] ps-[20px] pe-[16px]"
+                className="text-white text-[15px] font-[600] min-w-[180px] btnSub disabled:cursor-not-allowed disabled:opacity-80 outline-none gap-[8px] flex justify-center items-center h-[44px] rounded-[8px] bg-btnPrimary ps-[20px] pe-[16px]"
                 disabled={
                   selectedIntegrations.length === 0 || loading || locked
                 }
                 onClick={schedule('draft')}
               >
-                Save Set
+                {t('save_set', 'Save Set')}
               </button>
             )}
             {!addEditSets && (
@@ -1510,7 +1527,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     selectedIntegrations.length === 0 || loading || locked
                   }
                   onClick={schedule('schedule')}
-                  className="text-white relative min-w-[180px] btnSub disabled:cursor-not-allowed disabled:opacity-80 outline-none gap-[8px] flex justify-center items-center h-[44px] rounded-[8px] bg-[#612BD3] ps-[20px] pe-[16px]"
+                  className="text-white relative min-w-[180px] btnSub disabled:cursor-not-allowed disabled:opacity-80 outline-none gap-[8px] flex justify-center items-center h-[44px] rounded-[8px] bg-btnPrimary ps-[20px] pe-[16px]"
                 >
                   {loading && (
                     <div className="absolute left-[50%] top-[50%] -translate-y-[50%] -translate-x-[50%]">
@@ -1581,7 +1598,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                         : 'hidden group-hover:flex'
                     )}
                   >
-                    <div className="text-white rounded-[8px] bg-[#D82D7E] h-[44px] w-full flex justify-center items-center post-now">
+                    <div className="text-white rounded-[8px] bg-btnPrimary h-[44px] w-full flex justify-center items-center post-now">
                       {t('post_now', 'Post Now')}
                     </div>
                   </button>

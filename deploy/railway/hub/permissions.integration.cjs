@@ -84,6 +84,9 @@ async function testPermissions({
       'brandSeoGoalArchive',
       'brandAnalyticsStatus',
       'brandAnalyticsReport',
+      'brandBingStatus',
+      'brandBingReport',
+      'brandBingImports',
       'brandStoreApps',
       'brandStoreStatus',
       'brandStoreReport',
@@ -98,6 +101,7 @@ async function testPermissions({
       media: false,
       assets: false,
       profileFiles: false,
+      bingImport: false,
     });
     assert.deepEqual(status.permissions, permissions);
     assert.deepEqual(status.tools.slice().sort(), expected);

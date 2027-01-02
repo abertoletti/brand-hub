@@ -4,6 +4,8 @@ import { FC, useCallback, useState } from 'react';
 import { ReactTags } from 'react-tag-autocomplete';
 import { useProviderOptions } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
 import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
+import { TranslatedLabel } from '@gitroom/react/translation/translated-label';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
 export const DevtoTags: FC<{
   name: string;
   label: string;
@@ -15,6 +17,7 @@ export const DevtoTags: FC<{
   }) => void;
 }> = (props) => {
   const { name, label } = props;
+  const t = useT();
   const form = useSettings();
   const tags = useProviderOptions('tags');
   const { getValues } = form;
@@ -44,8 +47,14 @@ export const DevtoTags: FC<{
   }
   return (
     <div>
-      <div className={`text-[14px] mb-[6px]`}>{label}</div>
+      <div className={`text-[14px] mb-[6px]`}>
+        <TranslatedLabel label={label} />
+      </div>
       <ReactTags
+        labelText={t('add_a_tag', 'Add a tag')}
+        placeholderText={t('add_a_tag', 'Add a tag')}
+        deleteButtonText={t('remove_tag', 'Remove %value%')}
+        noOptionsText={t('no_tag_found', 'No tag found for %value%')}
         suggestions={tags}
         selected={tagValue}
         onAdd={onAddition}

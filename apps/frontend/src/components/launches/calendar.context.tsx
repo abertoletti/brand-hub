@@ -5,6 +5,7 @@ export interface Integrations {
   internalId?: string;
   disabled?: boolean;
   inBetweenSteps: boolean;
+  refreshNeeded?: boolean;
   editor: 'none' | 'normal' | 'markdown' | 'html';
   stripLinks?: boolean;
   linkPosts?: number;
@@ -12,9 +13,7 @@ export interface Integrations {
   identifier: string;
   type: string;
   picture: string;
-  changeProfilePicture: boolean;
   additionalSettings: string;
-  changeNickName: boolean;
   time: {
     time: number;
   }[];

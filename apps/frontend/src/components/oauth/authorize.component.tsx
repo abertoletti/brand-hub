@@ -5,11 +5,13 @@ import { FC, useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { Logo } from '@gitroom/frontend/components/new-layout/logo';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
 
 export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
   const router = useRouter();
   const searchParams = useSearchParams();
   const fetch = useFetch();
+  const t = useT();
   const [appInfo, setAppInfo] = useState<any>(null);
   const [requestError, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -23,9 +25,15 @@ export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
   const codeChallengeMethod = searchParams.get('code_challenge_method');
   const resource = searchParams.get('resource');
 
-  const parameterError = !clientId || !responseType
-    ? 'Missing required parameters (client_id, response_type)'
-    : responseType !== 'code' ? 'Only response_type=code is supported' : '';
+  const parameterError =
+    !clientId || !responseType
+      ? t(
+          'oauth_missing_parameters',
+          'Missing required parameters (client_id, response_type)'
+        )
+      : responseType !== 'code'
+      ? t('oauth_only_code', 'Only response_type=code is supported')
+      : '';
   const error = parameterError || requestError;
 
   useEffect(() => {
@@ -48,7 +56,9 @@ export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
       .then((data) => {
         if (!active) return;
         if (data.statusCode && data.statusCode >= 400) {
-          setError(data.message || 'Invalid OAuth request');
+          setError(
+            data.message || t('oauth_invalid_request', 'Invalid OAuth request')
+          );
         } else {
           setAppInfo(data);
         }
@@ -56,7 +66,9 @@ export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
       })
       .catch(() => {
         if (!active) return;
-        setError('Failed to validate OAuth request');
+        setError(
+          t('oauth_could_not_validate', 'Failed to validate OAuth request')
+        );
         setLoading(false);
       });
     return () => { active = false; };
@@ -70,6 +82,7 @@ export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
     codeChallenge,
     codeChallengeMethod,
     resource,
+    t,
   ]);
 
   const handleAction = useCallback(
@@ -96,11 +109,13 @@ export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
           window.location.href = result.redirect;
         }
       } catch {
-        setError('Failed to process authorization');
+        setError(
+          t('oauth_could_not_authorize', 'Failed to process authorization')
+        );
         setSubmitting(false);
       }
     },
-    [fetch, clientId, state, redirectUri, codeChallenge, codeChallengeMethod]
+    [fetch, clientId, state, redirectUri, codeChallenge, codeChallengeMethod, t]
   );
 
   // Sign in (or sign up) and land back on this same request
@@ -111,17 +126,15 @@ export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
   if (loading && !parameterError) {
     return (
       <div className="flex flex-1 items-center justify-center text-white relative overflow-hidden">
-        <div className="absolute inset-0 opacity-30">
-          <div className="absolute top-[20%] left-[10%] w-[300px] h-[300px] bg-[#612BD3] rounded-full blur-[120px]" />
-          <div className="absolute bottom-[20%] right-[10%] w-[250px] h-[250px] bg-[#FC69FF] rounded-full blur-[120px]" />
-        </div>
         <div className="relative z-10 text-center">
           <div className="flex justify-center mb-[24px]">
             <Logo />
           </div>
-          <div className="text-[16px] text-gray-400">Please wait...</div>
+          <div className="text-[16px] text-gray-400">
+            {t('one_moment', 'Please wait...')}
+          </div>
           <div className="mt-[32px] flex justify-center">
-            <div className="w-[48px] h-[48px] border-[3px] border-[#612BD3] border-t-transparent rounded-full animate-spin" />
+            <div className="w-[48px] h-[48px] border-[3px] border-forth border-t-transparent rounded-full animate-spin" />
           </div>
         </div>
       </div>
@@ -131,10 +144,6 @@ export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
   if (error) {
     return (
       <div className="flex flex-1 items-center justify-center text-white relative overflow-hidden">
-        <div className="absolute inset-0 opacity-30">
-          <div className="absolute top-[20%] left-[10%] w-[300px] h-[300px] bg-[#612BD3] rounded-full blur-[120px]" />
-          <div className="absolute bottom-[20%] right-[10%] w-[250px] h-[250px] bg-[#FC69FF] rounded-full blur-[120px]" />
-        </div>
         <div className="relative z-10 text-center">
           <div className="flex justify-center mb-[24px]">
             <Logo />
@@ -153,7 +162,7 @@ export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
             </svg>
           </div>
           <div className="text-[28px] font-semibold mb-[12px]">
-            Authorization Error
+            {t('oauth_error', 'Authorization Error')}
           </div>
           <div className="text-[16px] text-gray-400 max-w-[400px]">{error}</div>
         </div>
@@ -167,11 +176,6 @@ export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
 
   return (
     <div className="flex flex-1 items-center justify-center text-white relative overflow-hidden">
-      <div className="absolute inset-0 opacity-30">
-        <div className="absolute top-[20%] left-[10%] w-[300px] h-[300px] bg-[#612BD3] rounded-full blur-[120px]" />
-        <div className="absolute bottom-[20%] right-[10%] w-[250px] h-[250px] bg-[#FC69FF] rounded-full blur-[120px]" />
-      </div>
-
       <div className="relative z-10 w-full max-w-[500px] mx-auto px-[20px]">
         <div className="flex justify-center mb-[32px]">
           <Logo />
@@ -205,17 +209,33 @@ export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
           <>
             <div className="border-t border-[#2A2929] pt-[16px]">
               <div className="text-[14px] text-gray-400 mb-[12px]">
-                This application is requesting access to your Brand Folio account.
-                It will be able to:
+                {t(
+                  'oauth_requesting_access',
+                  'This application is requesting access to your Brand Folio account. It will be able to:'
+                )}
               </div>
               <ul className="text-[14px] list-disc list-inside space-y-[4px]">
                 <li>
-                  Read and edit all brands, private assets and drafts in the
-                  workspace
+                  {t(
+                    'oauth_can_edit_brands',
+                    'Read and edit all brands, private assets and drafts in the workspace'
+                  )}
                 </li>
-                <li>Access your integrations and channels</li>
-                <li>Create and schedule posts on your behalf</li>
-                <li>Read your post analytics</li>
+                <li>
+                  {t(
+                    'oauth_can_access_channels',
+                    'Access your integrations and channels'
+                  )}
+                </li>
+                <li>
+                  {t(
+                    'oauth_can_schedule_posts',
+                    'Create and schedule posts on your behalf'
+                  )}
+                </li>
+                <li>
+                  {t('oauth_can_read_analytics', 'Read your post analytics')}
+                </li>
               </ul>
             </div>
 
@@ -224,24 +244,24 @@ export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
                 <button
                   onClick={() => handleAction('approve')}
                   disabled={submitting}
-                  className="flex-1 bg-[#612BD3] hover:bg-[#7B3FF2] disabled:opacity-50 text-white rounded-[8px] py-[10px] px-[16px] text-[14px] font-semibold transition-colors"
+                  className="flex-1 bg-btnPrimary disabled:opacity-50 text-white rounded-[8px] py-[10px] px-[16px] text-[14px] font-semibold transition-colors"
                 >
-                  Authorize
+                  {t('authorize', 'Authorize')}
                 </button>
                 <button
                   onClick={() => handleAction('deny')}
                   disabled={submitting}
                   className="flex-1 bg-[#2A2929] hover:bg-[#3A3939] disabled:opacity-50 text-white rounded-[8px] py-[10px] px-[16px] text-[14px] font-semibold transition-colors"
                 >
-                  Deny
+                  {t('deny', 'Deny')}
                 </button>
               </div>
             ) : (
               <button
                 onClick={signIn}
-                className="bg-[#612BD3] hover:bg-[#7B3FF2] text-white rounded-[8px] py-[10px] px-[16px] text-[14px] font-semibold transition-colors"
+                className="bg-btnPrimary text-white rounded-[8px] py-[10px] px-[16px] text-[14px] font-semibold transition-colors"
               >
-                Sign in to Brand Folio
+                {t('sign_in_to_brand_folio', 'Sign in to Brand Folio')}
               </button>
             )}
           </>

@@ -4,6 +4,9 @@ import { FC, useCallback, useState } from 'react';
 import { useProviderOptions } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
 import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
 import { ReactTags } from 'react-tag-autocomplete';
+import { TranslatedLabel } from '@gitroom/react/translation/translated-label';
+import { FieldError } from '@gitroom/react/form/field.error';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
 
 export const HashnodeTags: FC<{
   name: string;
@@ -16,6 +19,7 @@ export const HashnodeTags: FC<{
   }) => void;
 }> = (props) => {
   const { onChange, name, label } = props;
+  const t = useT();
   const tags = useProviderOptions('tags');
   const { getValues, formState: form } = useSettings();
   const [tagValue, setTagValue] = useState<any[]>(() => getValues()[name] || []);
@@ -56,14 +60,22 @@ export const HashnodeTags: FC<{
 
   return (
     <div>
-      <div className={`text-[14px] mb-[6px]`}>{label}</div>
+      <div className={`text-[14px] mb-[6px]`}>
+        <TranslatedLabel label={label} />
+      </div>
       <ReactTags
+        labelText={t('add_a_tag', 'Add a tag')}
+        placeholderText={t('add_a_tag', 'Add a tag')}
+        deleteButtonText={t('remove_tag', 'Remove %value%')}
+        noOptionsText={t('no_tag_found', 'No tag found for %value%')}
         suggestions={tags || []}
         selected={tagValue || []}
         onAdd={onAddition}
         onDelete={onDelete}
       />
-      <div className="text-red-400 text-[12px]">{err || <>&nbsp;</>}</div>
+      <div className="text-red-400 text-[12px]">
+        <FieldError error={err} />
+      </div>
     </div>
   );
 };

@@ -8,6 +8,8 @@ const libs = backend + 'libraries/nestjs-libraries/src/';
 const { createStore } = require('./store.cjs');
 const { issue, resolve } = require('./access.cjs');
 const usage = require('./usage.cjs');
+const { prepare } = require('./composer.cjs');
+const { createLifecycle } = require('./lifecycle.cjs');
 
 async function test() {
   assert.equal(process.env.BRAND_HUB_TEST_DB, 'disposable');
@@ -25,7 +27,7 @@ async function test() {
   const manager = new (load('integrations/integration.manager', 'IntegrationManager'))();
   const organizations = new (load('database/prisma/organizations/organization.service', 'OrganizationService'))(
     new (load('database/prisma/organizations/organization.repository', 'OrganizationRepository'))(table, table, table),
-    { sendEmail: async () => {} },
+    { sendEmail: async () => {} }, { invitation: async () => {} },
   );
   const integrations = new (load('database/prisma/integrations/integration.service', 'IntegrationService'))(
     new (load('database/prisma/integrations/integration.repository', 'IntegrationRepository'))(table, table, table, table, table, table, encryption),
@@ -537,15 +539,27 @@ async function test() {
   await move('ULTIMATE');
   assert.equal((await active()).length, 8);
 
-  // Back to the free plan: TikTok and X stop, at most three channels stay on.
-  for (const provider of ['tiktok', 'x', 'facebook', 'facebook', 'instagram', 'youtube']) await connect(team, provider);
+  // Back to the free plan: TikTok and X stop, the three connected first stay on.
+  const linked = [];
+  for (const [i, provider] of ['youtube', 'instagram', 'facebook', 'facebook', 'x', 'tiktok'].entries())
+    linked.push((await connect(team, provider, { createdAt: new Date((i + 1) * 1000) })).id);
   await move('FREE');
   assert.deepEqual(await active(), [1]);
-  const left = await db.integration.findMany({ where: { organizationId: team.id, disabled: false } });
-  assert.equal(left.length, 3);
-  assert.ok(left.every((c) => !['tiktok', 'x'].includes(c.providerIdentifier)));
-  const [off] = await db.integration.findMany({ where: { organizationId: team.id, providerIdentifier: 'tiktok' } });
-  await assert.rejects(integrations.enableChannel(team.id, 100, off.id, false), refused(402));
+  const [firstId, secondId, thirdId, newestId, xId, tiktokId] = linked;
+  const scope = await store.createBrand(team.id, { name: 'Smaller plan' });
+  await store.updateBrand(team.id, scope.id, scope.version, { channelIds: linked });
+  const shown = async () => { const { channelIds, disabledChannelIds } = await prepare(db, store, team.id, { brand: scope.id }); return [channelIds, disabledChannelIds]; };
+  assert.deepEqual(await shown(), [[firstId, secondId, thirdId], [newestId, xId, tiktokId]]);
+  await assert.rejects(integrations.enableChannel(team.id, 100, tiktokId, false), refused(402));
+
+  // A channel comes back when the plan includes it and has room for it.
+  const { channelReactivate } = createLifecycle({ db, store, app: { get: (service) => (service.name === 'SubscriptionService' ? subscriptions : integrations) } });
+  const reactivate = async (id) => channelReactivate(team.id, { channelId: id, version: usage.revision(await db.integration.findUnique({ where: { id } })), confirm: true });
+  await assert.rejects(reactivate(tiktokId), /non comprende questo social/);
+  await assert.rejects(reactivate(newestId), /comprende 3 canali attivi/);
+  await db.integration.update({ where: { id: firstId }, data: { disabled: true } });
+  await reactivate(newestId);
+  assert.deepEqual((await shown())[0], [secondId, thirdId, newestId]);
   await move('ULTIMATE');
   assert.equal(await db.integration.count({ where: { organizationId: team.id, disabled: true } }), 0);
 

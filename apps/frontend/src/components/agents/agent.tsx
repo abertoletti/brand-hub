@@ -52,7 +52,6 @@ export const MediaPortal: FC<{
         label={t('attachments', 'Attachments')}
         description=""
         value={media}
-        dummy={false}
         name="image"
         onChange={setMedia}
         onOpen={() => {}}

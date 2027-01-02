@@ -25,9 +25,13 @@ with existing brands or create new brands, and fill gaps in their presence.
 
 ## Operating Context
 
-The private workspace runs on the [Mac mini](deploy/mac-mini/README.md).
-The [public website](deploy/brand-folio-site/README.md) and
+The initial real-world pilot is GeoPieno, using information and its official logo
+from geopieno.it. Other brands include DotBrawl and Keepify. These are user data,
+never product defaults. The private workspace
+runs on the [Mac mini](deploy/mac-mini/README.md). The
+[public website](deploy/brand-folio-site/README.md) and
 [platform review instance](deploy/mac-mini/review/README.md) are separate.
+Customers will get a separate server with modest resources.
 Users sign in to a workspace. Managing social channels requires separate OAuth
 grants. Each workspace's data and credentials must be isolated.
 
@@ -137,9 +141,10 @@ comment counts can remain in insights where available.
   channel connection. The Stripe webhooks were
   reviewed the same day. The RevenueCat ones, for mobile stores, were not: do it
   before using them.
-- [ ] Erase the earlier copies of a channel picture when an account is deleted.
-  Reconnecting a channel stores a new copy and forgets the previous one. Token
-  refreshes no longer do.
+- [x] Keep one stored picture for each channel. Connecting it again or choosing
+  its page removes the copy it replaces, and erasing the channel from the trash
+  removes the last one, so deleting an account leaves none. A file that also
+  serves another channel, a post or the media library stays.
 - [x] Renewal dates, cancellation, notices by email and the online withdrawal
   function required for consumers since 19 June 2026 (Italian Consumer Code,
   article 54-bis). A renewal is announced 30 days before and the end of a trial 3
@@ -158,13 +163,15 @@ comment counts can remain in insights where available.
 - [x] Stop requesting `business_management` in Hub and in the inherited Facebook
   and Instagram providers. Decided on 2026-12-30. Pages come from `/me/accounts`,
   or from the Pages named in the consent when that list is empty.
-- [ ] Remove `business_management` from the Meta use cases, only once the private
-  instance runs a version that no longer asks for it.
-  Reconcile the consent screens, use cases and draft before submission.
-  Meta warns that a submission under review cannot be edited or canceled.
-- [ ] Prepare App Review evidence for the permissions actually used. Test both
-  platforms with synthetic data, including denied access and stale revisions,
-  then verify the approved flows with an authorized external test account.
+- [x] Leave `business_management` out of App Review. Meta marks it as required in
+  both use cases, so it cannot be removed from the app. On 2026-12-31 a login
+  without it still found the Page and its Instagram account, managed a hidden
+  Page post and read the insights.
+- [x] Send App Review with evidence for the permissions actually used. Sent on
+  2026-12-31, with an answer expected within about 20 days. Meta warns that a
+  submission under review cannot be edited or canceled.
+- [ ] After the approval, verify the flows with an authorized external test
+  account, including denied access and stale revisions.
   Meta [retired the separate Access Verification step](https://developers.facebook.com/blog/post/2026/10/09/retiring-access-verification-for-tech-provider-apps).
 
 ## Open Decisions

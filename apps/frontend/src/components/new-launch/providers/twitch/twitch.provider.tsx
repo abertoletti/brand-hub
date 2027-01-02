@@ -9,6 +9,7 @@ import { TwitchDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settin
 import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
 import { Select } from '@gitroom/react/form/select';
 import { useWatch } from 'react-hook-form';
+import { TranslatedLabel } from '@gitroom/react/translation/translated-label';
 
 const messageTypes = [
   {
@@ -61,7 +62,7 @@ const TwitchSettings: FC = () => {
       >
         {messageTypes.map((t) => (
           <option key={t.value} value={t.value}>
-            {t.label}
+            <TranslatedLabel label={t.label} />
           </option>
         ))}
       </Select>
@@ -74,7 +75,7 @@ const TwitchSettings: FC = () => {
         >
           {announcementColors.map((c) => (
             <option key={c.value} value={c.value}>
-              {c.label}
+              <TranslatedLabel label={c.label} />
             </option>
           ))}
         </Select>

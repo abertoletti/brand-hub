@@ -9,7 +9,7 @@ function mentions(text: string) {
       <span
         key={index}
         className="font-bold font-[arial]"
-        style={{ color: '#ae8afc' }}
+        style={{ color: 'var(--color-forth)' }}
       >
         {part}
       </span>

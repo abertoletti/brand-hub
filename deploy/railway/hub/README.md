@@ -79,7 +79,8 @@ brand page has **Gestisci** per channel, **Collegamenti da sistemare** and
 
 **Gestisci** sets the name of a channel in Brand Folio, its options such as X Premium and
 its usual posting times. They are shown in the local time of the browser and stored in
-UTC. The same window leads to **Archivia o disconnetti**.
+UTC. The same window leads to **Archivia o disconnetti**, or to **Riattiva o
+disconnetti** for a disabled channel.
 
 Opening an approved edition seeds the publishing editor with the chosen
 account, copy and files. Only an explicit YouTube title becomes a public title.
@@ -173,6 +174,14 @@ runs the collector with a synthetic clock and no provider requests.
   Instagram, X, TikTok and YouTube. Fields without a write API stay manual.
 - Avatar/name/handle are completed in YouTube Studio.
 - Google Search Console for the primary website per brand. Track goals by intent and inspect selected URLs. GA4 has its own website stream and consent.
+
+## Bing Webmaster Tools setup
+
+1. Save the brand website and verify the corresponding site in Bing Webmaster Tools. Register a confidential [OAuth client](https://learn.microsoft.com/en-us/bingwebmaster/oauth2) in the portal under Settings → API access. Register the exact public HTTPS callback `FRONTEND_URL/hub/api/web/bing-callback`, using the application's origin for `FRONTEND_URL`. Keep callback query strings out of proxy logs.
+2. Provide `BING_WEBMASTER_CLIENT_ID` and `BING_WEBMASTER_CLIENT_SECRET` to the server through the deployment's private environment. Local Compose uses the `BRAND_HUB_LOCAL_` prefix for both inputs. On the Mac mini, the host-managed Compose configuration must pass both variables to the application. The release script changes only the image. Keep `JWT_SECRET` stable. Without a configured client the other analytics providers keep working.
+3. An administrator chooses **Brand → Bing Webmaster Tools → Collega Bing**, grants `webmaster.read` and selects a verified site covering the saved URL. The callback consumes a user and workspace-bound state within ten minutes. The pending selection expires in fifteen minutes. Grants are encrypted and bound to workspace and brand. A website change suspends reads. Replacing or disconnecting the site requires confirmation and deletes local Bing history and imports.
+4. Open **Crescita → Bing** at `#analytics/bing/<brandId>`. Compare Bing daily totals with the portal using all surfaces. Check actual weekly labels and missing dates before comparing top rows. Compare GA4 organic Bing sessions against the source/medium row in a period with real Bing traffic. Verify the selected web stream, host, environment, event and property time zone.
+5. The app refreshes the four base series every six hours and on demand. A saved series retains up to 730 days and 60,000 rows. Requests for links, URL information, keywords and query/page intersections run on demand. AI Performance and other portal exports use the preview and confirmation flow. See the [Bing agent guide](../../../skills/brand-hub/references/bing.md) for report semantics, grants and recovery.
 
 ## Web search setup
 

@@ -4,6 +4,7 @@ import SafeImage from '@gitroom/react/helpers/safe.image';
 import React, { FC, useImperativeHandle, useState } from 'react';
 import { computePosition, flip, shift } from '@floating-ui/dom';
 import { posToDOMRect, ReactRenderer } from '@tiptap/react';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
 
 // Debounce utility for TipTap
 const debounce = <T extends any[]>(
@@ -28,6 +29,7 @@ const debounce = <T extends any[]>(
 };
 
 const MentionList: FC = ({ ref, items, command, stop, loading }: any) => {
+  const t = useT();
   const [selection, setSelection] = useState({ items, index: 0 });
   const selectedIndex = selection.items === items ? selection.index : 0;
 
@@ -73,16 +75,19 @@ const MentionList: FC = ({ ref, items, command, stop, loading }: any) => {
     <div className="dropdown-menu bg-newBgColorInner text-textColor border border-tableBorder rounded-lg shadow-menu max-h-60 overflow-y-auto p-2">
       {items?.none ? (
         <div className="flex items-center justify-center p-2 text-textItemBlur">
-          We don't have autocomplete for this social media
+          {t(
+            'no_autocomplete_for_social',
+            "We don't have autocomplete for this social media"
+          )}
         </div>
       ) : loading ? (
         <div className="flex items-center justify-center p-2 text-textItemBlur">
-          Loading...
+          {t('loading', 'Loading...')}
         </div>
       ) : items ? (
         items.length === 0 ? (
           <div className="p-2 text-textItemBlur text-center">
-            No results found
+            {t('no_results_found', 'No results found')}
           </div>
         ) : (
           items?.map((item: any, index: any) => (
@@ -105,7 +110,9 @@ const MentionList: FC = ({ ref, items, command, stop, loading }: any) => {
           ))
         )
       ) : (
-        <div className="p-2 text-textItemBlur text-center">Loading...</div>
+        <div className="p-2 text-textItemBlur text-center">
+          {t('loading', 'Loading...')}
+        </div>
       )}
     </div>
   );

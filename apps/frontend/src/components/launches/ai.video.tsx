@@ -21,6 +21,7 @@ export const Modal: FC<{
   onChange: (params: { id: string; path: string }) => void;
 }> = (props) => {
   const { type, onChange, close, setLoading } = props;
+  const t = useT();
   const fetch = useFetch();
   const setLocked = useLaunchStore((state) => state.setLocked);
   const form = useForm();
@@ -45,7 +46,10 @@ export const Modal: FC<{
 
     const customParams = form.getValues();
     if (!(await form.trigger())) {
-      toaster.show('Please fill all required fields', 'warning');
+      toaster.show(
+        t('fill_required_fields', 'Please fill all required fields'),
+        'warning'
+      );
       return;
     }
     try {
@@ -61,11 +65,17 @@ export const Modal: FC<{
       if (image.status == 200 || image.status == 201) {
         onChange(await image.json());
       } else {
-        toaster.show('Video generation failed', 'warning');
+        toaster.show(
+          t('video_generation_failed', 'Video generation failed'),
+          'warning'
+        );
       }
     } catch (e) {
       toaster.show(
-        'Video generation failed or timed out — if it completes, it will appear in your media library',
+        t(
+          'video_generation_failed_or_timed_out',
+          'Video generation failed or timed out — if it completes, it will appear in your media library'
+        ),
         'warning'
       );
     }
@@ -82,6 +92,7 @@ export const Modal: FC<{
     toaster,
     position,
     onChange,
+    t,
   ]);
 
   return (

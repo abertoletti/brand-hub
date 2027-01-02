@@ -182,7 +182,7 @@ const BillingCycle: FC<{
             <>
               {t('billing_renews_on', 'Your plan renews on')}{' '}
               <bdi className="font-[600] text-newTextColor">
-                {fromUtc(renewal.renewsAt * 1000).format('D MMM, YYYY')}
+                {fromUtc(renewal.renewsAt * 1000).format('D MMM YYYY')}
               </bdi>
               {'. '}
             </>
@@ -346,7 +346,7 @@ type PlanAction = {
 };
 
 const planButton = {
-  primary: 'bg-btnPrimary text-white hover:bg-[#5023b8]',
+  primary: 'bg-btnPrimary text-white',
   simple: 'bg-btnSimple text-btnText hover:opacity-80',
   current: 'bg-newBgLineColor text-textItemBlur',
   danger: 'bg-red-500 text-white hover:bg-red-600',
@@ -372,7 +372,7 @@ const PlanCard: FC<{
       className={clsx(
         'relative flex flex-col gap-[20px] rounded-[12px] border p-[24px] mobile:p-[20px]',
         current
-          ? 'border-transparent bg-gradient-to-b from-seventh to-btnPrimary text-white shadow-lg shadow-purple-500/25'
+          ? 'border-transparent bg-gradient-to-b from-seventh to-btnPrimary text-white shadow-lg'
           : 'border-newTableBorder bg-newBgColorInner shadow-previewShadow'
       )}
     >
@@ -482,7 +482,7 @@ const PlanCard: FC<{
               fill="none"
               className={clsx(
                 'shrink-0',
-                current ? 'text-white/75' : 'text-[#8b5cf6]'
+                current ? 'text-white/75' : 'text-forth'
               )}
             >
               <circle
@@ -521,13 +521,18 @@ const Accept: FC<{ resolve: (res: boolean) => void }> = ({ resolve }) => {
     });
 
     resolve(true);
-    toaster.show('50% discount applied successfully');
-  }, [fetch, resolve, toaster]);
+    toaster.show(
+      t('billing_discount_applied', '50% discount applied successfully')
+    );
+  }, [fetch, resolve, t, toaster]);
 
   return (
     <div>
       <div className="mb-[20px]">
-        Would you accept 50% discount for 3 months instead? 🙏🏻
+        {t(
+          'billing_discount_offer',
+          'Would you accept 50% discount for 3 months instead? 🙏🏻'
+        )}
       </div>
       <div className="mb-[20px] text-[14px] text-textItemBlur">
         {t(
@@ -537,10 +542,10 @@ const Accept: FC<{ resolve: (res: boolean) => void }> = ({ resolve }) => {
       </div>
       <div className="flex gap-[10px]">
         <Button loading={loading} onClick={apply}>
-          Apply 50% discount for 3 months
+          {t('billing_discount_apply', 'Apply 50% discount for 3 months')}
         </Button>
         <Button onClick={() => resolve(false)} className="!bg-red-800">
-          Cancel my subscription
+          {t('billing_discount_refuse', 'Cancel my subscription')}
         </Button>
       </div>
     </div>
@@ -812,7 +817,7 @@ export const MainBillingComponent: FC<{
               if (checkDiscount.offerCoupon) {
                 const info = await new Promise((res) => {
                   modal.openModal({
-                    title: 'Before you cancel',
+                    title: t('billing_before_you_cancel', 'Before you cancel'),
                     withCloseButton: true,
                     onClose: () => {
                       toast.show(
@@ -1073,7 +1078,7 @@ export const MainBillingComponent: FC<{
       return {
         label: subscription?.cancelAt
           ? t('billing_downgrade_on', 'Downgrade on {{date}}', {
-              date: fromUtc(subscription.cancelAt).format('D MMM, YYYY'),
+              date: fromUtc(subscription.cancelAt).format('D MMM YYYY'),
             })
           : t('cancel_subscription_1', 'Cancel subscription'),
         onClick: moveToCheckout('FREE'),
@@ -1150,7 +1155,7 @@ export const MainBillingComponent: FC<{
             )}
           >
             {t('billing_yearly', 'Yearly')}
-            <div className="bg-[#AA0FA4] text-white text-[12px] px-[6px] rounded-[4px] whitespace-nowrap">
+            <div className="bg-forth text-white text-[12px] px-[6px] rounded-[4px] whitespace-nowrap">
               {t('billing_two_months_free', '2 months free')}
             </div>
           </div>
@@ -1166,7 +1171,7 @@ export const MainBillingComponent: FC<{
                   plan: pricing[currentTier].name,
                 })}{' '}
                 <bdi className="font-[600]">
-                  {fromUtc(subscription!.cancelAt!).format('D MMM, YYYY')}
+                  {fromUtc(subscription!.cancelAt!).format('D MMM YYYY')}
                 </bdi>
                 {'. '}
               </>
@@ -1188,7 +1193,7 @@ export const MainBillingComponent: FC<{
               'Your subscription will be canceled at'
             )}{' '}
             <bdi className="font-[600]">
-              {fromUtc(subscription.cancelAt).format('D MMM, YYYY')}
+              {fromUtc(subscription.cancelAt).format('D MMM YYYY')}
             </bdi>
             {'. '}
             {t(

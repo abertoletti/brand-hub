@@ -14,13 +14,14 @@ import { GoogleProvider } from '@gitroom/frontend/components/auth/providers/goog
 import { AppleProvider } from '@gitroom/frontend/components/auth/providers/apple.provider';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { useAuthError } from '@gitroom/frontend/components/auth/use.auth.error';
 type Inputs = {
   email: string;
   password: string;
   providerToken: '';
   provider: 'LOCAL';
 };
-export function Login() {
+export function Login({ canRegister }: { canRegister: boolean }) {
   const t = useT();
   const [loading, setLoading] = useState(false);
   const [notActivated, setNotActivated] = useState(false);
@@ -43,6 +44,7 @@ export function Login() {
     },
   });
   const fetchData = useFetch();
+  const authError = useAuthError();
   const onSubmit: SubmitHandler<Inputs> = async (data) => {
     setLoading(true);
     setNotActivated(false);
@@ -52,18 +54,20 @@ export function Login() {
         ...data,
         provider: 'LOCAL',
       }),
-    });
-    if (login.status === 400) {
-      const errorMessage = await login.text();
-      if (errorMessage === 'User is not activated') {
-        setNotActivated(true);
-      } else {
-        form.setError('email', {
-          message: errorMessage,
-        });
-      }
-      setLoading(false);
+    }).catch((): undefined => undefined);
+    // the page reloads by itself
+    if (login?.ok) {
+      return;
     }
+    const errorMessage = await authError(login);
+    if (errorMessage === 'User is not activated') {
+      setNotActivated(true);
+    } else {
+      form.setError('email', {
+        message: errorMessage,
+      });
+    }
+    setLoading(false);
   };
   return (
     <FormProvider {...form}>
@@ -142,12 +146,14 @@ export function Login() {
                     {t('sign_in_1', 'Sign in')}
                   </Button>
                 </div>
-                <p className="mt-4 text-sm">
-                  {t('don_t_have_an_account', "Don't Have An Account?")}&nbsp;
-                  <Link href="/auth" className="underline cursor-pointer">
-                    {t('sign_up', 'Sign Up')}
-                  </Link>
-                </p>
+                {canRegister && (
+                  <p className="mt-4 text-sm">
+                    {t('don_t_have_an_account', "Don't Have An Account?")}&nbsp;
+                    <Link href="/auth" className="underline cursor-pointer">
+                      {t('sign_up', 'Sign Up')}
+                    </Link>
+                  </p>
+                )}
                 <p className="mt-4 text-sm">
                   <Link
                     href="/auth/forgot"

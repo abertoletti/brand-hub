@@ -13,6 +13,7 @@ function reportSkeleton(
     starts: 'primi accessi',
     realtime: 'attività in tempo reale',
     ga4: 'dettagli web',
+    bing: 'Bing Webmaster Tools',
     search: 'rendimento su Google',
     goals: 'obiettivi SEO',
     index: 'indicizzazione',
@@ -48,6 +49,7 @@ function reportSkeleton(
   function shape() {
     switch (kind) {
       case 'usage':
+      case 'bing':
       case 'search':
         return grid(count ?? 4) + plot + line;
       case 'realtime':

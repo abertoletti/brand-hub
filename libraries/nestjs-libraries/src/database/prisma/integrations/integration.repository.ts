@@ -4,7 +4,6 @@ import { createHash } from 'crypto';
 import { Integration, Prisma } from '@prisma/client';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { IntegrationTimeDto } from '@gitroom/nestjs-libraries/dtos/integrations/integration.time.dto';
-import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import { PlugDto } from '@gitroom/nestjs-libraries/dtos/plugs/plug.dto';
 import {
   ENCRYPTED_PREFIX,
@@ -14,7 +13,6 @@ import {
 
 @Injectable()
 export class IntegrationRepository {
-  private storage = UploadFactory.createStorage();
   constructor(
     private _integration: PrismaRepository<'integration'>,
     private _posts: PrismaRepository<'post'>,
@@ -186,15 +184,44 @@ export class IntegrationRepository {
     });
   }
 
-  async updateIntegration(id: string, params: Partial<Integration>) {
-    if (
-      params.picture &&
-      (params.picture.indexOf(process.env.CLOUDFLARE_BUCKET_URL!) === -1 ||
-        params.picture.indexOf(process.env.FRONTEND_URL!) === -1)
-    ) {
-      params.picture = await this.storage.uploadSimple(params.picture);
-    }
+  async getPicture(org: string, internalId: string) {
+    return (
+      await this._integration.model.integration.findUnique({
+        where: {
+          organizationId_internalId: {
+            organizationId: org,
+            internalId,
+          },
+        },
+        select: {
+          picture: true,
+        },
+      })
+    )?.picture;
+  }
 
+  // In any workspace, trash included: a stored file has no owner in its name
+  countByPicture(fileName: string) {
+    return this._integration.model.integration.count({
+      where: {
+        picture: { endsWith: `/${fileName}` },
+      },
+    });
+  }
+
+  countPostsByFile(fileName: string) {
+    return this._posts.model.post.count({
+      where: {
+        OR: [
+          { image: { contains: `/${fileName}` } },
+          { settings: { contains: `/${fileName}` } },
+          { content: { contains: `/${fileName}` } },
+        ],
+      },
+    });
+  }
+
+  async updateIntegration(id: string, params: Partial<Integration>) {
     const existing = await this._integration.model.integration.findUnique({
       where: {
         organizationId_internalId: {
@@ -219,7 +246,7 @@ export class IntegrationRepository {
       : null;
 
     // The two rows become one channel: its posts move along, and the row that
-    // leaves does not keep a login.
+    // leaves does not keep a login or a picture.
     if (existing && existing.id !== id) {
       await this._posts.model.post.updateMany({
         where: {
@@ -238,6 +265,7 @@ export class IntegrationRepository {
           internalId: `deleted_${params.internalId}_${makeId(10)}`,
           token: '',
           refreshToken: '',
+          picture: null,
           customInstanceDetails: null,
           deletedAt: new Date(),
         },
@@ -511,21 +539,6 @@ export class IntegrationRepository {
     return count === 1;
   }
 
-  updateNameAndUrl(id: string, name: string, url: string) {
-    return this._integration.model.integration.update({
-      select: {
-        id: true,
-      },
-      where: {
-        id,
-      },
-      data: {
-        ...(name ? { name } : {}),
-        ...(url ? { picture: url } : {}),
-      },
-    });
-  }
-
   async getIntegrationById(org: string, id: string) {
     return this.decryptTokens(
       await this._integration.model.integration.findFirst({
@@ -673,6 +686,9 @@ export class IntegrationRepository {
       where: {
         organizationId: org,
         deletedAt: null,
+      },
+      orderBy: {
+        createdAt: 'asc',
       },
       omit: {
         token: true,
@@ -913,6 +929,10 @@ export class IntegrationRepository {
         organizationId: org,
         disabled: false,
         deletedAt: null,
+      },
+      // The channels connected first stay on.
+      orderBy: {
+        createdAt: 'desc',
       },
       take: totalChannels,
       select: {

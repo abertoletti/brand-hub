@@ -3,6 +3,7 @@ const analyticsSections = {
   overview: ['Panoramica', 'brands'],
   social: ['Social', 'social'],
   search: ['Ricerca e SEO', 'search'],
+  bing: ['Bing', 'search'],
   acquisition: ['Acquisizione', 'trend'],
   stores: ['Store e download', 'phone'],
   usage: ['Utenti attivi', 'trend'],
@@ -15,6 +16,7 @@ const shortSections = {
   overview: 'Sintesi',
   social: 'Social',
   search: 'SEO',
+  bing: 'Bing',
   acquisition: 'Acquisizione',
   stores: 'Store',
   usage: 'Attivi',
@@ -240,12 +242,13 @@ function analytics() {
       else if (section === 'stores') storePanel(body, block.id);
       else if (!block.b.data.website)
         body.innerHTML = `<p>Salva il sito nella scheda del brand per collegare ${
-          search ? 'Search Console' : 'Google Analytics 4'
+          search ? 'Search Console' : section === 'bing' ? 'Bing Webmaster Tools' : 'Google Analytics 4'
         }.</p>
           <a class="text-link" href="#${esc(
             block.id,
           )}/overview">Gestisci brand →</a>`;
       else if (section === 'ga4') gaPanel(body, block.id);
+      else if (section === 'bing') bingPanel(body, block.id);
       else if (search) webAnalytics(body, block.id, page);
       else productPanel(body, block.id, page);
     };
@@ -296,7 +299,7 @@ function analyticsOverview(el, blocks) {
     }${b ? `<a class="text-link store-link" href="#analytics/overview/${esc(id)}">Crescita →</a> <a class="text-link store-link" href="#analytics/usage/${esc(id)}">Utilizzo →</a> <a class="text-link store-link" href="#analytics/stores/${esc(id)}">Store →</a>` : ''}</div>
       ${social}${
         b?.data.website
-          ? `<div data-source="search"></div><div data-source="ga4"></div>`
+          ? `<div data-source="search"></div><div data-source="bing"></div><div data-source="ga4"></div>`
           : `<div class="source-empty">${web}</div>`
       }</div>`;
   };
@@ -306,6 +309,7 @@ function analyticsOverview(el, blocks) {
       <div class="source-row source-head"><strong>Brand</strong>
         <strong>Social<small>Attività dei profili</small></strong>
         <strong>Ricerca e SEO<small>Visibilità su Google</small></strong>
+        <strong>Bing<small>Ricerca e indice</small></strong>
         <strong>Google Analytics<small>Sito e app</small></strong></div>
       ${blocks.map(row).join('')}
     </div>`;
@@ -316,15 +320,16 @@ function analyticsOverview(el, blocks) {
     for (const box of row.querySelectorAll('[data-source]')) {
       const area = box.dataset.source;
       const ga = area === 'ga4';
+      const bing = area === 'bing';
       const pending = reportSkeleton('source', {
-        label: ga ? 'Google Analytics' : 'Search Console',
+        label: bing ? 'Bing' : ga ? 'Google Analytics' : 'Search Console',
       });
       box.innerHTML = pending;
       const load = async () => {
         if (!box.querySelector('[data-skeleton]')) box.innerHTML = pending;
         try {
-          const info = ga
-            ? await webCall('brandAnalyticsStatus', {
+          const info = ga || bing
+            ? await webCall(bing ? 'brandBingStatus' : 'brandAnalyticsStatus', {
                 brandId,
                 localOnly: true,
               })
@@ -333,14 +338,15 @@ function analyticsOverview(el, blocks) {
           const connected = info.state === 'connected';
           const label =
             {
-              connected: ga ? 'GA4' : 'Search Console',
+              connected: bing ? 'Bing' : ga ? 'GA4' : 'Search Console',
+              select_site: 'Scegli sito',
               select_property: 'Scegli proprietà',
               select_stream: 'Scegli stream',
               website_changed: 'Sito modificato',
               disconnected: 'Da collegare',
               missing_website: 'Sito mancante',
             }[info.state] || 'Da verificare';
-          const detail = !connected
+          const detail = bing ? (info.siteUrl || 'Bing Webmaster Tools') : !connected
             ? ga
               ? 'Google Analytics 4'
               : 'Search Console'
