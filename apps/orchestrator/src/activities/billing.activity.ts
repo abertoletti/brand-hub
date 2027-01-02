@@ -1,9 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { Activity, ActivityMethod } from 'nestjs-temporal-core';
+import { ActivityMethod } from '../temporal.worker';
 import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
 
 @Injectable()
-@Activity()
 export class BillingActivity {
   constructor(private _paymentService: PaymentService) {}
 

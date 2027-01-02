@@ -334,9 +334,7 @@ test('scheduled refresh skips fresh sources, retries after a failure, and never 
   const { join } = require('node:path');
   const { tmpdir } = require('node:os');
   const { createStores } = require('./stores.cjs');
-  const dep = require('node:fs').existsSync('/app/package.json')
-    ? require('node:module').createRequire('/app/package.json')
-    : require;
+  const dep = require('./test-dependencies.cjs');
   const tmp = await fs.mkdtemp(join(tmpdir(), 'store-schedule-'));
   const old = process.env.BRAND_HUB_STORES_FILE;
   const file = join(tmp, 'config.json');

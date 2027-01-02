@@ -1,7 +1,7 @@
 'use client';
 
-import { FC, useEffect, useState } from 'react';
-import { useCustomProviderFunction } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
+import { FC, useState } from 'react';
+import { useProviderOptions } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
 import { Select } from '@gitroom/react/form/select';
 import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -17,10 +17,11 @@ export const MeweGroupSelect: FC<{
 }> = (props) => {
   const { onChange, name } = props;
   const t = useT();
-  const customFunc = useCustomProviderFunction();
-  const [groups, setGroups] = useState([]);
+  const groups = useProviderOptions('groups');
   const { getValues } = useSettings();
-  const [currentGroup, setCurrentGroup] = useState<string | undefined>();
+  const [currentGroup, setCurrentGroup] = useState<string | undefined>(
+    () => getValues()[name]
+  );
 
   const onChangeInner = (event: {
     target: {
@@ -32,15 +33,8 @@ export const MeweGroupSelect: FC<{
     onChange(event);
   };
 
-  useEffect(() => {
-    customFunc.get('groups').then((data) => setGroups(data));
-    const settings = getValues()[props.name];
-    if (settings) {
-      setCurrentGroup(settings);
-    }
-  }, []);
 
-  if (!groups.length) {
+  if (!groups?.length) {
     return null;
   }
 

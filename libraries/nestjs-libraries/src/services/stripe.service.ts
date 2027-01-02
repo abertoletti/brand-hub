@@ -67,7 +67,6 @@ export class StripeService extends PaymentProviderAbstract {
   async processWebhook(event: Stripe.Event) {
     // Maybe it comes from another stripe webhook
     if (
-      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
       // @ts-ignore
       event?.data?.object?.metadata?.service !== 'gitroom' &&
       event.type !== 'invoice.payment_succeeded'

@@ -1,31 +1,8 @@
-'use client';
+import Image, { type ImageProps } from 'next/image';
 
-import { FC } from 'react';
-import { ImageProps } from 'next/image';
-
-type SafeImageProps = Omit<ImageProps, 'src'> & {
-  src: string;
-};
-
-const SafeImage: FC<SafeImageProps> = ({
-  src,
-  alt,
-  width,
-  height,
-  className,
-  style,
-  ...rest
-}) => {
-  return (
-    <img
-      src={src}
-      alt={alt?.toString() || ''}
-      width={typeof width === 'number' ? width : undefined}
-      height={typeof height === 'number' ? height : undefined}
-      className={className}
-      style={style}
-    />
-  );
-};
-
-export default SafeImage;
+// Private assets need the browser's session. Signed provider URLs and local
+// blob previews must also go straight to the browser, without a proxy.
+export default function SafeImage({ src, alt, ...props }: ImageProps) {
+  if (!src) return null;
+  return <Image {...props} src={src} alt={alt} unoptimized />;
+}

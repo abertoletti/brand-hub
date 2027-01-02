@@ -19,7 +19,7 @@ export const InvoicesComponent: FC = () => {
       size: '1000px',
       children: <BillingHistory modal={true} />,
     });
-  }, []);
+  }, [openModal, t]);
 
   if (!billingEnabled || !isGeneral || user?.role === 'USER') {
     return null;

@@ -1,5 +1,6 @@
 'use client';
 
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import { withContinueProvider } from '../with-continue-provider';
 
 interface LinkedinItem {
@@ -40,7 +41,13 @@ export const LinkedinContinue = withContinueProvider<
   renderItem: (item) => (
     <>
       <div>
-        <img className="w-full" src={item.picture} alt="profile" />
+        <SafeImage
+          width={160}
+          height={160}
+          className="w-full h-auto"
+          src={item.picture}
+          alt=""
+        />
       </div>
       <div>{item.name}</div>
     </>

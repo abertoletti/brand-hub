@@ -65,7 +65,7 @@ export const Sets: FC = () => {
 
   const load = useCallback(async (path: string) => {
     return (await (await fetch(path)).json()).integrations;
-  }, []);
+  }, [fetch]);
 
   const { isLoading, data: integrations } = useSWR('/integrations/list', load, {
     revalidateOnFocus: false,
@@ -79,7 +79,7 @@ export const Sets: FC = () => {
 
   const list = useCallback(async () => {
     return (await fetch('/sets')).json();
-  }, []);
+  }, [fetch]);
 
   const { data, mutate } = useSWR('sets', list, {
     revalidateOnFocus: false,
@@ -89,6 +89,8 @@ export const Sets: FC = () => {
     refreshWhenHidden: false,
     refreshWhenOffline: false,
   });
+
+  const t = useT();
 
   const addSet = useCallback(
     (params?: { id?: string; name?: string; content?: string }) => () => {
@@ -153,7 +155,7 @@ export const Sets: FC = () => {
         title: ``,
       });
     },
-    [integrations]
+    [fetch, integrations, modal, mutate, toaster, t]
   );
 
   const deleteSet = useCallback(
@@ -174,10 +176,8 @@ export const Sets: FC = () => {
         toaster.show(t('set_deleted', 'Set deleted successfully'), 'success');
       }
     },
-    []
+    [fetch, mutate, toaster, t]
   );
-
-  const t = useT();
 
   return (
     <div className="flex flex-col">

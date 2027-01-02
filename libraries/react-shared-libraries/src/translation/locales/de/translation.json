@@ -619,6 +619,7 @@
   "time_table_slots": "Zeitplan-Slots",
   "channel_id_copied": "Kanal-ID in die Zwischenablage kopiert",
   "settings_updated": "Einstellungen aktualisiert",
+  "settings_update_failed": "Deine Einstellungen konnten nicht gespeichert werden",
   "customer_updated": "Kunde aktualisiert",
   "edit_group_name": "Gruppennamen bearbeiten",
   "group_name": "Name",

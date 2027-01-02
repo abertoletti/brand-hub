@@ -1,11 +1,11 @@
 'use client';
 
-import { FC, useEffect, useState } from 'react';
-import { useCustomProviderFunction } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
+import { FC, useState } from 'react';
+import { useProviderOptions } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
 import { Select } from '@gitroom/react/form/select';
 import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
-export const SkoolLabelSelect: FC<{
+type Props = {
   name: string;
   groupId: string | undefined;
   onChange: (event: {
@@ -14,13 +14,19 @@ export const SkoolLabelSelect: FC<{
       name: string;
     };
   }) => void;
-}> = (props) => {
+};
+
+export const SkoolLabelSelect: FC<Props> = (props) =>
+  props.groupId ? <Options key={props.groupId} {...props} /> : null;
+
+const Options: FC<Props> = (props) => {
   const { onChange, name, groupId } = props;
   const t = useT();
-  const customFunc = useCustomProviderFunction();
-  const [labels, setLabels] = useState([]);
+  const labels = useProviderOptions('label', groupId);
   const { getValues } = useSettings();
-  const [currentLabel, setCurrentLabel] = useState<string | undefined>();
+  const [currentLabel, setCurrentLabel] = useState<string | undefined>(
+    () => getValues()[name]
+  );
   const onChangeInner = (event: {
     target: {
       value: string;
@@ -30,21 +36,7 @@ export const SkoolLabelSelect: FC<{
     setCurrentLabel(event.target.value);
     onChange(event);
   };
-  useEffect(() => {
-    if (!groupId) {
-      setLabels([]);
-      setCurrentLabel(undefined);
-      return;
-    }
-    customFunc.get('label', { id: groupId }).then((data) => setLabels(data));
-  }, [groupId]);
-  useEffect(() => {
-    const settings = getValues()[name];
-    if (settings) {
-      setCurrentLabel(settings);
-    }
-  }, []);
-  if (!groupId || !labels.length) {
+  if (!groupId || !labels?.length) {
     return null;
   }
   return (

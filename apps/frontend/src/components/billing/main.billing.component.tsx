@@ -1,10 +1,9 @@
 'use client';
 
-import React, { FC, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@gitroom/react/form/button';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { Subscription } from '@prisma/client';
-import { useDebouncedCallback } from 'use-debounce';
 import ReactLoading from '@gitroom/frontend/components/layout/loading';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useToaster } from '@gitroom/react/toaster/toaster';
@@ -46,26 +45,28 @@ export const Prorate: FC<{
   const { period, pack } = props;
   const t = useT();
   const fetch = useFetch();
-  const [price, setPrice] = useState<number | false>(false);
-  const calculatePrice = useDebouncedCallback(async () => {
-    setPrice(
-      (
-        await (
-          await fetch('/billing/prorate', {
-            method: 'POST',
-            body: JSON.stringify({
-              period,
-              billing: pack,
-            }),
-          })
-        ).json()
-      ).price
-    );
-  }, 500);
+  const [quote, setQuote] = useState<{ period: string; pack: string; price: number }>();
+  const price = quote?.period === period && quote.pack === pack ? quote.price : undefined;
   useEffect(() => {
-    setPrice(false);
-    calculatePrice();
-  }, [period, pack]);
+    const request = new AbortController();
+    const timeout = setTimeout(async () => {
+      try {
+        const response = await fetch('/billing/prorate', {
+          method: 'POST',
+          body: JSON.stringify({ period, billing: pack }),
+          signal: request.signal,
+        });
+        const result = await response.json();
+        if (!request.signal.aborted) setQuote({ period, pack, price: result.price });
+      } catch {
+        // A missing preview never changes the billed amount.
+      }
+    }, 500);
+    return () => {
+      request.abort();
+      clearTimeout(timeout);
+    };
+  }, [fetch, period, pack]);
   // nothing is shown while the preview loads, the price is missing when it fails
   if (typeof price !== 'number') {
     return null;
@@ -91,7 +92,7 @@ const useLoadCredits = () => {
       }
       return response.json();
     },
-    []
+    [fetch]
   );
 };
 
@@ -275,7 +276,7 @@ const PostsPack: FC = () => {
       'warning'
     );
     setLoading(false);
-  }, [t]);
+  }, [fetch, purchase, t, toaster]);
 
   if (typeof data?.included !== 'number') {
     return null;
@@ -523,7 +524,7 @@ const Accept: FC<{ resolve: (res: boolean) => void }> = ({ resolve }) => {
     toaster.show(
       t('billing_discount_applied', '50% discount applied successfully')
     );
-  }, []);
+  }, [fetch, resolve, t, toaster]);
 
   return (
     <div>
@@ -587,26 +588,30 @@ export const MainBillingComponent: FC<{
     [t]
   );
 
-  const finishTrialNow = useCallback(async () => {
-    const consent = await purchase(
+  const requestTrialConsent = useCallback(() =>
+    purchase(
       t('trial', 'Trial'),
       `${planPrice(sub!.subscriptionTier, sub!.period === 'YEARLY')} ${t(
         'finish_trial_confirmation',
         'Your subscription starts today and the first payment is charged now. If you have not added a card yet, you do it on the next page.'
       )}`,
       t('finish_trial_charge_me_now', 'End trial and pay now')
-    );
-    if (consent) {
-      setFinishTrial(consent);
-    }
-  }, [sub, planPrice]);
+    ), [sub, planPrice, purchase, t]);
 
-  // the messages about the limits of a trial bring here
+  const finishTrialNow = useCallback(async () => {
+    const consent = await requestTrialConsent();
+    if (consent) setFinishTrial(consent);
+  }, [requestTrialConsent]);
+
+  // A link from a trial notice opens the consent dialog once.
+  const prompted = useRef(false);
   useEffect(() => {
-    if (queryParams.get('finishTrial') === 'true' && sub && user?.isTrailing) {
-      finishTrialNow();
-    }
-  }, []);
+    if (prompted.current || queryParams.get('finishTrial') !== 'true' || !sub || !user?.isTrailing) return;
+    prompted.current = true;
+    requestTrialConsent().then((consent) => {
+      if (consent) setFinishTrial(consent);
+    });
+  }, [queryParams, requestTrialConsent, sub, user?.isTrailing]);
 
   const [subscription, setSubscription] = useState<
     SubscriptionWithPlatform | undefined
@@ -622,26 +627,22 @@ export const MainBillingComponent: FC<{
   const [monthlyOrYearly, setMonthlyOrYearly] = useState<'on' | 'off'>(
     period === 'MONTHLY' ? 'off' : 'on'
   );
-  const [initialChannels, setInitialChannels] = useState(
-    sub?.totalChannels || 1
-  );
-  useEffect(() => {
-    if (initialChannels !== sub?.totalChannels) {
-      setInitialChannels(sub?.totalChannels || 1);
-    }
-    if (period !== sub?.period) {
-      setPeriod(sub?.period || 'MONTHLY');
-      setMonthlyOrYearly(
-        (sub?.period || 'MONTHLY') === 'MONTHLY' ? 'off' : 'on'
-      );
-    }
+  // Keep optimistic edits until SWR delivers a new subscription.
+  const [previous, setPrevious] = useState(sub);
+  if (previous !== sub) {
+    setPrevious(sub);
     setSubscription(sub);
-  }, [sub]);
+    const nextPeriod = sub?.period || 'MONTHLY';
+    if (period !== nextPeriod) {
+      setPeriod(nextPeriod);
+      setMonthlyOrYearly(nextPeriod === 'MONTHLY' ? 'off' : 'on');
+    }
+  }
   const loadCredits = useLoadCredits();
   // credits follow the plan stored by the Stripe webhook: wait for it, then
   // show the new plan's totals and credits together
   const showConfirmedPlan = useCallback(
-    async (billing: string, period: string, attempt = 0) => {
+    async function pollPlan(billing: string, period: string, attempt = 0) {
       try {
         const current = await (await fetch('/user/subscription')).json();
         if (
@@ -650,7 +651,7 @@ export const MainBillingComponent: FC<{
         ) {
           if (attempt < 9) {
             await timer(1000);
-            return showConfirmedPlan(billing, period, attempt + 1);
+            return pollPlan(billing, period, attempt + 1);
           }
           return;
         }
@@ -663,7 +664,7 @@ export const MainBillingComponent: FC<{
         mutate('/user/subscription', current, { revalidate: false });
       } catch (err) {}
     },
-    []
+    [fetch, loadCredits, mutate]
   );
   const updatePayment = useCallback(async () => {
     const response = await fetch('/billing/portal');
@@ -679,7 +680,7 @@ export const MainBillingComponent: FC<{
       ),
       'warning'
     );
-  }, [t]);
+  }, [fetch, t, toast]);
   const currentPackage = useMemo(() => {
     if (!subscription) {
       return 'FREE';
@@ -691,7 +692,7 @@ export const MainBillingComponent: FC<{
       return '';
     }
     return subscription?.subscriptionTier;
-  }, [subscription, initialChannels, monthlyOrYearly, period]);
+  }, [subscription, monthlyOrYearly, period]);
   const showOtherAccount = useCallback(
     () =>
       deleteDialog(
@@ -719,7 +720,9 @@ export const MainBillingComponent: FC<{
         ? await response.json()
         : { id: '', blocked: false };
       if (id) {
-        window.location.href = '/connect?check=' + id;
+        // the channels saved in the page are from before the trial
+        mutate('/integrations/list', undefined, { revalidate: false });
+        router.push('/connect?check=' + encodeURIComponent(id));
         return;
       }
       setLoading(false);
@@ -735,7 +738,7 @@ export const MainBillingComponent: FC<{
         'warning'
       );
     },
-    [monthlyOrYearly, t]
+    [fetch, monthlyOrYearly, mutate, router, showOtherAccount, t, toast]
   );
   const moveToCheckout = useCallback(
     (billing: 'STANDARD' | 'PRO' | 'FREE', reactivate = false) =>
@@ -990,13 +993,20 @@ export const MainBillingComponent: FC<{
         setLoading(false);
       },
     [
-      monthlyOrYearly,
       subscription,
+      t,
       trialing,
-      user,
-      paymentAction,
       purchase,
       planPrice,
+      monthlyOrYearly,
+      fetch,
+      toast,
+      modal,
+      showOtherAccount,
+      mutate,
+      user,
+      showConfirmedPlan,
+      paymentAction,
     ]
   );
   if (user?.isLifetime) {

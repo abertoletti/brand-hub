@@ -6,7 +6,7 @@ import useSWR from 'swr';
 import { Button } from '@gitroom/react/form/button';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { Input } from '@gitroom/react/form/input';
-import { FormProvider, useForm } from 'react-hook-form';
+import { FormProvider, useForm, useWatch } from 'react-hook-form';
 import { array, boolean, object, string } from 'yup';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { Select } from '@gitroom/react/form/select';
@@ -24,7 +24,7 @@ export const Autopost: FC = () => {
   const toaster = useToaster();
   const list = useCallback(async () => {
     return (await fetch('/autopost')).json();
-  }, []);
+  }, [fetch]);
   const { data, mutate } = useSWR('autopost', list);
   const addWebhook = useCallback(
     (data?: any) => () => {
@@ -34,7 +34,7 @@ export const Autopost: FC = () => {
         children: <AddOrEditWebhook data={data} reload={mutate} />,
       });
     },
-    []
+    [modal, mutate, t]
   );
   const deleteHook = useCallback(
     (data: any) => async () => {
@@ -54,7 +54,7 @@ export const Autopost: FC = () => {
         toaster.show(t('webhook_deleted_successfully', 'Webhook deleted successfully'), 'success');
       }
     },
-    []
+    [fetch, mutate, t, toaster]
   );
   const changeActive = useCallback(
     (data: any) => async (ac: 'on' | 'off') => {
@@ -66,7 +66,7 @@ export const Autopost: FC = () => {
       });
       mutate();
     },
-    [mutate]
+    [fetch, mutate]
   );
   return (
     <div className="flex flex-col">
@@ -189,24 +189,21 @@ export const AddOrEditWebhook: FC<{
       onSlot: data?.onSlot || false,
       syncLast: data?.syncLast || false,
       url: data?.url || '',
-      // eslint-disable-next-line no-prototype-builtins
       active: data?.hasOwnProperty?.('active') ? data?.active : true,
       addPicture: data?.addPicture || false,
-      // eslint-disable-next-line no-prototype-builtins
       generateContent: data?.hasOwnProperty?.('generateContent')
         ? data?.generateContent
         : true,
       integrations: JSON.parse(data?.integrations || '[]') || [],
     },
   });
-  const generateContent = form.watch('generateContent');
-  const content = form.watch('content');
-  const url = form.watch('url');
-  const syncLast = form.watch('syncLast');
-  const integrations = form.watch('integrations');
+  const [generateContent, content, url, syncLast, integrations] = useWatch({
+    control: form.control,
+    name: ['generateContent', 'content', 'url', 'syncLast', 'integrations'],
+  });
   const integration = useCallback(async () => {
     return (await fetch('/integrations/list')).json();
-  }, []);
+  }, [fetch]);
   const changeIntegration = useCallback(
     (e: React.ChangeEvent<HTMLSelectElement>) => {
       const findValue = options.find(
@@ -217,7 +214,7 @@ export const AddOrEditWebhook: FC<{
         form.setValue('integrations', []);
       }
     },
-    []
+    [form, options]
   );
   const { data: dataList, isLoading } = useSWR('integrations', integration, {
     revalidateOnFocus: false,
@@ -227,16 +224,13 @@ export const AddOrEditWebhook: FC<{
     refreshWhenHidden: false,
     refreshWhenOffline: false,
   });
+  const id = data?.id;
   const callBack = useCallback(
     async (values: any) => {
-      await fetch(data?.id ? `/autopost/${data?.id}` : '/autopost', {
-        method: data?.id ? 'PUT' : 'POST',
+      await fetch(id ? `/autopost/${id}` : '/autopost', {
+        method: id ? 'PUT' : 'POST',
         body: JSON.stringify({
-          ...(data?.id
-            ? {
-                id: data.id,
-              }
-            : {}),
+          ...(id ? { id } : {}),
           ...values,
           ...(!syncLast
             ? {
@@ -248,7 +242,7 @@ export const AddOrEditWebhook: FC<{
         }),
       });
       toast.show(
-        data?.id
+        id
           ? t('autopost_updated_successfully', 'Autopost updated successfully')
           : t('autopost_added_successfully', 'Autopost added successfully'),
         'success'
@@ -256,7 +250,7 @@ export const AddOrEditWebhook: FC<{
       modal.closeAll();
       reload();
     },
-    [data, integrations, lastUrl, syncLast]
+    [id, fetch, lastUrl, modal, reload, syncLast, t, toast]
   );
   const sendTest = useCallback(async () => {
     const url = form.getValues('url');
@@ -280,7 +274,7 @@ export const AddOrEditWebhook: FC<{
     } catch (e: any) {
       /** empty **/
     }
-  }, []);
+  }, [fetch, form, t, toast]);
 
   return (
     <FormProvider {...form}>

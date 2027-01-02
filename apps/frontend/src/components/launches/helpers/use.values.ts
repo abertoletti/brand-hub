@@ -64,7 +64,7 @@ export const useValues = (
       ...form.getValues(),
       __type: identifier,
     });
-  }, [form, integration]);
+  }, [form, identifier]);
 
   // @ts-ignore
   finalInformation[integration] = finalInformation[integration] || {};
@@ -82,7 +82,7 @@ export const useValues = (
     return () => {
       delete finalInformation[integration];
     };
-  }, []);
+  }, [integration]);
   return form;
 };
 export const useSettings = () => useFormContext();

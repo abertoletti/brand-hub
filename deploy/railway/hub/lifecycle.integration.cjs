@@ -28,17 +28,16 @@ function upstream(db, running) {
   const table = new prisma.PrismaRepository(db), transaction = new prisma.PrismaTransaction(db);
   const encryption = new (load('services/encryption.service', 'EncryptionService'))();
   const temporal = {
-    client: {
-      getRawClient: () => ({
-        workflow: {
-          async *list({ query }) {
-            const id = /postId="([^"]+)"/.exec(query)[1];
-            if (running.has(id)) yield { workflowId: id };
-          },
-          start: async () => {},
-        },
+    workflow: {
+      async *list({ query }) {
+        const id = /postId="([^"]+)"/.exec(query)[1];
+        if (running.has(id)) yield { workflowId: id };
+      },
+      start: async () => {},
+      getHandle: (id) => ({
+        describe: async () => ({ status: { name: 'RUNNING' } }),
+        terminate: async () => running.delete(id),
       }),
-      getWorkflowHandle: async (id) => ({ describe: async () => ({ status: { name: 'RUNNING' } }), terminate: async () => running.delete(id) }),
     },
   };
   const PostsRepository = load('database/prisma/posts/posts.repository', 'PostsRepository');

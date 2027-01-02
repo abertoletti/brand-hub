@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { Prisma } from '@prisma/client';
 
 export interface UsageReason {
@@ -30,7 +31,10 @@ interface BrandHub {
   ): Promise<void>;
 }
 
-export const brandHub = (): BrandHub | undefined =>
-  process.env.BRAND_HUB_MODULE
-    ? require(process.env.BRAND_HUB_MODULE).usage
-    : undefined;
+// The production image installs the optional CommonJS module outside /app.
+export function loadBrandHub() {
+  const path = process.env.BRAND_HUB_MODULE;
+  return path ? createRequire(__filename)(path) : undefined;
+}
+
+export const brandHub = (): BrandHub | undefined => loadBrandHub()?.usage;

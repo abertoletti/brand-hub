@@ -73,7 +73,17 @@ ${style}
     } catch (e) {}
     setLocked(false);
     setLoading(false);
-  }, [prompt, style, onChange]);
+  }, [
+    prompt,
+    setLoading,
+    close,
+    setLocked,
+    toaster,
+    t,
+    fetch,
+    style,
+    onChange,
+  ]);
 
   return (
     <div className="flex flex-col gap-[16px]">
@@ -140,7 +150,7 @@ export const AiImage: FC<{
         />
       ),
     });
-  }, [loading, onChange]);
+  }, [loading, modals, onChange, t]);
 
   return (
     <div className="relative">

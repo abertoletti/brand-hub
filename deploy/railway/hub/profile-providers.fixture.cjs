@@ -164,8 +164,15 @@ async function startProviders(png) {
     return nativeFetch(`http://127.0.0.1:${port}${target.pathname}${target.search}`, { ...rest, headers: { ...Object.fromEntries(new Headers(rest.headers)), 'x-fixture-host': target.hostname, 'x-fixture-protocol': target.protocol } });
   };
   // googleapis and twitter-api-v2 use the Node client instead of fetch.
-  https.request = (options, callback) => {
-    if (options instanceof URL || typeof options === 'string') options = require('node:url').urlToHttpOptions(new URL(options));
+  https.request = (input, options, callback) => {
+    if (typeof options === 'function') {
+      callback = options;
+      options = undefined;
+    }
+    // The Google client passes the URL and request options separately.
+    options = input instanceof URL || typeof input === 'string'
+      ? { ...require('node:url').urlToHttpOptions(new URL(input)), ...options }
+      : input;
     const host = options.hostname || options.host;
     if (!handlers[host]) throw Error('Unexpected host ' + host);
     const headers = { ...options.headers, 'x-fixture-host': host };

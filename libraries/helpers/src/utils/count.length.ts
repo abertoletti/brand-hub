@@ -1,5 +1,5 @@
 // @ts-ignore
-import twitter from 'twitter-text';
+import twitter from '@ambassify/twitter-text';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 
 export const textSlicer = (

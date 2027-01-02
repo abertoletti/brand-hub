@@ -150,7 +150,7 @@ export const ChartSocial: FC<{
     return () => {
       chart?.current?.destroy();
     };
-  }, []);
+  }, [colors.border, colors.end, colors.start, list, mode]);
 
   return <canvas className="w-full h-full" ref={ref} />;
 };

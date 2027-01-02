@@ -34,7 +34,7 @@ export const Modal: FC<{
         method: 'GET',
       })
     ).json();
-  }, []);
+  }, [fetch]);
 
   const { data } = useSWR('copilot-credits', loadCredits);
 
@@ -82,7 +82,18 @@ export const Modal: FC<{
 
     setLocked(false);
     setLoading(false);
-  }, [type, position]);
+  }, [
+    fetch,
+    type.identifier,
+    setLoading,
+    close,
+    setLocked,
+    form,
+    toaster,
+    position,
+    onChange,
+    t,
+  ]);
 
   return (
     // Start with an empty prompt — we no longer copy the post's text field.
@@ -186,7 +197,7 @@ export const AiVideo: FC<{
     return (await (await fetch('/media/video-options')).json()).filter(
       (f: any) => f.placement === 'text-to-image'
     );
-  }, []);
+  }, [fetch]);
 
   const { isLoading, data } = useSWR('load-videos-ai', loadVideoList, {
     revalidateOnFocus: false,
@@ -212,7 +223,7 @@ export const AiVideo: FC<{
         />
       ),
     });
-  }, [loading, data, onChange]);
+  }, [loading, data, modals, onChange]);
 
   if (isLoading || data?.length === 0) {
     return null;

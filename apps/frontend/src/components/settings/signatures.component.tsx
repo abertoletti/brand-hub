@@ -6,7 +6,7 @@ import clsx from 'clsx';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { TopTitle } from '@gitroom/frontend/components/launches/helpers/top.title.component';
 import { array, boolean, object, string } from 'yup';
-import { FormProvider, useForm } from 'react-hook-form';
+import { FormProvider, useForm, useWatch } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { CopilotTextarea } from '@copilotkit/react-textarea';
 import { Select } from '@gitroom/react/form/select';
@@ -23,7 +23,7 @@ export const SignaturesComponent: FC<{
   const toaster = useToaster();
   const load = useCallback(async () => {
     return (await fetch('/signatures')).json();
-  }, []);
+  }, [fetch]);
   const { data, mutate } = useSWR('signatures', load);
   const addSignature = useCallback(
     (data?: any) => () => {
@@ -35,7 +35,7 @@ export const SignaturesComponent: FC<{
         children: <AddOrRemoveSignature data={data} reload={mutate} />,
       });
     },
-    [mutate, t]
+    [modal, mutate, t]
   );
 
   const deleteSignature = useCallback(
@@ -59,7 +59,7 @@ export const SignaturesComponent: FC<{
         );
       }
     },
-    [mutate, t]
+    [fetch, mutate, t, toaster]
   );
 
   return (
@@ -182,17 +182,20 @@ const AddOrRemoveSignature: FC<{
       autoAdd: data?.autoAdd || false,
     },
   });
-  const text = form.watch('content');
-  const autoAdd = form.watch('autoAdd');
+  const [text, autoAdd] = useWatch({
+    control: form.control,
+    name: ['content', 'autoAdd'],
+  });
   const modal = useModals();
+  const id = data?.id;
   const callBack = useCallback(
     async (values: any) => {
-      await fetch(data?.id ? `/signatures/${data.id}` : '/signatures', {
-        method: data?.id ? 'PUT' : 'POST',
+      await fetch(id ? `/signatures/${id}` : '/signatures', {
+        method: id ? 'PUT' : 'POST',
         body: JSON.stringify(values),
       });
       toast.show(
-        data?.id
+        id
           ? t('signature_updated', 'Signature updated successfully')
           : t('signature_added', 'Signature added successfully'),
         'success'
@@ -200,7 +203,7 @@ const AddOrRemoveSignature: FC<{
       modal.closeCurrent();
       reload();
     },
-    [data, modal, t]
+    [id, fetch, modal, reload, t, toast]
   );
 
   return (

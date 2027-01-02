@@ -1,31 +1,17 @@
 'use client';
 
-import { FC, useEffect, useRef, useState } from 'react';
+import { FC, useEffect, useRef } from 'react';
 import * as Sentry from '@sentry/nextjs';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 
 export const AttachToFeedbackIcon: FC = () => {
   const { sentryDsn } = useVariables();
-  const [feedback, setFeedback] = useState<any>();
   const buttonRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
-    if (!sentryDsn) return;
-    try {
-      const fb = (Sentry as any).getFeedback?.();
-      setFeedback(fb);
-    } catch (e) {
-      setFeedback(undefined);
-    }
+    if (!sentryDsn || !buttonRef.current) return;
+    return Sentry.getFeedback()?.attachTo(buttonRef.current);
   }, [sentryDsn]);
-
-  useEffect(() => {
-    if (feedback && buttonRef.current) {
-      const unsubscribe = feedback.attachTo(buttonRef.current);
-      return unsubscribe;
-    }
-    return () => {};
-  }, [feedback]);
 
   if (!sentryDsn) return null;
 

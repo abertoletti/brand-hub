@@ -1,5 +1,6 @@
 'use client';
 
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import { withContinueProvider } from '../with-continue-provider';
 
 interface GmbItem {
@@ -52,7 +53,9 @@ export const GmbContinue = withContinueProvider<GmbItem, GmbSelection>({
     <>
       <div className="flex justify-center">
         {item.picture?.data?.url ? (
-          <img
+          <SafeImage
+            width={80}
+            height={80}
             className="w-[80px] h-[80px] object-cover rounded-[8px]"
             src={item.picture.data.url}
             alt={item.name}

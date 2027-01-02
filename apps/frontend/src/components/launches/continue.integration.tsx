@@ -1,6 +1,6 @@
 'use client';
 
-import { FC, useCallback, useEffect, useMemo, useState } from 'react';
+import { FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HttpStatusCode } from 'axios';
 import { useRouter } from 'next/navigation';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -116,9 +116,14 @@ export const ContinueIntegration: FC<{
     }
 
     return searchParams;
-  }, []);
+  }, [provider, searchParams]);
 
+  // A provider callback code is single-use, including during Strict Mode replay.
+  const handled = useRef<string | null>(null);
   useEffect(() => {
+    const callback = JSON.stringify([provider, modifiedParams]);
+    if (handled.current === callback) return;
+    handled.current = callback;
     (async () => {
       const timezone = String(newDayjs().utcOffset());
 
@@ -232,7 +237,11 @@ export const ContinueIntegration: FC<{
         ''
       );
     })();
-  }, []);
+  }, [
+    backendUrl, extensionId, fetch, logged, modifiedParams, navigateOrShow,
+    provider, searchParams.onboarding, searchParams.refresh,
+    t,
+  ]);
 
   const onSave = useCallback(
     async (data: any) => {
@@ -287,7 +296,7 @@ export const ContinueIntegration: FC<{
         setIsSaving(false);
       }
     },
-    [twoStepState, fetch, modifiedParams, provider, navigateOrShow]
+    [twoStepState, logged, modifiedParams, fetch, navigateOrShow, provider, t]
   );
 
   const Provider = useMemo(() => {

@@ -98,12 +98,10 @@ components:
 Brand Folio is a working environment for people maintaining several brands. Its
 personality is composed, concrete and approachable. The existing green and warm
 light surfaces remain recognizable; hierarchy, legibility and repeatable controls
-carry the identity. This direction was selected by the agent under the user's
-explicit delegation of stylistic and UX decisions.
+carry the identity.
 
 Screens present actual accounts, materials and tasks before explanations. Marketing
-compositions belong outside the authenticated workspace. Product naming and the
-final logo remain open product decisions; this system does not rename the product.
+compositions belong outside the authenticated workspace.
 
 **Key Characteristics:**
 - Light, warm surfaces with dark green actions and selections.
@@ -262,15 +260,14 @@ Platform section → credential identity → channel rows → brand assignment. 
 includes a name/email, provider ID, channel count and last successful refresh.
 “Aggiorna canali” refreshes that credential; additional authorization is a separate
 action. Missing channels and failed retrieval have different explanations. Existing
-brand assignments remain visible when a provider fails. See the connections brief
-for the detailed route contract.
+brand assignments remain visible when a provider fails. See the
+[Hub connection flow](deploy/railway/hub/README.md#scope).
 
 ### Materials and content
 
 Show real uploaded artwork at its natural proportions within a stable image area.
-Distinguish originals, derived exports and the official logo. Content variants are
-editable drafts; copy must not imply they have been scheduled or published when
-that integration is absent.
+Distinguish originals, derived exports and the official logo. Show editorial
+approval separately from the scheduling and publication status of each post.
 
 ## Do's and Don'ts
 

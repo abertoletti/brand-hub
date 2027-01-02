@@ -1,17 +1,19 @@
 'use client';
 
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import { FC, useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { Logo } from '@gitroom/frontend/components/new-layout/logo';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 
 export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const fetch = useFetch();
   const t = useT();
   const [appInfo, setAppInfo] = useState<any>(null);
-  const [error, setError] = useState('');
+  const [requestError, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
@@ -23,25 +25,20 @@ export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
   const codeChallengeMethod = searchParams.get('code_challenge_method');
   const resource = searchParams.get('resource');
 
-  useEffect(() => {
-    if (!clientId || !responseType) {
-      setError(
-        t(
+  const parameterError =
+    !clientId || !responseType
+      ? t(
           'oauth_missing_parameters',
           'Missing required parameters (client_id, response_type)'
         )
-      );
-      setLoading(false);
-      return;
-    }
-    if (responseType !== 'code') {
-      setError(
-        t('oauth_only_code', 'Only response_type=code is supported')
-      );
-      setLoading(false);
-      return;
-    }
+      : responseType !== 'code'
+      ? t('oauth_only_code', 'Only response_type=code is supported')
+      : '';
+  const error = parameterError || requestError;
 
+  useEffect(() => {
+    if (parameterError) return;
+    let active = true;
     const params = new URLSearchParams({
       client_id: clientId,
       response_type: responseType,
@@ -57,6 +54,7 @@ export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
     fetch(`/oauth/authorize?${params}`)
       .then((r) => r.json())
       .then((data) => {
+        if (!active) return;
         if (data.statusCode && data.statusCode >= 400) {
           setError(
             data.message || t('oauth_invalid_request', 'Invalid OAuth request')
@@ -67,12 +65,16 @@ export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
         setLoading(false);
       })
       .catch(() => {
+        if (!active) return;
         setError(
           t('oauth_could_not_validate', 'Failed to validate OAuth request')
         );
         setLoading(false);
       });
+    return () => { active = false; };
   }, [
+    parameterError,
+    fetch,
     clientId,
     responseType,
     state,
@@ -80,6 +82,7 @@ export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
     codeChallenge,
     codeChallengeMethod,
     resource,
+    t,
   ]);
 
   const handleAction = useCallback(
@@ -112,17 +115,15 @@ export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
         setSubmitting(false);
       }
     },
-    [clientId, state, redirectUri, codeChallenge, codeChallengeMethod]
+    [fetch, clientId, state, redirectUri, codeChallenge, codeChallengeMethod, t]
   );
 
   // Sign in (or sign up) and land back on this same request
   const signIn = useCallback(() => {
-    window.location.href = `/auth/login?returnUrl=${encodeURIComponent(
-      window.location.href
-    )}`;
-  }, []);
+    router.push(`/auth/login?returnUrl=${encodeURIComponent(window.location.href)}`);
+  }, [router]);
 
-  if (loading) {
+  if (loading && !parameterError) {
     return (
       <div className="flex flex-1 items-center justify-center text-white relative overflow-hidden">
         <div className="relative z-10 text-center">
@@ -183,7 +184,9 @@ export const OAuthAuthorize: FC<{ logged: boolean }> = ({ logged }) => {
         <div className="bg-[#1A1919] rounded-[16px] p-[32px] flex flex-col gap-[24px]">
           <div className="flex flex-col items-center gap-[16px]">
             {appInfo.app.picture?.path ? (
-              <img
+              <SafeImage
+                width={64}
+                height={64}
                 src={appInfo.app.picture.path}
                 alt={appInfo.app.name}
                 className="w-[64px] h-[64px] rounded-full object-cover"

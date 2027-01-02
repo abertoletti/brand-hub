@@ -1,3 +1,4 @@
+import { loadBrandHub } from '@gitroom/nestjs-libraries/services/brand.hub';
 import { initializeSentry } from '@gitroom/nestjs-libraries/sentry/initialize.sentry';
 initializeSentry('backend', true);
 import compression from 'compression';
@@ -60,9 +61,7 @@ async function start() {
     },
   });
 
-  if (process.env.BRAND_HUB_MODULE) {
-    await require(process.env.BRAND_HUB_MODULE).mountHub(app);
-  }
+  await loadBrandHub()?.mountHub(app);
   await startMcp(app);
 
   app.useGlobalPipes(

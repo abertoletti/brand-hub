@@ -10,6 +10,7 @@ import React, {
   ClipboardEvent,
   forwardRef,
   useImperativeHandle,
+  useLayoutEffect,
 } from 'react';
 import clsx from 'clsx';
 import { useSearchParams } from 'next/navigation';
@@ -33,7 +34,7 @@ import { useExistingData } from '@gitroom/frontend/components/launches/helpers/u
 import { useCopilotAction, useCopilotReadable } from '@copilotkit/react-core';
 import { useDropzone } from 'react-dropzone';
 import { useUppyUploader } from '@gitroom/frontend/components/media/new.uploader';
-import { Dashboard } from '@uppy/react';
+import Dashboard from '@uppy/react/lib/Dashboard';
 import Link from '@tiptap/extension-link';
 import {
   useEditor,
@@ -203,8 +204,8 @@ export const EditorWrapper: FC<{
     postComment,
     editor,
     inlineImages,
-    loadedState,
-    setLoadedState,
+    editorRevision,
+    reloadEditor,
     selectedIntegration,
     chars,
     comments,
@@ -237,24 +238,14 @@ export const EditorWrapper: FC<{
       postComment: state.postComment,
       editor: state.editor,
       inlineImages: state.inlineImages,
-      loadedState: state.loaded,
-      setLoadedState: state.setLoaded,
+      editorRevision: state.editorRevision,
+      reloadEditor: state.reloadEditor,
       selectedIntegration: state.selectedIntegrations,
       chars: state.chars,
     }))
   );
 
   const existingData = useExistingData();
-  const [loaded, setLoaded] = useState(true);
-
-  useEffect(() => {
-    if (loaded && loadedState) {
-      return;
-    }
-
-    setLoadedState(true);
-    setLoaded(true);
-  }, [loaded, loadedState]);
 
   const canEdit = useMemo(() => {
     return current === 'global' || !!internal;
@@ -293,7 +284,7 @@ export const EditorWrapper: FC<{
 
       return setGlobalValue(newValue);
     },
-    [internal, items]
+    [current, internal, items, setGlobalValue, setInternalValue]
   );
 
   const changeValue = useCallback(
@@ -304,7 +295,7 @@ export const EditorWrapper: FC<{
 
       return setGlobalValueText(index, value);
     },
-    [current, global, internal]
+    [current, internal, setGlobalValueText, setInternalValueText]
   );
 
   const changeImages = useCallback(
@@ -315,7 +306,7 @@ export const EditorWrapper: FC<{
 
       return setGlobalValueMedia(index, value);
     },
-    [current, global, internal]
+    [current, internal, setGlobalValueMedia, setInternalValueMedia]
   );
 
   const appendImages = useCallback(
@@ -326,7 +317,7 @@ export const EditorWrapper: FC<{
 
       return appendGlobalValueMedia(index, value);
     },
-    [current, global, internal]
+    [appendGlobalValueMedia, appendInternalValueMedia, current, internal]
   );
 
   const changeOrder = useCallback(
@@ -334,13 +325,13 @@ export const EditorWrapper: FC<{
       setFocusIndex(null);
       if (internal) {
         changeOrderInternal(current, index, direction);
-        return setLoaded(false);
+        return reloadEditor();
       }
 
       changeOrderGlobal(index, direction);
-      setLoaded(false);
+      reloadEditor();
     },
-    [changeOrderInternal, changeOrderGlobal, current, global, internal]
+    [changeOrderInternal, changeOrderGlobal, current, internal, reloadEditor]
   );
 
   const goBackToGlobal = useCallback(async () => {
@@ -353,10 +344,10 @@ export const EditorWrapper: FC<{
         t('yes_go_back_to_global_mode', 'Yes, go back to global mode')
       )
     ) {
-      setLoaded(false);
+      reloadEditor();
       addRemoveInternal(current);
     }
-  }, [addRemoveInternal, current, t]);
+  }, [addRemoveInternal, current, reloadEditor, t]);
 
   const addValue = useCallback(
     (index: number) => () => {
@@ -390,7 +381,7 @@ export const EditorWrapper: FC<{
         },
       ]);
     },
-    [current, global, internal]
+    [addGlobalValue, addInternalValue, current, internal]
   );
 
   const deletePost = useCallback(
@@ -411,13 +402,13 @@ export const EditorWrapper: FC<{
       setFocusIndex(null);
       if (internal) {
         deleteInternalValue(current, index);
-        return setLoaded(false);
+        return reloadEditor();
       }
 
       deleteGlobalValue(index);
-      setLoaded(false);
+      reloadEditor();
     },
-    [current, global, internal, t]
+    [current, internal, deleteGlobalValue, deleteInternalValue, reloadEditor, t]
   );
 
   const postButtons = (index: number) => (
@@ -459,10 +450,6 @@ export const EditorWrapper: FC<{
     </div>
   );
 
-  if (!loaded || !loadedState) {
-    return null;
-  }
-
   return (
     <div
       className={clsx(
@@ -497,7 +484,7 @@ export const EditorWrapper: FC<{
         <>
           <div
             onClick={() => {
-              setLoaded(false);
+              reloadEditor();
               addRemoveInternal(current);
             }}
             className="text-center absolute w-full h-full p-[20px] left-0 top-0 items-center justify-center flex z-[101] flex-col gap-[16px]"
@@ -559,7 +546,7 @@ export const EditorWrapper: FC<{
                 inlineImages={editor === 'html' && inlineImages && index === 0}
                 allValues={items}
                 onChange={changeValue(index)}
-                key={index}
+                key={`${editorRevision}-${index}`}
                 num={index}
                 totalPosts={global.length}
                 value={g.content}
@@ -667,11 +654,18 @@ export const Editor: FC<{
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const t = useT();
   const toaster = useToaster();
-  const editorRef = useRef<undefined | { editor: any }>(undefined);
+  const editorRef = useRef<{ editor: any } | null>(null);
+  const [toolbarEditor, setToolbarEditor] = useState<any>(null);
+  const attachEditor = useCallback((handle: { editor: any } | null) => {
+    editorRef.current = handle;
+    setToolbarEditor(handle?.editor ?? null);
+  }, []);
   const [loading, setLoading] = useState(false);
   // the uploader is created once, so it reads the latest value from here
   const inlineImagesRef = useRef(inlineImages);
-  inlineImagesRef.current = inlineImages;
+  useLayoutEffect(() => {
+    inlineImagesRef.current = inlineImages;
+  }, [inlineImages]);
 
   const brand = useSearchParams().get('brand');
   const uppy = useUppyUploader({
@@ -871,29 +865,11 @@ export const Editor: FC<{
       editorRef?.current?.editor?.commands?.insertContent(emoji);
       editorRef?.current?.editor?.commands?.focus();
     },
-    [props.value, id]
+    []
   );
 
   // the extensions are fixed once the editor is created, rebuild it when they change
   const editorKey = `${editorType}-${inlineImages}`;
-  const [loadedEditor, setLoadedEditor] = useState(editorKey);
-  const [showEditor, setShowEditor] = useState(true);
-  useEffect(() => {
-    if (editorKey === loadedEditor) {
-      return;
-    }
-    setLoadedEditor(editorKey);
-    setShowEditor(false);
-  }, [editorKey]);
-
-  useEffect(() => {
-    if (showEditor) {
-      return;
-    }
-    setTimeout(() => {
-      setShowEditor(true);
-    }, 20);
-  }, [showEditor]);
 
   // phones: a tap on an empty part of the post starts typing in it
   const focusOnEmpty = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
@@ -931,10 +907,6 @@ export const Editor: FC<{
       viewport.removeEventListener('scroll', update);
     };
   }, [flat, active]);
-
-  if (!showEditor) {
-    return null;
-  }
 
   return (
     <div
@@ -982,7 +954,8 @@ export const Editor: FC<{
                 onChange={props.onChange}
                 paste={paste}
                 autoFocus={autoFocus}
-                ref={editorRef}
+                key={editorKey}
+                ref={attachEditor}
               />
             </div>
             <div
@@ -1052,15 +1025,15 @@ export const Editor: FC<{
                     }
                     toolBar={
                       <div className="flex gap-[5px] mobile:gap-[4px]">
-                        <SignatureBox editor={editorRef?.current?.editor} />
+                        <SignatureBox editor={toolbarEditor} />
                         {editorType !== 'none' && (
                           <>
                             <UText
-                              editor={editorRef?.current?.editor}
+                              editor={toolbarEditor}
                               currentValue={props.value!}
                             />
                             <BoldText
-                              editor={editorRef?.current?.editor}
+                              editor={toolbarEditor}
                               currentValue={props.value!}
                             />
                           </>
@@ -1069,15 +1042,15 @@ export const Editor: FC<{
                           identifier !== 'telegram' && (
                             <>
                               <AComponent
-                                editor={editorRef?.current?.editor}
+                                editor={toolbarEditor}
                                 currentValue={props.value!}
                               />
                               <Bullets
-                                editor={editorRef?.current?.editor}
+                                editor={toolbarEditor}
                                 currentValue={props.value!}
                               />
                               <HeadingComponent
-                                editor={editorRef?.current?.editor}
+                                editor={toolbarEditor}
                                 currentValue={props.value!}
                               />
                             </>
@@ -1432,9 +1405,7 @@ export const OnlyEditor = forwardRef<
     },
   });
 
-  useImperativeHandle(ref, () => ({
-    editor,
-  }));
+  useImperativeHandle(ref, () => ({ editor }), [editor]);
 
   return <EditorContent editor={editor} />;
 });

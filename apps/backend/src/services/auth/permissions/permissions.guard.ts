@@ -40,7 +40,6 @@ export class PoliciesGuard implements CanActivate {
       return true;
     }
 
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
     // @ts-expect-error
     const { org }: { org: Organization } = request;
 

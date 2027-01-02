@@ -21,7 +21,7 @@ export const useDeleteAccountInfo = () => {
 
   const load = useCallback(async () => {
     return (await fetch('/user/delete-account-info')).json();
-  }, []);
+  }, [fetch]);
 
   return useSWR<DeleteAccountInfo>('delete-account-info', load, {
     revalidateOnFocus: false,
@@ -94,11 +94,11 @@ const DeleteAccountComponent: FC<{ isLink?: boolean }> = ({ isLink }) => {
       if (!isSecured) {
         setCookie('auth', '', -10);
       }
-      window.location.href = '/';
+      window.location.replace('/');
     } finally {
       setLoading(false);
     }
-  }, [isSecured]);
+  }, [fetch, isSecured, mutate, t, toaster]);
 
   const loadingOverlay = loading && (
     <div className="text-textColor fixed start-0 top-0 bg-primary/80 z-[500] w-full h-full animate-fade flex flex-col items-center justify-center gap-[24px]">

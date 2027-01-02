@@ -1,12 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { Activity, ActivityMethod } from 'nestjs-temporal-core';
+import { ActivityMethod } from '../temporal.worker';
 import { ClippingService } from '@gitroom/nestjs-libraries/database/prisma/clipping/clipping.service';
 
 // An activity on main can never change its parameters, so every one takes a
 // single object of ids: the state lives on the clipping records, and a field
 // can be added to the object without a new activity
 @Injectable()
-@Activity()
 export class ClippingActivity {
   constructor(private _clippingService: ClippingService) {}
 

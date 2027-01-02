@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -10,7 +10,7 @@ export const BillingComponent = () => {
   const { mutate } = useSWRConfig();
   const load = useCallback(async (path: string) => {
     return await (await fetch(path)).json();
-  }, []);
+  }, [fetch]);
   const { isLoading: isLoadingTier, data: tiers } = useSWR(
     '/user/subscription/tiers',
     load
@@ -20,7 +20,10 @@ export const BillingComponent = () => {
     load
   );
   // a payment whose webhook was lost is picked up here
+  const synced = useRef(false);
   useEffect(() => {
+    if (synced.current) return;
+    synced.current = true;
     (async () => {
       try {
         await fetch('/billing/sync', {
@@ -32,7 +35,7 @@ export const BillingComponent = () => {
         mutate('/billing/metered-posts');
       } catch (err) {}
     })();
-  }, []);
+  }, [fetch, mutate]);
   if (isLoadingSubscription || isLoadingTier) {
     return <LoadingComponent />;
   }

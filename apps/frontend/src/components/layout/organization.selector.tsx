@@ -14,7 +14,7 @@ export const OrganizationSelector: FC<{ asOpenSelect?: boolean }> = ({
   const t = useT();
   const load = useCallback(async () => {
     return await (await fetch('/user/organizations')).json();
-  }, []);
+  }, [fetch]);
   const { isLoading, data } = useSWR('organizations', load, {
     revalidateIfStale: false,
     revalidateOnFocus: false,
@@ -24,10 +24,10 @@ export const OrganizationSelector: FC<{ asOpenSelect?: boolean }> = ({
   });
   const current = useMemo(() => {
     return data?.find((d: any) => d.id === user?.orgId);
-  }, [data]);
+  }, [data, user?.orgId]);
   const withoutCurrent = useMemo(() => {
     return data?.filter((d: any) => d.id !== user?.orgId);
-  }, [current, data]);
+  }, [data, user?.orgId]);
   const changeOrg = useCallback(
     (org: { name: string; id: string }) => async () => {
       await fetch('/user/change-org', {
@@ -38,7 +38,7 @@ export const OrganizationSelector: FC<{ asOpenSelect?: boolean }> = ({
       });
       window.location.reload();
     },
-    []
+    [fetch]
   );
   if (isLoading || (!isLoading && data?.length === 1)) {
     return null;

@@ -1,80 +1,22 @@
-This project is Brand Folio, a tool to manage brands and schedule their social media posts.
-You can add posts to the calendar, they will be added into a workflow and posted at the right time.
-You can find things like:
-- Schedule posts
-- Calendar view
-- Analytics
-- Team management
-- Media library
+@AGENTS.md
 
-This project is a monorepo with a root only package.json of dependencies.
-Made with PNPM.
-We have 3 important folders
+# Working on Brand Folio
 
-- apps/backend - this is where the API code is (NESTJS)
-- apps/orchestrator - this is temporal, it's for background jobs (NESTJS) it contains all the workflows and activities
-- apps/frontend - this is the code of the frontend (Vite ReactJS)
-- /libraries contains a lot of services shared between backend and orchestrator and frontend components.
+Follow the [contributor guide](CONTRIBUTING.md) for setup and verification. Use pnpm from the repository root. The root package defines dependencies, the pnpm version and the build for all three services.
 
-We are using only pnpm, don't use any other dependency manager.
-Never install frontend components from npmjs, focus on writing native components.
+## Where to make changes
 
-The project uses tailwind 3, before writing any component look at:
-- /apps/frontend/src/app/colors.scss
-- /apps/frontend/src/app/global.scss
-- /apps/frontend/tailwind.config.js
+- [Hub](deploy/railway/hub/README.md) contains the brand workspace served at `/hub/`. Its CommonJS modules run in the backend. Its browser code and styles live in `deploy/railway/hub/public/`. Consult [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md).
+- `apps/frontend/` uses Next.js App Router, React and Tailwind 3. Read [the frontend rules](apps/frontend/AGENTS.md), `src/app/colors.scss`, `src/app/global.scss` and `tailwind.config.cjs` there before changing components. Reuse existing components in `src/components/ui/` and native controls. Avoid new UI dependencies and deprecated `--color-custom*` tokens.
+- `apps/backend/` contains the NestJS API. Validate DTOs at the controller boundary and route requests through the appropriate service and repository. Use a manager when several services must coordinate. Keep shared logic in `libraries/nestjs-libraries/` and use Prisma for database access.
+- `apps/orchestrator/` runs Temporal workflows and activities. Keep workflows already on `origin/main` and their activity signatures compatible with replay. Introduce a versioned workflow for changes, add a new activity for changed arguments and update callers.
+- `apps/cli/brandhub.mjs` is the official CLI and JavaScript client. Keep [agent documentation](docs/agents/README.md) and the [packaged skill](skills/brand-hub/SKILL.md) aligned with the MCP server.
 
-All the --color-custom* are deprecated, don't use them.
+## Implementation and review
 
-And check other components in the system before to get the right design.
-
-When working on the backend we need to pass the 3 layers:
-DTO >> Controller >> Service >> Repository (no shortcuts)
-In some cases we will have
-DTO >> Controller >> Manager >> Service >> Repository.
-
-Most of the server logic should be inside of libs/server.
-The backend repository is mostly used to write controller, and import files from libs.server.
-
-For the frontend follow this:
-- Many of the UI components lives in /apps/frontend/src/components/ui
-- Routing is in /apps/frontend/src/app
-- Components are in /apps/frontend/src/components
-- always use SWR to fetch stuff, and use "useFetch" hook from /libraries/helpers/src/utils/custom.fetch.tsx
-
-When using SWR, each one have to be in a separate hook and must comply with react-hooks/rules-of-hooks, never put eslint-disable-next-line on it.
-
-It means that this is valid:
-const useCommunity = () => {
-   return useSWR....
-}
-
-This is not valid:
-const useCommunity = () => {
-  return {
-    communities: () => useSWR<CommunitiesListResponse>("communities", getCommunities),
-    providers: () => useSWR<ProvidersListResponse>("providers", getProviders),
-  };
-}
-
-- Linting of the project can run only from the root.
-- Use only pnpm.
-- Never use RAW SQL queries, always use Prisma.
-- The system is in production with many users, if you want to change something, you need to be sure that you are not breaking anything for existing users and a migration might be needed
-- Whenever you generate a PR, PR description, or similar, **always** follow the PR Template (.github/PULL_REQUEST_TEMPLATE.md)
-- Every PR description **must** contain a `# QA` section with real, numbered steps a reviewer can follow to verify the change (setup, action, expected result), written so they can be run without asking the author anything. This is not optional and applies to humans and agents alike, including one-line fixes. The section is extracted verbatim and shown on the review board, so:
-  - Use the exact heading `# QA` (`# Testing`, `# Test plan`, `# How to test`, `# How to verify`, `# Verification`, `# Steps to test` and `# Manual testing` are also recognised, but prefer `# QA`). The whole heading must match, so something like `## Testing philosophy` is not picked up.
-  - Never leave the template placeholder in place, and never write `N/A`, `TBD`, `todo`, `none` or a bare empty checkbox as the whole section - those all count as no QA at all and the board will show the PR as missing testing notes.
-  - Steps inside a fenced code block are ignored, so keep them as plain numbered lines. Write each step as a numbered checkbox (`1. [ ] step`) so a reviewer can tick it off while working through it - the numbering is what the board extracts, the checkbox is for the reviewer.
-- Every PR description **must** answer `# What kind of change does this PR introduce?` with actual detail, not just a category. `Bug fix.` / `Feature.` on its own is not acceptable. State the type, the area it touches (backend, frontend, orchestrator, a specific provider or screen), and in one to three sentences what concretely changed and where - the key function, endpoint, file or field - plus what deliberately stayed the same. A reader should understand the change from this section alone, without opening the diff.
-- Avoid as much as possible creating new files with pure logic of algorithms, it's usually wrong
-- When you write code, make sure that what you add looks like something similar somewhere else in the code, don't make weird patterns
-- When you finished running, run another agents that matches the new code with the existing system code, to see that it looks similar and is not a weird pattern.
-- Workflows files can never be changed if they are already in origin/main, because changing a workflow will fail all its activities, instead create a new workflow with the version, and everywhere the workflow being called, change it to the new workflow version.
-- Workflows activities parameters cannot be changed, as it will break the workflow, if we need to change the parameters, if we need to change the parameters, we need to create a new activity with the new parameters, and then create a new workflow that uses the new activity.
-- Code must always be generic, there can't be a way that a specific logic, let's say facebook or instagram, appear in a file that use a generic logic, instead, we need to edit the interface of the provider, add another function, and then generically call it from the generic code, and then implement the specific logic in the provider implementation. we can't have something like if(facebookProvider) {} inside a non facebook provider file.
-- Before adding a field to a shared repository/service `select` or changing a shared method's return shape, grep for all its consumers (frontend, public API, MCP/agent tools, orchestrator, webhooks) and confirm the change is intended for each.
-- Exposing a stored field to a new external surface (public API, MCP, webhooks) is a data-exposure decision — ask first, and check what existing production rows hold for that column before shipping it.
-- Never silently change the meaning or format of a value persisted in an existing DB column; that affects every reader and all historical rows, so ask first. 
-- Never return a raw Prisma row from a model that holds credentials (`Integration`, `User` and similar) in a controller response. Repository writes on those models must use a `select` with only the fields the caller needs (like `setTimes` with `select: { id: true }`), or the controller returns nothing. This applies even where nearby code looks different.
-- Be extra careful with code invoked by webhooks of external systems (Stripe, RevenueCat and other payment providers), including everything they call down the stack (e.g. `SubscriptionService.createOrUpdateSubscription`, `modifySubscription`, `deleteSubscription`). That code must not throw exceptions: never add a `throw`, and wrap any call that can fail (DB, provider API) so a failure is caught and logged instead of propagating. A webhook that throws leaves billing state half-applied for a paying customer.
+- Follow existing patterns and check similar code before adding abstractions. In React, use `useFetch` from `libraries/helpers/src/utils/custom.fetch.tsx` with SWR. Give each SWR call its own hook and respect the rules of hooks.
+- Keep provider-specific behavior inside the provider implementation. Expose a shared capability through its interface when generic code needs it.
+- Trace all consumers before changing a shared query or return type, including the frontend, public API, MCP, orchestrator and webhooks. Check migration and rollback compatibility for existing data.
+- Ask before changing the meaning of a persisted value or exposing a stored field to a new audience. Verify the contents of existing records through an authorized workflow. For credential-bearing models, select only the fields the caller needs. Never return a raw Prisma record from a controller.
+- Handle failures in webhook processing and the services it calls. Log the failure without leaking secrets and preserve the provider's retry behavior. Avoid exceptions that leave billing updates half applied.
+- Review new code against adjacent implementations. Use the [pull request template](.github/PULL_REQUEST_TEMPLATE.md) and give reviewers reproducible, numbered steps under `# QA`.

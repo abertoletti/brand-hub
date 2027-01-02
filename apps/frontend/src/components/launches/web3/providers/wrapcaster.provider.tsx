@@ -14,7 +14,7 @@ export const WrapcasterProvider: FC<Web3ProviderInterface> = (props) => {
       setHide(true);
       return props.onComplete(code, state);
     },
-    [state]
+    [props, state]
   );
   return (
     <div className="justify-center items-center flex">

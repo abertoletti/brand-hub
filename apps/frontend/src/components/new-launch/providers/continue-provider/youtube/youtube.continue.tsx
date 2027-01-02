@@ -1,5 +1,7 @@
 'use client';
 
+import SafeImage from '@gitroom/react/helpers/safe.image';
+import Image from 'next/image';
 import { withContinueProvider } from '../with-continue-provider';
 import { TranslatedLabel } from '@gitroom/react/translation/translated-label';
 
@@ -49,13 +51,17 @@ export const YoutubeContinue = withContinueProvider<
     <>
       <div className="flex justify-center">
         {item.picture?.data?.url ? (
-          <img
+          <SafeImage
+            width={80}
+            height={80}
             className="w-[80px] h-[80px] object-cover rounded-full"
             src={item.picture.data.url}
             alt={item.name}
           />
         ) : (
-          <img
+          <Image
+            width={80}
+            height={80}
             className="w-[80px] h-[80px] object-cover rounded-full"
             src="/no-picture.jpg"
             alt={item.name}

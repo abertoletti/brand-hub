@@ -1,42 +1,29 @@
----
-name: "Code Quality Analysis"
+name: Code Quality Analysis
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - apps/**
-      - '!apps/docs/**'
       - libraries/**
-
+      - deploy/**/*.js
+      - deploy/**/*.cjs
+      - deploy/**/*.mjs
+      - .github/workflows/codeql.yml
 
 jobs:
   analyze:
-    name: Analyze (${{ matrix.language }})
-
-    runs-on: 'ubuntu-latest'
+    name: Analyze (javascript-typescript)
+    runs-on: ubuntu-latest
     permissions:
+      contents: read
       security-events: write
-
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - language: javascript-typescript
-            build-mode: none
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Initialize CodeQL
-        uses: github/codeql-action/init@v3
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v4
         with:
-          languages: ${{ matrix.language }}
-          build-mode: ${{ matrix.build-mode }}
-
-      - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v3
+          languages: javascript-typescript
+          build-mode: none
+      - uses: github/codeql-action/analyze@v4
         with:
-          category: "/language:${{matrix.language}}"
+          category: /language:javascript-typescript

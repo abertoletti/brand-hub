@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { NotificationsRepository } from '@gitroom/nestjs-libraries/database/prisma/notifications/notifications.repository';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.repository';
-import { TemporalService } from 'nestjs-temporal-core';
+import { TemporalService } from '@gitroom/nestjs-libraries/temporal/temporal.client';
 import { TypedSearchAttributes } from '@temporalio/common';
 import { organizationId } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
@@ -81,33 +81,31 @@ export class NotificationService {
 
     if (digest) {
       try {
-        await this._temporalService.client
-          .getRawClient()
-          ?.workflow.signalWithStart('digestEmailWorkflowV102', {
-            workflowId: 'digest_email_workflow_v1.0.2_' + orgId,
-            signal: 'email',
-            signalArgs: [
-              [
-                {
-                  title,
-                  summary: this.noticeText(
-                    '[Brand Folio] Your latest notifications'
-                  ),
-                  message: html,
-                  type,
-                },
-              ],
-            ],
-            taskQueue: 'main',
-            workflowIdConflictPolicy: 'USE_EXISTING',
-            args: [{ organizationId: orgId }],
-            typedSearchAttributes: new TypedSearchAttributes([
+        await this._temporalService.workflow.signalWithStart('digestEmailWorkflowV102', {
+          workflowId: 'digest_email_workflow_v1.0.2_' + orgId,
+          signal: 'email',
+          signalArgs: [
+            [
               {
-                key: organizationId,
-                value: orgId,
+                title,
+                summary: this.noticeText(
+                  '[Brand Folio] Your latest notifications'
+                ),
+                message: html,
+                type,
               },
-            ]),
-          });
+            ],
+          ],
+          taskQueue: 'main',
+          workflowIdConflictPolicy: 'USE_EXISTING',
+          args: [{ organizationId: orgId }],
+          typedSearchAttributes: new TypedSearchAttributes([
+            {
+              key: organizationId,
+              value: orgId,
+            },
+          ]),
+        });
       } catch (err) {}
 
       return;

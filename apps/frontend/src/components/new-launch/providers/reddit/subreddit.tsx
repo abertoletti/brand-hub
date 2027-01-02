@@ -36,7 +36,7 @@ export const RenderOptions: FC<{
       id: p,
       onClick: () => onClick(p),
     })) || [];
-  }, [options]);
+  }, [onClick, options]);
   return (
     <div className="flex">
       {mapValues.map((p) => (
@@ -108,7 +108,7 @@ export const Subreddit: FC<{
         },
       });
     },
-    [value]
+    [name, onChange, value]
   );
   const setType = useCallback(
     (e: string) => {
@@ -122,7 +122,7 @@ export const Subreddit: FC<{
         },
       });
     },
-    [value]
+    [name, onChange, value]
   );
   const setMedia = useCallback(
     (e: any) => {
@@ -136,7 +136,7 @@ export const Subreddit: FC<{
         },
       });
     },
-    [value]
+    [name, onChange, value]
   );
   const setURL = useCallback(
     (e: any) => {
@@ -150,7 +150,7 @@ export const Subreddit: FC<{
         },
       });
     },
-    [value]
+    [name, onChange, value]
   );
   const setFlair = useCallback(
     (e: any) => {
@@ -164,7 +164,7 @@ export const Subreddit: FC<{
         },
       });
     },
-    [value]
+    [name, onChange, value]
   );
   const search = useDebouncedCallback(
     useCallback(async (e: FormEvent<HTMLInputElement>) => {
@@ -178,7 +178,7 @@ export const Subreddit: FC<{
       const results = await func.get('subreddits', { word: e.target.value });
       // @ts-ignore
       setResults(results);
-    }, []),
+    }, [func]),
     500
   );
   return (

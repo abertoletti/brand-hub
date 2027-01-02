@@ -1,7 +1,6 @@
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
 import { createHash } from 'crypto';
-import dayjs from 'dayjs';
 import { Integration, Prisma } from '@prisma/client';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { IntegrationTimeDto } from '@gitroom/nestjs-libraries/dtos/integrations/integration.time.dto';
@@ -508,21 +507,6 @@ export class IntegrationRepository {
     }
 
     return this.decryptTokens(upsert);
-  }
-
-  async needsToBeRefreshed() {
-    const integrations = await this._integration.model.integration.findMany({
-      where: {
-        tokenExpiration: {
-          lte: dayjs().add(1, 'day').toDate(),
-        },
-        inBetweenSteps: false,
-        deletedAt: null,
-        refreshNeeded: false,
-      },
-    });
-
-    return Promise.all(integrations.map((p) => this.decryptTokens(p)));
   }
 
   async setBetweenRefreshSteps(id: string) {

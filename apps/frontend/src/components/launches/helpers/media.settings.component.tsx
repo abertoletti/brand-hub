@@ -1,5 +1,6 @@
 'use client';
 
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import { EventEmitter } from 'events';
 import React, { FC, useCallback, useEffect, useRef, useState } from 'react';
 import { TopTitle } from '@gitroom/frontend/components/launches/helpers/top.title.component';
@@ -23,7 +24,6 @@ export const MediaSettingsLayout = () => {
       thumbnail: string;
       alt: string;
     }) => void;
-    // eslint-disable-next-line @typescript-eslint/no-empty-function
   } | null>({
     callback: (params: {
       id: string;
@@ -335,9 +335,11 @@ export const MediaComponentInner: FC<{
     return () => {
       setActivateExitButton(true);
     };
-  }, []);
+  }, [setActivateExitButton]);
 
+  const mediaId = media?.id;
   const save = useCallback(async () => {
+    if (!mediaId) return;
     setLoading(true);
     let path = thumbnail || '';
     if (newThumbnail) {
@@ -358,7 +360,7 @@ export const MediaComponentInner: FC<{
       await newFetch('/media/information', {
         method: 'POST',
         body: JSON.stringify({
-          id: props.media.id,
+          id: mediaId,
           alt: altText,
           thumbnail: path,
           thumbnailTimestamp: thumbnailTimestamp,
@@ -368,7 +370,16 @@ export const MediaComponentInner: FC<{
 
     onSelect(media);
     onClose();
-  }, [altText, newThumbnail, thumbnail, thumbnailTimestamp]);
+  }, [
+    altText,
+    newFetch,
+    newThumbnail,
+    onClose,
+    onSelect,
+    mediaId,
+    thumbnail,
+    thumbnailTimestamp,
+  ]);
 
   return (
     <div className="mt-[10px] flex flex-col gap-[20px]">
@@ -398,7 +409,10 @@ export const MediaComponentInner: FC<{
                     {t('thumbnail', 'Thumbnail')}:
                   </span>
                   {(newThumbnail || thumbnail) && (
-                    <img
+                    <SafeImage
+                      width={1280}
+                      height={720}
+                      style={{ width: 'auto', height: 'auto' }}
                       src={newThumbnail || thumbnail}
                       alt={t('thumbnail', 'Thumbnail')}
                       className="max-w-full max-h-[500px] object-contain rounded-lg border border-tableBorder"

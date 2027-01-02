@@ -572,8 +572,8 @@ async function dashboard({ origin, brandId, net, save, db, org, ids }) {
   await save('dashboard-permissions.html', window.document.documentElement.outerHTML);
   clean();
   // The upgraded installation: a refusal recorded by rules 2026-12-21.2 and the picture set by hand.
-  await forgetRefusals(db, org, ids.facebook);
-  await legacyRefusal(db, org, { brandId, channelId: ids.facebook, externalId: '9001', field: 'avatar', at: new Date().toISOString() });
+  await forgetRefusals(db, org, facebook);
+  await legacyRefusal(db, org, { brandId, channelId: facebook, externalId: '9001', field: 'avatar', at: new Date().toISOString() });
   net.fb.picture = 'manual-avatar';
   $('#dialog').close();
   const legacy = await open('#rights-' + facebook, 'Rifiuto attivo dal');

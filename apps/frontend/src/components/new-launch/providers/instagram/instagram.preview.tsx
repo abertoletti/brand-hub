@@ -1,3 +1,4 @@
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import { useIntegration } from '@gitroom/frontend/components/launches/helpers/use.integration';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { useMediaDirectory } from '@gitroom/react/helpers/use.media.directory';
@@ -44,7 +45,9 @@ export const InstagramPreview: FC<{
     <div className="py-[10px] flex flex-col px-[15px] w-full gap-[10px] bg-bgInstagram rounded-[12px]">
       <div className="flex gap-[10px] items-center">
         <div className="w-[36px] h-[36px]">
-          <img
+          <SafeImage
+            width={36}
+            height={36}
             src={integration?.picture || '/no-picture.jpg'}
             alt="social"
             className="rounded-full relative z-[2] w-[36px] h-[36px]"

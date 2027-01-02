@@ -619,6 +619,7 @@
   "time_table_slots": "משבצות לוח זמנים",
   "channel_id_copied": "מזהה הערוץ הועתק ללוח",
   "settings_updated": "ההגדרות עודכנו",
+  "settings_update_failed": "לא ניתן היה לשמור את ההגדרות",
   "customer_updated": "הלקוח עודכן",
   "edit_group_name": "ערוך שם קבוצה",
   "group_name": "שם",

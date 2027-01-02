@@ -2,8 +2,7 @@
 
 import i18next from './i18next';
 import { useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { UseTranslationOptions } from 'react-i18next/index';
+import { useTranslation, type UseTranslationOptions } from 'react-i18next';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 
 export function useT(ns?: string, options?: UseTranslationOptions<any>) {

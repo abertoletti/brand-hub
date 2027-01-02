@@ -24,7 +24,7 @@ import isoWeek from 'dayjs/plugin/isoWeek';
 import weekOfYear from 'dayjs/plugin/weekOfYear';
 import isSameOrAfter from 'dayjs/plugin/isSameOrAfter';
 import utc from 'dayjs/plugin/utc';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import { capitalize } from 'lodash';
 import { CreateTagDto } from '@gitroom/nestjs-libraries/dtos/posts/create.tag.dto';
 import { readFailure } from '@gitroom/nestjs-libraries/integrations/provider.texts';
@@ -1110,7 +1110,7 @@ export class PostsRepository {
       async (tx) => {
         await this.holdMedia(tx, orgId, body.value);
         const posts: Post[] = [];
-        const uuid = uuidv4();
+        const uuid = randomUUID();
         const group = keepGroup && body.group ? body.group : uuid;
 
         // an edited post stays in the batch it was created in, even when it is
@@ -1187,7 +1187,7 @@ export class PostsRepository {
           posts.push(
             await tx.post.upsert({
               where: {
-                id: value.id || uuidv4(),
+                id: value.id || randomUUID(),
               },
               create: { ...updateData('create') },
               update: {

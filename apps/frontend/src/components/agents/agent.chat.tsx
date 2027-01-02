@@ -5,6 +5,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -103,7 +104,7 @@ const LoadMessages: FC<{ id: string }> = ({ id }) => {
     null
   );
 
-  const loadMessages = useCallback(async (idToSet: string) => {
+  const loadMessages = useEffectEvent(async (idToSet: string) => {
     const data = await (await fetch(`/copilot/${idToSet}/list`)).json();
     const list = data.messages.map((p: any) => {
       return new TextMessage({
@@ -122,9 +123,10 @@ const LoadMessages: FC<{ id: string }> = ({ id }) => {
 
     loaded.current = { id: idToSet, messages: list };
     setMessages(list);
-  }, []);
+  });
 
   useEffect(() => {
+    if (currentId.current === id) return;
     currentId.current = id;
     if (id === 'new') {
       loaded.current = { id, messages: [] };
@@ -133,7 +135,7 @@ const LoadMessages: FC<{ id: string }> = ({ id }) => {
     }
     loaded.current = null;
     loadMessages(id);
-  }, [id]);
+  }, [id, setMessages]);
 
   // CopilotKit resolves loadAgentState to an empty list for Mastra local agents
   // and can clobber the messages we hold, depending on which request resolves last
@@ -150,7 +152,7 @@ const LoadMessages: FC<{ id: string }> = ({ id }) => {
     if (loaded.current.messages.length) {
       setMessages(loaded.current.messages);
     }
-  }, [messages, id]);
+  }, [messages, id, setMessages]);
 
   return null;
 };
@@ -395,11 +397,14 @@ const OpenModal: FC<{
     }
 
     respond('User scheduled all the posts');
-  }, [args, respond, properties]);
+  }, [respond, args.list, modals, properties]);
 
+  const started = useRef(false);
   useEffect(() => {
-    startModal();
-  }, []);
+    if (started.current) return;
+    started.current = true;
+    void startModal();
+  }, [startModal]);
   return (
     <div onClick={() => respond('continue')}>
       Opening manually ${JSON.stringify(args)}

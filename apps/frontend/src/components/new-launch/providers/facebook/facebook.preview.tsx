@@ -1,3 +1,4 @@
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import { useIntegration } from '@gitroom/frontend/components/launches/helpers/use.integration';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { useMediaDirectory } from '@gitroom/react/helpers/use.media.directory';
@@ -109,7 +110,9 @@ export const FacebookPreview: FC<{
     <div className="py-[15px] flex flex-col px-[15px] w-full gap-[20px] bg-bgFacebook rounded-[12px]">
       <div className="flex gap-[8px]">
         <div className="w-[36px] h-[36px]">
-          <img
+          <SafeImage
+            width={36}
+            height={36}
             src={integration?.picture || '/no-picture.jpg'}
             alt="social"
             className="rounded-full relative z-[2] w-[36px] h-[36px]"

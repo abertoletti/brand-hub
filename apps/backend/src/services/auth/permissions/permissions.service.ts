@@ -60,7 +60,6 @@ export class PermissionsService {
       }
       return build({
         detectSubjectType: (item) =>
-          // eslint-disable-next-line @typescript-eslint/ban-ts-comment
           // @ts-ignore
           item.constructor,
       });
@@ -171,7 +170,6 @@ export class PermissionsService {
 
     return build({
       detectSubjectType: (item) =>
-        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
         // @ts-ignore
         item.constructor,
     });

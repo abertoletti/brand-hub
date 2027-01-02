@@ -43,5 +43,5 @@ export const useFormatting = (
             : newText.length,
       };
     });
-  }, [text]);
+  }, [params, text]);
 };

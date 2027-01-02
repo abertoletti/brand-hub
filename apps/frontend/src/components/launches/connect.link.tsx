@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { FC, ReactNode, useCallback, useState } from 'react';
 import useSWR from 'swr';
 import { HttpStatusCode } from 'axios';
@@ -22,7 +23,7 @@ const useConnectLink = (token: string) => {
       throw new Error('Connection link not found');
     }
     return response.json();
-  }, [token]);
+  }, [fetch, token]);
   return useSWR(`connect-link-${token}`, load, {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
@@ -88,7 +89,7 @@ export const ConnectLink: FC<{ token: string }> = ({ token }) => {
       // an expired link shows the expired screen instead
       mutate();
     }
-  }, [token]);
+  }, [fetch, mutate, token]);
 
   if (isLoading) {
     return (
@@ -145,7 +146,9 @@ export const ConnectLink: FC<{ token: string }> = ({ token }) => {
           <div className="relative h-[140px] bg-forth overflow-hidden flex items-center justify-center gap-[14px]">
             <div className="absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.22)_1px,transparent_1px)] bg-[length:7px_7px]" />
             <div className="relative w-[72px] h-[72px] rounded-[18px] bg-newBgColorInner shadow-[0_8px_24px_rgba(0,0,0,0.25)] flex items-center justify-center">
-              <img
+              <Image
+                width={40}
+                height={44}
                 src="/brand-hub-logo.svg"
                 alt="Brand Folio"
                 className="w-[40px] h-[44px]"

@@ -70,7 +70,7 @@ export const AgentList: FC<{ onChange: (arr: any[]) => void }> = ({
 
   const load = useCallback(async () => {
     return (await (await fetch('/integrations/list')).json()).integrations;
-  }, []);
+  }, [fetch]);
 
   const [collapseMenu, setCollapseMenu] = useCookie('collapseMenu', '0');
 
@@ -94,7 +94,7 @@ export const AgentList: FC<{ onChange: (arr: any[]) => void }> = ({
         setSelected([...selected, integration]);
       }
     },
-    [selected]
+    [onChange, selected]
   );
 
   const sortedIntegrations = useMemo(() => {
@@ -246,7 +246,7 @@ const Threads: FC = () => {
   const t = useT();
   const threads = useCallback(async () => {
     return (await fetch('/copilot/list')).json();
-  }, []);
+  }, [fetch]);
   const { id } = useParams<{ id: string }>();
 
   const { data } = useSWR('threads', threads);

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import useSWR from 'swr';
 import { Slider } from '@gitroom/react/form/slider';
@@ -17,7 +17,7 @@ export const useEmailNotifications = () => {
 
   const load = useCallback(async () => {
     return (await fetch('/user/email-notifications')).json();
-  }, []);
+  }, [fetch]);
 
   return useSWR<EmailNotifications>('email-notifications', load, {
     revalidateOnFocus: false,
@@ -29,48 +29,45 @@ export const useEmailNotifications = () => {
   });
 };
 
+const notificationDefaults: EmailNotifications = {
+  sendSuccessEmails: true,
+  sendFailureEmails: true,
+};
+
 const EmailNotificationsComponent = () => {
   const t = useT();
   const fetch = useFetch();
   const toaster = useToaster();
-  const { data, isLoading } = useEmailNotifications();
+  const { data, isLoading, mutate } = useEmailNotifications();
 
-  const [localSettings, setLocalSettings] = useState<EmailNotifications>({
-    sendSuccessEmails: true,
-    sendFailureEmails: true,
-  });
-
-  // Keep a ref to always have the latest state
-  const settingsRef = useRef(localSettings);
-  settingsRef.current = localSettings;
-
-  // Sync local state with fetched data
-  useEffect(() => {
-    if (data) {
-      setLocalSettings(data);
-    }
-  }, [data]);
+  const localSettings = data ?? notificationDefaults;
 
   const updateSetting = useCallback(
     async (key: keyof EmailNotifications, value: boolean) => {
-      // Use ref to get the latest state
-      const currentSettings = settingsRef.current;
-      const newData = {
-        ...currentSettings,
-        [key]: value,
-      };
-
-      // Update local state immediately
-      setLocalSettings(newData);
-
-      await fetch('/user/email-notifications', {
-        method: 'POST',
-        body: JSON.stringify(newData),
-      });
-
+      const updated = { ...localSettings, [key]: value };
+      try {
+        await mutate(
+          async () => {
+            const response = await fetch('/user/email-notifications', {
+              method: 'POST',
+              body: JSON.stringify(updated),
+            });
+            if (!response.ok)
+              throw new Error('Failed to update email notifications');
+            return updated;
+          },
+          { optimisticData: updated, rollbackOnError: true, revalidate: false }
+        );
+      } catch {
+        toaster.show(
+          t('settings_update_failed', 'Could not save your settings'),
+          'warning'
+        );
+        return;
+      }
       toaster.show(t('settings_updated', 'Settings updated'), 'success');
     },
-    []
+    [fetch, localSettings, mutate, t, toaster]
   );
 
   const handleSuccessEmailsChange = useCallback(
@@ -90,9 +87,7 @@ const EmailNotificationsComponent = () => {
   if (isLoading) {
     return (
       <div className="my-[16px] mt-[16px] bg-sixth border-fifth border rounded-[4px] p-[24px]">
-        <div className="animate-pulse">
-          {t('loading', 'Loading...')}
-        </div>
+        <div className="animate-pulse">{t('loading', 'Loading...')}</div>
       </div>
     );
   }
@@ -143,4 +138,3 @@ const EmailNotificationsComponent = () => {
 };
 
 export default EmailNotificationsComponent;
-

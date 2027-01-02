@@ -80,4 +80,5 @@ function mcpTools(app,getAuth,agentTools) {
 }
 // The media and posts services of the calendar check their changes with this.
 const usage=require('./usage.cjs');
-module.exports={mountHub,mcpTools,usage};
+const { toolResult } = require('./transport.cjs');
+module.exports={mountHub,mcpTools,usage,toolResult};

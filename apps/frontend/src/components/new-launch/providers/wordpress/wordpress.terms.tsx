@@ -1,8 +1,8 @@
 'use client';
 
-import { FC, useEffect, useState } from 'react';
+import { FC, useState } from 'react';
 import { MultiSelect } from '@gitroom/react/form/multi.select';
-import { useCustomProviderFunction } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
+import { useProviderOptions } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
 import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
 
 // Fetches WordPress terms (categories or tags) for the connected site and wires
@@ -21,19 +21,14 @@ export const WordpressTerms: FC<{
   }) => void;
 }> = (props) => {
   const { name, label, func, onChange } = props;
-  const customFunc = useCustomProviderFunction();
   const form = useSettings();
   const { getValues } = form;
-  const [terms, setTerms] = useState<Array<{ id: number; name: string }>>([]);
-  const [selected, setSelected] = useState<Array<string | number>>([]);
+  const terms = useProviderOptions<{ id: number; name: string }>(func);
+  const [selected, setSelected] = useState<number[]>(() => {
+    const saved = getValues()[name];
+    return Array.isArray(saved) ? saved.map(Number) : [];
+  });
 
-  useEffect(() => {
-    customFunc.get(func).then((data) => setTerms(data || []));
-    const settings = getValues()[name];
-    if (Array.isArray(settings)) {
-      setSelected(settings.map((value: any) => Number(value)));
-    }
-  }, []);
 
   const onChangeInner = (value: Array<string | number>) => {
     const numbers = value.map((current) => Number(current));
@@ -42,7 +37,7 @@ export const WordpressTerms: FC<{
     onChange?.({ target: { name, value: numbers } });
   };
 
-  if (!terms.length) {
+  if (!terms?.length) {
     return null;
   }
 

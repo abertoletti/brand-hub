@@ -12,7 +12,7 @@ const useProviders = () => {
   const fetch = useFetch();
   const load = useCallback(async (path: string) => {
     return (await fetch(path)).json();
-  }, []);
+  }, [fetch]);
   return useSWR('/integrations', load, {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,

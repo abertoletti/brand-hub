@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import { FC } from 'react';
 import clsx from 'clsx';
 
@@ -79,11 +80,12 @@ export const PlatformIcon: FC<{
 
   if (!mark) {
     return (
-      <img
+      <Image
         src={`/icons/platforms/${identifier}.png`}
         alt={identifier || ''}
-        width={size}
-        height={size}
+        width={Math.ceil(size)}
+        height={Math.ceil(size)}
+        style={{ width: size, height: size }}
         className={clsx(iconClassName, className)}
       />
     );
@@ -101,32 +103,40 @@ export const PlatformIcon: FC<{
   );
 
   const images = white ? (
-    <img
+    <Image
+      width={Math.ceil(width)}
+      height={Math.ceil(height)}
       src={mark.whiteSrc}
-      alt={identifier}
+      alt={identifier || ''}
       className="block max-w-none"
       style={style}
     />
   ) : inactive ? (
     // dark is the default theme, a `.light` ancestor switches to the dark mark
     <>
-      <img
+      <Image
+        width={Math.ceil(width)}
+        height={Math.ceil(height)}
         src={mark.blackSrc}
-        alt={identifier}
+        alt={identifier || ''}
         className="hidden max-w-none [.light_&]:block"
         style={style}
       />
-      <img
+      <Image
+        width={Math.ceil(width)}
+        height={Math.ceil(height)}
         src={mark.whiteSrc}
-        alt={identifier}
+        alt={identifier || ''}
         className="block max-w-none [.light_&]:hidden"
         style={style}
       />
     </>
   ) : (
-    <img
+    <Image
+      width={Math.ceil(width)}
+      height={Math.ceil(height)}
       src={mark.src}
-      alt={identifier}
+      alt={identifier || ''}
       className="block max-w-none"
       style={style}
     />

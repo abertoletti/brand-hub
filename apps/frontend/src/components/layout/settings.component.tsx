@@ -9,7 +9,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
-import { FormProvider, useForm } from 'react-hook-form';
+import { FormProvider, useForm, useWatch } from 'react-hook-form';
 import { showMediaBox } from '@gitroom/frontend/components/media/media.component';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { classValidatorResolver } from '@hookform/resolvers/class-validator';
@@ -48,28 +48,24 @@ export const SettingsPopup: FC<{
   const form = useForm({
     resolver,
   });
-  const picture = form.watch('picture');
+  const picture = useWatch({ control: form.control, name: 'picture' });
   const modal = useModals();
   const close = useCallback(() => {
     return modal.closeAll();
-  }, []);
+  }, [modal]);
   const url = useSearchParams();
   const showLogout = !url.get('onboarding') || user?.tier?.current === 'FREE';
-  const loadProfile = useCallback(async () => {
-    const personal = await (await fetch('/user/personal')).json();
-    form.setValue('fullname', personal.name || '');
-    form.setValue('bio', personal.bio || '');
-    form.setValue('picture', personal.picture);
-  }, []);
+  const { setValue } = form;
   const openMedia = useCallback(() => {
     showMediaBox((values) => {
       form.setValue('picture', values);
     });
-  }, []);
+  }, [form]);
   const remove = useCallback(() => {
     form.setValue('picture', null);
-  }, []);
+  }, [form]);
 
+  const t = useT();
   const submit = useCallback(async (val: any) => {
     await fetch('/user/personal', {
       method: 'POST',
@@ -80,9 +76,8 @@ export const SettingsPopup: FC<{
     }
     toast.show(t('profile_updated', 'Profile updated'));
     close();
-  }, []);
+  }, [close, fetch, getRef, t, toast]);
 
-  const t = useT();
   const list = useMemo(() => {
     const arr = [];
     arr.push({ tab: 'global_settings', label: t('global_settings', 'Global Settings') });
@@ -111,8 +106,19 @@ export const SettingsPopup: FC<{
   });
 
   useEffect(() => {
-    loadProfile();
-  }, []);
+    let active = true;
+    const loadProfile = async () => {
+      const personal = await (await fetch('/user/personal')).json();
+      if (!active) return;
+      setValue('fullname', personal.name || '');
+      setValue('bio', personal.bio || '');
+      setValue('picture', personal.picture);
+    };
+    void loadProfile();
+    return () => {
+      active = false;
+    };
+  }, [fetch, setValue]);
 
   return (
     <>
@@ -234,7 +240,7 @@ export const SettingsPopup: FC<{
 export const SettingsComponent = () => {
   const settings = useModals();
   const user = useUser();
-  const openModal = useCallback(() => {
+  const openModal = () => {
     if (user?.tier.current !== 'FREE') {
       return;
     }
@@ -250,7 +256,7 @@ export const SettingsComponent = () => {
       withCloseButton: false,
       size: '100%',
     });
-  }, [user]);
+  };
   return (
     <Link href="/settings" onClick={openModal}>
       <svg

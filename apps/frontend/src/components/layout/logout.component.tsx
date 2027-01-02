@@ -28,9 +28,9 @@ export const LogoutComponent: FC<{ isIcon?: boolean }> = ({ isIcon }) => {
           method: 'POST',
         });
       }
-      window.location.href = '/';
+      window.location.replace('/');
     }
-  }, []);
+  }, [fetch, isSecured, t]);
   return (
     <>
       <div className="cursor-pointer" onClick={logout}>

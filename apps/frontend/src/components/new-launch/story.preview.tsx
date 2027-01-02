@@ -1,3 +1,4 @@
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import { useIntegration } from '@gitroom/frontend/components/launches/helpers/use.integration';
 import { useMediaDirectory } from '@gitroom/react/helpers/use.media.directory';
 import { FC } from 'react';
@@ -35,7 +36,9 @@ export const StoryPreview: FC = () => {
           />
         )}
         <div className="absolute top-0 start-0 w-full p-[12px] flex gap-[8px] items-center bg-gradient-to-b from-black/60 to-transparent pointer-events-none">
-          <img
+          <SafeImage
+            width={32}
+            height={32}
             src={integration?.picture || '/no-picture.jpg'}
             alt="social"
             className="rounded-full w-[32px] h-[32px]"

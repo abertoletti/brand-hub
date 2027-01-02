@@ -1,5 +1,6 @@
 'use client';
 
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import { withContinueProvider } from '../with-continue-provider';
 
 interface InstagramItem {
@@ -48,10 +49,12 @@ export const InstagramContinue = withContinueProvider<
   renderItem: (item) => (
     <>
       <div>
-        <img
-          className="w-full max-w-[156px]"
+        <SafeImage
+          width={156}
+          height={156}
+          className="w-full h-auto max-w-[156px]"
           src={item.picture.data.url}
-          alt="profile"
+          alt=""
         />
       </div>
       <div>{item.name}</div>

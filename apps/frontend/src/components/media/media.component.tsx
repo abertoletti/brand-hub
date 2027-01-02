@@ -1,5 +1,6 @@
 'use client';
 
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import React, {
   ChangeEvent,
   ClipboardEvent,
@@ -35,7 +36,7 @@ import { ReactSortable } from 'react-sortablejs';
 import { MediaComponentInner } from '@gitroom/frontend/components/launches/helpers/media.settings.component';
 import { AiVideo } from '@gitroom/frontend/components/launches/ai.video';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
-import { Dashboard } from '@uppy/react';
+import Dashboard from '@uppy/react/lib/Dashboard';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -179,7 +180,7 @@ export const ShowMediaBoxModal: FC = () => {
   const modals = useModals();
   const t = useT();
   useEffect(() => {
-    showModalEmitter.on('show-modal', (cCallback) => {
+    const show = (cCallback: Parameters<typeof showMediaBox>[0]) => {
       modals.openModal({
         title: t('media_library', 'Media Library'),
         askClose: false,
@@ -194,11 +195,12 @@ export const ShowMediaBoxModal: FC = () => {
           />
         ),
       });
-    });
-    return () => {
-      showModalEmitter.removeAllListeners('show-modal');
     };
-  }, []);
+    showModalEmitter.on('show-modal', show);
+    return () => {
+      showModalEmitter.off('show-modal', show);
+    };
+  }, [modals, t]);
   return null;
 };
 export const showMediaBox = (
@@ -215,15 +217,17 @@ export const MediaBox: FC<{
   closeModal: () => void;
 }> = ({ type, standalone, setMedia }) => {
   const brand = useSearchParams().get('brand');
-  const [page, setPage] = useState(0);
   const [search, setSearch] = useState('');
   const [debouncedSearch] = useDebounce(search, 300);
   const fetch = useFetch();
   const modals = useModals();
   const toaster = useToaster();
-  useEffect(() => {
-    setPage(0);
-  }, [debouncedSearch]);
+  const [pagination, setPagination] = useState({ query: debouncedSearch, page: 0 });
+  const page = pagination.query === debouncedSearch ? pagination.page : 0;
+  const setPage = useCallback(
+    (next: number) => setPagination({ query: debouncedSearch, page: next }),
+    [debouncedSearch]
+  );
   const loadMedia = useCallback(async () => {
     const params = new URLSearchParams({ page: String(page + 1) });
     if (debouncedSearch.trim()) {
@@ -238,7 +242,7 @@ export const MediaBox: FC<{
       return response.json();
     }
     return (await fetch(`/media?${params.toString()}`)).json();
-  }, [brand, page, debouncedSearch]);
+  }, [page, debouncedSearch, brand, fetch]);
   const { data, mutate, isLoading } = useSWR(
     `get-media-${brand || ''}-${page}-${debouncedSearch}`,
     loadMedia
@@ -297,7 +301,7 @@ export const MediaBox: FC<{
       }
       setSelected([...selected, media]);
     },
-    [selected]
+    [selected, standalone]
   );
 
   const addMedia = useCallback(async () => {
@@ -307,7 +311,7 @@ export const MediaBox: FC<{
     // @ts-ignore
     setMedia(selected);
     modals.closeCurrent();
-  }, [selected]);
+  }, [modals, selected, setMedia, standalone]);
 
   const addToUpload = useCallback(
     async (e: ChangeEvent<HTMLInputElement>) => {
@@ -330,7 +334,7 @@ export const MediaBox: FC<{
       // @ts-ignore
       uppy.addFiles(files);
     },
-    [toaster, t]
+    [uppy, toaster, t]
   );
 
   const dragAndDrop = useCallback(
@@ -374,7 +378,7 @@ export const MediaBox: FC<{
         uppy.addFile(file);
       }
     },
-    [toaster, t]
+    [toaster, t, uppy]
   );
 
   const maximize = useCallback(
@@ -391,19 +395,19 @@ export const MediaBox: FC<{
                 url={mediaDirectory.set(media.path)}
               />
             ) : (
-              <img
-                width="100%"
-                height="100%"
+              <SafeImage
+                width={1280}
+                height={720}
                 className="w-full h-full max-h-[100%] max-w-[100%] object-cover"
                 src={mediaDirectory.set(media.path)}
-                alt="media"
+                alt={media.originalName || ''}
               />
             )}
           </div>
         ),
       });
     },
-    []
+    [mediaDirectory, modals]
   );
 
   const deleteImage = useCallback(
@@ -433,7 +437,7 @@ export const MediaBox: FC<{
       }
       mutate();
     },
-    [mutate, toaster, t]
+    [t, fetch, mutate, toaster]
   );
 
   // phones have no hover, so the selected media are deleted together
@@ -476,7 +480,7 @@ export const MediaBox: FC<{
         setPage(Math.max(0, (result?.pages || 1) - 1));
       }
     }
-  }, [selected, mutate, page, t, toaster]);
+  }, [selected, mutate, page, t, toaster, fetch, setPage]);
 
   const btn = useMemo(() => {
     return (
@@ -706,12 +710,11 @@ export const MediaBox: FC<{
                       {hasExtension(media.path, 'mp4') ? (
                         <VideoFrame url={mediaDirectory.set(media.path)} />
                       ) : (
-                        <img
-                          width="100%"
-                          height="100%"
+                        <SafeImage
+                          fill
                           className="w-full h-full object-cover"
                           src={mediaDirectory.set(media.path)}
-                          alt="media"
+                          alt={media.originalName || ''}
                         />
                       )}
                     </div>
@@ -762,6 +765,7 @@ export const MultiMediaComponent: FC<{
   value?: Array<{
     path: string;
     id: string;
+    alt?: string;
   }>;
   text: string;
   name: string;
@@ -806,13 +810,12 @@ export const MultiMediaComponent: FC<{
   const { aiEnabled } = useVariables();
   const modals = useModals();
   const t = useT();
-  useEffect(() => {
-    if (value) {
-      setCurrentMedia(value);
-    }
-  }, [value]);
-
-  const [currentMedia, setCurrentMedia] = useState(value);
+  const [edited, setEdited] = useState({ source: value, media: value });
+  const currentMedia = edited.source === value ? edited.media : value;
+  const setCurrentMedia = useCallback(
+    (media: typeof value) => setEdited({ source: value, media }),
+    [value]
+  );
   const mediaDirectory = useMediaDirectory();
   const changeMedia = useCallback(
     (
@@ -841,7 +844,7 @@ export const MultiMediaComponent: FC<{
         },
       });
     },
-    [currentMedia, insertInContent]
+    [currentMedia, insertInContent, name, onChange, setCurrentMedia]
   );
   const showModal = useCallback(() => {
     modals.openModal({
@@ -859,7 +862,7 @@ export const MultiMediaComponent: FC<{
         />
       ),
     });
-  }, [changeMedia, insertInContent, t]);
+  }, [changeMedia, insertInContent, modals, t]);
 
   const clearMedia = useCallback(
     (topIndex: number) => () => {
@@ -872,7 +875,7 @@ export const MultiMediaComponent: FC<{
         },
       });
     },
-    [currentMedia]
+    [currentMedia, name, onChange, setCurrentMedia]
   );
 
   return (
@@ -933,7 +936,10 @@ export const MultiMediaComponent: FC<{
                       {hasExtension(media?.path, 'mp4') ? (
                         <VideoFrame url={mediaDirectory.set(media?.path)} />
                       ) : (
-                        <img
+                        <SafeImage
+                          width={60}
+                          height={60}
+                          alt={media.alt || ''}
                           className="w-full h-full object-cover rounded-[4px] mobile:rounded-[8px]"
                           src={mediaDirectory.set(media?.path)}
                         />
@@ -1048,13 +1054,9 @@ export const MediaComponent: FC<{
 
   const { name, type, label, description, onChange, value } = props;
   const { getValues } = useSettings();
-  useEffect(() => {
-    const settings = getValues()[props.name];
-    if (settings) {
-      setCurrentMedia(settings);
-    }
-  }, []);
-  const [currentMedia, setCurrentMedia] = useState(value);
+  const [currentMedia, setCurrentMedia] = useState<typeof value>(
+    () => getValues()[name] || value
+  );
   const modals = useModals();
   const mediaDirectory = useMediaDirectory();
 
@@ -1066,7 +1068,7 @@ export const MediaComponent: FC<{
         value: m[0],
       },
     });
-  }, []);
+  }, [name, onChange]);
   const showModal = useCallback(() => {
     modals.openModal({
       title: t('media_library', 'Media Library'),
@@ -1079,7 +1081,7 @@ export const MediaComponent: FC<{
         <MediaBox setMedia={changeMedia} closeModal={close} type={type} />
       ),
     });
-  }, [t]);
+  }, [changeMedia, modals, t, type]);
   const clearMedia = useCallback(() => {
     setCurrentMedia(undefined);
     onChange({
@@ -1088,7 +1090,7 @@ export const MediaComponent: FC<{
         value: undefined,
       },
     });
-  }, [value]);
+  }, [name, onChange]);
   return (
     <div className="flex flex-col gap-[8px]">
       <div className="text-[14px]">
@@ -1099,7 +1101,10 @@ export const MediaComponent: FC<{
       </div>
       {!!currentMedia && (
         <div className="my-[20px] cursor-pointer w-[200px] h-[200px] border-2 border-tableBorder">
-          <img
+          <SafeImage
+            width={200}
+            height={200}
+            alt={label}
             className="w-full h-full object-cover"
             src={currentMedia.path}
             onClick={() => window.open(mediaDirectory.set(currentMedia.path))}

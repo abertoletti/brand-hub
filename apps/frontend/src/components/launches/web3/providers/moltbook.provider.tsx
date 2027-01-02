@@ -89,7 +89,7 @@ export const MoltbookProvider: FC<Web3ProviderInterface> = (props) => {
       t('link_copied_to_clipboard', 'Link copied to clipboard'),
       'success'
     );
-  }, [claimUrl, toaster]);
+  }, [claimUrl, toaster, t]);
 
   useEffect(() => {
     return () => {

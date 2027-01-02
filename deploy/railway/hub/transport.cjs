@@ -3,6 +3,19 @@ const { transfers } = require('./permissions.cjs');
 const { roles, maxBytes } = require('./store.cjs');
 const { mediaKind } = require('./public/plan-model.js');
 
+// Mastra 2 serializes tool outputs to JSON by default. Only these tools
+// return native MCP image blocks with a separate metadata object.
+const toolResult = {
+  transform({ toolName, output, result }) {
+    if (result.isError || !['brandAssetPreview', 'brandProfileImage'].includes(toolName)) return;
+    return {
+      ...result,
+      content: output.content,
+      structuredContent: output.structuredContent,
+    };
+  },
+};
+
 function install({ app, db, store, dep, base, agentTools, wrap, profiles }, tools) {
   const root = base + '/libraries/nestjs-libraries/src';
   const { runWithContext } = require(root + '/chat/async.storage.js');
@@ -26,7 +39,8 @@ function install({ app, db, store, dep, base, agentTools, wrap, profiles }, tool
       const server = new MCPServer({
         name: 'Brand Folio MCP',
         version: access.version,
-        protocolVersion: '2026-07-28',
+        legacy: 'stateless',
+        toolResult,
         tools: selected,
       });
       const accept = 'application/json, text/event-stream';
@@ -40,7 +54,6 @@ function install({ app, db, store, dep, base, agentTools, wrap, profiles }, tool
         server.startHTTP({
           url: new URL('/mcp', process.env.NEXT_PUBLIC_BACKEND_URL),
           httpPath: '/mcp',
-          options: { serverless: true },
           req,
           res,
         })
@@ -144,4 +157,4 @@ function install({ app, db, store, dep, base, agentTools, wrap, profiles }, tool
   );
   app.use('/brand-api/v1', router);
 }
-module.exports = { install };
+module.exports = { install, toolResult };

@@ -32,6 +32,7 @@ const roles = [
 export const AddMember = () => {
   const modals = useModals();
   const fetch = useFetch();
+  const t = useT();
   const toast = useToaster();
   const resolver = useMemo(() => {
     return classValidatorResolver(AddTeamMemberDto);
@@ -77,10 +78,9 @@ export const AddMember = () => {
       modals.closeAll();
       toast.show(t('link_copied_to_clipboard', 'Link copied to clipboard'));
     },
-    []
+    [fetch, modals, t, toast]
   );
 
-  const t = useT();
 
   return (
     <FormProvider {...form}>
@@ -137,7 +137,7 @@ export const TeamsComponent = () => {
         id: string;
       };
     }>;
-  }, []);
+  }, [fetch]);
   const addMember = useCallback(() => {
     modals.openModal({
       classNames: {
@@ -147,7 +147,7 @@ export const TeamsComponent = () => {
       withCloseButton: true,
       children: <AddMember />,
     });
-  }, [t]);
+  }, [modals, t]);
   const { data, mutate } = useSWR('/api/teams', loadTeam, {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
@@ -172,7 +172,7 @@ export const TeamsComponent = () => {
         });
         await mutate();
       },
-    [t]
+    [fetch, mutate, t]
   );
 
   return (

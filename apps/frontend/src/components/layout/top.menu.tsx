@@ -13,7 +13,7 @@ interface MenuItemInterface {
   role?: string[];
   hide?: boolean;
   requireBilling?: boolean;
-  onClick?: () => void;
+
 }
 
 export const useMenuItem = () => {
@@ -25,19 +25,16 @@ export const useMenuItem = () => {
       name: 'I tuoi brand',
       icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" /></svg>,
       path: '/hub/',
-      onClick: () => window.location.assign('/hub/'),
     },
     {
       name: 'Collegamenti',
       icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M9 7H6a5 5 0 0 0 0 10h3m6-10h3a5 5 0 0 1 0 10h-3M8 12h8" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" /></svg>,
       path: '/hub/#connections',
-      onClick: () => window.location.assign('/hub/#connections'),
     },
     {
       name: 'Agenti e API',
       icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" /></svg>,
       path: '/hub/#agents',
-      onClick: () => window.location.assign('/hub/#agents'),
     },
     {
       name: 'Calendario globale',
@@ -198,7 +195,6 @@ export const TopMenu: FC = () => {
                   label={item.name}
                   icon={item.icon}
                   key={item.name}
-                  onClick={item.onClick}
                 />
               ))
         }
@@ -226,7 +222,6 @@ export const TopMenu: FC = () => {
               label={item.name}
               icon={item.icon}
               key={item.name}
-              onClick={item.onClick}
             />
           ))}
       </div>

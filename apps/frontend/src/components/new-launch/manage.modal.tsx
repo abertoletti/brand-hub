@@ -149,7 +149,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
 
       setDate(newDate);
     },
-    [channelDate, current]
+    [channelDate, current, setChannelDate, setDate]
   );
 
   // the date sheet applies its changes only on save
@@ -197,7 +197,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     if (hide) {
       setHide(false);
     }
-  }, [hide]);
+  }, [hide, setHide]);
 
   const currentIntegrationText = useMemo(() => {
     if (current === 'global') {
@@ -245,7 +245,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         </div>
       </div>
     );
-  }, [current]);
+  }, [current, integrations, t]);
 
   const changeCustomer = useCallback(
     (customer: string) => {
@@ -259,7 +259,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         }))
       );
     },
-    [integrations]
+    [integrations, setSelectedIntegrations]
   );
 
   const askClose = useCallback(async () => {
@@ -289,9 +289,9 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       }
       modal.closeAll();
     }
-  }, [activateExitButton, dummy, customClose, composer, t]);
+  }, [activateExitButton, dummy, composer, t, customClose, modal]);
 
-  const deletePost = useCallback(async () => {
+  const deletePost = async () => {
     setLoading(true);
     if (existingData.siblings?.length) {
       const hasPublished = existingPosts.some(
@@ -405,9 +405,9 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     mutate();
     modal.closeAll();
     return;
-  }, [existingData, mutate, modal, integrations, date, channelDates, composer]);
+  };
 
-  const submit = useCallback(
+  const submit =
     (type: 'draft' | 'now' | 'schedule' | 'update') => async () => {
       if (
         composer &&
@@ -1073,22 +1073,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           modal.closeAll();
         }
       }
-    },
-    [
-      ref,
-      repeater,
-      tags,
-      date,
-      channelDates,
-      current,
-      integrations,
-      selectedIntegrations,
-      addEditSets,
-      dummy,
-      shortlinkPreferenceData,
-      composer,
-    ]
-  );
+    };
 
   const schedule = (type: Parameters<typeof submit>[0]) => async () => {
     try {
@@ -1823,7 +1808,9 @@ const ChannelsChecklist: FC<{
               <Check onChange={() => {}} value={ids.includes(p.id)} />
             </div>
             <div className="relative shrink-0">
-              <img
+              <SafeImage
+                width={24}
+                height={24}
                 className="w-[24px] h-[24px] rounded-full"
                 src={p.picture || '/no-picture.jpg'}
                 alt=""

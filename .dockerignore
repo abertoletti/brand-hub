@@ -1,29 +1,24 @@
-# We want the docker builds to be clean, and as fast as possible. Don't send
-# any half-built stuff in the build context as a pre-caution (also saves copying
-# 180k files in node_modules that isn't used!).
 **/node_modules
-node_modules/*
-node_modules
-docker-data/*
-dist
-.nx
-/apps/frontend/.next
-/apps/backend/dist
-/apps/workers/dist
-/apps/cron/dist
-/apps/commands/dist
+**/dist
+**/.next
+**/coverage
+**/__pycache__
+**/*.tsbuildinfo
+docker-data
+reports
 **/.git
 **/*.md
 **/LICENSE
 **/npm-debug.log
-**/*.vscode
-.git
+**/.vscode
 .github
-reports
-.jenkins-tools
+.claude
+docs
+deploy/brand-folio-site
 
 **/.env
 **/.env.*
+**/*.env
 **/.secrets
 **/store-credentials
 **/*.p8

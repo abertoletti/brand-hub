@@ -619,6 +619,7 @@
   "time_table_slots": "タイムテーブル枠",
   "channel_id_copied": "チャンネルIDがクリップボードにコピーされました",
   "settings_updated": "設定が更新されました",
+  "settings_update_failed": "設定を保存できませんでした",
   "customer_updated": "顧客情報が更新されました",
   "edit_group_name": "グループ名を編集",
   "group_name": "名前",

@@ -11,7 +11,6 @@ services:
       POSTGRES_PASSWORD: brand-hub-local-pwd
       POSTGRES_USER: brand-hub-local
       POSTGRES_DB: brand-hub-db-local
-      TEMPORAL_ADDRESS: "temporal:7233"
     volumes:
       - postgres-volume:/var/lib/postgresql/data
     ports:

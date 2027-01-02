@@ -1,7 +1,7 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { Organization } from '@prisma/client';
 import { ApplicationFailure, TypedSearchAttributes } from '@temporalio/common';
-import { TemporalService } from 'nestjs-temporal-core';
+import { TemporalService } from '@gitroom/nestjs-libraries/temporal/temporal.client';
 import { ClippingRepository } from '@gitroom/nestjs-libraries/database/prisma/clipping/clipping.repository';
 import { ClippingDto } from '@gitroom/nestjs-libraries/dtos/clipping/clipping.dto';
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
@@ -216,7 +216,7 @@ export class ClippingService {
       }
     }
 
-    const client = this._temporalService.client.getRawClient();
+    const client = this._temporalService;
     if (!client) {
       throw new HttpException('Clipping is not available', 503);
     }
@@ -237,7 +237,7 @@ export class ClippingService {
     org: string,
     body: ClippingDto,
     integrations: string[],
-    client: NonNullable<ReturnType<TemporalService['client']['getRawClient']>>
+    client: TemporalService
   ) {
     const running = await this._clippingRepository.getRunningClippings(org);
     for (const clipping of running.filter((p) => this.isStale(p))) {

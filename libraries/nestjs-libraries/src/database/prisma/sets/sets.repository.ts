@@ -1,7 +1,7 @@
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
 import { SetsDto } from '@gitroom/nestjs-libraries/dtos/sets/sets.dto';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 
 @Injectable()
 export class SetsRepository {
@@ -38,11 +38,11 @@ export class SetsRepository {
   async createSet(orgId: string, body: SetsDto) {
     const { id } = await this._sets.model.sets.upsert({
       where: {
-        id: body.id || uuidv4(),
+        id: body.id || randomUUID(),
         organizationId: orgId,
       },
       create: {
-        id: body.id || uuidv4(),
+        id: body.id || randomUUID(),
         organizationId: orgId,
         name: body.name,
         content: body.content,

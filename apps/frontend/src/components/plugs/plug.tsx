@@ -6,7 +6,7 @@ import {
   usePlugs,
 } from '@gitroom/frontend/components/plugs/plugs.context';
 import { Button } from '@gitroom/react/form/button';
-import React, { FC, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { FC, useCallback, useMemo, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import useSWR, { mutate } from 'swr';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
@@ -85,17 +85,18 @@ export const PlugPop: FC<{
   const t = useT();
   const fetch = useFetch();
   const toaster = useToaster();
+  const savedFields = data?.data;
   const values = useMemo(() => {
-    if (!data?.data) {
+    if (!savedFields) {
       return {};
     }
-    return JSON.parse(data.data).reduce((acc: any, current: any) => {
+    return JSON.parse(savedFields).reduce((acc: any, current: any) => {
       return {
         ...acc,
         [current.name]: current.value,
       };
     }, {} as any);
-  }, []);
+  }, [savedFields]);
   const yupSchema = useMemo(() => {
     return object(
       plug.fields.reduce((acc, field) => {
@@ -109,7 +110,7 @@ export const PlugPop: FC<{
         };
       }, {})
     );
-  }, []);
+  }, [plug.fields, t]);
   const form = useForm({
     resolver: yupResolver(yupSchema),
     values,
@@ -128,7 +129,7 @@ export const PlugPop: FC<{
     });
     toaster.show(t('plug_updated', 'Plug updated'), 'success');
     closeAll();
-  }, []);
+  }, [closeAll, fetch, plug.methodName, settings.providerId, toaster, t]);
 
   return (
     <FormProvider {...form}>
@@ -174,10 +175,8 @@ export const PlugItem: FC<{
 }> = (props) => {
   const { plug, addPlug, data } = props;
   const t = useT();
-  const [activated, setActivated] = useState(!!data?.activated);
-  useEffect(() => {
-    setActivated(!!data?.activated);
-  }, [data?.activated]);
+  const [saved, setSaved] = useState({ data, activated: !!data?.activated });
+  const activated = saved.data === data ? saved.activated : !!data?.activated;
   const fetch = useFetch();
   const changeActivated = useCallback(
     async (status: 'on' | 'off') => {
@@ -190,9 +189,9 @@ export const PlugItem: FC<{
           'Content-Type': 'application/json',
         },
       });
-      setActivated(status === 'on');
+      setSaved({ data, activated: status === 'on' });
     },
-    [activated]
+    [data, fetch]
   );
   return (
     <div
@@ -228,7 +227,7 @@ export const Plug = () => {
   const fetch = useFetch();
   const load = useCallback(async () => {
     return (await fetch(`/integrations/${plug.providerId}/plugs`)).json();
-  }, [plug.providerId]);
+  }, [fetch, plug.providerId]);
   const { data, isLoading, mutate } = useSWR(`plugs-${plug.providerId}`, load);
   const addEditPlug = useCallback(
     (p: PlugsInterface) =>
@@ -262,7 +261,7 @@ export const Plug = () => {
           ),
         });
       },
-    [data]
+    [modals, mutate, plug.identifier, plug.name, plug.providerId, t]
   );
   if (isLoading) {
     return null;

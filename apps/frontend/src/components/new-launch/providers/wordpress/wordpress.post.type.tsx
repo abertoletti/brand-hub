@@ -1,9 +1,9 @@
 'use client';
 
-import { FC, useEffect, useState } from 'react';
+import { FC, useState } from 'react';
 import { Select } from '@gitroom/react/form/select';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
-import { useCustomProviderFunction } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
+import { useProviderOptions } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
 import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
 export const WordpressPostType: FC<{
   name: string;
@@ -16,10 +16,11 @@ export const WordpressPostType: FC<{
 }> = (props) => {
   const { onChange, name } = props;
   const t = useT();
-  const customFunc = useCustomProviderFunction();
-  const [orgs, setOrgs] = useState([]);
+  const orgs = useProviderOptions('postTypes');
   const { getValues } = useSettings();
-  const [currentMedia, setCurrentMedia] = useState<string | undefined>();
+  const [currentMedia, setCurrentMedia] = useState<string | undefined>(
+    () => getValues()[name]
+  );
   const onChangeInner = (event: {
     target: {
       value: string;
@@ -29,14 +30,8 @@ export const WordpressPostType: FC<{
     setCurrentMedia(event.target.value);
     onChange(event);
   };
-  useEffect(() => {
-    customFunc.get('postTypes').then((data) => setOrgs(data));
-    const settings = getValues()[props.name];
-    if (settings) {
-      setCurrentMedia(settings);
-    }
-  }, []);
-  if (!orgs.length) {
+
+  if (!orgs?.length) {
     return null;
   }
   return (

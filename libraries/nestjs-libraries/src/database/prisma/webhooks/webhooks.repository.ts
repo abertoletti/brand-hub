@@ -1,7 +1,7 @@
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
 import { WebhooksDto } from '@gitroom/nestjs-libraries/dtos/webhooks/webhooks.dto';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 
 @Injectable()
 export class WebhooksRepository {
@@ -53,7 +53,7 @@ export class WebhooksRepository {
   async createWebhook(orgId: string, body: WebhooksDto) {
     const { id } = await this._webhooks.model.webhooks.upsert({
       where: {
-        id: body.id || uuidv4(),
+        id: body.id || randomUUID(),
         organizationId: orgId,
       },
       create: {

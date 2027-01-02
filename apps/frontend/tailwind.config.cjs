@@ -1,4 +1,3 @@
-const { join } = require('path');
 module.exports = {
   darkMode: 'class',
   content: ['./src/**/*.{ts,tsx,html}', '../../libraries/**/*.{ts,tsx,html}'],
@@ -116,10 +115,6 @@ module.exports = {
       },
       gridTemplateColumns: {
         13: 'repeat(13, minmax(0, 1fr));',
-      },
-      backgroundImage: {
-        loginBox: 'url(/auth/login-box.png)',
-        loginBg: 'url(/auth/bg-login.png)',
       },
       fontFamily: {
         sans: ['Helvetica Neue'],

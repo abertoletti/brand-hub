@@ -68,7 +68,6 @@ export class AuthMiddleware implements NestMiddleware {
           user.isSuperAdmin = true;
           delete user.password;
 
-          // eslint-disable-next-line @typescript-eslint/ban-ts-comment
           // @ts-expect-error
           req.user = user;
 
@@ -77,7 +76,6 @@ export class AuthMiddleware implements NestMiddleware {
             loadImpersonate.organization.users.filter(
               (f) => f.userId === user.id
             );
-          // eslint-disable-next-line @typescript-eslint/ban-ts-comment
           // @ts-expect-error
           req.org = loadImpersonate.organization;
 
@@ -109,11 +107,9 @@ export class AuthMiddleware implements NestMiddleware {
         await this._organizationService.updateApiKey(setOrg.id);
       }
 
-      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
       // @ts-expect-error
       req.user = user;
 
-      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
       // @ts-expect-error
       req.org = setOrg;
 

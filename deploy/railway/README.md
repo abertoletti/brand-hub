@@ -10,7 +10,7 @@ rebuilding a workspace so its encrypted OAuth credentials can still be read.
 For a new workspace, create that file with a unique `BRAND_HUB_LOCAL_JWT_SECRET`
 and set any OAuth client variables there.
 
-```powershell
+```sh
 docker compose --env-file deploy/railway/.env -f deploy/railway/compose.local.yaml up -d --build
 ```
 
@@ -55,7 +55,7 @@ Apply the credentials using the existing local stack and volumes:
 docker compose --env-file deploy/railway/.env -f deploy/railway/compose.local.yaml up -d
 ```
 
-Sign in to Brand Folio with your local account, then open **Collegamenti → Aggiungi**
+Sign in to Brand Folio with your local account, then open **Impostazioni → Accessi social → Aggiungi credenziale**
 and authorize the Google account that manages the YouTube channel. Refresh the
 inventory and assign the channel to a brand to test the linking flow.
 
@@ -63,12 +63,10 @@ inventory and assign the channel to a brand to test the linking flow.
 
 Build the current source and start the separate preview on port 4008:
 
-```powershell
+```sh
 docker compose --env-file deploy/railway/.env -f deploy/railway/compose.local.yaml -f deploy/railway/compose.source-trial.yaml up -d --build
 ```
 
-The preview uses its own database, Redis and upload volumes. To check existing
-brands or credentials, restore a local database snapshot and upload copy into
-the preview volumes before starting `app`. Use the same local JWT secret so the
-preview can decrypt the copied credentials. The preview blocks outbound traffic
-and runs the frontend and API without the background publishing worker.
+The preview uses its own database, Redis and upload volumes. Use synthetic
+accounts and files. The preview blocks outbound traffic and runs the frontend
+and API without the background publishing worker.

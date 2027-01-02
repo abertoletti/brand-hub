@@ -1,5 +1,6 @@
 'use client';
 
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import { FC, useCallback, useEffect, useRef, useState } from 'react';
 import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
 import { useCustomProviderFunction } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
@@ -47,24 +48,24 @@ export const InstagramAudioSelector: FC<{
   const { onChange, name, label, disabled } = props;
   const t = useT();
   const { getValues } = useSettings();
-  const customFunc = useCustomProviderFunction();
-  const [value, setValue] = useState<SelectedAudio | undefined>();
+  const { get } = useCustomProviderFunction();
+  const [value, setValue] = useState<SelectedAudio | undefined>(() => {
+    const saved = getValues()[name];
+    return saved?.id ? saved : undefined;
+  });
   const [open, setOpen] = useState(false);
   const [audioType, setAudioType] = useState<'music' | 'original_sound'>(
     'music'
   );
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<AudioResult[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [response, setResponse] = useState<{ key: string; items: AudioResult[] }>();
+  const key = JSON.stringify([query, audioType]);
+  const searching = open;
+  const results = searching && response?.key === key ? response.items : [];
+  const loading = searching && response?.key !== key;
   const [playingId, setPlayingId] = useState<string>('');
   const player = useRef<HTMLAudioElement | undefined>(undefined);
 
-  useEffect(() => {
-    const settings = getValues()[name];
-    if (settings?.id) {
-      setValue(settings);
-    }
-  }, []);
 
   const stopPreview = useCallback(() => {
     player.current?.pause();
@@ -72,7 +73,7 @@ export const InstagramAudioSelector: FC<{
     setPlayingId('');
   }, []);
 
-  useEffect(() => stopPreview, []);
+  useEffect(() => stopPreview, [stopPreview]);
 
   const emit = useCallback(
     (newValue: SelectedAudio | undefined) => {
@@ -88,35 +89,17 @@ export const InstagramAudioSelector: FC<{
   );
 
   useEffect(() => {
-    if (!open) {
-      return;
-    }
-    let cancelled = false;
-    setLoading(true);
+    if (!searching) return;
+    let active = true;
     const search = setTimeout(async () => {
-      try {
-        const list = await customFunc.get('audioSearch', {
-          q: query,
-          type: audioType,
-        });
-        if (!cancelled) {
-          setResults(Array.isArray(list) ? list : []);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setResults([]);
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
+      const list = await get('audioSearch', { q: query, type: audioType }).catch((): AudioResult[] => []);
+      if (active) setResponse({ key, items: Array.isArray(list) ? list : [] });
     }, 500);
     return () => {
-      cancelled = true;
+      active = false;
       clearTimeout(search);
     };
-  }, [query, audioType, open]);
+  }, [get, searching, key, query, audioType]);
 
   const togglePreview = useCallback(
     (audio: AudioResult) => {
@@ -221,7 +204,10 @@ export const InstagramAudioSelector: FC<{
         <div className="flex flex-col gap-[12px] bg-newBgColorInner border-newTableBorder border rounded-[8px] p-[12px]">
           <div className="flex items-center gap-[12px]">
             {!!value.image && (
-              <img
+              <SafeImage
+                width={42}
+                height={42}
+                alt=""
                 src={value.image}
                 className="w-[42px] h-[42px] rounded-[8px] object-cover"
               />
@@ -337,7 +323,10 @@ export const InstagramAudioSelector: FC<{
                   onClick={() => selectAudio(audio)}
                 >
                   {!!audio.image && (
-                    <img
+                    <SafeImage
+                      width={36}
+                      height={36}
+                      alt=""
                       src={audio.image}
                       className="w-[36px] h-[36px] rounded-[8px] object-cover"
                     />

@@ -1,3 +1,4 @@
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import { useIntegration } from '@gitroom/frontend/components/launches/helpers/use.integration';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { useMediaDirectory } from '@gitroom/react/helpers/use.media.directory';
@@ -59,7 +60,9 @@ export const TiktokPreview: FC<{
       </div>
       <div className="flex flex-col justify-end gap-[10px] ml-[18px]">
         <div className="relative">
-          <img
+          <SafeImage
+            width={29}
+            height={29}
             src={integration?.picture || '/no-picture.jpg'}
             alt="social"
             className="rounded-full z-[2] w-[29px] h-[29px]"
@@ -149,7 +152,9 @@ export const TiktokPreview: FC<{
           }
         />
         <div>
-          <img
+          <SafeImage
+            width={29}
+            height={29}
             src={integration?.picture || '/no-picture.jpg'}
             alt="social"
             className="rounded-full relative z-[2] w-[29px] h-[29px]"

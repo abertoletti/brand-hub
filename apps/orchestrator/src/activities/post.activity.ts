@@ -1,9 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import {
-  Activity,
-  ActivityMethod,
-  TemporalService,
-} from 'nestjs-temporal-core';
+import { ActivityMethod } from '../temporal.worker';
+import { TemporalService } from '@gitroom/nestjs-libraries/temporal/temporal.client';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import {
   NotificationService,
@@ -94,7 +91,6 @@ function reanchorInterval(post: any) {
 }
 
 @Injectable()
-@Activity()
 export class PostActivity {
   constructor(
     private _postService: PostsService,
@@ -121,34 +117,32 @@ export class PostActivity {
         continue;
       }
 
-      await this._temporalService.client
-        .getRawClient()
-        .workflow.signalWithStart('postWorkflowV112', {
-          workflowId: `post_${post.id}`,
-          taskQueue: 'main',
-          signal: 'poke',
-          workflowIdConflictPolicy: 'USE_EXISTING',
-          signalArgs: [],
-          args: [
-            {
-              taskQueue: post.integration.providerIdentifier
-                .split('-')[0]
-                .toLowerCase(),
-              postId: post.id,
-              organizationId: post.organizationId,
-            },
-          ],
-          typedSearchAttributes: new TypedSearchAttributes([
-            {
-              key: postIdSearchParam,
-              value: post.id,
-            },
-            {
-              key: organizationId,
-              value: post.organizationId,
-            },
-          ]),
-        });
+      await this._temporalService.workflow.signalWithStart('postWorkflowV112', {
+        workflowId: `post_${post.id}`,
+        taskQueue: 'main',
+        signal: 'poke',
+        workflowIdConflictPolicy: 'USE_EXISTING',
+        signalArgs: [],
+        args: [
+          {
+            taskQueue: post.integration.providerIdentifier
+              .split('-')[0]
+              .toLowerCase(),
+            postId: post.id,
+            organizationId: post.organizationId,
+          },
+        ],
+        typedSearchAttributes: new TypedSearchAttributes([
+          {
+            key: postIdSearchParam,
+            value: post.id,
+          },
+          {
+            key: organizationId,
+            value: post.organizationId,
+          },
+        ]),
+      });
     }
   }
 

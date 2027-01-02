@@ -20,7 +20,7 @@ import {
 import { Integration } from '@prisma/client';
 import { PostPlug } from '@gitroom/helpers/decorators/post.plug';
 import { LinkedinDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/linkedin.dto';
-import imageToPDF from 'image-to-pdf';
+import PDFDocument from 'pdfkit';
 import { Readable } from 'stream';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 import { Tool } from '@gitroom/nestjs-libraries/integrations/tool.decorator';
@@ -386,7 +386,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
               Authorization: `Bearer ${accessToken}`,
               'Content-Type': 'application/octet-stream',
             },
-            body,
+            body: new Uint8Array(body),
           },
           'linkedin',
           0,
@@ -412,7 +412,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
           },
           // Only videos arrive as a { path } descriptor; images and documents
           // are always a Buffer.
-          body: picture as Buffer,
+          body: new Uint8Array(picture as Buffer),
         },
         'linkedin',
         0,
@@ -555,15 +555,17 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       img.width * img.height > max.width * max.height ? img : max
     );
 
-    const imageBuffers = images.map((img) => img.buffer);
-
-    // Create a PDF sized to the largest image; it fills the page,
-    // smaller images are fitted and centered within the same dimensions
-    const pdfStream = imageToPDF(
-      imageBuffers,
-      [largest.width, largest.height]
-    ) as unknown as Readable;
-    const pdfBuffer = await this.streamToBuffer(pdfStream);
+    const size: [number, number] = [largest.width, largest.height];
+    const pdf = new PDFDocument({ autoFirstPage: false, size, margin: 0 });
+    for (const { buffer } of images) {
+      pdf.addPage().image(buffer, 0, 0, {
+        fit: size,
+        align: 'center',
+        valign: 'center',
+      });
+    }
+    pdf.end();
+    const pdfBuffer = await this.streamToBuffer(pdf);
 
     // Replace the first post's media with the single PDF
     const [first, ...rest] = postDetails;
@@ -1061,7 +1063,6 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     let pendingData = response.pendingData;
     const started = Date.now();
 
-    // eslint-disable-next-line no-constant-condition
     while (true) {
       // Cap below the 10-minute activity timeout of the old workflows using
       // this method: failing here is safe (the post is only created once all

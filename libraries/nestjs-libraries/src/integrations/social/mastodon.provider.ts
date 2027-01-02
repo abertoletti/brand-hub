@@ -424,7 +424,6 @@ export class MastodonProvider extends SocialAbstract implements SocialProvider {
     let pendingData = response.pendingData;
     const started = Date.now();
 
-    // eslint-disable-next-line no-constant-condition
     while (true) {
       // {} as Integration is safe here: checkPostStatus and finalizePost read
       // everything from pendingData (including the instance url) - keep it

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const dep = require('node:module').createRequire('/app/package.json');
+const dep = require('./test-dependencies.cjs');
 const { buildTools } = require('./mcp.cjs');
 const { createStore } = require('./store.cjs');
 
@@ -59,4 +59,16 @@ test('new brand cannot claim arbitrary channels or assets', async () => {
   });
   assert.equal(result.data.logoId, '');
   assert.deepEqual(result.data.channelIds, []);
+});
+
+test('only successful preview tools send native MCP images instead of JSON text', () => {
+  const { toolResult } = require('./transport.cjs');
+  const content = [{ type: 'image', data: 'cG5n', mimeType: 'image/png' }];
+  const output = { content, structuredContent: { version: 3 } };
+  const result = { content: [{ type: 'text', text: JSON.stringify(output) }], isError: false };
+  for (const toolName of ['brandAssetPreview', 'brandProfileImage']) {
+    assert.deepEqual(toolResult.transform({ toolName, output, result }), { ...output, isError: false });
+    assert.equal(toolResult.transform({ toolName, result: { isError: true } }), undefined);
+  }
+  assert.equal(toolResult.transform({ toolName: 'brandGet', output, result }), undefined);
 });

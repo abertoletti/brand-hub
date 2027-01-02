@@ -1,5 +1,6 @@
 'use client';
 
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import { FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
 import { useCustomProviderFunction } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
@@ -46,8 +47,11 @@ export const TikTokMusicSelector: FC<{
   const { onChange, name, label, showVolumes } = props;
   const t = useT();
   const { getValues } = useSettings();
-  const customFunc = useCustomProviderFunction();
-  const [value, setValue] = useState<SelectedMusic | undefined>();
+  const { get } = useCustomProviderFunction();
+  const [value, setValue] = useState<SelectedMusic | undefined>(() => {
+    const saved = getValues()[name];
+    return saved?.id ? saved : undefined;
+  });
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<MusicResult[]>([]);
@@ -55,12 +59,6 @@ export const TikTokMusicSelector: FC<{
   const [playingId, setPlayingId] = useState<string>('');
   const player = useRef<HTMLAudioElement | undefined>(undefined);
 
-  useEffect(() => {
-    const settings = getValues()[name];
-    if (settings?.id) {
-      setValue(settings);
-    }
-  }, []);
 
   const stopPreview = useCallback(() => {
     player.current?.pause();
@@ -68,7 +66,7 @@ export const TikTokMusicSelector: FC<{
     setPlayingId('');
   }, []);
 
-  useEffect(() => stopPreview, []);
+  useEffect(() => stopPreview, [stopPreview]);
 
   const emit = useCallback(
     (newValue: SelectedMusic | undefined) => {
@@ -90,9 +88,7 @@ export const TikTokMusicSelector: FC<{
       return;
     }
     let cancelled = false;
-    setLoading(true);
-    customFunc
-      .get('musicSearch')
+    get('musicSearch')
       .then((list) => {
         if (!cancelled) {
           setResults(Array.isArray(list) ? list : []);
@@ -111,7 +107,7 @@ export const TikTokMusicSelector: FC<{
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, results.length, get]);
 
   const filteredResults = useMemo(() => {
     if (!query) {
@@ -191,7 +187,10 @@ export const TikTokMusicSelector: FC<{
         <div className="flex flex-col gap-[12px] bg-newBgColorInner border-newTableBorder border rounded-[8px] p-[12px]">
           <div className="flex items-center gap-[12px]">
             {!!value.image && (
-              <img
+              <SafeImage
+                width={42}
+                height={42}
+                alt=""
                 src={value.image}
                 className="w-[42px] h-[42px] rounded-[8px] object-cover"
               />
@@ -248,7 +247,10 @@ export const TikTokMusicSelector: FC<{
         <div>
           <div
             className="h-[42px] px-[16px] inline-flex items-center cursor-pointer bg-newBgColorInner border-newTableBorder border rounded-[8px] text-[14px]"
-            onClick={() => setOpen(true)}
+            onClick={() => {
+              setLoading(!results.length);
+              setOpen(true);
+            }}
           >
             {t('tiktok_add_music', 'Add music')}
           </div>
@@ -294,7 +296,10 @@ export const TikTokMusicSelector: FC<{
                   onClick={() => selectMusic(track)}
                 >
                   {!!track.image && (
-                    <img
+                    <SafeImage
+                      width={36}
+                      height={36}
+                      alt=""
                       src={track.image}
                       className="w-[36px] h-[36px] rounded-[8px] object-cover"
                     />

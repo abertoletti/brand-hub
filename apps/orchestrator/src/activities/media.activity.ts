@@ -1,9 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { Activity, ActivityMethod } from 'nestjs-temporal-core';
+import { ActivityMethod } from '../temporal.worker';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
 
 @Injectable()
-@Activity()
 export class MediaActivity {
   constructor(private _mediaService: MediaService) {}
 

@@ -71,15 +71,6 @@ export const PickPlatforms: FC<{
       ...p,
     }))
   );
-  useEffect(() => {
-    if (
-      props.singleSelect &&
-      selectedAccounts.length &&
-      integrations.indexOf(selectedAccounts?.[0]) === -1
-    ) {
-      addPlatform(integrations[0])();
-    }
-  }, [integrations, selectedAccounts]);
   const checkLeftRight = (test = true) => {
     const scrollWidth = ref.current?.scrollWidth;
     const offsetWidth = +(ref.current?.offsetWidth || 0);
@@ -95,21 +86,11 @@ export const PickPlatforms: FC<{
         checkLeftRight();
       }
     },
-    [selectedIntegrations, integrations, selectedAccounts]
+    []
   );
   useEffect(() => {
     checkLeftRight();
   }, [selectedIntegrations, integrations]);
-  useMoveToIntegrationListener(
-    [integrations],
-    props.singleSelect,
-    ({ identifier, toPreview }: { identifier: string; toPreview: boolean }) => {
-      const findIntegration = integrations.find((p) => p.id === identifier);
-      if (findIntegration) {
-        addPlatform(findIntegration)();
-      }
-    }
-  );
   const addPlatform = useCallback(
     (integration: Integrations) => async () => {
       const promises = [];
@@ -179,7 +160,27 @@ export const PickPlatforms: FC<{
       await timer(500);
       await Promise.all(promises);
     },
-    [onChange, props.singleSelect, selectedAccounts, setSelectedAccounts]
+    [onChange, props.singleSelect, selectedAccounts, setSelectedAccounts, t]
+  );
+  useEffect(() => {
+    if (
+      props.singleSelect &&
+      selectedAccounts.length &&
+      integrations.length &&
+      !integrations.some((item) => item.id === selectedAccounts[0].id)
+    ) {
+      void addPlatform(integrations[0])();
+    }
+  }, [addPlatform, integrations, props.singleSelect, selectedAccounts]);
+
+  useMoveToIntegrationListener(
+    props.singleSelect,
+    ({ identifier, toPreview }: { identifier: string; toPreview: boolean }) => {
+      const findIntegration = integrations.find((p) => p.id === identifier);
+      if (findIntegration) {
+        addPlatform(findIntegration)();
+      }
+    }
   );
   const handler = async ({ integrationsId }: { integrationsId: string[] }) => {
     const selected = selectedIntegrations.map((p) => p.id);
@@ -329,7 +330,7 @@ export const PickPlatforms: FC<{
                                 'flex items-center gap-[6px]'
                             )}
                           >
-                            <img
+                            <SafeImage
                               src={integration.picture || '/no-picture.jpg'}
                               className="rounded-full"
                               alt={integration.identifier}

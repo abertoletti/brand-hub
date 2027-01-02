@@ -37,7 +37,7 @@ export const LifetimeDeal = () => {
       toast.show('Code already claimed or invalid code', 'warning');
     }
     setCode('');
-  }, [code]);
+  }, [code, fetch, mutate, toast]);
   const nextPackage = useMemo(() => {
     if (user?.tier?.current === 'STANDARD') {
       return 'PRO';

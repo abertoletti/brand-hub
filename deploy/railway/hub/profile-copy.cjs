@@ -4,7 +4,7 @@ const warn = (code, message) => ({ code, severity: 'warning', message });
 
 function count(value, method, dep) {
   if (method === 'x-weighted')
-    return dep('twitter-text').parseTweet(value).weightedLength;
+    return dep('@ambassify/twitter-text').parseTweet(value).weightedLength;
   return method === 'utf16' ? value.length : [...value].length;
 }
 // Wording that depends on a link the account may not be able to show.

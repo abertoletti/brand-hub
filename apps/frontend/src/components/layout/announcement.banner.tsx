@@ -67,7 +67,7 @@ const AnnouncementDetailModal: FC<{
     } finally {
       setDeleting(false);
     }
-  }, [announcement.id, onDelete]);
+  }, [announcement.id, close, onDelete, t]);
 
   return (
     <div className="flex flex-col gap-[16px] min-w-[500px]">
@@ -125,7 +125,7 @@ export const AnnouncementBanner: FC = () => {
         ),
       });
     },
-    [user?.isSuperAdmin, handleDelete]
+    [openModal, user?.isSuperAdmin, handleDelete]
   );
 
   if (!announcements?.length) return null;

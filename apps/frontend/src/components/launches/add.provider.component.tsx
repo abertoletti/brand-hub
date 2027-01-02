@@ -34,7 +34,7 @@ export const UrlModal: FC<{
 
   const submit = useCallback(async (data: FieldValues) => {
     gotoUrl(data.url);
-  }, []);
+  }, [gotoUrl]);
   return (
     <div className="rounded-[4px] border border-customColor6 bg-sixth px-[16px] pb-[16px] relative">
       <TopTitle title={`Instance URL`} />
@@ -141,7 +141,7 @@ export const CustomVariables: FC<{
         ).toString('base64')}${onboarding ? '&onboarding=true' : ''}`
       );
     },
-    [variables, onboarding]
+    [fetch, identifier, onboarding, modals, gotoUrl]
   );
 
   const t = useT();
@@ -213,6 +213,7 @@ const ExtensionNotFound: FC = () => {
 };
 
 export const useExtensionConnect = () => {
+  const router = useRouter();
   const { extensionId } = useVariables();
   const modal = useModals();
   const toaster = useToaster();
@@ -292,9 +293,9 @@ export const useExtensionConnect = () => {
         }
         const { url } = await response.json();
         modal.closeAll();
-        window.location.href = `/integrations/social/${identifier}?state=${url}&code=${Buffer.from(
+        router.push(`/integrations/social/${identifier}?state=${url}&code=${Buffer.from(
           JSON.stringify(cookieResponse.cookies)
-        ).toString('base64')}${params.onboarding ? '&onboarding=true' : ''}`;
+        ).toString('base64')}${params.onboarding ? '&onboarding=true' : ''}`);
       } catch {
         toaster.show(
           t(
@@ -305,7 +306,7 @@ export const useExtensionConnect = () => {
         );
       }
     },
-    [extensionId]
+    [extensionId, fetch, modal, router, t, toaster]
   );
 };
 
@@ -410,6 +411,7 @@ export const AddProviderComponent: FC<{
   onboarding?: boolean;
 }> = (props) => {
   const { update, social, article, onboarding } = props;
+  const t = useT();
   const extensionConnect = useExtensionConnect();
   const toaster = useToaster();
   const router = useRouter();
@@ -458,11 +460,12 @@ export const AddProviderComponent: FC<{
               <div>
                 <Web3Providers
                   onComplete={(code, newState) => {
-                    window.location.href = `/integrations/social/${identifier}?code=${encodeURIComponent(
+                    modal.closeAll();
+                    router.push(`/integrations/social/${identifier}?code=${encodeURIComponent(
                       code
                     )}&state=${newState}${
                       onboarding ? '&onboarding=true' : ''
-                    }`;
+                    }`);
                   }}
                   nonce={url}
                 />
@@ -572,10 +575,9 @@ export const AddProviderComponent: FC<{
         }
         await gotoIntegration();
       },
-    [onboarding]
+    [extensionConnect, fetch, modal, onboarding, router, t, toaster]
   );
 
-  const t = useT();
 
   return (
     <div className="w-full flex flex-col gap-[20px] rounded-[4px] relative]">

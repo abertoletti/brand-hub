@@ -619,6 +619,7 @@
   "time_table_slots": "Créneaux horaires",
   "channel_id_copied": "ID du canal copié dans le presse-papiers",
   "settings_updated": "Paramètres mis à jour",
+  "settings_update_failed": "Impossible d’enregistrer vos paramètres",
   "customer_updated": "Client mis à jour",
   "edit_group_name": "Modifier le nom du groupe",
   "group_name": "Nom",

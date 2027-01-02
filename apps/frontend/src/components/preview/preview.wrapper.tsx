@@ -14,7 +14,7 @@ export const PreviewWrapper = ({ children }: { children: ReactNode }) => {
   const { backendUrl } = useVariables();
   const load = useCallback(async (path: string) => {
     return await (await fetch(path)).json();
-  }, []);
+  }, [fetch]);
   const { data: user } = useSWR('/user/self', load, {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,

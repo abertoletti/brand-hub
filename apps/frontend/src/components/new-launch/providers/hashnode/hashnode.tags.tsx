@@ -1,7 +1,7 @@
 'use client';
 
-import { FC, useCallback, useEffect, useMemo, useState } from 'react';
-import { useCustomProviderFunction } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
+import { FC, useCallback, useState } from 'react';
+import { useProviderOptions } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
 import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
 import { ReactTags } from 'react-tag-autocomplete';
 import { TranslatedLabel } from '@gitroom/react/translation/translated-label';
@@ -20,10 +20,9 @@ export const HashnodeTags: FC<{
 }> = (props) => {
   const { onChange, name, label } = props;
   const t = useT();
-  const customFunc = useCustomProviderFunction();
-  const [tags, setTags] = useState<any[]>([]);
+  const tags = useProviderOptions('tags');
   const { getValues, formState: form } = useSettings();
-  const [tagValue, setTagValue] = useState<any[]>([]);
+  const [tagValue, setTagValue] = useState<any[]>(() => getValues()[name] || []);
   const onDelete = useCallback(
     (tagIndex: number) => {
       const modify = tagValue.filter((_, i) => i !== tagIndex);
@@ -35,7 +34,7 @@ export const HashnodeTags: FC<{
         },
       });
     },
-    [tagValue]
+    [tagValue, name, onChange]
   );
   const onAddition = useCallback(
     (newTag: any) => {
@@ -51,20 +50,11 @@ export const HashnodeTags: FC<{
         },
       });
     },
-    [tagValue]
+    [tagValue, name, onChange]
   );
-  useEffect(() => {
-    customFunc.get('tags').then((data) => setTags(data));
-    const settings = getValues()[props.name] || [];
-    if (settings) {
-      setTagValue(settings);
-    }
-  }, []);
-  const err = useMemo(() => {
-    if (!form || !form.errors[props?.name!]) return;
-    return form?.errors?.[props?.name!]?.message! as string;
-  }, [form?.errors?.[props?.name!]?.message]);
-  if (!tags.length) {
+
+  const err = form?.errors[name]?.message as string | undefined;
+  if (!tags?.length) {
     return null;
   }
 

@@ -1,10 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { Activity, ActivityMethod } from 'nestjs-temporal-core';
+import { ActivityMethod } from '../temporal.worker';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 
 @Injectable()
-@Activity()
 export class EmailActivity {
   constructor(
     private _emailService: EmailService,

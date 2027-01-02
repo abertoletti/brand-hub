@@ -155,7 +155,7 @@ const CommentComposer: FC<{
           ),
         });
       }),
-    [t]
+    [modals, t]
   );
 
   const submit = useCallback(
@@ -175,7 +175,7 @@ const CommentComposer: FC<{
         displayName = name;
 
         if (recaptchaSiteKey) {
-          const token = await loadRecaptchaToken(recaptchaSiteKey).catch(() => {
+          const token = await loadRecaptchaToken(recaptchaSiteKey).catch((): null => {
             toast.show(
               t('preview_comment_failed', 'Could not post the comment'),
               'warning'
@@ -234,7 +234,21 @@ const CommentComposer: FC<{
         setLoading(false);
       }
     },
-    [user?.id, recaptchaSiteKey, previewId, parentId, anchor, askForName]
+    [
+      user?.id,
+      askForName,
+      recaptchaSiteKey,
+      toast,
+      t,
+      fetch,
+      previewId,
+      parentId,
+      anchor,
+      form,
+      mutate,
+      onDone,
+      setPending,
+    ]
   );
 
   return (
@@ -331,7 +345,6 @@ const ThreadCard: FC<{
   const ref = useRef<HTMLDivElement>(null);
   const [replying, setReplying] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const [flash, setFlash] = useState(false);
   const {
     mutate,
     activeThread,
@@ -347,9 +360,6 @@ const ThreadCard: FC<{
       return;
     }
     ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    setFlash(true);
-    const timer = setTimeout(() => setFlash(false), 1500);
-    return () => clearTimeout(timer);
   }, [activeThread, comment.id]);
 
   const toggleResolved = useCallback(async () => {
@@ -365,7 +375,7 @@ const ThreadCard: FC<{
       return;
     }
     mutate();
-  }, [comment.id, resolved]);
+  }, [comment.id, fetch, mutate, resolved, t, toast]);
 
   return (
     <div
@@ -375,7 +385,7 @@ const ThreadCard: FC<{
       className={clsx(
         'flex flex-col gap-[8px] rounded-[8px] border p-[12px] transition-colors',
         resolved && 'opacity-50',
-        flash || hoveredThread === comment.id || activeThread?.id === comment.id
+        hoveredThread === comment.id || activeThread?.id === comment.id
           ? 'border-btnPrimary'
           : 'border-newTableBorder'
       )}

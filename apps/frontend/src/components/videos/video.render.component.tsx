@@ -25,7 +25,7 @@ export const useVideoFunction = () => {
         })
       ).json();
     },
-    [identifier]
+    [fetch, identifier]
   );
 };
 
@@ -36,7 +36,7 @@ export const VideoWrapper: FC<{ identifier: string }> = (props) => {
     return () => {
       setActivateExitButton(true);
     };
-  }, []);
+  }, [setActivateExitButton]);
 
   const { identifier } = props;
   const Component = videosList.find(

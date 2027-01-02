@@ -12,7 +12,7 @@ const ModeComponent = () => {
   const changeMode = useCallback(() => {
     modeEmitter.emit('mode', mode === 'dark' ? 'light' : 'dark');
     setMode(mode === 'dark' ? 'light' : 'dark');
-  }, [mode]);
+  }, [mode, setMode]);
 
   useEffect(() => {
     document.body.classList.remove('dark', 'light');

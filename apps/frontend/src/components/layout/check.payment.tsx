@@ -1,4 +1,4 @@
-import { FC, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { FC, ReactNode, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Loading from '@gitroom/frontend/components/layout/loading';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -14,7 +14,7 @@ export const CheckPayment: FC<{
   if (!props.check) {
     return <>{props.children}</>;
   }
-  return <CheckPaymentInner {...props} />;
+  return <CheckPaymentInner key={props.check} {...props} />;
 };
 
 export const CheckPaymentInner: FC<{
@@ -42,38 +42,52 @@ export const CheckPaymentInner: FC<{
     }
   }, [showLoader]);
 
-  const checkSubscription = useCallback(async () => {
-    const response = await fetch('/billing/check/' + props.check);
-    // the plan is already paid: a failed answer is asked again
-    if (!response.ok) {
-      await timer(5000);
-      return checkSubscription();
-    }
-    const { status } = await response.json();
-    if (status === 0) {
-      await timer(1000);
-      return checkSubscription();
-    }
-    if (status === 1) {
-      modal.open({
-        title: t('invalid_payment', 'Invalid Payment'),
-        onlyApprove: true,
-        approveLabel: t('ok', 'OK'),
-        description: t(
-          'could_not_validate_payment_method',
-          'We could not validate your payment method, please try again'
-        ),
-      });
-      setShowLoader(false);
-    }
-    if (status === 2) {
-      setShowLoader(false);
-      props.mutate();
-    }
-  }, []);
+  const { check, mutate } = props;
+  const callbacks = useRef({ modal, mutate, t });
   useEffect(() => {
-    checkSubscription();
-  }, []);
+    callbacks.current = { modal, mutate, t };
+  }, [modal, mutate, t]);
+  useEffect(() => {
+    let active = true;
+    async function checkSubscription() {
+      while (active) {
+        const response = await fetch('/billing/check/' + check);
+        if (!active) return;
+        // the plan is already paid: a failed answer is asked again
+        if (!response.ok) {
+          await timer(5000);
+          continue;
+        }
+        const { status } = await response.json();
+        if (!active) return;
+        if (status === 0) {
+          await timer(1000);
+          continue;
+        }
+        if (status === 1) {
+          const { modal, t } = callbacks.current;
+          modal.open({
+            title: t('invalid_payment', 'Invalid Payment'),
+            onlyApprove: true,
+            approveLabel: t('ok', 'OK'),
+            description: t(
+              'could_not_validate_payment_method',
+              'We could not validate your payment method, please try again'
+            ),
+          });
+          setShowLoader(false);
+        } else if (status === 2) {
+          setShowLoader(false);
+          callbacks.current.mutate();
+        }
+        return;
+      }
+    }
+    void checkSubscription();
+    return () => {
+      active = false;
+    };
+  }, [check, fetch]);
   if (showLoader) {
     return (
       <div className="fixed bg-black/40 w-full h-full flex justify-center items-center z-[400]">
@@ -140,7 +154,7 @@ export const ChannelsAfterPayment: FC<{
         ),
       });
     })();
-  }, [check, integrations]);
+  }, [check, fetch, integrations, modal, t]);
 
   return null;
 };

@@ -327,7 +327,6 @@ export class XProvider extends SocialAbstract implements SocialProvider {
     fields: { likesAmount: string }
   ) {
     // @ts-ignore
-    // eslint-disable-next-line prefer-rest-params
     const [accessTokenSplit, accessSecretSplit] = integration.token.split(':');
     const client = new TwitterApi({
       appKey: process.env.X_API_KEY!,
@@ -411,7 +410,6 @@ export class XProvider extends SocialAbstract implements SocialProvider {
     fields: { likesAmount: string; post: string }
   ) {
     // @ts-ignore
-    // eslint-disable-next-line prefer-rest-params
     const [accessTokenSplit, accessSecretSplit] = integration.token.split(':');
     const client = new TwitterApi({
       appKey: process.env.X_API_KEY!,
@@ -1413,7 +1411,6 @@ export class XProvider extends SocialAbstract implements SocialProvider {
     let pendingData = response.pendingData;
     const started = Date.now();
 
-    // eslint-disable-next-line no-constant-condition
     while (true) {
       // Cap below the 10-minute activity timeout of the old workflows using
       // this method: failing here is safe (the tweet is only created once the

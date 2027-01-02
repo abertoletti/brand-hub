@@ -619,6 +619,7 @@
   "time_table_slots": "Intervalos de horario",
   "channel_id_copied": "ID del canal copiado al portapapeles",
   "settings_updated": "Configuración actualizada",
+  "settings_update_failed": "No se pudo guardar la configuración",
   "customer_updated": "Cliente actualizado",
   "edit_group_name": "Editar nombre del grupo",
   "group_name": "Nombre",

@@ -24,12 +24,16 @@ export const HtmlComponent: FC = () => {
 
   useEffect(() => {
     dayjs.locale(language);
-    settings.on('languageChanged', (lng) => {
+    const updateLanguage = (lng: string) => {
       dayjs.locale(lng);
       setDir(settings.dir(lng));
       document.querySelector('html')?.setAttribute('lang', lng);
-    });
-  }, []);
+    };
+    settings.on('languageChanged', updateLanguage);
+    return () => {
+      settings.off('languageChanged', updateLanguage);
+    };
+  }, [language, settings]);
 
   useEffect(() => {
     const htmlElement = document.querySelector('html');

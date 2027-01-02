@@ -619,6 +619,7 @@
   "time_table_slots": "时间表时段",
   "channel_id_copied": "频道 ID 已复制到剪贴板",
   "settings_updated": "设置已更新",
+  "settings_update_failed": "无法保存设置",
   "customer_updated": "客户已更新",
   "edit_group_name": "编辑群组名称",
   "group_name": "名称",

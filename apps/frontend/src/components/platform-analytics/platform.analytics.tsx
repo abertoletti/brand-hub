@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
 import { useMemo, useState } from 'react';
 import { capitalize, orderBy } from 'lodash';
@@ -113,7 +114,7 @@ export const PlatformAnalytics = () => {
       });
     }
     return arr;
-  }, [currentIntegration]);
+  }, [currentIntegration, t]);
   const keys = useMemo(() => {
     if (!currentIntegration) {
       return 7;
@@ -122,7 +123,7 @@ export const PlatformAnalytics = () => {
       return key;
     }
     return options[0]?.key;
-  }, [key, currentIntegration]);
+  }, [key, currentIntegration, options]);
 
   if (error) {
     return (
@@ -146,7 +147,7 @@ export const PlatformAnalytics = () => {
     return (
       <div className="bg-newBgColorInner p-[20px] flex flex-col gap-[15px] transition-all flex-1 justify-center items-center text-center">
         <div>
-          <img src="/peoplemarketplace.svg" />
+          <Image width={493} height={369} alt="" src="/peoplemarketplace.svg" />
         </div>
         <div className="text-[48px]">
           {t('can_t_show_analytics_yet', "Can't show analytics yet")}

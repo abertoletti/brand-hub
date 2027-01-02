@@ -1,3 +1,4 @@
+import SafeImage from '@gitroom/react/helpers/safe.image';
 import { useIntegration } from '@gitroom/frontend/components/launches/helpers/use.integration';
 import { useMediaDirectory } from '@gitroom/react/helpers/use.media.directory';
 import clsx from 'clsx';
@@ -40,7 +41,9 @@ export const GeneralPreviewComponent: FC<{
           >
             <div className="min-w-[40px] h-[40px] min-h-[40px] w-[40px] flex flex-col items-center">
               <div className="relative">
-                <img
+                <SafeImage
+                  width={40}
+                  height={40}
                   src={
                     current === 'global'
                       ? props.brand?.logoId
@@ -50,7 +53,7 @@ export const GeneralPreviewComponent: FC<{
                         : '/no-picture.jpg'
                       : integration?.picture || '/no-picture.jpg'
                   }
-                  alt="x"
+                  alt=""
                   className="rounded-full relative z-[2]"
                 />
 

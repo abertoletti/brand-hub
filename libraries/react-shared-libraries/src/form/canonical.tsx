@@ -4,8 +4,6 @@ import React, {
   DetailedHTMLProps,
   FC,
   InputHTMLAttributes,
-  useCallback,
-  useMemo,
 } from 'react';
 import { clsx } from 'clsx';
 import { useFormContext } from 'react-hook-form';
@@ -36,13 +34,9 @@ export const Canonical: FC<
     ...rest
   } = props;
   const form = useFormContext();
-  const err = useMemo(() => {
-    if (error) return error;
-    if (!form || !form.formState.errors[props?.name!]) return;
-    return form?.formState?.errors?.[props?.name!]?.message! as string;
-  }, [form?.formState?.errors?.[props?.name!]?.message, error]);
+  const err = error || form?.formState.errors[props.name]?.message;
   const postSelector = useShowPostSelector(date);
-  const onPostSelector = useCallback(async () => {
+  const onPostSelector = async () => {
     const id = await postSelector();
     if (disableForm) {
       // @ts-ignore
@@ -55,7 +49,7 @@ export const Canonical: FC<
       });
     }
     return form.setValue(props.name, id);
-  }, [form]);
+  };
   return (
     <div className="flex flex-col gap-[6px]">
       <div className="flex items-center gap-[3px]">

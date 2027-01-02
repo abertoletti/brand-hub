@@ -839,14 +839,11 @@ export const NoMediaIcon: FC = () => {
   const [mode, setMode] = useCookie('mode', 'dark');
 
   useEffect(() => {
-    modeEmitter.on('mode', (value) => {
-      setMode(value);
-    });
-
+    modeEmitter.on('mode', setMode);
     return () => {
-      modeEmitter.removeAllListeners();
+      modeEmitter.off('mode', setMode);
     };
-  }, []);
+  }, [setMode]);
 
   return (
     <>
