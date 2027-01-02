@@ -946,6 +946,10 @@ export class IntegrationRepository {
         disabled: false,
         deletedAt: null,
       },
+      // The channels connected first stay on.
+      orderBy: {
+        createdAt: 'desc',
+      },
       take: totalChannels,
       select: {
         id: true,

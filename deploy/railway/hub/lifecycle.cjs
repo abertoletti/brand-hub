@@ -100,7 +100,7 @@ function createLifecycle({ db, store, app, storage }) {
     if (confirm !== true) fail('Conferma esplicita richiesta.');
     const row = await db.integration.findFirst({
       where: { id: channelId, organizationId: org, deletedAt: null, inBetweenSteps: false },
-      select: { createdAt: true, updatedAt: true, disabled: true, refreshNeeded: true },
+      select: { createdAt: true, updatedAt: true, disabled: true, refreshNeeded: true, providerIdentifier: true },
     });
     if (!row) fail('Canale non disponibile.', 404);
     if (usage.revision(row) !== version) fail('La versione è cambiata. Ricarica prima di continuare.', 409);
@@ -108,7 +108,15 @@ function createLifecycle({ db, store, app, storage }) {
     if (!row.disabled) fail('Il canale è già attivo.', 409);
     const plan = await usage.plan(db, org);
     const pack = !!(await service('subscriptions/subscription', 'SubscriptionService').getPackPosts(org));
-    await service('integrations/integration', 'IntegrationService').enableChannel(org, plan?.channel, channelId, plan?.all_channels, pack);
+    const integrations = service('integrations/integration', 'IntegrationService');
+    if (plan) {
+      if (!plan.all_channels && !integrations.isFreeChannel(row.providerIdentifier, pack))
+        fail('Il tuo piano non comprende questo social. Passa a un piano superiore per riattivare il canale.', 403);
+      const active = await db.integration.count({ where: { organizationId: org, deletedAt: null, disabled: false } });
+      if (active >= plan.channel)
+        fail(`Il tuo piano comprende ${plan.channel} canali attivi. Archiviane uno o passa a un piano superiore per riattivare questo.`, 403);
+    }
+    await integrations.enableChannel(org, plan?.channel, channelId, plan?.all_channels, pack);
     await usage.record(db, org, actor, 'reactivate', [{ kind: 'channel', id: channelId }]);
     return { channelId, active: true, postsStayDrafts: true };
   }
