@@ -1279,6 +1279,7 @@
   "remove_social_account_confirm": "Are you sure you want to remove this social from scheduling?",
   "capturing": "Capturing...",
   "select_this_frame": "Select This Frame",
+  "unable_to_capture_frame": "Could not take a picture from this video. Choose a cover from the gallery instead.",
   "alt_text_for_accessibility": "Alt Text (for accessibility)",
   "describe_media_content": "Describe the image/video content...",
   "thumbnail": "Thumbnail",

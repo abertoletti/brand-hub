@@ -1279,6 +1279,7 @@
   "remove_social_account_confirm": "Vuoi togliere questo canale dal post?",
   "capturing": "Attendi…",
   "select_this_frame": "Usa questo fotogramma",
+  "unable_to_capture_frame": "Non è stato possibile prendere un’immagine da questo video. Scegli una copertina dalla libreria.",
   "alt_text_for_accessibility": "Testo alternativo (per chi non vede le immagini)",
   "describe_media_content": "Descrivi l'immagine o il video…",
   "thumbnail": "Miniatura",
