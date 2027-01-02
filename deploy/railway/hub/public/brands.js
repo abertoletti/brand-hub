@@ -286,6 +286,7 @@ function renderBrand() {
  <button id="manage" class="text-link">Gestisci associazioni</button></section>
  <section id="web-site" class="card web-site" aria-label="Web"></section>
  <section id="ga-site" class="card web-site" aria-label="Google Analytics"></section>
+ <section id="bing-site" class="card web-site" aria-label="Bing Webmaster Tools"></section>
  <div class="card shortcuts"><a href="#${brand.id}/profiles">Profili social ${uiIcon(
     'next'
   )}</a>
@@ -323,6 +324,7 @@ function renderBrand() {
   bind('archive-brand', guarded(() => archiveBrand(brand)));
   webSettings($('#web-site'),brand,guarded);
   gaSettings($('#ga-site'),brand.id,guarded);
+  bingSettings($('#bing-site'),brand.id,guarded);
   bind(
     'add-channel',
     guarded(() => addChannel(brand))

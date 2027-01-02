@@ -77,6 +77,12 @@ function install({ app, db, store, dep, base, agentTools, wrap, profiles }, tool
       await store.get(auth.id, req.params.id, 'brand');
       next();
     });
+  require('./bing-files.cjs').mountUpload(
+    { router, dep, wrap },
+    require('./web.cjs').createWeb({ db, store, dep }).bing.imports,
+    false,
+    requireTransfer
+  );
   router.get(
     '/brands/:id/profile-files/:ref/:name',
     requireTransfer('profileFiles'),

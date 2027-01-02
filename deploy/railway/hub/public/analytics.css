@@ -65,7 +65,7 @@
 }
 .source-row {
   display: grid;
-  grid-template-columns: 1.15fr repeat(3, minmax(0, 1fr));
+  grid-template-columns: 1.15fr repeat(4, minmax(0, 1fr));
   align-items: center;
   gap: 12px;
   padding: 14px 20px;
@@ -112,7 +112,7 @@
   display: none;
 }
 .source-empty {
-  grid-column: span 2;
+  grid-column: span 3;
   padding: 12px;
 }
 .store-list {

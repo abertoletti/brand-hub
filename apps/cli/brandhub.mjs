@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { text as readText } from 'node:stream/consumers';
 
-export const version = '1.14.1';
+export const version = '1.15.0';
 const help = `Brand Folio CLI ${version} · Node 22.12+
 brandhub auth login --url https://HOST --key-file PATH
 brandhub status | tools [TOOL] | call TOOL [JSON | @file.json | @-]
@@ -79,6 +79,23 @@ brandhub analytics --brand ID|unassigned [--channel ID] [--post ID] [--days 7|30
 brandhub brands update ID --website www.example.com --version N
 brandhub web status|properties|goals --brand ID
 brandhub web inspect URL --brand ID [--version N]
+brandhub bing status --brand ID [--local-only]
+brandhub bing sites --brand ID
+brandhub bing connect SITE_URL --source pending|active --brand ID --brand-version N --version N [--confirm]
+brandhub bing disconnect --brand ID --brand-version N --version N --confirm
+  Changing or disconnecting a site removes its saved Bing reports and files.
+brandhub bing report --brand ID [--version N] [--group daily|query|page|position|crawl]
+  [--days 28 | --from DATE --to DATE] [--no-compare] [--saved] [--url URL] [--query TEXT]
+  Top web rows use weekly labels. Daily totals include all surfaces. For position pass both URL and query.
+brandhub bing report --brand ID --group issues|sitemaps|links|url|traffic|children [--url URL] [--page 0]
+brandhub bing report --brand ID --group keywords|related --query TEXT --country IT --language it-IT [--days 28]
+  For subsequent rows repeat the command with --offset N --report-id HASH.
+brandhub bing imports --brand ID [--version N]
+brandhub bing report --brand ID --group import --import-id ID
+brandhub bing import FILE --brand ID --version N --type ai|search|backlinks|siteScan|recommendations|indexNow
+  --from YYYY-MM-DD --to YYYY-MM-DD [--exported-on DATE] [--sheet 1] [--confirm --digest SHA256]
+  Preview a CSV/XLSX first. Repeat with its digest and --confirm to save it locally.
+brandhub bing remove IMPORT_ID --brand ID --version N --import-version N --confirm
 brandhub web goal-save --brand ID --file goal.json
 brandhub web goal-report GOAL_ID --brand ID --goal-version N [--version N]
 brandhub web goal-archive GOAL_ID --brand ID --goal-version N --version N --brand-version N --confirm
@@ -110,7 +127,7 @@ brandhub ga4 report --brand ID [--version N] --group usage|features|audience|acq
   For features: [--event-kind all|actions] [--rank-by totalUsers|eventCount]
 brandhub ga4 report --brand ID --group realtime [--minutes 5|30] [--platform all|web|ios|android] [--country IT]
 brandhub ga4 report --brand ID [--version N] [--group events|landing|sources|daily] (web only)
-  [--traffic all|googleOrganic] [--country IT] [--device mobile|desktop|tablet]
+  [--traffic all|googleOrganic|bingOrganic] [--country IT] [--device mobile|desktop|tablet]
   [--key-event NAME] [--days N | --from DATE --to DATE] [--offset N]
 brandhub web connect PROPERTY --brand ID --brand-version N --version N
 brandhub web disconnect --brand ID --brand-version N --version N --confirm
@@ -189,6 +206,10 @@ export function client(url, key) {
       redirect: 'error',
       signal: AbortSignal.timeout(600000),
     });
+    if (!res.ok && path.endsWith('/bing-import')) {
+      const detail = await res.json().catch(() => null);
+      throw Error('Bing HTTP ' + res.status + ' · ' + (detail?.error || 'Check brand and bingImport permission.'));
+    }
     if (!res.ok)
       throw Error(
         'Brand Folio HTTP ' +
@@ -281,6 +302,16 @@ export function client(url, key) {
   return {
     call,
     upload,
+    async bingImport(brandId, file, fields) {
+      if (!/^[a-f0-9-]{36}$/i.test(brandId)) throw Error('Invalid brand ID.');
+      const form = new FormData();
+      for (const [k, v] of Object.entries(fields))
+        if (v !== undefined) form.append(k, String(v));
+      form.append('file', await openAsBlob(file), basename(file));
+      return (
+        await send('/api/brand-api/v1/brands/' + brandId + '/bing-import', form)
+      ).json();
+    },
     download,
     tools: async () => (await rpc('tools/list', {})).tools,
   };
@@ -350,7 +381,7 @@ async function main(argv) {
     env.BRANDHUB_KEY_FILE ||
     (!env.BRANDHUB_URL || origin(url) === cfg.url ? cfg.keyFile : null);
   const key = env.BRANDHUB_API_KEY || (file && (await load(file)));
-  const { call, upload, download, tools } = client(url, key);
+  const { call, upload, download, tools, bingImport } = client(url, key);
   if (group === 'status') return call('brandStatus');
   if (group === 'tools') {
     const list = await tools();
@@ -536,6 +567,88 @@ async function main(argv) {
     if (data.brandId !== undefined && data.brandId !== brandId)
       throw Error('File brandId does not match --brand.');
     return { ...data, brandId };
+  }
+  if (group === 'bing') {
+    if (action === 'status')
+      return call('brandBingStatus', {
+        brandId,
+        localOnly: opts['local-only'],
+      });
+    if (action === 'sites') return call('brandBingSites', { brandId });
+    const version = Number(opts.version);
+    if (action === 'connect' || action === 'disconnect') {
+      if (action === 'disconnect') confirm();
+      else if (!value || !['active', 'pending'].includes(opts.source))
+        throw Error('Use an exact URL and --source from bing sites.');
+      return call('brandBingConnect', {
+        brandId,
+        version,
+        brandVersion: Number(opts['brand-version']),
+        siteUrl: action === 'connect' ? value : null,
+        source: opts.source,
+        confirm: opts.confirm,
+      });
+    }
+    if (action === 'import') {
+      if (
+        !value ||
+        !opts.version ||
+        !opts.type ||
+        !opts.from ||
+        !opts.to ||
+        Boolean(opts.digest) !== Boolean(opts.confirm)
+      )
+        throw Error(
+          'Provide FILE, --version, --type, --from and --to. Save with --confirm --digest SHA256.'
+        );
+      return bingImport(brandId, value, {
+        version,
+        type: opts.type,
+        startDate: opts.from,
+        endDate: opts.to,
+        sheet: opts.sheet,
+        exportedOn: opts['exported-on'],
+        confirm: opts.digest,
+      });
+    }
+    if (action === 'remove') {
+      confirm();
+      return call('brandBingImportRemove', {
+        brandId,
+        version,
+        importId: value,
+        importVersion: Number(opts['import-version']),
+        confirm: true,
+      });
+    }
+    if (action === 'report' || action === 'imports') {
+      const current =
+        opts.version == null
+          ? (await call('brandBingStatus', { brandId, localOnly: true }))
+              .version
+          : version;
+      if (!current) throw Error('Connect Bing Webmaster Tools first.');
+      const scope = { brandId, version: current };
+      if (action === 'imports') return call('brandBingImports', scope);
+      return call('brandBingReport', {
+        ...scope,
+        group: opts.group,
+        days: opts.days ? Number(opts.days) : undefined,
+        startDate: opts.from,
+        endDate: opts.to,
+        compare: opts['no-compare'] ? false : undefined,
+        saved: opts.saved,
+        url: opts.url,
+        query: opts.query,
+        country: opts.country,
+        language: opts.language,
+        providerPage: page,
+        offset: opts.offset ? Number(opts.offset) : undefined,
+        reportId: opts['report-id'],
+        importId: opts['import-id'],
+      });
+    }
+    throw Error(help);
   }
   if (group === 'drafts' && action === 'list')
     return (await call('brandEditorialTasks', { brandId })).unfiled;

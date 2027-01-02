@@ -10,6 +10,8 @@ async function test() {
   assert.equal(process.env.BRAND_HUB_TEST_DB, 'disposable');
   process.env.YOUTUBE_CLIENT_ID = 'fixture';
   process.env.YOUTUBE_CLIENT_SECRET = 'fixture';
+  process.env.BING_WEBMASTER_CLIENT_ID = 'fixture';
+  process.env.BING_WEBMASTER_CLIENT_SECRET = 'fixture';
   const db = new (dep('@prisma/client').PrismaClient)();
   const app = dep('express')();
   // Mirror the production /api prefix so the downloadable client runs unchanged.
@@ -377,9 +379,7 @@ async function test() {
   const publisher = await createKey({ publish: true });
   const manager = await createKey({
     brandIds: null,
-    write: true,
-    publish: true,
-    purge: true,
+    permissions: require('./permissions.cjs').presets.admin.permissions,
   });
   const managerStatus = await call('brandStatus', {}, manager.key);
   assert.equal(managerStatus.version, require('./access.cjs').version);
@@ -575,6 +575,9 @@ async function test() {
   }
   await require('./web.integration.cjs').testWeb({
     call, cli, cliAs, browser, hub, brandId, foreignId: b.id, reader, writer, manager, dep, growth,
+  });
+  await require('./bing.integration.cjs').testBing({
+    call, cliAs, browser, hub, brandId, foreignId: b.id, reader, growth, manager, createKey, db, dep,
   });
   await require('./stores.integration.cjs').testStores({
     call, cliAs, browser, workspace: org.id, brandId, foreignId: b.id, reader, writer, manager, dep, growth, createKey,
