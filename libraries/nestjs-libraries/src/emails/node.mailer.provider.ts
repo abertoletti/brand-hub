@@ -36,7 +36,7 @@ export class NodeMailerProvider implements EmailInterface {
     const text = unescape(
       striptags(
         html
-          .replace(/<a [^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/g, '$2: $1 ')
+          .replace(/<a [^<>]*?href="([^"<>]*)"[^<>]*>([^<]*)<\/a>/g, '$2: $1 ')
           .replace(/<br ?\/?>|<\/(p|div|h1|h2)>/g, '\n')
       )
     )
