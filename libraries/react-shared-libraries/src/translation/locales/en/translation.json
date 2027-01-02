@@ -1505,7 +1505,7 @@
   "label_article_title_is_required": "Write the title of the article",
   "label_board_is_required": "Choose a board",
   "label_invalid_x_community_url_it_should_be_in_the_format_httpsxcomicommunities1493446837214187523": "Enter the address of the community, like https://x.com/i/communities/1493446837214187523",
-  "too_many_attempts": "Too many attempts. Wait a minute and try again.",
+  "too_many_attempts": "Too many attempts. Try again later.",
   "post_had_a_problem": "There was a problem with this post",
   "subscribers_count": "{{number}} subscribers",
   "followers_count": "{{number}} followers",
