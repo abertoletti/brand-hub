@@ -1505,7 +1505,7 @@
   "label_article_title_is_required": "Scrivi il titolo dell'articolo",
   "label_board_is_required": "Scegli una bacheca",
   "label_invalid_x_community_url_it_should_be_in_the_format_httpsxcomicommunities1493446837214187523": "Inserisci l'indirizzo della community, come https://x.com/i/communities/1493446837214187523",
-  "too_many_attempts": "Troppi tentativi. Aspetta un minuto e riprova.",
+  "too_many_attempts": "Troppi tentativi. Riprova più tardi.",
   "post_had_a_problem": "C'è stato un problema con questo post",
   "subscribers_count": "{{number}} iscritti",
   "followers_count": "{{number}} follower",
