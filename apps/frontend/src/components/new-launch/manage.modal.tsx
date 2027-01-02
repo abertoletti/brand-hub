@@ -1254,7 +1254,10 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     </div>
                   )}
                   {composer ? (
-                    <ComposerChannels source={composer.source} />
+                    <ComposerChannels
+                      source={composer.source}
+                      disabledChannels={composer.disabledChannels}
+                    />
                   ) : (
                     <div
                       className={clsx(

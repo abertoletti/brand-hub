@@ -67,6 +67,10 @@ async function prepare(db, store, org, { brand, draft, post }) {
     channelIds: channels
       .filter((c) => !c.disabled && !c.refreshNeeded)
       .map((c) => c.id),
+    // Shown in the composer, never selectable.
+    disabledChannelIds: channels
+      .filter((c) => c.disabled && !c.refreshNeeded)
+      .map((c) => c.id),
   };
   if (draft) {
     const row = await store.get(org, draft, 'content').catch((err) => {
@@ -87,6 +91,7 @@ async function prepare(db, store, org, { brand, draft, post }) {
       } = await store.plan.ready(org, brand, draft);
       const e = edition.data;
       result.channelIds = result.channelIds.filter((id) => id === e.channelId);
+      result.disabledChannelIds = result.disabledChannelIds.filter((id) => id === e.channelId);
       const provider = e.provider.split('-')[0];
       result.draft = {
         id: draft,

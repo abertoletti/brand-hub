@@ -129,7 +129,7 @@ async function manageChannel(channel) {
     <fieldset class="channel-slots"><legend>Orari abituali</legend><div id="slots">${slots.map(slotRow).join('')}</div>
     <button type="button" class="text-link" id="add-slot">Aggiungi orario</button>
     <p class="small">Il primo orario libero viene proposto quando duplichi un post o quando un’automazione sceglie la data.</p></fieldset>
-    <div class="actions"><button type="submit" class="btn">Salva</button><button type="button" class="btn secondary" id="retire-channel">Archivia o disconnetti…</button></div></form>`,
+    <div class="actions"><button type="submit" class="btn">Salva</button><button type="button" class="btn secondary" id="retire-channel">${channel.disabled && !channel.refreshNeeded ? 'Riattiva' : 'Archivia'} o disconnetti…</button></div></form>`,
   );
   $('#slots').onclick = (event) =>
     event.target.closest('[data-remove-slot]')?.closest('[data-slot]').remove();
@@ -172,7 +172,7 @@ async function manageChannel(channel) {
 function retireChannel(channel) {
   const label = esc(channel.customName || channel.name);
   dialog(
-    'Archivia o disconnetti ' + label,
+    (channel.disabled && !channel.refreshNeeded ? 'Riattiva' : 'Archivia') + ' o disconnetti ' + label,
     `<form id="retire-form">
     ${channel.disabled ? '' : '<label class="check"><input type="radio" name="mode" value="archive" checked><span>Archivia<br><small class="muted">Non pubblica più. Post e analytics restano leggibili.</small></span></label>'}
     <label class="check"><input type="radio" name="mode" value="disconnect" ${channel.disabled ? 'checked' : ''}><span>Disconnetti<br><small class="muted">Cancella anche l’accesso salvato. I post restano. Ricollegando lo stesso account il canale riprende.</small></span></label>

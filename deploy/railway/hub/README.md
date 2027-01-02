@@ -80,7 +80,8 @@ brand page has **Gestisci** per channel, **Collegamenti da sistemare** and
 
 **Gestisci** sets the name of a channel in Brand Folio, its options such as X Premium and
 its usual posting times. They are shown in the local time of the browser and stored in
-UTC. The same window leads to **Archivia o disconnetti**.
+UTC. The same window leads to **Archivia o disconnetti**, or to **Riattiva o
+disconnetti** for a disabled channel.
 
 Opening an approved edition seeds the publishing editor with the chosen
 account, copy and files. Only an explicit YouTube title becomes a public title.
