@@ -24,6 +24,9 @@ const features = {
     ['brandSeoGoalSave', 'brandSeoGoalArchive'],
   ],
   ga4: ['Google Analytics 4', ['brandAnalyticsStatus', 'brandAnalyticsReport']],
+  bing: ['Bing Webmaster Tools', ['brandBingStatus', 'brandBingReport', 'brandBingImports']],
+  bingManage: ['Collegamenti Bing', [], ['brandBingSites', 'brandBingConnect']],
+  bingImport: ['Importazione e rimozione dei report Bing', [], ['brandBingImportRemove']],
   apple: [
     'App Store Connect',
     ['brandStoreApps', 'brandStoreStatus', 'brandStoreReport'],
@@ -160,6 +163,8 @@ const workspaceOnly = new Set([
   'storeSync',
   'connections',
   'google',
+  'bingManage',
+  'bingImport',
 ]);
 const globalTools = new Set([
   'brandCreate',
@@ -184,8 +189,8 @@ const catalog = Object.entries(features).map(([id, [label, read, write]]) => ({
 function legacy({ write, publish, purge, brandIds }) {
   const values = {};
   for (const f of catalog) {
-    // Managing other keys always requires a separate, explicit owner grant.
-    if (f.id === 'keyPolicies') continue;
+    // Key management and new Bing grants are never inherited from old flags.
+    if (f.id === 'keyPolicies' || f.id.startsWith('bing')) continue;
     if (f.allBrands && brandIds !== null) continue;
     if (f.read) values[f.id] = 'read';
     if (f.write && write && !(f.writeAllBrands && brandIds !== null))
@@ -198,7 +203,10 @@ function legacy({ write, publish, purge, brandIds }) {
 }
 
 const presets = {
-  reader: { label: 'Sola lettura', permissions: legacy({ brandIds: null }) },
+  reader: {
+    label: 'Sola lettura',
+    permissions: { ...legacy({ brandIds: null }), bing: 'read' },
+  },
   growth: {
     label: 'Growth Analyst',
     permissions: {
@@ -208,6 +216,7 @@ const presets = {
       search: 'read',
       seo: 'write',
       ga4: 'read',
+      bing: 'read',
       apple: 'read',
       play: 'read',
     },
@@ -227,12 +236,17 @@ const presets = {
   },
   admin: {
     label: 'Amministratore',
-    permissions: legacy({
-      write: true,
-      publish: true,
-      purge: true,
-      brandIds: null,
-    }),
+    permissions: {
+      ...legacy({
+        write: true,
+        publish: true,
+        purge: true,
+        brandIds: null,
+      }),
+      bing: 'read',
+      bingManage: 'write',
+      bingImport: 'write',
+    },
   },
 };
 
@@ -254,6 +268,8 @@ function validate(permissions, brandIds) {
       fail('Questa operazione richiede tutti i brand.');
   }
   const p = permissions;
+  if ((p.bingManage || p.bingImport) && !p.bing)
+    fail('Abilita anche la lettura dei report Bing.');
   if (p.storeProjects && (!p.apple || !p.play))
     fail('Per gestire i progetti abilita la lettura di entrambi gli store.');
   if (p.storeSync && !p.apple && !p.play)
@@ -318,6 +334,7 @@ function transfers(auth) {
     assets: available(auth, 'brandAssetUpload'),
     media: !auth.agent || fromKey(auth).media === 'write',
     profileFiles: available(auth, 'brandProfileImage'),
+    bingImport: available(auth, 'brandBingImportRemove'),
   };
 }
 

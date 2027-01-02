@@ -814,6 +814,7 @@ function gaResults(d) {
   }
   const filters = [
     d.traffic === 'googleOrganic' ? 'Google / organico' : '',
+    d.traffic === 'bingOrganic' ? 'Bing / organico' : '',
     d.filters?.countryId,
     d.filters?.deviceCategory,
     d.keyEvent,
@@ -883,8 +884,10 @@ async function gaPanel(el, brandId) {
     },
   )}</select></label>`;
   el.innerHTML = `${site.environment === 'test' ? '<div class="data-note">Ambiente di test</div>' : ''}
+ <a class="text-link" href="#analytics/bing/${esc(brandId)}">Confronta Bing Webmaster Tools e GA4 →</a>
  <form>${reportPeriod({ custom: false, compare: false, leading: group })}
  <button class="text-link" type="button" data-match-dates hidden>Usa date Search Console</button>
+ <button class="text-link" type="button" data-match-bing hidden>Usa date e traffico organico Bing</button>
  <div data-options hidden>
  <small>Eventi chiave configurati · ${esc(
    events.join(', ') || 'Nessuno',
@@ -893,6 +896,7 @@ async function gaPanel(el, brandId) {
  <label>Traffico<select name="traffic">${webOptions({
    all: 'Tutto',
    googleOrganic: 'Google / organico',
+   bingOrganic: 'Bing / organico',
  })}</select></label>
  <label>Paese · 2 lettere<input name="countryId" placeholder="IT" pattern="[A-Za-z]{2}"></label>
  <label>Dispositivo<select name="device">${webOptions({
@@ -937,6 +941,17 @@ async function gaPanel(el, brandId) {
   };
   const matchDates = form.querySelector('[data-match-dates]');
   const insights = el.parentElement;
+  const matchBing = form.querySelector('[data-match-bing]');
+  matchBing.hidden = !insights.dataset.bingStart;
+  matchBing.onclick = () => {
+    form.elements.startDate.value = insights.dataset.bingStart;
+    form.elements.endDate.value = insights.dataset.bingEnd;
+    form.elements.group.value = 'landing';
+    form.elements.keyEvent.disabled = !events.length;
+    form.elements.traffic.value = 'bingOrganic';
+    form.elements.countryId.value = form.elements.device.value = '';
+    form.requestSubmit();
+  };
   matchDates.hidden = !insights.dataset.startDate;
   matchDates.onclick = () => {
     form.elements.startDate.value = insights.dataset.startDate;

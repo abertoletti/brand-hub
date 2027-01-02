@@ -54,6 +54,7 @@ test('an agent only gets explicitly registered operations, independently of summ
     assets: false,
     media: false,
     profileFiles: false,
+    bingImport: false,
   });
 });
 
@@ -114,6 +115,22 @@ test('each sensitive operation requires its own grants and the right brand', () 
   assert.throws(() => validate(JSON.parse('{"__proto__":"write"}'), null));
   for (const { permissions } of Object.values(presets))
     validate(permissions, null);
+});
+
+test('Bing data, connection and file permissions are independent of Google and legacy access', () => {
+  const legacy = { agent: 'old', brandIds: null, write: true };
+  assert.equal(available(legacy, 'brandBingStatus'), false);
+  assert.equal(available(make({ ga4: 'read', google: 'write' }), 'brandBingReport'), false);
+  assert.equal(available(make({ bing: 'read' }, ['one']), 'brandBingReport'), true);
+  assert.equal(available(make(presets.growth.permissions), 'brandBingConnect'), false);
+  assert.equal(transfers(make(presets.growth.permissions)).bingImport, false);
+  for (const grant of ['bingManage', 'bingImport']) {
+    assert.throws(() => validate({ [grant]: 'write' }, null));
+    const policy = { bing: 'read', [grant]: 'write' };
+    assert.throws(() => validate(policy, ['one']));
+    assert.equal(available(make(policy), 'brandBingSites'), grant === 'bingManage');
+    assert.equal(transfers(make(policy)).bingImport, grant === 'bingImport');
+  }
 });
 
 test('only enabled workspace administrators can change keys', async () => {

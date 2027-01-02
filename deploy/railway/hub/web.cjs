@@ -8,6 +8,7 @@ const {
 } = require('./search-console.cjs');
 const { seoOperations } = require('./seo.cjs');
 const { createAnalytics, analyticsOperations } = require('./ga.cjs');
+const bing = require('./bing.cjs');
 const { csvPage } = require('./public/web-csv.js');
 const { inputs, report } = require('./search-report.cjs');
 const ttl = 15 * 60 * 1000;
@@ -288,6 +289,7 @@ function createWeb({ store, db, dep, provider = googleProvider(dep) }) {
     commit,
     stale,
     ga: createAnalytics({ store, dep, commit, stale }),
+    bing: bing.createBing({ db, store, commit, stale }),
   };
 }
 
@@ -296,6 +298,7 @@ function operations(z, web) {
   return [
     ...seoOperations(z, web),
     ...analyticsOperations(z, web.ga),
+    ...bing.operations(z, web.bing),
     [
       'brandWebsiteList',
       'Read the primary brand website, Google property, siteId, connection state and versions. Set website with brandUpdate. Google sign-in is an owner action.',
@@ -337,6 +340,7 @@ function mountWeb(runtime) {
   const { z } = dep('zod');
   mountConsent(runtime, web);
   mountConsent(runtime, web.ga, true);
+  bing.mount(runtime, web.bing);
   for (const [name, , fields, , run] of operations(z, web)) {
     router.post(
       '/api/web/' + name,
@@ -348,6 +352,9 @@ function mountWeb(runtime) {
             'brandAnalyticsProperties',
             'brandAnalyticsStreams',
             'brandAnalyticsConnect',
+            'brandBingSites',
+            'brandBingConnect',
+            'brandBingImportRemove',
           ].includes(name) &&
           !admin(req)
         )

@@ -16,6 +16,7 @@ async function testInsights({
   version,
 }) {
   const original = oauth.request;
+  let expectedSource = 'google';
   const scope = { brandId, version };
   const url = 'https://www.example.org/1';
   const request = {
@@ -205,7 +206,7 @@ async function testInsights({
           hostName: 'www.example.org',
           platform: 'web',
           countryId: 'IT',
-          sessionSource: 'google',
+          sessionSource: expectedSource,
           sessionMedium: 'organic',
         });
         assert.equal(q.metrics.at(-1).name, 'sessionKeyEventRate:open_store');
@@ -215,7 +216,9 @@ async function testInsights({
             metadata: { subjectToThresholding: true },
             rows: [
               {
-                dimensionValues: [{ value: '/search' }, { value: 'mobile' }],
+                dimensionValues: q.dimensions?.[0]?.name === 'date'
+                  ? [{ value: q.dateRanges[0].startDate.replaceAll('-', '') }]
+                  : [{ value: '/search' }, { value: 'mobile' }],
                 metricValues: ['1000', '90', '800', '55', '0.04'].map(
                   (value) => ({ value }),
                 ),
@@ -372,6 +375,19 @@ async function testInsights({
         )
       ).rows,
     );
+    expectedSource = 'bing';
+    for (const group of ['daily', 'landing']) {
+      const args = { ...input, group, traffic: 'bingOrganic' };
+      const bing = await call('brandAnalyticsReport', args, growth.key);
+      assert.equal(bing.filters.sessionSource, 'bing');
+      assert.equal(bing.filters.sessionMedium, 'organic');
+      assert.equal(bing.totals.current.sessionKeyEventRate, 0.04);
+      assert.deepEqual(bing.rows, (await ui('brandAnalyticsReport', args)).rows);
+      assert.deepEqual(bing.rows, (await cliAs(growth.key, 'ga4', 'report',
+        '--brand', brandId, '--group', group, '--country', 'IT',
+        '--traffic', 'bingOrganic', '--key-event', 'open_store')).rows);
+    }
+    expectedSource = 'google';
     for (const patch of [
       { version: 1 },
       { brandId: foreignId },

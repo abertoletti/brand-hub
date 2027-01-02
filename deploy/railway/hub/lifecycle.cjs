@@ -11,6 +11,7 @@ const messages = {
   has_channels: 'ha canali associati',
   web_connected: 'ha Search Console collegato',
   ga_connected: 'ha uno stream GA4 collegato',
+  bing_connected: 'ha Bing Webmaster Tools collegato',
   store_connected: 'scollega prima il progetto in Analytics → Store app → Gestisci progetti',
   scheduled: 'ha uscite programmate',
   pending: 'ha bozze o errori nel calendario',
@@ -126,6 +127,8 @@ function createLifecycle({ db, store, app, storage }) {
       if (site?.data.active) add('web_connected', site.id);
       const [analytics] = await store.list(org, 'ga-site', a.brandId, tx);
       if (analytics?.data.active) add('ga_connected', analytics.id);
+      const [bing] = await store.list(org, 'bing-site', a.brandId, tx);
+      if (bing?.data.active) add('bing_connected', bing.id);
       for (const project of await store.list(org, 'store-project', a.brandId, tx))
         add('store_connected', project.id);
       const links = await store.list(org, 'composition', a.brandId, tx);

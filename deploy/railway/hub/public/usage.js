@@ -789,6 +789,7 @@ function growthPanel(el, { id: brandId, b, channels }) {
     const span = days;
     main.innerHTML = [
       ['seo', 'Visibilità su Google', 'search'],
+      ['bing', 'Visibilità su Bing', 'bing'],
       ['ga', 'Acquisizione e utilizzo', 'usage'],
       ['stores', 'Acquisizioni dagli store', 'stores'],
       ['social', 'Pubblico social', 'social'],
@@ -897,9 +898,85 @@ function growthPanel(el, { id: brandId, b, channels }) {
         (d.coverage.partial ? '<small>Consolidamento incompleto.</small>' : '')
       );
     });
+    const bingBox = part('bing');
+    let statusRequest;
+    function analyticsSite() {
+      return (statusRequest ||= webCall('brandAnalyticsStatus', {
+        brandId,
+      }).catch((error) => {
+        statusRequest = null;
+        throw error;
+      }));
+    }
+    fill(bingBox, 'Bing Webmaster Tools', 4, async () => {
+      const site = await webCall('brandBingStatus', {
+        brandId,
+        localOnly: true,
+      });
+      if (site.state !== 'connected')
+        return sourceSetup(site, brandId, 'Bing Webmaster Tools');
+      const d = await webCall('brandBingReport', {
+        brandId,
+        version: site.version,
+        group: 'daily',
+        days: span,
+      });
+      if (!bingBox.isConnected) return;
+      bingBox.innerHTML =
+        dateLine(d, 'Bing · tutte le superfici') +
+        bingWarning(d) +
+        grid(
+          ['impressions', 'clicks', 'ctr']
+            .map((k) =>
+              metricCard({
+                label: webLabels[k],
+                value: d.totals.current?.[k],
+                kind: k,
+                href: href('bing'),
+                before: d.coverage.partial ? null : d.totals.previous?.[k],
+                dates: d.dates,
+              })
+            )
+            .join('') + '<div data-bing-visits></div>'
+        ) +
+        '<small>Tutte le superfici Bing, inclusa la chat.</small>';
+      fill(
+        bingBox.querySelector('[data-bing-visits]'),
+        'GA4 · Bing organico',
+        1,
+        async () => {
+          const gaSite = await analyticsSite();
+          if (gaSite.state !== 'connected')
+            return sourceSetup(gaSite, brandId, 'GA4');
+          const visits = await webCall('brandAnalyticsReport', {
+            brandId,
+            version: gaSite.version,
+            group: 'daily',
+            traffic: 'bingOrganic',
+            ...d.dates.current,
+          });
+          const c = visits.coverage.current;
+          const note =
+            c.thresholding || c.sampled || c.restrictions
+              ? 'Copertura limitata'
+              : visits.totals.current?.sessions == null
+              ? 'Dati insufficienti'
+              : visits.timeZone;
+          return stat(
+            'Sessioni GA4 · Bing organico',
+            visits.totals.current?.sessions,
+            visits.totals.previous?.sessions,
+            'bing',
+            note,
+            visits.dates,
+            'Sessioni web da bing / organic.'
+          );
+        }
+      );
+    });
     const ga = part('ga');
     fill(ga, 'Google Analytics', 4, async () => {
-      const site = await webCall('brandAnalyticsStatus', { brandId });
+      const site = await analyticsSite();
       if (site.state !== 'connected')
         return sourceSetup(site, brandId, 'Google Analytics 4');
       const get = (group) =>

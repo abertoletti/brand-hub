@@ -65,9 +65,11 @@ async function workspace(
   w.scrollTo = () => {};
   w.fetch = async (path, opts) => {
     const url = new URL(path, w.location);
-    const input = opts.body
-      ? JSON.parse(opts.body)
-      : Object.fromEntries(url.searchParams);
+    const input = opts.body instanceof w.FormData
+      ? Object.fromEntries(opts.body)
+      : opts.body
+        ? JSON.parse(opts.body)
+        : Object.fromEntries(url.searchParams);
     const name = url.pathname.split('/').at(-1);
     if (name === 'state')
       return {
@@ -295,6 +297,7 @@ test('overview reads only local sources. Opening a report keeps its brand, perio
     '#analytics',
     (name, input) => {
       if (name === 'brandStoreApps') return { apps: [] };
+      if (name === 'brandBingStatus') return { state: 'disconnected' };
       if (name === 'brandAnalyticsStatus')
         return { state: 'connected', environment: 'test', propertyId: '42' };
       if (name === 'brandSeoGoalsList')
@@ -326,19 +329,19 @@ test('overview reads only local sources. Opening a report keeps its brand, perio
       if (name === 'b' || name === 'd') return [];
     },
   );
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 6);
   assert(
     calls.every(
       ([name, input]) =>
         name === 'brandSeoGoalsList' ||
-        (name === 'brandAnalyticsStatus' && input.localOnly),
+        (['brandBingStatus','brandAnalyticsStatus'].includes(name) && input.localOnly),
     ),
   );
   assert.equal($('a[href^="/analytics"]'), null);
   assert($('a[href="#analytics/social/unassigned"]'));
   await go('a[href="#analytics/social/two"]');
   assert.match($('.report-brand[open]').textContent, /Ricollega/);
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 6);
   await go('[data-section="overview"]');
   await go('a[href="#analytics/social/one"]');
   assert.deepEqual(calls.at(-1), [
@@ -2897,4 +2900,268 @@ test('Channel settings save only what changed and keep the hours of the local cl
   refused = true;
   await submit(() => ($('#channelName').value = 'Nuovo'));
   assert.match($('#dialog [role=alert]').textContent, /non salvate/);
+});
+
+function bingFixture(name, a) {
+  const { timeline, paginate } = require('./bing-report.cjs');
+  const siteUrl = 'https://example.org/';
+  const date = '2025-01-03';
+  if (name === 'brandBingStatus')
+    return { state: 'connected', version: 3, siteUrl, configured: true };
+  if (name === 'brandBingImports')
+    return {
+      items: [
+        {
+          type: 'ai',
+          importId: 'sample',
+          rowCount: 1,
+          startDate: date,
+          endDate: date,
+          importedAt: date,
+        },
+      ],
+    };
+  if (name === 'brandBingReport') {
+    if (a.group === 'import')
+      return paginate(a, {
+        ...a,
+        columns: ['Citations', 'Page'],
+        rows: [['2', '<img src=x>']],
+        coverage: { export: true },
+      });
+    const data = {
+      date,
+      clicks: 4,
+      impressions: 10,
+      ctr: 0.4,
+      query: '<img src=x>',
+      page: siteUrl,
+      position: 5,
+      clickPosition: 2,
+      inIndex: 9,
+    };
+    return paginate(a, {
+      group: a.group,
+      ...timeline(a, { rows: [data] }),
+      fetchedAt: date,
+    });
+  }
+  if (name === 'brandAnalyticsStatus')
+    return { state: 'connected', version: 7 };
+  if (name === 'brandAnalyticsReport') {
+    const current = {
+      sessions: 3,
+      engagedSessions: 2,
+      keyEvents: 2,
+      sessionKeyEventRate: 0.5,
+    };
+    return {
+      dates: {
+        current: { startDate: date, endDate: date },
+        previous: { startDate: '2025-01-02', endDate: '2025-01-02' },
+      },
+      timeZone: 'Europe/Rome',
+      totals: { current },
+      keyEvents: ['open_store'],
+      rows: [{ keys: { currentDate: '20250103' }, current }],
+      coverage: { current: {}, previous: {} },
+    };
+  }
+}
+test('Bing and GA4 display separate totals on the same dates with independent versions, pivots and export rows', async (t) => {
+  const { $, w, calls, all } = await workspace(
+    t,
+    '#analytics/bing/one',
+    bingFixture
+  );
+  const tab = async (name) => {
+    $('[data-bing-tab=' + name + ']').click();
+    await settle();
+  };
+  assert.equal($('[data-section=bing]').getAttribute('aria-current'), 'page');
+  assert.equal(
+    all('.bing-columns [data-chart],.bing-columns [data-bing-chart]').length,
+    2
+  );
+  assert.match($('.bing-columns').textContent, /40%/);
+  assert.match($('[data-ga]').textContent, /Sessioni/);
+  const ga = calls.find(([name]) => name === 'brandAnalyticsReport')[1];
+  assert.deepEqual(ga, {
+    brandId: 'one',
+    version: 7,
+    group: 'daily',
+    traffic: 'bingOrganic',
+    startDate: '2024-12-07',
+    endDate: '2025-01-03',
+  });
+  const event = $('[data-ga] select');
+  event.value = 'open_store';
+  event.dispatchEvent(new w.Event('change'));
+  await settle();
+  assert.match($('[data-ga]').textContent, /50%/);
+  assert.equal(calls.at(-1)[1].keyEvent, 'open_store');
+  $('[data-bing-body] [data-days-choice="7"]').click();
+  await settle();
+  assert.equal(calls.at(-1)[1].startDate, '2024-12-28');
+  await tab('query');
+  assert.equal($('[data-bing-body] img'), null);
+  assert.match($('[data-output]').textContent, /settimanali/);
+  $('[data-pivot]').click();
+  await settle();
+  assert.deepEqual(calls.at(-1)[1], {
+    brandId: 'one',
+    version: 3,
+    group: 'page',
+    days: 7,
+    compare: true,
+    query: '<img src=x>',
+  });
+  $('[data-pivot]').click();
+  await settle();
+  assert.equal(calls.at(-1)[1].group, 'position');
+  assert.equal(calls.at(-1)[1].url, 'https://example.org/');
+  await tab('crawl');
+  assert.match($('[data-output]').textContent, /Pagine in indice/);
+  await tab('files');
+  assert.match($('[data-file]').textContent, /Citations/);
+  assert.equal($('[data-file] img'), null);
+  assert.equal($('[data-bing-body] input[type=file]'), null);
+  assert.ok(calls.every(([, data]) => data.brandId === 'one'));
+});
+
+test('A provider failure leaves the other side of Bing and GA4 usable', async (t) => {
+  for (const fail of ['brandBingReport', 'brandAnalyticsReport']) {
+    const { $ } = await workspace(t, '#analytics/bing/one', (name, a) => {
+      if (name === fail) throw Error('Provider offline');
+      return bingFixture(name, a);
+    });
+    const output = $('[data-output]');
+    assert.match(output.textContent, /Provider offline/);
+    assert.match(
+      output.textContent,
+      fail === 'brandBingReport' ? /Sessioni da Bing organico/ : /Impressioni/
+    );
+  }
+});
+
+test('Bing grant selection is restricted to managers and sends the selected URL with both versions', async (t) => {
+  for (const admin of [false, true]) {
+    const site = {
+      state: 'select_site',
+      version: 4,
+      brandVersion: 8,
+      website: 'https://example.org',
+      configured: true,
+      selectSite: true,
+    };
+    const { $, calls } = await workspace(
+      t,
+      '#one/overview',
+      (name, a) => {
+        if (name === 'brandBingStatus') return site;
+        if (name === 'brandBingSites')
+          return { ...site, sites: [site.website], source: 'pending' };
+        if (name === 'brandBingConnect')
+          return Object.assign(site, {
+            state: 'connected',
+            siteUrl: a.siteUrl,
+            selectSite: false,
+          });
+        return { state: 'disconnected' };
+      },
+      admin
+    );
+    const select = $('#bing-site select');
+    assert.equal(!!select, admin);
+    assert.equal(!!$('#bing-site [data-authorize]'), admin);
+    if (!admin) continue;
+    select.value = site.website;
+    $('#bing-site [data-associate]').click();
+    await settle();
+    assert.deepEqual(calls.find(([name]) => name === 'brandBingConnect')[1], {
+      brandId: 'one',
+      version: 4,
+      brandVersion: 8,
+      siteUrl: site.website,
+      source: 'pending',
+      confirm: false,
+    });
+    assert.equal($('#bing-site a').hash, '#analytics/bing/one');
+  }
+});
+
+test('Bing overview and GA4 details use the dates of the same brand', async (t) => {
+  const { $, calls, go } = await workspace(
+    t,
+    '#analytics/overview/one',
+    (name, a) => {
+      if (name === 'brandAnalyticsStatus') return productSite;
+      if (name === 'brandAnalyticsReport' && !a.traffic)
+        return sampleProduct(a);
+      if (name === 'brandStoreApps') return { apps: [] };
+      return bingFixture(name, a) || { state: 'disconnected', metrics: [] };
+    }
+  );
+  const tile = $('[data-source-box=bing]');
+  assert.match(tile.textContent, /40%/);
+  assert.match(tile.textContent, /Sessioni GA4 · Bing organico/);
+  await go('[data-source-box=bing] a');
+  assert.match($('[data-daily]').textContent, /Sessioni GA4/);
+  await go('.bing-columns a[href="#analytics/ga4/one"]');
+  assert.equal($('[data-match-bing]').hidden, false);
+  $('[data-match-bing]').click();
+  await settle();
+  const [name, a] = calls.at(-1);
+  assert.equal(name, 'brandAnalyticsReport');
+  assert.equal(a.group, 'landing');
+  assert.equal(a.traffic, 'bingOrganic');
+  assert.equal(a.version, productSite.version);
+  assert.equal(a.startDate, '2024-12-07');
+  assert.equal(a.endDate, '2025-01-03');
+  assert.equal(a.brandId, 'one');
+});
+
+test('Bing upload requires a preview, invalidates it on edits and confirms only the reviewed export', async (t) => {
+  const previews = [];
+  const { w, $ } = await workspace(
+    t,
+    '#analytics/bing/one',
+    (name, a) => {
+      if (name !== 'one') return bingFixture(name, a);
+      previews.push(a);
+      return a.confirm
+        ? { saved: true, importId: 'sample' }
+        : {
+            ...a,
+            digest: 'preview',
+            rowCount: 1,
+            columns: ['Citations', 'Query'],
+            preview: [['3', '<img src=x>']],
+          };
+    },
+    true
+  );
+  $('[data-bing-tab=files]').click();
+  await settle();
+  const form = $('[data-bing-body] form');
+  form.elements.startDate.value = '2025-01-01';
+  form.elements.endDate.value = '2025-01-08';
+  const submit = async () => {
+    form.dispatchEvent(new w.Event('submit', { cancelable: true }));
+    await settle();
+  };
+  await submit();
+  assert.equal(previews[0].version, '3');
+  assert.equal(previews[0].confirm, undefined);
+  assert.ok($('[data-preview] button'));
+  assert.equal($('[data-preview] img'), null);
+  form.elements.endDate.value = '2025-01-09';
+  form.elements.endDate.dispatchEvent(new w.Event('input', { bubbles: true }));
+  assert.equal($('[data-preview] button'), null);
+  await submit();
+  $('[data-preview] button').click();
+  await settle();
+  assert.equal(previews.length, 3);
+  assert.equal(previews[2].confirm, 'preview');
+  assert.equal(previews[2].endDate, '2025-01-09');
 });

@@ -358,6 +358,8 @@ function agentKeyForm(view, info, key) {
     $('#agent-note').textContent = [
       p.publish && 'Può pubblicare.',
       p.purge && 'Può eliminare definitivamente.',
+      p.bingManage && 'Può cambiare o scollegare il sito Bing e rimuoverne lo storico.',
+      p.bingImport && 'Può importare ed eliminare report Bing locali.',
       p.keyPolicies &&
         'Può modificare altre chiavi entro i propri permessi. Solo un amministratore può assegnare questa delega.',
       key

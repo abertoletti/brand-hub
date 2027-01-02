@@ -23,6 +23,7 @@ function buildTools(store, getAuth, dep, runtime) {
           destructiveHint: mode === 'update',
           idempotentHint: read,
           openWorldHint: ['brandPublish', 'brandPublicationUpdate', 'brandChannelLookup',
+            'brandBingStatus','brandBingReport','brandBingSites','brandBingConnect',
             'brandConnectionRefresh','brandYouTubePreview','brandYouTubeApply','brandAnalytics','brandEpisodeResults','brandSearchAnalytics',
             'brandUrlInspection','brandSeoGoalReport','brandAnalyticsReport','brandAnalyticsStatus','brandAnalyticsProperties','brandAnalyticsStreams','brandAnalyticsConnect','brandStoreSync',
             'brandProfileInspect','brandProfilePermissions','brandProfilePrepare','brandProfilePlan','brandProfileApply','brandProfileDrift'].includes(id),
@@ -50,7 +51,7 @@ function buildTools(store, getAuth, dep, runtime) {
           return outputSchema ? result : { output: result };
         } catch (error) {
           if ([400, 403, 404, 409].includes(error.status) ||
-              (['brandSearchAnalytics','brandUrlInspection','brandSeoGoalReport','brandAnalyticsReport','brandAnalyticsStatus','brandAnalyticsProperties','brandAnalyticsStreams','brandAnalyticsConnect'].includes(id) && [429,503].includes(error.status)))
+              ((id.startsWith('brandBing') || ['brandSearchAnalytics','brandUrlInspection','brandSeoGoalReport','brandAnalyticsReport','brandAnalyticsStatus','brandAnalyticsProperties','brandAnalyticsStreams','brandAnalyticsConnect'].includes(id)) && [429,503].includes(error.status)))
             throw Error(error.status + ' ' + error.message);
           throw Error(
             'Errore Brand Folio. Verifica lo stato prima di riprovare.'

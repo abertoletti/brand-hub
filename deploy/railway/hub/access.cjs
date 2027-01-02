@@ -4,7 +4,7 @@ const digest = (key) => createHash('sha256').update(key).digest('hex');
 const policy = require('./permissions.cjs');
 const { plan } = require('./usage.cjs');
 const { available, fromKey } = policy;
-const version = '1.14.1';
+const version = '1.15.0';
 const authId = (key) => /^bh_[a-f0-9]{64}$/.test(key);
 const admin = (req) =>
   ['ADMIN', 'SUPERADMIN'].includes(req.org?.users?.[0]?.role) &&

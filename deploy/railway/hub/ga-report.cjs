@@ -28,7 +28,7 @@ function parameters(z) {
       .regex(/^[A-Za-z]{2}$/)
       .optional(),
     device: z.enum(['mobile', 'desktop', 'tablet']).optional(),
-    traffic: z.enum(['all', 'googleOrganic']).optional(),
+    traffic: z.enum(['all', 'googleOrganic', 'bingOrganic']).optional(),
     keyEvent: z.string().trim().min(1).max(100).optional(),
     days: z.number().int().min(1).max(180).optional(),
     startDate: z
@@ -90,9 +90,9 @@ async function gaReport(auth, site, input, now = new Date()) {
   };
   if (countryId) filters.countryId = countryId.toUpperCase();
   if (device) filters.deviceCategory = device;
-  if (traffic === 'googleOrganic')
+  if (traffic === 'googleOrganic' || traffic === 'bingOrganic')
     Object.assign(filters, {
-      sessionSource: 'google',
+      sessionSource: traffic === 'bingOrganic' ? 'bing' : 'google',
       sessionMedium: 'organic',
     });
   const fields = groups[group];
