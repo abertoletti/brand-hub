@@ -219,8 +219,9 @@ function addChannel(b) {
      ? '<button class="btn" id="associate-existing">Associa canali già collegati</button>'
      : ''
  }
- <a class="btn secondary" href="#connections">Usa un accesso Google o Meta</a>
- <a class="btn secondary" href="/connect">Collega un account social</a>
+ <a class="btn secondary" href="#connections">Usa un accesso Google, Meta o LinkedIn</a>
+ <a class="btn secondary" href="#connections/add">Collega una Pagina o un profilo LinkedIn</a>
+ <a class="btn secondary" href="/connect">Aggiungi un accesso social</a>
  <p class="small">Dopo il collegamento puoi assegnare il canale nella sezione Brand.</p>
  <a class="text-link" href="https://www.youtube.com/channel_switcher" target="_blank" rel="noopener">Crea un canale su YouTube ↗</a></div>`
   );

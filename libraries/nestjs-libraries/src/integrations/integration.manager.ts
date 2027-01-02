@@ -5,6 +5,7 @@ import { sumBy } from 'lodash';
 import { publishesLink } from '@gitroom/helpers/utils/count.length';
 import { XProvider } from '@gitroom/nestjs-libraries/integrations/social/x.provider';
 import { SocialProvider } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
+import { linkedinApp } from './social/linkedin.client';
 import { LinkedinProvider } from '@gitroom/nestjs-libraries/integrations/social/linkedin.provider';
 import { RedditProvider } from '@gitroom/nestjs-libraries/integrations/social/reddit.provider';
 import { DevToProvider } from '@gitroom/nestjs-libraries/integrations/social/dev.to.provider';
@@ -87,6 +88,10 @@ export class IntegrationManager {
   // provider through the new provider's OAuth and migrates the channel in
   // place, keeping its id, scheduled posts and settings.
   isHiddenProvider(identifier: string) {
+    if (identifier === 'linkedin' || identifier === 'linkedin-page') {
+      const { client_id, client_secret } = linkedinApp(identifier);
+      if (!client_id || !client_secret) return true;
+    }
     return (process.env.HIDDEN_PROVIDERS || '')
       .split(',')
       .map((p) => p.trim())

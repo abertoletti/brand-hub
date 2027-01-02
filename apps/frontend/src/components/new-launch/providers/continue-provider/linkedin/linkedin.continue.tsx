@@ -5,7 +5,6 @@ import { withContinueProvider } from '../with-continue-provider';
 
 interface LinkedinItem {
   id: string;
-  pageId: string;
   username: string;
   name: string;
   picture: string;
@@ -13,7 +12,6 @@ interface LinkedinItem {
 
 interface LinkedinSelection {
   id: string;
-  pageId: string;
 }
 
 export const LinkedinContinue = withContinueProvider<
@@ -23,7 +21,7 @@ export const LinkedinContinue = withContinueProvider<
   endpoint: 'companies',
   swrKey: 'load-linkedin-pages',
   titleKey: 'select_linkedin_page',
-  titleDefault: 'Select Linkedin Page:',
+  titleDefault: 'Select LinkedIn Page:',
   emptyStateMessages: [
     {
       key: 'we_couldn_t_find_any_business_connected_to_your_linkedin_page',
@@ -35,12 +33,12 @@ export const LinkedinContinue = withContinueProvider<
     },
   ],
   getItemId: (item) => item.id,
-  getSelectionValue: (item) => ({ id: item.id, pageId: item.pageId }),
+  getSelectionValue: (item) => ({ id: item.id }),
   transformSaveData: (selection) => ({ page: selection.id }),
   isSelected: (item, selection) => selection?.id === item.id,
   renderItem: (item) => (
     <>
-      <div>
+      {item.picture && (
         <SafeImage
           width={160}
           height={160}
@@ -48,8 +46,9 @@ export const LinkedinContinue = withContinueProvider<
           src={item.picture}
           alt=""
         />
-      </div>
+      )}
       <div>{item.name}</div>
+      <small>{item.username || item.id}</small>
     </>
   ),
 });

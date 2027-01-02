@@ -165,6 +165,9 @@ export class IntegrationService {
     timezone?: number,
     customInstanceDetails?: string
   ) {
+    if (provider === 'linkedin' || provider === 'linkedin-page') {
+      await this.checkLinkedinTarget(org, internalId, provider);
+    }
     const storedPicture = picture
       ? await this._integrationRepository.getPicture(org, internalId)
       : undefined;
@@ -463,6 +466,15 @@ export class IntegrationService {
     return this._integrationRepository.checkForDeletedOnceAndUpdate(org, page);
   }
 
+  // Integration IDs are unique across all providers within the workspace.
+  // Never merge another network's posts or grant into a LinkedIn channel.
+  private async checkLinkedinTarget(org: string, internalId: string, provider: string) {
+    const current = await this.getIntegrationByInternalId(org, internalId);
+    if (current && current.providerIdentifier !== provider) {
+      throw new HttpException('This ID belongs to another social network', HttpStatus.CONFLICT);
+    }
+  }
+
   async saveProviderPage(org: string, id: string, data: any) {
     const getIntegration = await this._integrationRepository.getIntegrationById(
       org,
@@ -494,6 +506,9 @@ export class IntegrationService {
       data
     );
 
+    if (provider.identifier === 'linkedin-page') {
+      await this.checkLinkedinTarget(org, String(getIntegrationInformation.id), provider.identifier);
+    }
     await this.checkForDeletedOnceAndUpdate(
       org,
       String(getIntegrationInformation.id)
@@ -702,9 +717,9 @@ export class IntegrationService {
 
     let cacheKey = `integration:v3:${org.id}:${integration}:${days}`;
     const provider = getIntegration.providerIdentifier;
-    if (provider === 'tiktok-business' || provider === 'facebook') {
+    if (['tiktok-business', 'facebook', 'linkedin', 'linkedin-page'].includes(provider)) {
       cacheKey += `:daily:${new Date().toISOString().slice(0, 10)}`;
-    } else if (provider === 'x' || provider === 'linkedin-page') {
+    } else if (provider === 'x') {
       // Older entries include a synthetic baseline or omit the metric unit.
       cacheKey += ':v2';
     }
@@ -723,6 +738,7 @@ export class IntegrationService {
         const observedAt = new Date().toISOString();
         if (Array.isArray(loadAnalytics)) {
           for (const metric of loadAnalytics) Object.assign(metric, { observedAt });
+          if (loadAnalytics.some((metric) => metric?.unavailable)) return loadAnalytics;
         }
         await ioRedis.set(
           cacheKey,

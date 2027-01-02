@@ -15,12 +15,12 @@ const $ = (s) => document.querySelector(s),
 const names = {
   'tiktok-business': 'TikTok Business',
   'instagram-standalone': 'Instagram',
-  'linkedin-page': 'LinkedIn',
+  'linkedin-page': 'LinkedIn · Pagina aziendale',
   youtube: 'YouTube',
   instagram: 'Instagram',
   facebook: 'Facebook',
   tiktok: 'TikTok',
-  linkedin: 'LinkedIn',
+  linkedin: 'LinkedIn · Profilo personale',
   x: 'X',
 };
 let state,
@@ -484,7 +484,7 @@ function editContent(row, brand, seriesId) {
       names
     )
       .filter(([k]) => !k.includes('-'))
-      .map(([k, n]) => `<option value="${k}">${n}</option>`)
+      .map(([k, n]) => `<option value="${k}">${k === 'linkedin' ? 'LinkedIn' : n}</option>`)
       .join(
         ''
       )}</select></div><button type="button" class="btn secondary" id="prepare-variant">Prepara dal messaggio originale</button><p class="hint" style="margin:12px 0">Il modello riutilizza messaggio e invito all’azione. Rivedi il testo per il pubblico di ciascun social.</p>${field(

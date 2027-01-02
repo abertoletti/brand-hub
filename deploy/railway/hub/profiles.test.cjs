@@ -216,7 +216,7 @@ test('a limit of the API is not a limit of the editor', () => {
 });
 
 test('covers keep every word clear of the avatar and inside the safe area', async () => {
-  for (const platform of ['facebook', 'x', 'youtube']) assert.deepEqual(codes((await cover(platform)).violations), [], platform);
+  for (const platform of ['facebook', 'x', 'youtube', 'linkedin', 'linkedin-page']) assert.deepEqual(codes((await cover(platform)).violations), [], platform);
   const under = await cover('x', { placement: { x: 60, y: 300 } });
   for (const view of ['desktop', 'mobile']) assert.ok(codes(under.violations, view).includes('overlay_overlap'), view);
   const outside = await cover('youtube', { placement: { x: 100, y: 600 } });

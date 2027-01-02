@@ -6,6 +6,9 @@ const metricsLabels = {
   'Media views': 'Visualizzazioni',
   'Channel lifetime views': 'Visualizzazioni',
   Followers: 'Follower',
+  'Page Views': 'Visite alla pagina',
+  'Organic Followers': 'Nuovi follower organici',
+  'Paid Followers': 'Nuovi follower a pagamento',
   Subscribers: 'Iscritti',
   Reactions: 'Reazioni',
   Plays: 'Riproduzioni',
@@ -118,6 +121,16 @@ function socialMetric(row, provider, days) {
       'Subscribers Lost',
       'Estimated Minutes Watched',
     ],
+    'linkedin-page': [
+      'Page Views',
+      'Organic Followers',
+      'Paid Followers',
+      'Impressions',
+      'Clicks',
+      'Likes',
+      'Comments',
+      'Shares',
+    ],
     facebook: [
       'Media views',
       'Posts Engagement',
@@ -143,6 +156,9 @@ function socialMetric(row, provider, days) {
     'Subscribers',
     'Followers',
     'Following',
+    'Page Views',
+    'Organic Followers',
+    'Paid Followers',
     'Total Likes',
     'Videos',
     'Profile views',
@@ -211,6 +227,13 @@ function socialMetric(row, provider, days) {
   }
   const [aggregation, caption] = describe();
   const lastDate = data.at(-1).date;
+  let definition = socialDefinitions[aggregation];
+  if (provider === 'linkedin-page' && group !== 'profile') {
+    definition += ' Contenuti organici.';
+    if (ratio) definition += ' Clic, Mi piace, commenti e condivisioni divisi per le impressioni.';
+  }
+  if (['linkedin-page', 'linkedin'].includes(provider) && key?.includes('Clicks'))
+    definition += ' Clic rilevati da LinkedIn. Le visite al sito si misurano separatamente.';
   return {
     label,
     title,
@@ -226,7 +249,7 @@ function socialMetric(row, provider, days) {
     firstDate: data[0].date,
     lastDate,
     window: socialWindow(aggregation, data[0].date, lastDate, days),
-    definition: socialDefinitions[aggregation],
+    definition,
     observedAt: row.observedAt || null,
   };
 }

@@ -1,6 +1,6 @@
 # Social profiles
 
-Audit and align the public profile of each account: name, bio, website, avatar and cover. Supported accounts are Facebook Pages, Instagram professional, X, TikTok and YouTube. Everything stays private until an approved field is applied. No operation creates a post or schedules a check.
+Audit and align the public profile of each account: name, bio, website, avatar and cover. Supported accounts are Facebook Pages, Instagram professional, X, TikTok, YouTube, LinkedIn Pages and LinkedIn personal profiles. Everything stays private until an approved field is applied. No operation creates a post or schedules a check.
 
 ## Operations
 
@@ -30,6 +30,12 @@ Each row works from MCP or from the CLI after `brandhub`. Add `--brand ID` to ev
 
 Reading needs access to the brand. Preparing, selecting images, saving, calibrating, planning, reviewing and evidence need write. Applying needs write and publish. Paid access needs write as well.
 
+## LinkedIn
+
+Use `brandhub profiles rules --platform linkedin-page` for a Page or `--platform linkedin` for a person. Keep `channelIds` (`--channels`) scoped to the intended author throughout inspection, preparation and review. For a Page, check the public URL and the available name, slogan, logo, description and site. For a member, the account name and picture may be available. Unreadable or unsupported fields require independent verification. Never infer a personal name or use a company logo as a default personal photo. Select an explicit private photo for that account.
+
+The cover canvases are 1512 × 256 for Pages and 1584 × 396 for profiles. The safe areas are estimates. Check both device proofs before approval. Use `brandProfileInspect` to obtain `kitVersion` before `brandProfileSave`, and repeat the inspection on conflict. LinkedIn profile edits are manual. Use `brandProfilePlan` and `brandProfileKit` to deliver the approved copy, images and instructions to the owner. Record dated evidence with `brandProfileEvidence` only after verification. Permission to publish posts does not enable profile edits.
+
 ## Paid requests
 
 X can charge for each profile read and each write request. No command contacts X unless that call names the account in `paidChannelIds` (`--allow-paid CHANNEL` in the CLI). This covers inspect, permissions, prepare, plan, drift, apply, readback, retry and rollback. The dashboard follows the same rule.
@@ -47,7 +53,7 @@ X can charge for each profile read and each write request. No command contacts X
 One brand logo, identity, description and website become one review of all accounts. Set them with `brandUpdate` first. Custom artwork is optional.
 
 1. `brandhub assets upload cover.png --brand ID --role cover`, only for custom artwork.
-2. `brandhub profiles prepare --brand ID --cover ASSET --regions "590,150,862,180"`. Without `--cover`, Brand Folio builds the cover from the brand template. Without `--avatar`, it uses the official logo.
+2. `brandhub profiles prepare --brand ID --cover ASSET --regions "590,150,862,180"`. Without `--cover`, Brand Folio builds the cover from the brand template. Without `--avatar`, it uses the official logo except on a personal LinkedIn profile.
 3. Read `setup.problems`. Each one names the account, the field and the fix.
 4. Show the owner every item in `review.items`, then continue from step 5 of the workflow below.
 

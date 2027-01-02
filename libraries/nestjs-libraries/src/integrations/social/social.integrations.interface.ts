@@ -67,7 +67,13 @@ export interface IAuthenticator {
 
 export interface AnalyticsData {
   label: string;
-  data: Array<{ total: string; date: string }>;
+  data: Array<{ total: string | number; date: string }>;
+  unavailable?:
+    | 'not_configured'
+    | 'reconnect_required'
+    | 'permission_required'
+    | 'rate_limited'
+    | 'provider_error';
   percentageChange?: number;
   unit?: 'ratio';
   aggregation?: 'postsInPeriod';

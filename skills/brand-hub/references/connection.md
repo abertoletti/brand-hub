@@ -51,4 +51,26 @@ Use `brandhub access update --file policy.json --confirm` or `brandhub call bran
 
 Workspace editors can inspect `brandConnectionList`, run `brandConnectionRefresh` with connectionId, then list again. `brandConnectionAssign` takes connectionId, resourceKey (`platform:externalId`), previousBrandId (null if free) and brandId (null to unlink). Supply newName in place of brandId to create a brand. Use `brandChannelAssign` for an already connected account. Ask the owner to complete provider sign-in when required. Never ask for tokens. To archive or disconnect a channel, or to erase an unused stored connection, follow [Trash, archive and removal](lifecycle.md#channels).
 
+### LinkedIn
+
+Before there is a channel, read `brandProfileRules` with `platform: "linkedin-page"` to get `platforms["linkedin-page"].creationUrl`, image dimensions and copy limits. The owner creates the [company Page on LinkedIn](https://www.linkedin.com/company/setup/new/) if needed. Under **Impostazioni → Accessi social → Aggiungi credenziale**, the owner authorizes **Pagina aziendale** as a Page administrator or content administrator. A personal profile has a separate consent. A Page-only setup needs no personal publishing grant. Leave sign-in and the choice of public identity to the owner.
+
+1. Check `brandStatus`, `brandList` and `brandChannelList`. A Social Manager can already work on assigned channels within its grants. For an existing channel, use its `id`, `brandId`, `providerIdentifier`, `version`, `disabled` and `refreshNeeded`. If it needs a new login, the owner uses **Ricollega** on that channel. Refreshing inventory alone never replaces an existing channel token.
+2. Import requires `connections: write` on all brands. In `brandConnectionList` check `configured` and select the consent by `credentials[].provider` and `id`. Call `brandConnectionRefresh` with that `connectionId`. Require status `ok`, list again, and match the exact `resources[].platform` and `externalId`. Never choose by name alone. An analyst or ads-only role cannot publish organic posts. If an app is missing, the operator needs to configure the corresponding LinkedIn product.
+3. For an authorized import pass the latest `inventoryVersion`, `connectionId`, `resourceKey`, `previousBrandId` and destination to `brandConnectionAssign`. Use `null` for an unassigned resource (including an empty `assignedBrandId`). On success check `brandId`, `provider`, `channelId` and `channelVersion` against `brandChannelList`. Use `brandChannelAssign` for an already linked channel marked `existingOnly`.
+4. A changed assignment, different inventory version, lost role or an import more than 15 minutes after refresh returns 409. Refresh and recheck the author and assignment. After a new consent read the new connection ID. For 403 check the tool, plan and scope. For 404 check whether the login or brand still exists. Keep previously connected channels intact on provider errors.
+
+Example with synthetic IDs. Replace the connection, resource, version and brand with values just read.
+
+```sh
+brandhub connections list
+brandhub connections refresh CONNECTION_ID
+brandhub connections list
+brandhub connections assign CONNECTION_ID --resource linkedin-page:82 --version 3 --from null --brand BRAND_ID
+```
+
+For an explicitly requested personal channel the resource key starts with `linkedin:`. Use `--brand null` to remove an association, with the current ID in `--from`. For a new brand pass `newName` instead of `brandId` through `brandhub call brandConnectionAssign @-`. Association never schedules content or records an editorial decision.
+
+### YouTube
+
 For YouTube, use `brandYouTubePreview` with brandId and channelId. Show the proposed changes to the owner. Only after explicit authorization pass the returned brandVersion and snapshot, both IDs, the description and banner booleans and confirm=true to `brandYouTubeApply`. This changes the public channel. Uploading the banner is itself the public change. Re-read on conflicts. For all profile fields and other networks use [Social profiles](profiles.md).

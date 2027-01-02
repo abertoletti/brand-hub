@@ -3162,3 +3162,46 @@ test('Bing upload requires a preview, invalidates it on edits and confirms only 
   assert.equal(previews[2].confirm, 'preview');
   assert.equal(previews[2].endDate, '2025-01-09');
 });
+
+test('LinkedIn offers Page creation and distinct grants, including a Page-only install', async (t) => {
+  const { $, all } = await workspace(t, '#connections/add', (name) => {
+    assert.equal(name, 'connections');
+    return { configured: { 'linkedin-page': true, linkedin: false } };
+  });
+  assert.match($('#add-linkedin-page').textContent, /Pagina LinkedIn/);
+  assert.ok($('a[href="https://www.linkedin.com/company/setup/new/"]'));
+  assert.equal($('#add-linkedin'), null);
+  const sections = all('.provider-options section').map((s) => s.textContent);
+  assert.match(sections.find((s) => s.includes('Profilo personale')), /non configurato/);
+});
+
+test('LinkedIn author selection sends the exact resource and inventory revision shown', async (t) => {
+  const credentials = ['linkedin-page', 'linkedin'].map((provider, i) => ({
+    id: 'grant' + i,
+    identityId: 'owner',
+    name: 'Example',
+    provider,
+    inventoryVersion: 4 + i,
+    status: 'ok',
+    resources: [{
+      name: 'Example',
+      platform: provider,
+      externalId: i ? 'person' : '82',
+      canConnect: true,
+    }],
+  }));
+  const { w, $, calls } = await workspace(t, '#connections', () => ({ credentials }));
+  const first = $('#brand-grant0-linkedin-page-82');
+  const second = $('#brand-grant1-linkedin-person');
+  assert.match(first.labels[0].textContent, /Pagina aziendale/);
+  assert.match(second.labels[0].textContent, /Profilo personale/);
+  first.value = 'one';
+  first.dispatchEvent(new w.Event('change'));
+  assert.equal(second.value, '');
+  $('#save-grant0-linkedin-page-82').click();
+  await settle();
+  const [, input] = calls.find(([name]) => name === 'assign');
+  assert.equal(input.resourceKey, 'linkedin-page:82');
+  assert.equal(input.inventoryVersion, 4);
+  assert.equal(input.brandId, 'one');
+});

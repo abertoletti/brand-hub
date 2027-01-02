@@ -127,6 +127,19 @@ function socialChart(metric) {
     )}</summary>
     <div>${socialRows(metric)}</div></details>`;
 }
+function socialWarnings(report) {
+  const messages = {
+    not_configured: 'Statistiche del profilo LinkedIn non abilitate.',
+    reconnect_required: 'Rinnova il consenso LinkedIn.',
+    permission_required: 'Verifica ruolo e permessi per le statistiche LinkedIn.',
+    rate_limited: 'Limite di richieste LinkedIn raggiunto. Riprova più tardi.',
+    provider_error: 'Alcuni dati LinkedIn non sono disponibili.',
+  };
+  return [...new Set((report.unavailable || []).map((r) => messages[r.code]))]
+    .filter(Boolean)
+    .map((text) => `<p class="social-note">${esc(text)}</p>`)
+    .join('');
+}
 function socialOverview(body, report, provider, days, selection) {
   const metrics =
     report.metrics ||
@@ -161,7 +174,7 @@ function socialOverview(body, report, provider, days, selection) {
   }
   if (!metrics.length) {
     body.innerHTML =
-      '<p>Nessuna metrica disponibile per il canale nel periodo.</p>';
+      socialWarnings(report) || '<p>Nessuna metrica disponibile per il canale nel periodo.</p>';
     return;
   }
   const audience = metrics.find((m) =>
@@ -258,7 +271,7 @@ function socialOverview(body, report, provider, days, selection) {
     );
   const profile = group(
     'profile',
-    provider === 'facebook' ? 'Pagina e pubblico' : 'Profilo e pubblico',
+    ['facebook', 'linkedin-page'].includes(provider) ? 'Pagina e pubblico' : 'Profilo e pubblico',
   );
   const watch = group(
     'watch',
@@ -266,6 +279,7 @@ function socialOverview(body, report, provider, days, selection) {
     '<p class="small">Le medie si riferiscono all’ultimo giorno disponibile.</p>',
   );
   body.innerHTML =
+    socialWarnings(report) +
     profile +
     (missing.length
       ? `<p class="social-note">${missing.join(' · ')} — dati non disponibili per questo account.</p>`
@@ -341,6 +355,7 @@ function socialPanel(el, { b, channels }) {
     if (
       [
         'facebook',
+        'linkedin',
         'linkedin-page',
         'pinterest',
         'youtube',
@@ -437,6 +452,7 @@ function recentSocial(box, read, channel, brand, days) {
     'Retweets',
     'Saves',
     'Clicks',
+    'Outbound Clicks',
   ];
   const when = { now: 'Attuali', h24: 'Dopo 24 ore', h168: 'Dopo 7 giorni' };
   const provider = channel.providerIdentifier;
@@ -490,7 +506,7 @@ function recentSocial(box, read, channel, brand, days) {
                 return `<div class="social-count"><small>${esc(m?.title || metricsLabels[k])}</small><strong>${m ? socialNumber(m.value, m.ratio, m.unit) : '—'}</strong></div>`;
               })
               .join('')
-          : `<small class="social-empty">${resultStates[status] || 'Dati non disponibili'}</small>`
+          : (age === 'now' && socialWarnings(p)) || `<small class="social-empty">${resultStates[status] || 'Dati non disponibili'}</small>`
       }
       ${
         metrics.length

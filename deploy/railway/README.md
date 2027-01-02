@@ -31,6 +31,10 @@ and keep its local data, run:
 docker compose --env-file deploy/railway/.env -f deploy/railway/compose.local.yaml stop
 ```
 
+### LinkedIn
+
+Follow [LinkedIn setup](hub/README.md#linkedin-setup). In `deploy/railway/.env` prefix the server variables with `BRAND_HUB_LOCAL_`, for example `BRAND_HUB_LOCAL_LINKEDIN_PAGE_CLIENT_ID`. Register the callback for each enabled kind on the exact local origin.
+
 ### Test a real YouTube connection on localhost
 
 In a development Google Cloud project, enable the YouTube Data API v3 and the

@@ -1,6 +1,9 @@
 const crypto=require('node:crypto');
 const {cleanBrand,fail,text}=require('./domain.cjs');
-const {room}=require('./usage.cjs');
+const {room,lock}=require('./usage.cjs');
+const linkedin=require('./linkedin.cjs');
+const {isLinkedin}=linkedin;
+const configuration=configured=>Object.fromEntries(['meta','google',...linkedin.kinds].map(p=>[p,configured(p)]));
 const {resourceKey,propose,seal,unseal,discoverMeta,discoverGoogle,publicResource}=require('./discovery.cjs');
 // Discovery, publishing and insights only. Comment management is out of scope.
 const META_SCOPES=['pages_show_list','pages_manage_posts','pages_read_engagement','read_insights','instagram_basic','instagram_content_publish','instagram_manage_insights'];
@@ -8,13 +11,16 @@ const GOOGLE_SCOPES=['https://www.googleapis.com/auth/userinfo.profile','https:/
 function connectionContext({db,list,dep}){
  const google=dep('googleapis').google,secret=process.env.JWT_SECRET;
  const encrypt=(value,org)=>seal(value,secret,org),decrypt=(value,org)=>unseal(value,secret,org);
- const configured=p=>p==='meta'?!!(process.env.FACEBOOK_APP_ID&&process.env.FACEBOOK_APP_SECRET):!!(process.env.YOUTUBE_CLIENT_ID&&process.env.YOUTUBE_CLIENT_SECRET);
- const safeError=(p,e)=>e.status?e.message:(p==='google'?'Google non restituisce un canale utilizzabile. Se il canale esiste, ricollega Google scegliendo quel canale.':'Accesso Meta non disponibile: ricollega le Pagine da recuperare.');
+ const configured=p=>isLinkedin(p)?linkedin.configured(p):p==='meta'?!!(process.env.FACEBOOK_APP_ID&&process.env.FACEBOOK_APP_SECRET):!!(process.env.YOUTUBE_CLIENT_ID&&process.env.YOUTUBE_CLIENT_SECRET);
+ const safeError=(p,e)=>e.status?e.message:isLinkedin(p)?linkedin.safeError(e):(p==='google'?'Google non restituisce un canale utilizzabile. Se il canale esiste, ricollega Google scegliendo quel canale.':'Accesso Meta non disponibile: ricollega le Pagine da recuperare.');
  async function sources(org,client=db){
   const stored=await list(org,'connection',undefined,client);
-  const existing=await client.integration.findMany({where:{organizationId:org,deletedAt:null,providerIdentifier:{in:['facebook','instagram','youtube']}},orderBy:[{createdAt:'asc'},{id:'asc'}]});
+  const existing=await client.integration.findMany({where:{organizationId:org,deletedAt:null,providerIdentifier:{in:['facebook','instagram','youtube',...linkedin.kinds]}},orderBy:[{createdAt:'asc'},{id:'asc'}]});
   const all=stored.map(r=>({...decrypt(r.data.credentials,org),id:r.id,provider:r.data.provider,name:r.data.name}));
-  for(const row of existing){const provider=row.providerIdentifier==='youtube'?'google':'meta',token=provider==='meta'?(row.refreshToken||row.token):row.token;
+  for(const row of existing){
+   // A native LinkedIn channel without a saved Hub grant keeps its own login.
+   if(isLinkedin(row.providerIdentifier))continue;
+   const provider=row.providerIdentifier==='youtube'?'google':'meta',token=provider==='meta'?(row.refreshToken||row.token):row.token;
    // A disconnected channel keeps no login of its own.
    if(!token)continue;
    if(!all.some(s=>s.provider===provider&&(s.refreshToken||s.token)===(row.refreshToken||token)))all.push({id:row.id,provider,name:row.name,token,refreshToken:row.refreshToken,expiresAt:row.tokenExpiration?.getTime(),rootId:row.rootInternalId,existing:true});
@@ -29,13 +35,14 @@ function mountConnections({router,db,list,save,wrap,dep}){
  const callback=p=>origin+'/integrations/social/'+(p==='meta'?'facebook':'youtube');
  const googleClient=()=>new google.auth.OAuth2(process.env.YOUTUBE_CLIENT_ID,process.env.YOUTUBE_CLIENT_SECRET,callback('google'));
  require('./credentials.cjs').mountCredentialRoutes({router,db,list,sources,encrypt,decrypt,wrap,google,configured,safeError});
- router.get('/api/connections',wrap(async(req,res)=>{const {all}=await sources(req.org.id);res.json({connections:all.map(s=>({id:s.id,provider:s.provider,name:s.name,existing:!!s.existing})),configured:{meta:configured('meta'),google:configured('google')}});}));
+ router.get('/api/connections',wrap(async(req,res)=>{const {all}=await sources(req.org.id);res.json({connections:all.map(s=>({id:s.id,provider:s.provider,name:s.name,existing:!!s.existing})),configured:configuration(configured)});}));
  router.post('/api/connections/:provider/start',wrap(async(req,res)=>{
-  const p=req.params.provider;if(!['meta','google'].includes(p)||!configured(p))fail('Collegamento non configurato.');
+  const p=req.params.provider;if(!['meta','google',...linkedin.kinds].includes(p)||!configured(p))fail('Collegamento non configurato.');
   const state='hub_'+crypto.randomBytes(32).toString('hex'),verifier=crypto.randomBytes(48).toString('base64url');
   await db.$executeRawUnsafe("DELETE FROM brand_hub.documents WHERE org_id=$1 AND kind IN ('oauth-state','discovery') AND updated_at < now()-interval '1 day'",req.org.id);
   await db.$executeRawUnsafe('INSERT INTO brand_hub.documents(org_id,id,kind,data) VALUES($1,$2,$3,$4::jsonb)',req.org.id,state,'oauth-state',JSON.stringify({userId:req.user.id,provider:p,verifier,expiresAt:Date.now()+600000}));
-  let url;if(p==='google')url=googleClient().generateAuthUrl({scope:GOOGLE_SCOPES,access_type:'offline',prompt:'consent select_account',state,code_challenge:crypto.createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'});
+  let url;if(isLinkedin(p))url=linkedin.client.authorizationUrl(p,state);
+  else if(p==='google')url=googleClient().generateAuthUrl({scope:GOOGLE_SCOPES,access_type:'offline',prompt:'consent select_account',state,code_challenge:crypto.createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'});
   else {const u=new URL('https://www.facebook.com/v25.0/dialog/oauth');for(const[k,v]of Object.entries({client_id:process.env.FACEBOOK_APP_ID,redirect_uri:callback(p),state,scope:META_SCOPES.join(','),response_type:'code'}))u.searchParams.set(k,v);url=u.href;}
   res.json({url});
  }));
@@ -46,7 +53,22 @@ function mountConnections({router,db,list,save,wrap,dep}){
   if(req.query.error||!req.query.code)return res.redirect('/hub/?connection=cancelled#connections');
   try{
    let credentials,name,identity;
-   if(p==='google'){
+   if(isLinkedin(p)){
+    const grant=await linkedin.authorize(p,String(req.query.code));
+    if(!grant)return res.redirect('/hub/?connection=no-pages#connections');
+    const org=req.org.id,id=crypto.randomUUID();
+    await db.$transaction(async tx=>{
+     await lock(tx,org);
+     // A new consent replaces the inventory for this member and kind only.
+     // Existing channels keep their own access until explicitly reconnected.
+     const {all}=await sources(org,tx);
+     const old=all.filter(s=>s.provider===p&&s.rootId===grant.credentials.rootId);
+     const inventory=require('./credentials.cjs').inventoryId(p+':'+grant.credentials.rootId);
+     await tx.$executeRawUnsafe("DELETE FROM brand_hub.documents WHERE org_id=$1 AND id=ANY($2::text[]) AND kind IN ('connection','inventory')",org,[inventory,...old.map(s=>s.id)]);
+     await tx.$executeRawUnsafe("INSERT INTO brand_hub.documents(org_id,id,kind,data) VALUES($1,$2,'connection',$3::jsonb)",org,id,JSON.stringify({provider:p,name:grant.name,credentials:encrypt(grant.credentials,org)}));
+    });
+    return res.redirect('/hub/?connection=success&credential='+encodeURIComponent(id)+'#connections');
+   }else if(p==='google'){
     const client=googleClient();const {tokens}=await client.getToken({code:String(req.query.code),codeVerifier:rows[0].data.verifier});client.setCredentials(tokens);
     const {data}=await google.oauth2({version:'v2',auth:client}).userinfo.get({},{timeout:20000});identity=data.id;name=data.email||data.name||'Google';credentials={token:tokens.access_token,refreshToken:tokens.refresh_token,expiresAt:tokens.expiry_date,rootId:identity};
    }else{
@@ -57,13 +79,15 @@ function mountConnections({router,db,list,save,wrap,dep}){
    // Google grants are channel-specific: retain separate connections even for one login.
    const id=crypto.randomUUID();await db.$executeRawUnsafe('INSERT INTO brand_hub.documents(org_id,id,kind,data) VALUES($1,$2,$3,$4::jsonb)',req.org.id,id,'connection',JSON.stringify({provider:p,name,credentials:encrypt(credentials,req.org.id)}));
    res.redirect('/hub/?connection=success&credential='+encodeURIComponent(id)+'#connections');
-  }catch{res.redirect('/hub/?connection=failed#connections');}
+  }catch{res.redirect(isLinkedin(p)?'/hub/?connection=linkedin-failed#connections':'/hub/?connection=failed#connections');}
  }));
  router.post('/api/connections/discover',wrap(async(req,res)=>{
   const org=req.org.id,{all,existing}=await sources(org),brands=await list(org,'brand'),resources=new Map(),reports=[];
   // Existing integrations remain visible even if a provider is temporarily unavailable.
-  for(const c of existing.filter(c=>!c.inBetweenSteps))resources.set(c.providerIdentifier+':'+c.internalId,{platform:c.providerIdentifier,externalId:c.internalId,name:c.customName||c.name,handle:c.profile||'',integrationId:c.id,canConnect:!c.disabled&&!c.refreshNeeded,container:'Già collegato a Brand Folio',connectionId:c.id});
-  for(const source of all){try{
+  for(const c of existing.filter(c=>!c.inBetweenSteps&&!isLinkedin(c.providerIdentifier)))resources.set(c.providerIdentifier+':'+c.internalId,{platform:c.providerIdentifier,externalId:c.internalId,name:c.customName||c.name,handle:c.profile||'',integrationId:c.id,canConnect:!c.disabled&&!c.refreshNeeded,container:'Già collegato a Brand Folio',connectionId:c.id});
+  // LinkedIn always requires explicit per-channel selection and a fresh
+  // inventory version. Keep it out of the legacy automatic group proposals.
+  for(const source of all.filter(s=>!isLinkedin(s.provider))){try{
     const result=source.provider==='meta'?await discoverMeta(source):await discoverGoogle(source,google);
     for(const r of result.resources){const key=resourceKey(r),old=resources.get(key),integration=existing.find(c=>!c.inBetweenSteps&&c.providerIdentifier===r.platform&&c.internalId===r.externalId);if(!old||r.canConnect||!old.token)resources.set(key,{...r,connectionId:source.id,integrationId:integration?.id});}
     reports.push({provider:source.provider,name:result.identity,count:result.resources.length,warnings:result.warnings,status:'ok'});

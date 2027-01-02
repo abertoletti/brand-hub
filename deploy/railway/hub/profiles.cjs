@@ -254,6 +254,7 @@ function createProfiles({ db, store, dep, app, base }) {
       } };
     }
     if (slot === 'avatar') {
+      if (platform === 'linkedin') stop('photo_required', 'Scegli una foto personale con brandProfileArtworkSelect.', 400);
       if (!brand.data.logoId) stop('logo_missing', 'Scegli il logo ufficiale del brand prima di preparare l’immagine.');
       await load('logo', brand.data.logoId);
       return { style, files, copy: null, sources, inputs: { sources, surface: options.surface || style.surface } };
@@ -478,7 +479,7 @@ function createProfiles({ db, store, dep, app, base }) {
       return { origin: 'artwork', artworkId: row.id, name: file.name, sha256: file.sha256, mime: file.mime, folder: row.data.folder, row };
     }
     if (own.fields[key] !== undefined) return attributed(kit, own, channel, key, { origin: 'override', value: own.fields[key] });
-    const inherited = key === 'name' ? brand.data.name
+    const inherited = key === 'name' && channel.platform !== 'linkedin' ? brand.data.name
       : key === 'website' ? brand.data.website
       : key === 'description' && channel.platform === 'youtube' ? youtubeDescription(brand.data) : '';
     return inherited ? attributed(kit, own, channel, key, { origin: 'brand', value: inherited }) : null;
@@ -584,6 +585,8 @@ function createProfiles({ db, store, dep, app, base }) {
     if (how.code === 'paid_access_required' && ['skipped', 'stale'].includes(status))
       return { code: 'allow_paid_read', tool: 'brandProfileInspect', parameter: 'paidChannelIds', humanRequired: true, message: 'Usa il kit manuale oppure autorizza la lettura a pagamento.' };
     if (status === 'stale' || (status === 'unreadable' && !how.missing)) return { code: 'inspect_again', message: 'Ripeti la lettura prima di decidere.' };
+    if (!wanted && channel.platform === 'linkedin' && key === 'avatar')
+      return { code: 'select_photo', tool: 'brandProfileArtworkSelect', message: 'Scegli una foto personale.' };
     if (!wanted)
       return rules.platforms[channel.platform].fields[key].image
         ? { code: 'create_artwork', tool: 'brandArtworkCreate', message: 'Prepara l’immagine per questo account.' }
@@ -1162,12 +1165,13 @@ function createProfiles({ db, store, dep, app, base }) {
       let account = accounts.find((x) => x.channelId === item.channelId);
       if (!account) accounts.push((account = { channelId: item.channelId, platform: item.platform, account: item.account, handle: item.handle, url: item.url, items: [], files: [] }));
       const { steps, url } = rules.platforms[item.platform].fields[item.field].manual;
+      const manualUrl = item.platform === 'linkedin-page' && item.url ? item.url : url;
       const before = item.before.value;
       account.items.push({
         itemId: item.id, digest: item.digest, field: item.field, label: item.label, state, method: state === 'manual' ? 'manual' : item.method, methodReason: refusal ? 'permission_denied' : writes.get(item.id)?.data.error?.code ?? item.methodReason, ...(refusal ? { refusal } : {}),
         approved: !!item.approval, blocked: item.blocked, invalid: invalid[item.id], checks: item.checks,
         ...(item.after.value !== undefined ? { copy: item.after.value } : { file: item.after.name }),
-        manual: { url, steps: steps.map((step) => step.replace(/(?:avatar|cover)\.png/, item.after.name ?? '$&')), ...(typeof before === 'string' ? { currentText: before, readAt: item.before.readAt } : {}) },
+        manual: { url: manualUrl, steps: steps.map((step) => step.replace(/(?:avatar|cover)\.png/, item.after.name ?? '$&')), ...(typeof before === 'string' ? { currentText: before, readAt: item.before.readAt } : {}) },
         // Enough to undo the change by hand. Unknown stays unknown.
         rollback: { known: item.before.readAt !== null, readAt: item.before.readAt, ...(before?.sha256 ? { file: 'before-' + item.id } : item.before.readAt !== null ? { copy: before ?? '' } : {}) },
       });
@@ -1194,7 +1198,9 @@ function createProfiles({ db, store, dep, app, base }) {
     payment(channels, a.paidChannelIds);
     const problems = [], artworkDone = [], copy = [];
     for (const [slot, assetId] of [['avatar', a.avatarAssetId], ['cover', a.coverAssetId]]) {
-      const targets = channels.filter((c) => rules.platforms[c.platform][slot]);
+      // A member's face is not the brand logo. Require a chosen photo.
+      const targets = channels.filter((c) => rules.platforms[c.platform][slot] &&
+        (slot !== 'avatar' || c.platform !== 'linkedin' || assetId));
       if (!targets.length) continue;
       if (assetId) {
         const options = { fit: slot === 'avatar' ? a.avatarFit : a.coverFit, regions: slot === 'cover' ? a.coverRegions : undefined, background: a.background };

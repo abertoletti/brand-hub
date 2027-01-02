@@ -12,7 +12,7 @@ brandhub episodes get EPISODE --brand BRAND --providers instagram,youtube
 brandhub editions list --brand BRAND --episode EPISODE --channels CHANNEL_A,CHANNEL_B
 ```
 
-Use `brandEditorialList` to get the full plan and formats. Only records in contents with data.seriesId are episodes. Match formats by the first segment of providerIdentifier, or use formats.default. Use `brandEpisodeGet` with brandId and episodeId, plus optional channelIds and providers arrays. Combining filters narrows the result. Inspect editions, mediaIds and publications, including totals by provider and channel.
+Use `brandEditorialList` to get the full plan and formats. Only records in contents with data.seriesId are episodes. Match formats by the first segment of providerIdentifier, or use formats.default. Use `brandEpisodeGet` with brandId and episodeId, plus optional channelIds and providers arrays. For LinkedIn both kinds share the same formats, but the provider filter distinguishes `linkedin-page` (company) and `linkedin` (person). Keep the author and channel ID on each edition. Combining filters narrows the result. Inspect editions, mediaIds and publications, including totals by provider and channel.
 
 `brandEditorialTasks` groups the same pending work as **Da fare**. Each group has an action, seriesId and items. Resolve errors and channel issues first. Review ideas and reviseIdeas with the owner, produce approved ideas, complete or revise editions, review them, then schedule approved editions or finish existing calendar drafts. Paused series still surface calendar issues. The count also includes unfiled drafts and pendingPosts outside series. Always read current records before a decision.
 

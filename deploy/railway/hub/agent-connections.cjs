@@ -14,23 +14,24 @@ function registerConnections(
   const youtube = youtubeBranding({ db, store, dep });
   tool(
     'brandConnectionList',
-    'List authorized Meta and Google connections and their cached resources. Requires the connections grant on all brands. Credentials and tokens are never returned.',
+    'List authorized LinkedIn profiles (linkedin), LinkedIn Pages (linkedin-page), Meta and Google connections and their cached resources. Requires the connections grant on all brands. Credentials and tokens are never returned.',
     {},
     'read',
     (org) => service().read(org),
   );
   tool(
     'brandConnectionRefresh',
-    'Refresh the available channels of an existing Meta or Google connection. Re-read brandConnectionList before assigning them.',
+    'Refresh the available channels of an existing LinkedIn, Meta or Google connection. Re-read brandConnectionList before assigning them.',
     { connectionId: channelId },
     'update',
     (org, a) => service().refresh(org, a.connectionId),
   );
   tool(
     'brandConnectionAssign',
-    'Import an already authorized resource or change its assignment. Use platform:externalId as resourceKey and supply previousBrandId (null if free). Choose brandId, null to unlink, or newName to create a brand.',
+    'Import an already authorized resource or change its assignment. Use platform:externalId as resourceKey and supply previousBrandId (null if free). For LinkedIn supply the exact inventoryVersion from brandConnectionList after refresh. A Page grant never authorizes a personal channel. Choose brandId, null to unlink, or newName to create a brand.',
     {
       connectionId: channelId,
+      inventoryVersion: version.optional(),
       resourceKey: z.string().min(1).max(400),
       previousBrandId: brandId.nullable(),
       brandId: brandId.nullable().optional(),

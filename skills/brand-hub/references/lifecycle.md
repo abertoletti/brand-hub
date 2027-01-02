@@ -35,7 +35,7 @@ An administrator grants purge separately when issuing a key. Existing keys do no
 | Remove the brand from unused media | `brandMediaUnassign` | `media unassign ID:VERSION... --brand ID --dry-run` |
 | Archive, disconnect or trash a channel | `brandChannelRetire` | `channels archive CHANNEL:VERSION --dry-run`. Also `disconnect`, `trash` |
 | Enable an archived channel | `brandChannelReactivate` | `channels reactivate CHANNEL:VERSION --confirm` |
-| Erase an unused Meta or Google connection | `brandConnectionRemove` | `connections remove ID --dry-run` |
+| Erase an unused LinkedIn, Meta or Google connection | `brandConnectionRemove` | `connections remove ID --dry-run` |
 | Reorder a series or move episodes into it | `brandEpisodeArrange` | `episodes arrange ID:VERSION... --brand ID --series ID --dry-run` |
 | Archive an unused brand | `brandArchive` | `brands archive ID --version N --dry-run` |
 | Inspect links between contents and posts | `brandCalendarLinks` | `links list --brand ID --stale` |

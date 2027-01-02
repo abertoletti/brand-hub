@@ -97,15 +97,17 @@ function summary(posts) {
 function episodeView(model, { episodeId, channelIds, providers }) {
   const entry = model.byEpisode.get(episodeId);
   if (!entry) fail('Episodio non disponibile per questo brand.', 404);
+  // LinkedIn identities are distinct audiences in both the UI and MCP.
+  const network = (p) => p === 'linkedin-page' ? p : p?.split('-')[0];
   const networks = new Map();
   for (const {
     row: { data },
   } of entry.editions)
-    networks.set(data.channelId, data.provider.split('-')[0]);
+    networks.set(data.channelId, network(data.provider));
   // An older calendar link can refer directly to the episode.
   for (const post of entry.posts)
     if (!networks.has(post.channelId))
-      networks.set(post.channelId, post.provider?.split('-')[0]);
+      networks.set(post.channelId, network(post.provider));
   const matches = (id) =>
     (!channelIds || channelIds.includes(id)) &&
     (!providers || providers.includes(networks.get(id)));
@@ -155,7 +157,7 @@ function registerPlanReads(
   );
   tool(
     'brandEpisodeGet',
-    'Get an episode, channel editions, media IDs, scheduled and past publications, last/next dates and totals by network and account. Filter by channel IDs and/or network names such as instagram and youtube. Use brandAnalytics on each published postId.',
+    'Get an episode, channel editions, media IDs, scheduled and past publications, last/next dates and totals by network and account. Filter by channel IDs and/or network names such as instagram and youtube. Use linkedin-page for Pages and linkedin for personal profiles. Use brandAnalytics on each published postId.',
     {
       brandId,
       episodeId: brandId,

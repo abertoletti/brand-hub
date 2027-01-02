@@ -327,7 +327,32 @@ const youtube = {
     }
   },
 };
-const adapters = { facebook, instagram, x, tiktok, youtube };
+const linkedin = {
+  async read({ providerIdentifier, internalId, token }) {
+    const { client } = require('./linkedin.cjs');
+    const page = providerIdentifier === 'linkedin-page';
+    let account;
+    try {
+      account = page ? await client.organization(token, internalId) : await client.member(token);
+    } catch (error) {
+      const code = error.httpStatus;
+      throw new ProviderError(({ 401: 'reconnect_required', 403: 'permission_required', 429: 'rate_limited' })[code] || 'provider_unavailable', code);
+    }
+    const fields = { name: read(account.name) };
+    const missing = () => unreadable(new ProviderError('not_returned'));
+    fields.avatar = account.picture ? image(account.picture) : missing();
+    let url = null;
+    if (page) {
+      url = 'https://www.linkedin.com/company/' + encodeURIComponent(account.username || account.id) + '/';
+      fields.url = read(url);
+      fields.handle = account.username ? read(account.username) : missing();
+      for (const [key, value] of Object.entries({ website: account.website, description: account.description, bio: account.tagline }))
+        fields[key] = typeof value === 'string' ? read(value) : missing();
+    }
+    return { account: account.id, fields, url, scopes: null };
+  },
+};
+const adapters = { facebook, instagram, x, tiktok, youtube, linkedin, 'linkedin-page': linkedin };
 
 function createProviders({ db, dep, service }) {
   async function load(org, id) {
@@ -336,8 +361,10 @@ function createProviders({ db, dep, service }) {
     });
     if (!channel) throw new ProviderError('reconnect_required');
     // TikTok tokens last one day and rotate: the shared service stores the new pair.
-    if (platformFor(channel.providerIdentifier) !== 'tiktok' || !channel.tokenExpiration || channel.tokenExpiration.getTime() > Date.now() + 60000)
+    if (!['tiktok','linkedin','linkedin-page'].includes(platformFor(channel.providerIdentifier)) || !channel.tokenExpiration || channel.tokenExpiration.getTime() > Date.now() + 60000)
       return channel;
+    if (channel.providerIdentifier.startsWith('linkedin') && !channel.refreshToken)
+      throw new ProviderError('reconnect_required');
     const fresh = await service('RefreshIntegrationService').refresh(channel);
     if (!fresh) throw new ProviderError('reconnect_required', 'refresh_failed');
     return { ...channel, token: fresh.accessToken, refreshToken: fresh.refreshToken };

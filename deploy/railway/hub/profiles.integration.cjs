@@ -36,7 +36,7 @@ async function test() {
     tiktok: await channel('tiktok-business', '9004', 'tt-secret', { tokenExpiration: new Date(Date.now() - 1000), refreshToken: 'old' }),
     youtube: await channel('youtube', 'UC9005', 'yt-secret', { refreshToken: 'yt-refresh', tokenExpiration: new Date(Date.now() - 1000) }),
     other: await channel('x', '9103', 'other:x'),
-    linkedin: await channel('linkedin', '9200', 'none'),
+    unsupported: await channel('reddit', '9200', 'none'),
   };
   let refreshes = 0;
   const services = {

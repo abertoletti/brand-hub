@@ -76,12 +76,20 @@ const metricWindow = (provider) =>
     'instagram',
     'instagram-standalone',
     'facebook',
+    'linkedin',
+    'linkedin-page',
     'tiktok-business',
     'tiktok',
     'x',
   ].includes(provider)
     ? 'sincePublication'
     : 'providerDefault30Days';
+function diagnostics(rows) {
+  const unavailable = (Array.isArray(rows) ? rows : [])
+    .filter((r) => r?.unavailable)
+    .map(({ label, unavailable: code }) => ({ label, code }));
+  return unavailable.length ? { unavailable } : {};
+}
 async function recent({
   db,
   store,
@@ -169,6 +177,7 @@ async function recent({
           url: post.releaseURL,
           state: metrics.length ? 'available' : 'unavailable',
           readAt: new Date(),
+          ...diagnostics(rows),
           metrics,
           history: milestones.map((hours) => {
             const sample = saved.find(
@@ -260,6 +269,7 @@ async function socialReport({
   return {
     ...meta,
     metrics,
+    ...diagnostics(rows),
     audience,
     audienceChange: Number.isFinite(initial) ? current.value - initial : null,
     audienceBaseline: Number.isFinite(initial) ? baseline.observedAt : null,
@@ -268,6 +278,8 @@ async function socialReport({
         ? 'America/Los_Angeles'
         : [
               'facebook',
+              'linkedin',
+              'linkedin-page',
               'tiktok-business',
               'instagram',
               'instagram-standalone',
@@ -362,6 +374,7 @@ async function episodeResults({
     const find = (label) => metrics.find((m) => m.original === label) || null;
     return {
       state: metrics.length ? 'measured' : 'unavailable',
+      ...diagnostics(rows),
       observedAt,
       metricWindow: metricWindow(row.provider),
       views: find('Views'),

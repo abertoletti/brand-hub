@@ -81,6 +81,7 @@ test('LinkedIn sends raw engagement ratios on both profiles and individual posts
   const provider = new LinkedinPageProvider();
   const stats = { engagement: 0.045, impressionCount: 200, clickCount: 9 };
   t.mock.method(globalThis, 'fetch', async (url) => ({
+    ok: true,
     json: async () => ({
       elements: url.includes('/organizationalEntityShareStatistics')
         ? [{ totalShareStatistics: stats, timeRange: { start: 1720000000000 } }]
