@@ -43,7 +43,7 @@ async function testBing({
         access_token: 'access-fixture',
         refresh_token: 'refresh-fixture',
         expires_in: refresh ? 3600 : 5,
-        scope: 'webmaster.read',
+        scope: 'Read',
       });
     }
     if (u.hostname !== 'ssl.bing.com') return original(url, options);
