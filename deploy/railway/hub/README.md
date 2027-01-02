@@ -105,8 +105,8 @@ with an interval.
 providers. `#analytics/social` charts the selected profile inside the Hub.
 Old `/analytics?editor=1` bookmarks redirect there and explicit brand IDs must
 match this workspace. TikTok daily and lifetime results stay separate.
-X shows one aggregate for posts published in the period. LinkedIn engagement
-is a percentage on profiles and posts. Facebook reads up to 90 complete UTC days.
+X shows one aggregate for posts published in the period. LinkedIn Page engagement
+is displayed as a percentage on the Page and its posts. Personal profiles use separate counters. Facebook reads up to 90 complete UTC days.
 `#analytics/search`, `#analytics/goals` and `#analytics/index` separate Search
 Console reports, SEO goals and URL inspection. `#analytics/ga4` opens independently
 and can reuse the same brand's last Search dates. Reports load on demand and
@@ -171,9 +171,22 @@ runs the collector with a synthetic clock and no provider requests.
 - Independent editorial decisions and calendar history. A new review never
   changes an existing scheduled or published post.
 - Social profile audit, review and kit at `#<brandId>/profiles` for Facebook Pages,
-  Instagram, X, TikTok and YouTube. Fields without a write API stay manual.
+  Instagram, X, TikTok, YouTube, LinkedIn Pages and personal profiles. Fields without a write API stay manual.
 - Avatar/name/handle are completed in YouTube Studio.
 - Google Search Console for the primary website per brand. Track goals by intent and inspect selected URLs. GA4 has its own website stream and consent.
+
+## LinkedIn setup
+
+Register the exact redirects below on the [LinkedIn developer app](https://www.linkedin.com/developers/apps). Use the externally visible origin without a trailing slash as `FRONTEND_URL`. Keep client secrets on the server.
+
+| Account | Callback after `FRONTEND_URL` | Settings and products |
+| --- | --- | --- |
+| Company Page | `/integrations/social/linkedin-page` | Use `LINKEDIN_PAGE_CLIENT_ID` and `LINKEDIN_PAGE_CLIENT_SECRET` for a dedicated [Community Management app](https://learn.microsoft.com/en-us/linkedin/marketing/increasing-access). If both are unset the Page uses the shared client. The app needs `rw_organization_admin`, `w_organization_social` and `r_organization_social`. |
+| Member | `/integrations/social/linkedin` | Set `LINKEDIN_CLIENT_ID` and `LINKEDIN_CLIENT_SECRET` for [Sign In with OpenID Connect](https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/sign-in-with-linkedin-v2) and Share on LinkedIn. Requests `openid`, `profile` and `w_member_social`. |
+
+For a Page-only install configure only the dedicated client. If the member app lacks Community Management, configure the separate Page app or hide `linkedin-page` in `HIDDEN_PROVIDERS`. The app needs [approval for the relevant APIs](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/community-management-api-migration-guide). Set `LINKEDIN_MEMBER_ANALYTICS=true` only with access to both `r_member_profileAnalytics` and `r_member_postAnalytics`, then renew member consent. [Member post statistics](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/members/post-statistics) and [followers](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/members/follower-statistics) are optional. A reporting refusal leaves post publishing independent.
+
+The owner [creates the company Page](https://www.linkedin.com/help/linkedin/answer/a543852) and authorizes it under **Impostazioni → Accessi social → Aggiungi credenziale**. Only approved administrator and content administrator roles qualify. The Page flow reads the organization's ACLs without requesting member publishing rights. The Hub consumes the single-use consent, then refreshes a per-account inventory. A fresh role check precedes import. An existing channel has its own **Ricollega** action. Check the provider and channel ID before choosing a brand. Profile and Page identity edits use a reviewed manual kit. See the [agent workflow](../../../skills/brand-hub/references/connection.md#linkedin).
 
 ## Bing Webmaster Tools setup
 
@@ -309,7 +322,7 @@ unless the current call names the account in `paidChannelIds`. No setting turns
 paid access on permanently. The Analytics screen and `brandAnalytics` predate this
 rule and also load X metrics. Set `DISABLE_X_ANALYTICS=true` to stop them.
 
-Connections use existing registered Facebook/YouTube redirect URLs. Nginx routes
+Connections use registered Facebook, YouTube and LinkedIn redirect URLs. Nginx routes
 only `hub_` state callbacks to Hub; ordinary callbacks keep their original
 route. OAuth state is random, short-lived, single-use and bound to user/workspace;
 Google also uses PKCE. New connection credentials and discovery snapshots use
@@ -372,7 +385,7 @@ and OAuth have broad access and must stay out of restricted agent setups.
 | Materials | `brandAssetList`, `brandAssetPreview`, `brandAssetUpload`, `brandAssetUpdate` | Upload raw standard Base64 PNG, JPEG or WebP up to 3,000,000 bytes before encoding. Rename or change the role to `logo`, `photo` or `cover`. |
 | Templates | `brandArtworkCreate` | Save an `avatar` or `banner` in the library using the current brand version. With `channelId`, prepare a private image, proofs and clean files for that account. |
 | Channels | `brandChannelList`, `brandChannelAssign`, `brandChannelLookup` | Manage assignments and look up provider options from `integrationSchema`. |
-| Existing grants | `brandConnectionList`, `brandConnectionRefresh`, `brandConnectionAssign` | Inspect authorized Meta and Google connections, refresh their inventory and import resources. |
+| Existing grants | `brandConnectionList`, `brandConnectionRefresh`, `brandConnectionAssign` | Inspect authorized LinkedIn, Meta and Google connections, refresh their inventory and import resources. |
 | Social profiles | `brandProfileRules`, `brandProfileInspect`, `brandProfilePermissions`, `brandProfilePrepare`, `brandProfileArtworkSelect`, `brandProfileArtworkHistory`, `brandProfileArtworkDelete`, `brandProfileCompose`, `brandProfileSave`, `brandProfileCalibrate`, `brandProfileImage`, `brandProfilePlan`, `brandProfilePlanGet`, `brandProfileReview`, `brandProfileApply`, `brandProfileEvidence`, `brandProfileKit`, `brandProfileDrift` | Follow the [profiles guide](../../../skills/brand-hub/references/profiles.md). |
 | YouTube | `brandYouTubePreview`, `brandYouTubeApply` | Review and apply explicitly confirmed channel branding. |
 | Lifecycle | `brandTrashList`, `brandTrashPreview`, `brandTrashRestore`, `brandTrashPurge`, `brandTrashHistory`, `brandMediaDelete`, `brandMediaUnassign`, `brandChannelRetire`, `brandChannelReactivate`, `brandConnectionRemove`, `brandEpisodeArrange`, `brandArchive`, `brandCalendarLinks`, `brandCalendarLinkDetach` | Trash, restore, purge and removal. Follow the [lifecycle guide](../../../skills/brand-hub/references/lifecycle.md). |

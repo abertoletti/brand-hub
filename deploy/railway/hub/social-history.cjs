@@ -8,6 +8,8 @@ const audienceProviders = [
   'tiktok',
   'tiktok-business',
   'facebook',
+  'linkedin',
+  'linkedin-page',
   'instagram',
   'instagram-standalone',
 ];

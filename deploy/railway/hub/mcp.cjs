@@ -136,7 +136,7 @@ function buildTools(store, getAuth, dep, runtime) {
 
   tool(
     'brandChannelList',
-    'List connected workspace channels and their current brandId (null if free). Use id for brandChannelAssign.',
+    'List connected workspace channels and their current brandId (null if free). Use id for brandChannelAssign. Check providerIdentifier before choosing an author. linkedin-page is a Page and linkedin a personal profile.',
     {},
     'read',
     async (org) => {

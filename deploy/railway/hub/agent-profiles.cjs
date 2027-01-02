@@ -42,7 +42,7 @@ function profileOperations(z, profiles) {
       select: z.boolean().optional(),
     },
     operations: [
-      ['brandProfileRules', 'Read the versioned profile rules: fields, limits, image sizes, device masks, sources, confidence and age. Assumptions are provisional.',
+      ['brandProfileRules', 'Read the versioned profile rules: fields, limits, image sizes, device masks, sources, confidence and age. Assumptions are provisional. Before connecting LinkedIn, use linkedin-page for the company Page creation URL and dimensions, linkedin for a personal profile. Page creation and consent belong to the owner.',
         { platform: platform.optional() }, 'read', (org, a) => rules.registry(a.platform)],
       ['brandProfileInspect', 'Audit public profile fields per account against the brand. live defaults to true and reads the providers. X is skipped unless paidChannelIds names the account. Returns field status, evidence, write method, reconnect actions and readiness. Never changes a profile.',
         { ...brand, channelIds, live: z.boolean().optional(), paidChannelIds }, 'read', profiles.inspect],
@@ -71,7 +71,7 @@ function profileOperations(z, profiles) {
             headingFont: z.enum(fonts).nullable().optional(), bodyFont: z.enum(fonts).nullable().optional() }).strict().optional(),
           copy: z.object({ headline: headline.nullable().optional(), message: message.nullable().optional() }).strict().optional() },
         'update', profiles.save],
-      ['brandProfileCalibrate', 'Replace an estimated X or Facebook cover mask for one account with measurements from a dated private screenshot. Upload it with brandAssetUpload, then give the visible cover, avatar circle and overlays in screenshot pixels. Returns the mask in cover pixels next to the estimate. Earlier covers for that account need a new preview. reset restores the estimate.',
+      ['brandProfileCalibrate', 'Replace an estimated X, LinkedIn or Facebook cover mask for one account with measurements from a dated private screenshot. Upload it with brandAssetUpload, then give the visible cover, avatar circle and overlays in screenshot pixels. Returns the mask in cover pixels next to the estimate. Earlier covers for that account need a new preview. reset restores the estimate.',
         { ...brand, channelId, view: z.enum(['desktop', 'mobile', 'tv']), reset: z.boolean().optional(), screenshotAssetId: uuid.optional(), observedAt: z.string().datetime({ offset: true }).optional(),
           cover: z.object({ x: pixels, y: pixels, w: size, h: size }).strict().optional(),
           avatar: z.object({ cx: pixels, cy: pixels, r: size }).strict().optional(),

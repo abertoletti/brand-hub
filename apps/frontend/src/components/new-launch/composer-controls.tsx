@@ -53,8 +53,8 @@ const providerNames: Record<string, string> = {
   youtube: 'YouTube',
   'tiktok-business': 'TikTok',
   tiktok: 'TikTok',
-  'linkedin-page': 'LinkedIn',
-  linkedin: 'LinkedIn',
+  'linkedin-page': 'LinkedIn · Pagina aziendale',
+  linkedin: 'LinkedIn · Profilo personale',
   x: 'X',
 };
 export function ComposerChannels({

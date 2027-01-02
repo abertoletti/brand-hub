@@ -80,7 +80,8 @@ async function test() {
     },
   };
   const schedule = new IntegrationSchedulePostTool(posting, {
-    getIntegrationById: async () => channel,
+    getIntegrationById: (organizationId, id) =>
+      db.integration.findFirst({ where: { organizationId, id, deletedAt: null } }),
   }).run();
   const services = {
     PostsService: {
@@ -1686,6 +1687,10 @@ async function test() {
   );
   assert.equal(await db.post.count(), plannedPosts);
   console.log('Planned dates, conflicts, repeats and access checks passed');
+
+  await require('./linkedin.integration.cjs')({
+    db, org: org.id, hub, services, browser, call, cliAs, createKey, manager, outsider: reader,
+  });
 
   const uploadURL = hub.replace(
     '/hub/api',

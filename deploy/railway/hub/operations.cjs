@@ -95,7 +95,7 @@ function register(
   );
   tool(
     'brandAnalytics',
-    'Read a channel or published post. Use view overview for grouped channel metrics and daily audience history, recent for 5 published posts per page with 24h and 7d samples (optional format, page, assigned brand only). Omit postId with view. Optional channelVersion from brandChannelList. Null brandId selects an unassigned channel for workspace-wide readers only. Empty data means unavailable. A profile needing reconnection returns 409. Continue with other authorized channels. X postsInPeriod is a single snapshot. LinkedIn engagement uses unit ratio. Facebook profiles use up to 90 completed UTC days.',
+    'Read a channel or published post. Use view overview for grouped channel metrics and daily audience history, recent for 5 published posts per page with 24h and 7d samples (optional format, page, assigned brand only). Omit postId with view. Optional channelVersion from brandChannelList. Null brandId selects an unassigned channel for workspace-wide readers only. Empty data means unavailable. A profile needing reconnection returns 409. Continue with other authorized channels. X postsInPeriod is a single snapshot. Keep linkedin-page and linkedin separate. Page engagement uses unit ratio. LinkedIn unavailable entries describe missing permissions, configuration, rate limits and provider failures. Facebook profiles use up to 90 completed UTC days.',
     {
       brandId: brandId.nullable(),
       channelId,

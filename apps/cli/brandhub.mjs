@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { text as readText } from 'node:stream/consumers';
 
-export const version = '1.15.0';
+export const version = '1.16.0';
 const help = `Brand Folio CLI ${version} · Node 22.12+
 brandhub auth login --url https://HOST --key-file PATH
 brandhub status | tools [TOOL] | call TOOL [JSON | @file.json | @-]
@@ -18,7 +18,10 @@ brandhub brands archive ID --version N (--dry-run | --confirm)
 brandhub channels list | assign CHANNEL --brand ID --from ID_OR_null
 brandhub channels archive|disconnect|trash CHANNEL:VERSION [--queued draft] (--dry-run | --confirm)
 brandhub channels reactivate CHANNEL:VERSION --confirm
-brandhub connections list | remove ID (--dry-run | --revision REVISION --confirm)
+brandhub connections list | refresh ID
+brandhub connections assign ID --resource PLATFORM:EXTERNAL_ID --version INVENTORY_VERSION --from BRAND_ID|null --brand BRAND_ID|null
+  Use linkedin-page for a Page, linkedin for a personal profile. Refresh, then list before importing.
+brandhub connections remove ID (--dry-run | --revision REVISION --confirm)
 brandhub assets list --brand ID
 brandhub assets upload FILE... --brand ID --role logo|photo|cover
 brandhub media list --brand ID | media upload FILE... --brand ID
@@ -73,7 +76,8 @@ brandhub analytics --brand ID|unassigned [--channel ID] [--post ID] [--days 7|30
   Social metrics. Available dates and lifetime values depend on the provider.
   Without --channel, profiles needing reconnection return refreshNeeded: true
   and empty metrics alongside healthy profiles. A direct profile read returns 409.
-  X reports counters for posts in the period. LinkedIn engagement uses a ratio.
+  X reports counters for posts in the period. LinkedIn Page engagement uses a ratio.
+  Keep linkedin-page and linkedin separate. See unavailable for missing LinkedIn permissions or data.
   Facebook uses up to 90 completed UTC days.
   unassigned requires workspace-wide read access and excludes --post.
 brandhub brands update ID --website www.example.com --version N
@@ -137,7 +141,7 @@ brandhub web search --brand ID [--version N] [--group query|page|queryPage|count
   [--file filters.json | --report-id ID | --cursor CURSOR | --saved] [--csv]
   For rows only, repeat --version, --from and --to from dates.current and the same filters with --report-id ID.
   Google Web Search only. --csv writes the current page. Use JSON for nextCursor.
-brandhub profiles rules [--platform x]
+brandhub profiles rules [--platform x|linkedin|linkedin-page]
 brandhub profiles inspect --brand ID [--channels ID,ID] [--cached] [--allow-paid ID,ID]
 brandhub profiles permissions --brand ID [--channels ID,ID] [--cached] [--allow-paid ID,ID]
 brandhub profiles prepare --brand ID [--avatar ASSET] [--cover ASSET --fit safe|cover|contain --regions "X,Y,W,H;X,Y,W,H"] [--headline TEXT] [--message TEXT] [--address-in-bio] [--channels ID,ID] [--allow-paid ID,ID]
@@ -488,6 +492,19 @@ async function main(argv) {
   }
   if (group === 'connections') {
     if (action === 'list') return call('brandConnectionList');
+    if (action === 'refresh')
+      return call('brandConnectionRefresh', { connectionId: value });
+    if (action === 'assign') {
+      if (!opts.from || !opts.brand || !opts.resource || !opts.version)
+        throw Error('Specify --resource, --version, --from and --brand. Use null for an unassigned channel.');
+      return call('brandConnectionAssign', {
+        connectionId: value,
+        resourceKey: opts.resource,
+        inventoryVersion: Number(opts.version),
+        previousBrandId: opts.from === 'null' ? null : opts.from,
+        brandId: opts.brand === 'null' ? null : opts.brand,
+      });
+    }
     if (action === 'remove')
       return settled('brandConnectionRemove', {
         connectionId: value,

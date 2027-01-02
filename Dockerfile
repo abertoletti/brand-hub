@@ -45,7 +45,7 @@ FROM runtime AS production
 ENV BRAND_HUB_MODULE=/opt/postiz-railway/hub/server.cjs
 # Networks nobody uses here yet, left out of the list of networks to connect.
 # Take one out once its developer app is configured.
-ENV HIDDEN_PROVIDERS=bluesky,devto,discord,dribbble,gmb,hashnode,instagram-standalone,kick,lemmy,linkedin,linkedin-page,listmonk,mastodon,medium,mewe,moltbook,nostr,pinterest,reddit,skool,slack,telegram,threads,tiktok,tumblr,twitch,vk,whop,wordpress,wrapcast
+ENV HIDDEN_PROVIDERS=bluesky,devto,discord,dribbble,gmb,hashnode,instagram-standalone,kick,lemmy,listmonk,mastodon,medium,mewe,moltbook,nostr,pinterest,reddit,skool,slack,telegram,threads,tiktok,tumblr,twitch,vk,whop,wordpress,wrapcast
 COPY --from=source /app /app
 ENV PATH="${PATH}:/app/node_modules/.bin"
 

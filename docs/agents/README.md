@@ -68,6 +68,18 @@ Only workspace-wide readers can pass `--brand unassigned` to `calendar` or `anal
 
 Profile commands never send a request to X by default, because X can charge for it. Add `--allow-paid CHANNEL` to one command after the owner agrees. It requires edit access to social profiles and is never stored.
 
+## LinkedIn channels
+
+Use the [LinkedIn connection procedure](../../skills/brand-hub/references/connection.md#linkedin) after the owner has created the company Page and granted access. The [server setup](../../deploy/railway/hub/README.md#linkedin-setup) describes both apps. Keep `linkedin-page` and `linkedin` separate through channel selection, `brandProfileInspect`, edition review, publication and analytics. For an organization use the Page channel ID even when a personal profile has the same name. Profile edits use the manual kit. Verify post authorship in `brandPublicationPrepare` before an explicitly authorized `brandPublish`. Read-only agents can use `channels: read` and `social: read` to inspect assigned channels, overview, recent posts and episode results.
+
+| Operation | MCP | CLI after `brandhub` |
+| --- | --- | --- |
+| List authorized resources and inventory versions | `brandConnectionList` | `connections list` |
+| Refresh an authorized inventory | `brandConnectionRefresh` | `connections refresh ID` |
+| Assign a Page after refresh and list | `brandConnectionAssign` | `connections assign ID --resource linkedin-page:82 --version 3 --from null --brand BRAND_ID` |
+
+These three operations require the connections grant for all brands. On 409 reload the inventory, assignment and version. A brand-scoped Social Manager can use the existing channel without a connection management grant.
+
 ## Analytics
 
 The read-only preset includes reports for the selected brands. A custom key can grant access to specific sources. **Fonti e collegamenti** uses `brandChannelList`, `brandSeoGoalsList`, `brandBingStatus` and `brandAnalyticsStatus` with `localOnly: true` to show saved connections. **Social** uses the [read-only channel and publication reports](../../skills/brand-hub/references/publishing.md#measurement) in `brandAnalytics`. **Ricerca e SEO** uses Search Console. **Crescita** combines search, social, acquisition and stores for a selected brand. **Utilizzo** reads verified GA4 Web, iOS and Android streams. Review [product reports](../../skills/brand-hub/references/web.md#product-reports) for filters, windows, denominators, missing data and recovery. **Store e download** uses [saved App Store Connect and Google Play reports](../../skills/brand-hub/references/stores.md). User-managed credentials stay on the host. See [server setup](../../deploy/mac-mini/STORES.md). Keep website events separate from app acquisitions. The brand's public website and the Google property have separate versions. Search data never grants a publishing channel.
@@ -152,7 +164,7 @@ Start with `brandStatus`. `brandhub tools TOOL` returns the exact installed sche
 | Unassign or delete unused publishing media | `brandMediaUnassign`, `brandMediaDelete` | `media unassign ID:VERSION...`, `media delete ID:VERSION...` |
 | Archive, disconnect, trash or reactivate a channel | `brandChannelRetire`, `brandChannelReactivate` | `channels archive`, `channels disconnect`, `channels trash`, `channels reactivate` |
 | Archive an unused brand | `brandArchive` | `brands archive ID --version N` |
-| Erase an unused Meta or Google connection | `brandConnectionRemove` | `connections remove ID` |
+| Erase an unused LinkedIn, Meta or Google connection | `brandConnectionRemove` | `connections remove ID` |
 | Find and assign final files | `brandMediaList`, `brandMediaSearch`, `brandMediaAssign` | `media list`, `media search`, `media assign ID`, `media upload FILE` |
 | Prepare a specific approved edition without saving | `brandPublicationPrepare`, `integrationSchema`, `brandChannelLookup` | `posts prepare --edition ID --version N --date ISO` |
 | Submit the reviewed payload with its edition reference | `brandPublish` | `posts publish --file - --confirm` |

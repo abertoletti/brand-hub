@@ -2,7 +2,7 @@
 // approvals are bound to it and older previews stop being applicable.
 // kind: requirement (documented limit), recommendation (documented advice) or
 // assumption (measured or estimated here, always shown as provisional).
-const version = '2026-12-21.5';
+const version = '2027-01-02.1';
 const checkedAt = '2026-12-21';
 const maxAgeDays = 120;
 // An owner confirmation describes one day. After this age the field is unverified again.
@@ -10,6 +10,10 @@ const evidenceMaxAgeDays = 90;
 // Fixed order, so the same settings always build the same address.
 const campaignKeys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
 const docs = {
+  linkedinMember: 'https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/sign-in-with-linkedin-v2',
+  linkedinPage: 'https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-lookup-api',
+  linkedinCover: 'https://www.linkedin.com/help/linkedin/answer/a568217',
+  linkedinImages: 'https://www.linkedin.com/help/lms/answer/a570368',
   facebookPage: 'https://developers.facebook.com/docs/graph-api/reference/page/',
   facebookPicture:
     'https://developers.facebook.com/docs/graph-api/reference/page/picture/',
@@ -134,7 +138,64 @@ const xWrite = {
   evidence: unverified('X does not document profile updates in the current API reference. The v1.1 methods depend on the plan.', docs.xPricing),
 };
 const field = (label, options) => ({ label, required: false, read: 'api', write: 'manual', ...options });
+function linkedinRules(page) {
+  const provider = page ? 'linkedin-page' : 'linkedin';
+  const source = page ? docs.linkedinPage : docs.linkedinMember;
+  const images = page ? docs.linkedinImages : docs.linkedinCover;
+  const steps = (task) => page
+    ? manual('https://www.linkedin.com/company/', 'Apri la Pagina del confronto come amministratore. Verifica nome e indirizzo della Pagina.', task, 'Salva e ricontrolla la Pagina pubblica.')
+    : manual('https://www.linkedin.com/in/me/', 'Apri il tuo profilo personale. Verifica che sia quello del confronto.', task, 'Salva e ricontrolla il profilo.');
+  const canvas = page ? [1512, 256] : [1584, 396];
+  const [w, h] = canvas;
+  const assumed = assumption('Verifica il limite nell’editor LinkedIn prima di salvare.', 'medium');
+  return {
+    label: page ? 'LinkedIn · Pagina aziendale' : 'LinkedIn · Profilo personale',
+    accountType: page ? 'page' : 'profile', providers: [provider], sources: [source, images],
+    ...(page ? { creationUrl: 'https://www.linkedin.com/company/setup/new/' } : {}),
+    appAccess: { [provider]: source },
+    cost: { charged: false, note: 'Rate limits apply.', source },
+    fields: {
+      name: field('Nome', { required: true, targetOptional: !page,
+        manual: steps(page ? 'In Modifica Pagina verifica il nome.' : 'Verifica nome e cognome della persona.') }),
+      ...(page ? {
+        handle: field('URL personalizzato', { targetOptional: true, manual: steps('Controlla l’URL pubblico della Pagina. Cambialo solo se sono stati verificati i link esistenti.') }),
+        url: field('Indirizzo della Pagina', { required: true, targetOptional: true, derived: true }),
+      } : {}),
+      avatar: field(page ? 'Logo' : 'Foto del profilo', {
+        required: true, image: true, targetOptional: !page, manual: steps(page ? 'In Modifica Pagina sostituisci il logo con avatar.png.' : 'Usa una foto personale e verifica il ritaglio.'),
+      }),
+      cover: field('Copertina', { required: true, image: true, read: 'unsupported',
+        manual: steps('Modifica la copertina, carica il file fornito e verifica il ritaglio su telefono e computer.') }),
+      bio: field(page ? 'Slogan' : 'Sommario', {
+        required: true, read: page ? 'api' : 'unsupported', limit: text(page ? 120 : 220, 'characters', assumed),
+        manual: steps(page ? 'In Modifica Pagina aggiorna lo slogan.' : 'Modifica il sommario nell’introduzione del profilo.'),
+      }),
+      description: field('Informazioni', {
+        required: true, read: page ? 'api' : 'unsupported', limit: text(page ? 2000 : 2600, 'characters', assumed),
+        manual: steps('In Informazioni aggiorna la descrizione.'),
+      }),
+      website: field('Sito web', {
+        required: page, link: true, read: page ? 'api' : 'unsupported',
+        manual: steps(page ? 'Modifica il sito web della Pagina.' : 'Inserisci il sito nelle informazioni di contatto.'),
+      }),
+    },
+    avatar: page ? { ...square(400, recommendation(images)), min: [268, 268] }
+      : square(800, assumption('Dimensioni di lavoro per la foto personale.')),
+    cover: {
+      canvas, min: canvas, ...recommendation(images),
+      views: ['desktop', 'mobile'].map((device) => ({
+        id: device, device, crop: device === 'desktop' ? [0, 0, w, h] : [w / 4, 0, w / 2, h],
+        margin: 14, display: device === 'desktop' ? 800 : 400,
+        exclusions: [{ shape: 'circle', cx: device === 'desktop' ? 165 : w / 4 + 86, cy: h, r: 118, label: 'avatar' }],
+        ...assumption('Il taglio e la sovrapposizione dell’immagine sono stimati. Controlla entrambe le anteprime.'),
+      })),
+      exports: [{ name: 'cover.png', format: 'png', maxBytes: page ? 3000000 : 8000000 }],
+    },
+  };
+}
 const platforms = {
+  linkedin: linkedinRules(false),
+  'linkedin-page': linkedinRules(true),
   facebook: {
     label: 'Facebook', accountType: 'page', providers: ['facebook'], sources: [docs.facebookPage, docs.facebookManage], errors: docs.facebookErrors,
     appAccess: { facebook: docs.metaAccess },
